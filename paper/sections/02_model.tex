@@ -12,7 +12,7 @@ For integers $N, M \ge 1$, the \emph{physical grid} of dimensions $N \times M$ i
 For a square play area ($N = M$), we write $\SqGrid{N} \coloneqq \Grid{N}{N}$.
 \end{definition}
 
-Two standard metrics on $\Z^2$ distinguish \emph{movement} from \emph{square vision windows}:
+We use two standard metrics on $\Z^2$: the Manhattan metric $d_1$ to formalize orthogonal movement, and the Chebyshev metric $d_\infty$ to formalize square vision windows. For $u = (u_x, u_y), v = (v_x, v_y) \in \Z^2$, define
 \begin{align*}
   \done{u}{v} &\coloneqq |u_x - v_x| + |u_y - v_y| && \text{(Manhattan / $\ell_1$ distance)}, \\
   \dinf{u}{v} &\coloneqq \max(|u_x - v_x|, |u_y - v_y|) && \text{(Chebyshev / $\ell_\infty$ distance)}.
@@ -94,6 +94,10 @@ A corridor walk $\Walk$ is \emph{$V$-realizable} if it admits at least one $V$-c
 We denote the set of all anchored $V$-realizable walks of length $L$ in $\SqGrid{N}$ by $\ValidWalks{V}{N}{L}$.
 \end{definition}
 
+Figure~\ref{fig:reconfig-filmstrip} illustrates a concrete $\Vbox$-realizable walk on $\SqGrid{4}$ in which the corridor crosses its own earlier trail after an unseen gap.
+
+\input{figures/tikz/reconfig_filmstrip}
+
 \begin{remark}[Why Diagonal Touching Is Allowed]
 Axiom~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
 It deliberately permits diagonal touching ($\done{v_i}{v_j} = 2, \dinf{v_i}{v_j} = 1$).
@@ -140,5 +144,7 @@ Both $v_t$ and $v_{t+1}$ belong to $\LocFloor{t}$ and to $\LocFloor{t+1}$, so~\e
 By Theorem~\ref{thm:intrinsic}, $\Walk$ is $\Vplus$-realizable.
 \end{proof}
 
-Proposition~\ref{prop:vplus-degenerate} explains mathematically why diagonal visibility around $90^\circ$ turns—captured by $\Vbox$ and $\Vocc$—is essential even at $r = 1$: without it, a $2 \times 2$ loop reconfigures the inner corner tile instantaneously while the player turns around it.
+Proposition~\ref{prop:vplus-degenerate} explains mathematically why diagonal visibility around $90^\circ$ turns—captured by $\Vbox$ and $\Vocc$—is essential even at $r = 1$ (see Figure~\ref{fig:overlap-consistency}): without it, a $2 \times 2$ loop reconfigures the inner corner tile instantaneously while the player turns around it.
 In subsequent sections, we focus on $\Vbox$ and $\Vocc$ to study minimal grid sizes, periodic walks, and the growth rate of $|\ValidWalks{V}{N}{L}|$.
+
+\input{figures/tikz/overlap_consistency}

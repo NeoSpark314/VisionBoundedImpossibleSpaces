@@ -1,0 +1,90 @@
+% TikZ figure: Step-to-step overlap geometry under V_box vs V_+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.80, every node/.style={font=\footnotesize}]
+
+\tikzset{
+  wall/.style={fill=gray!52, draw=black!65, thin},
+  floor/.style={fill=white, draw=black!65, thin},
+  vt/.style={draw=blue!80!black, line width=1.4pt},
+  vt1/.style={draw=green!55!black, line width=1.4pt, dashed},
+  overlap/.style={pattern=north east lines, pattern color=teal!60!black},
+  p0/.style={circle, fill=blue!80!black, inner sep=2.2pt},
+  p1/.style={circle, fill=green!55!black, inner sep=2.2pt}
+}
+
+% --- Panel (a): V_box overlap (6 tiles) ---
+\begin{scope}[xshift=0cm]
+  \foreach \x in {0,1,2,3} {
+    \foreach \y in {0,1,2} {
+      \filldraw[wall] (\x,\y) rectangle (\x+1,\y+1);
+    }
+  }
+  % Corridor: (0,1) -> (1,1) -> (2,1) -> (2,2)
+  \foreach \x/\y in {0/1, 1/1, 2/1, 2/2} {
+    \filldraw[floor] (\x,\y) rectangle (\x+1,\y+1);
+  }
+  % Hatch overlap region: {1,2} x {0,1,2}
+  \fill[overlap, opacity=0.45] (1,0) rectangle (3,3);
+
+  % Boundaries of V_t and V_{t+1}
+  \draw[vt] (0.06,0.06) rectangle (2.94,2.94);
+  \draw[vt1] (1.06,0.06) rectangle (3.94,2.94);
+
+  % Path
+  \draw[->, thick, black] (0.25,1.5) -- (2.5,1.5) -- (2.5,2.75);
+  \node[p0, label={[blue!80!black, font=\scriptsize, yshift=1pt]below:$v_t$}] at (1.5,1.5) {};
+  \node[p1, label={[green!55!black, font=\scriptsize, yshift=1pt]below:$v_{t+1}$}] at (2.5,1.5) {};
+
+  \node[below] at (2,-0.35) {(a) $\Vbox$: 6-tile overlap $\Vbox(v_t)\cap\Vbox(v_{t+1})$};
+\end{scope}
+
+% --- Panel (b): V_+ overlap (only 2 tiles: {v_t, v_{t+1}}) ---
+\begin{scope}[xshift=7.0cm]
+  \foreach \x in {0,1,2,3} {
+    \foreach \y in {0,1,2} {
+      \filldraw[wall] (\x,\y) rectangle (\x+1,\y+1);
+    }
+  }
+  % Corridor: (0,1) -> (1,1) -> (2,1) -> (2,2)
+  \foreach \x/\y in {0/1, 1/1, 2/1, 2/2} {
+    \filldraw[floor] (\x,\y) rectangle (\x+1,\y+1);
+  }
+  % Hatch overlap region: ONLY {(1,1), (2,1)}
+  \fill[overlap, opacity=0.45] (1,1) rectangle (3,2);
+
+  % Boundary of V_+(v_t) around (1,1)
+  \draw[vt] (1.06,0.06) -- (1.94,0.06) -- (1.94,1.06) -- (2.94,1.06) -- (2.94,1.94)
+         -- (1.94,1.94) -- (1.94,2.94) -- (1.06,2.94) -- (1.06,1.94) -- (0.06,1.94)
+         -- (0.06,1.06) -- (1.06,1.06) -- cycle;
+
+  % Boundary of V_+(v_{t+1}) around (2,1)
+  \draw[vt1] (2.06,0.06) -- (2.94,0.06) -- (2.94,1.06) -- (3.94,1.06) -- (3.94,1.94)
+          -- (2.94,1.94) -- (2.94,2.94) -- (2.06,2.94) -- (2.06,1.94) -- (1.06,1.94)
+          -- (1.06,1.06) -- (2.06,1.06) -- cycle;
+
+  % Path
+  \draw[->, thick, black] (0.25,1.5) -- (2.5,1.5) -- (2.5,2.75);
+  \node[p0, label={[blue!80!black, font=\scriptsize, yshift=1pt]below:$v_t$}] at (1.5,1.5) {};
+  \node[p1, label={[green!55!black, font=\scriptsize, yshift=1pt]below:$v_{t+1}$}] at (2.5,1.5) {};
+
+  \node[below] at (2,-0.35) {(b) $\Vplus$: overlap is only $\{v_t, v_{t+1}\}$};
+\end{scope}
+
+% --- Compact Legend ---
+\begin{scope}[yshift=-1.45cm, xshift=-0.3cm]
+  \draw[vt] (0,0.2) -- (0.65,0.2);
+  \node[right] at (0.72,0.2) {Boundary of $V_t$};
+
+  \draw[vt1] (4.3,0.2) -- (4.95,0.2);
+  \node[right] at (5.02,0.2) {Boundary of $V_{t+1}$};
+
+  \fill[overlap, opacity=0.55] (9.1,0.0) rectangle (9.55,0.42);
+  \draw[black!60, thin] (9.1,0.0) rectangle (9.55,0.42);
+  \node[right] at (9.65,0.21) {Overlap $V_t \cap V_{t+1}$ (must not change)};
+\end{scope}
+
+\end{tikzpicture}
+\caption{Geometric comparison of the step-to-step overlap $V_t \cap V_{t+1}$ (teal-hatched) when stepping from $v_t$ to $v_{t+1}$. In~(a), $\Vbox$ enforces consistency across a $2\times 3$ rectangle (including adjacent walls and the upcoming corner tile). In~(b), $\Vplus$ overlaps only on $\{v_t, v_{t+1}\}$—both of which are already $\Floor$—causing Proposition~\ref{prop:vplus-degenerate}.}
+\label{fig:overlap-consistency}
+\end{figure}
