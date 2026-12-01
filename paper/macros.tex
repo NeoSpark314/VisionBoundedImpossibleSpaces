@@ -1,0 +1,41 @@
+% Shared mathematical notation and theorem environments
+
+% Number sets
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+
+% Grid and metrics
+\newcommand{\Grid}[2]{G_{#1,#2}}
+\newcommand{\SqGrid}[1]{G_{#1}}
+\newcommand{\done}[2]{d_1(#1,#2)}
+\newcommand{\dinf}[2]{d_\infty(#1,#2)}
+\newcommand{\Bone}[2]{B_1(#1,#2)}
+\newcommand{\Binf}[2]{B_\infty(#1,#2)}
+
+% Tile states
+\newcommand{\Wall}{\mathsf{Wall}}
+\newcommand{\Floor}{\mathsf{Floor}}
+\newcommand{\States}{\{\Wall, \Floor\}}
+
+% Visibility neighborhoods (r = 1 variants)
+\newcommand{\Vplus}{V_{+}}
+\newcommand{\Vbox}{V_{\square}}
+\newcommand{\Vocc}{V_{\mathrm{occ}}}
+
+% Walk and local corridor sets
+\newcommand{\Walk}{\gamma}
+\newcommand{\LocFloor}[1]{F_{#1}(\Walk)}
+\newcommand{\ValidWalks}[3]{\mathcal{W}_{#1}(#2,#3)}
+
+% Theorem environments
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{example}[definition]{Example}
+\newtheorem{remark}[definition]{Remark}
+
+\theoremstyle{plain}
+\newtheorem{theorem}[definition]{Theorem}
+\newtheorem{proposition}[definition]{Proposition}
+\newtheorem{lemma}[definition]{Lemma}
+\newtheorem{corollary}[definition]{Corollary}
+\newtheorem{conjecture}[definition]{Conjecture}

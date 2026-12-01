@@ -1,0 +1,19 @@
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+paper/main.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Lean 4
+lean/.lake/

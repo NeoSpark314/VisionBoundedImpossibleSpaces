@@ -1,0 +1,23 @@
+\section{Introduction}\label{sec:intro}
+
+Room-scale virtual reality (VR) allows a user to walk naturally within a bounded physical tracking area, typically only a few meters across.
+To create virtual environments that feel far larger than the physical room, prior work on \emph{impossible spaces}~\cite{suma2012impossible} exploits overlapping non-Euclidean room layouts connected via doorways or portals.
+
+In this work, we study a complementary discrete mechanism: \emph{vision-bounded dynamic tile reconfiguration}.
+The physical play area is partitioned into a finite two-dimensional grid of square tiles, each of which is either a solid $\Wall$ or a walkable $\Floor$.
+The user's vision is restricted (for example, by a lantern or dense fog) to a small local neighborhood around their current tile.
+Whenever tiles lie outside this visible neighborhood, the environment may reconfigure them between $\Wall$ and $\Floor$ without the user ever observing a change.
+In this way, a strictly bounded physical grid can host a seemingly vast, solid, and persistent corridor.
+
+\paragraph{Scope of the v1 Formalization.}
+To build a clean mathematical foundation that supports rigorous proofs (and future formal verification in Lean~4), we begin with a minimal, well-defined setting:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Single non-branching corridor:} Rather than general branching mazes or multi-tile rooms, the virtual environment is a single corridor represented by a discrete walk $\Walk = (v_0, \dots, v_L)$ anchored at $v_0 = (0,0)$.
+  \item \textbf{Full backtracking persistence:} The grid state $C_t$ is indexed by the user's logical position $t$ along the corridor. Walking forward ($t \to t+1$) and backward ($t \to t-1$) are completely symmetric, ensuring a persistent world all the way back to $v_0$.
+  \item \textbf{Unit vision radius ($r = 1$):} We focus first on radius-$1$ visibility neighborhoods, comparing three natural variants ($\Vplus$, $\Vbox$, and corner-occluded $\Vocc$) before generalizing to larger radii $r > 1$ and full line-of-sight occlusion in subsequent iterations.
+\end{itemize}
+
+\paragraph{Related Combinatorial Structures.}
+Our model sits at the intersection of discrete geometry and graph theory.
+A static non-branching corridor without self-touching walls corresponds to an \emph{induced path} (or ``snake'' in the snake-in-the-box problem~\cite{abbott1988snake}) in a grid graph.
+Allowing reconfiguration outside a bounded field of view relaxes global self-avoidance into a \emph{locally induced, perceptually consistent walk}—a finite-memory analogue of self-avoiding walks and local embeddings of a path into a finite grid.

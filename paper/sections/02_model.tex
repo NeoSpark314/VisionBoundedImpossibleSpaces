@@ -1,0 +1,144 @@
+\section{Mathematical Model (v1: Single Corridor, $r = 1$)}\label{sec:model}
+
+We now formalize the physical grid, corridor walks, radius-$1$ visibility neighborhoods, and the conditions under which a walk can be realized without visible wall changes.
+
+\subsection{Physical Grid and Metrics}
+
+\begin{definition}[Physical Grid]
+For integers $N, M \ge 1$, the \emph{physical grid} of dimensions $N \times M$ is the finite set of integer coordinates
+\[
+  \Grid{N}{M} \coloneqq \{0, 1, \dots, N-1\} \times \{0, 1, \dots, M-1\} \subset \Z^2.
+\]
+For a square play area ($N = M$), we write $\SqGrid{N} \coloneqq \Grid{N}{N}$.
+\end{definition}
+
+Two standard metrics on $\Z^2$ distinguish \emph{movement} from \emph{square vision windows}:
+\begin{align*}
+  \done{u}{v} &\coloneqq |u_x - v_x| + |u_y - v_y| && \text{(Manhattan / $\ell_1$ distance)}, \\
+  \dinf{u}{v} &\coloneqq \max(|u_x - v_x|, |u_y - v_y|) && \text{(Chebyshev / $\ell_\infty$ distance)}.
+\end{align*}
+For a tile $u \in \Grid{N}{M}$ and integer radius $r \ge 0$, the closed metric balls restricted to the grid are
+\[
+  \Bone{u}{r} \coloneqq \{p \in \Grid{N}{M} : \done{u}{p} \le r\},
+  \qquad
+  \Binf{u}{r} \coloneqq \{p \in \Grid{N}{M} : \dinf{u}{p} \le r\}.
+\]
+Two tiles $u, v \in \Grid{N}{M}$ are \emph{orthogonally adjacent} if $\done{u}{v} = 1$, and \emph{diagonally adjacent} (touching only at a corner) if $\done{u}{v} = 2$ and $\dinf{u}{v} = 1$.
+
+\subsection{Corridor Walks}
+
+\begin{definition}[Non-Backtracking Walk]
+A \emph{corridor walk} of length $L \ge 0$ in $\Grid{N}{M}$ is a sequence $\Walk = (v_0, v_1, \dots, v_L)$ of tiles $v_t \in \Grid{N}{M}$ satisfying:
+\begin{enumerate}[label=(W\arabic*), leftmargin=2.4em]
+  \item \textbf{Unit orthogonal steps:} $\done{v_t}{v_{t+1}} = 1$ for all $0 \le t < L$.
+  \item \textbf{No immediate fold-back:} $v_{t+1} \neq v_{t-1}$ for all $1 \le t < L$.
+\end{enumerate}
+We say $\Walk$ is \emph{anchored} if $v_0 = (0,0)$.
+\end{definition}
+
+\begin{remark}[Backtracking vs.\ Fold-Back]
+Condition~(W2) forbids the \emph{corridor itself} from doubling back onto the tile it just exited, because a corridor of length $L$ should represent a distinct logical sequence of steps.
+The \emph{player}, however, is always free to walk backward along $\Walk$ by decreasing the index $t \to t-1$.
+\end{remark}
+
+\subsection{Radius-$1$ Visibility Neighborhoods}
+
+At logical step $t \in \{0, \dots, L\}$, the player stands on tile $v_t$ and observes a subset $V_t \subseteq \Grid{N}{M}$ of tiles.
+For unit vision radius ($r = 1$), three natural visibility models arise (illustrated in Figure~\ref{fig:visibility-models}):
+
+\begin{definition}[Radius-$1$ Visibility Models]\label{def:visibility}
+Given a corridor walk $\Walk = (v_0, \dots, v_L)$ and step $t \in \{0, \dots, L\}$, let $N_t(\Walk) \coloneqq \{v_s : 0 \le s \le L,\ |s - t| = 1\}$ denote the immediate corridor neighbor(s) of $v_t$.
+We consider three visibility sets $V_t \subseteq \Grid{N}{M}$:
+\begin{enumerate}[leftmargin=1.8em]
+  \item \textbf{Manhattan plus-shape:} $\Vplus(v_t) \coloneqq \Bone{v_t}{1}$ (center tile plus its orthogonal neighbors).
+  \item \textbf{Full $3\times 3$ box:} $\Vbox(v_t) \coloneqq \Binf{v_t}{1}$ (all tiles within Chebyshev distance $1$, ignoring wall occlusion).
+  \item \textbf{Corner-occluded $3\times 3$ box:} $\Vocc(v_t) \subseteq \Binf{v_t}{1}$ consists of $\Bone{v_t}{1}$ together with every diagonal neighbor $p = v_t + (\sigma_x, \sigma_y) \in \Grid{N}{M}$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) such that \emph{at least one} flanking orthogonal neighbor $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$ belongs to $N_t(\Walk)$.
+\end{enumerate}
+\end{definition}
+
+Note that $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$.
+Moreover, because $N_t(\Walk)$ depends only on $v_{t-1}, v_t, v_{t+1}$, all three visibility sets are determined directly by the walk $\Walk$ itself.
+
+\input{figures/tikz/visibility_models}
+
+\subsection{Extrinsic Model: Perceptually Consistent Dynamic Grids}
+
+To capture the player's experience of a solid, non-branching corridor that never visibly changes, we pair a walk $\Walk$ with a sequence of grid configurations $(C_t)_{t=0}^L$, where each $C_t : \Grid{N}{M} \to \States$ assigns every physical tile to $\Wall$ or $\Floor$.
+
+\begin{definition}[Visible Corridor Interval and Local Floor Set]
+For a walk $\Walk = (v_0, \dots, v_L)$, a visibility rule $V = (V_t)_{t=0}^L$, and step $t \in \{0, \dots, L\}$, the \emph{visible corridor interval} $I_t \subseteq \{0, \dots, L\}$ is the maximal contiguous integer interval containing $t$ whose walk tiles all lie inside $V_t$:
+\[
+  I_t \coloneqq \bigl\{ s \in \{0, \dots, L\} : \forall k \text{ between } t \text{ and } s,\ v_k \in V_t \bigr\}.
+\]
+The \emph{local floor set} at step $t$ is $\LocFloor{t} \coloneqq \{v_s : s \in I_t\}$.
+\end{definition}
+
+\begin{definition}[Perceptually Consistent Realization]\label{def:extrinsic}
+Let $V$ be one of the visibility rules in Definition~\ref{def:visibility}.
+A sequence of grid configurations $(C_t)_{t=0}^L$ is a \emph{$V$-consistent realization} of a corridor walk $\Walk = (v_0, \dots, v_L)$ if:
+\begin{enumerate}[label=(C\arabic*), leftmargin=2.4em]
+  \item \textbf{Local Corridor Fidelity:} For all $t \in \{0, \dots, L\}$ and all $p \in V_t$,
+  \[
+    C_t(p) = \Floor \iff p \in \LocFloor{t}.
+  \]
+  \item \textbf{No Visible Shortcuts (Locally Induced):} For all $t \in \{0, \dots, L\}$ and all $i, j \in I_t$ with $|i - j| \ge 2$,
+  \[
+    \done{v_i}{v_j} > 1.
+  \]
+  \item \textbf{Perceptual Consistency (No Popping):} For all $t \in \{0, \dots, L-1\}$ and all $p \in V_t \cap V_{t+1}$,
+  \[
+    C_t(p) = C_{t+1}(p).
+  \]
+\end{enumerate}
+A corridor walk $\Walk$ is \emph{$V$-realizable} if it admits at least one $V$-consistent realization $(C_t)_{t=0}^L$.
+We denote the set of all anchored $V$-realizable walks of length $L$ in $\SqGrid{N}$ by $\ValidWalks{V}{N}{L}$.
+\end{definition}
+
+\begin{remark}[Why Diagonal Touching Is Allowed]
+Axiom~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
+It deliberately permits diagonal touching ($\done{v_i}{v_j} = 2, \dinf{v_i}{v_j} = 1$).
+Under $\Vocc$, a diagonally touching corridor segment behind two solid walls is occluded and therefore invisible; under $\Vbox$, that same tile lies inside $V_t$ and is subject to~(C1) and~(C3).
+Comparing $\ValidWalks{\Vbox}{N}{L}$ and $\ValidWalks{\Vocc}{N}{L}$ will let us quantify the exact geometric impact of allowing diagonal corner-touching.
+\end{remark}
+
+\subsection{Intrinsic Characterization and Warm-Up Results}
+
+A key advantage of Definition~\ref{def:extrinsic} is that the extrinsic grid states $(C_t)$ can be eliminated completely, yielding a purely combinatorial characterization of $\ValidWalks{V}{N}{L}$.
+
+\begin{theorem}[Intrinsic Characterization]\label{thm:intrinsic}
+A corridor walk $\Walk = (v_0, \dots, v_L)$ is $V$-realizable if and only if it satisfies~(C2) and, for every $t \in \{0, \dots, L-1\}$,
+\begin{equation}\label{eq:overlap}
+  \LocFloor{t} \cap V_{t+1} = \LocFloor{t+1} \cap V_t.
+\end{equation}
+Equivalently, whenever a physical tile $p \in \Grid{N}{M}$ satisfies $p \in \LocFloor{t_1}$ and $p \in V_{t_2} \setminus \LocFloor{t_2}$ for two steps $t_1, t_2$, there exists an intermediate \emph{unseen gap} $k$ strictly between $t_1$ and $t_2$ such that $p \notin V_k$.
+\end{theorem}
+
+\begin{proof}
+By~(C1), for every $t$ and every $p \in V_t$, the value $C_t(p)$ is uniquely fixed to $\Floor$ if $p \in \LocFloor{t}$ and $\Wall$ otherwise.
+Values $C_t(p)$ for $p \notin V_t$ are unconstrained by~(C1)--(C3) and may be set arbitrarily (e.g., to $\Wall$).
+Hence a sequence $(C_t)_{t=0}^L$ satisfies~(C1) and~(C3) if and only if, for every $t \in \{0, \dots, L-1\}$ and every $p \in V_t \cap V_{t+1}$, we have $p \in \LocFloor{t} \iff p \in \LocFloor{t+1}$, which is precisely~\eqref{eq:overlap}.
+
+For the unseen-gap equivalence: if $p$ remains in $V_k$ for every $k$ between $t_1$ and $t_2$, repeated application of~(C3) forces $C_{t_1}(p) = C_{t_2}(p)$, contradicting $p \in \LocFloor{t_1}$ and $p \in V_{t_2} \setminus \LocFloor{t_2}$.
+Conversely, if~\eqref{eq:overlap} fails at some $t$ for some $p \in V_t \cap V_{t+1}$, then taking $\{t_1, t_2\} = \{t, t+1\}$ leaves no integer $k$ strictly between $t_1$ and $t_2$.
+\end{proof}
+
+As an immediate application of Theorem~\ref{thm:intrinsic}, we show that the naive Manhattan plus-shape $\Vplus$ is too small to enforce geometric consistency around corners.
+
+\begin{proposition}[Degeneracy of $\Vplus$]\label{prop:vplus-degenerate}
+Under $\Vplus(v_t) = \Bone{v_t}{1}$, \emph{every} corridor walk $\Walk = (v_0, \dots, v_L)$ is $\Vplus$-realizable.
+In particular, $\SqGrid{2}$ already admits arbitrarily long (periodic) $\Vplus$-realizable walks.
+\end{proposition}
+
+\begin{proof}
+For any $t$, since $\done{v_t}{v_{t+1}} = 1$ and $\Walk$ has no immediate fold-back, $v_{t-1}$ and $v_{t+1}$ are distinct orthogonal neighbors of $v_t$, while $\done{v_t}{v_{t\pm 2}} = 2 > 1$ (since $v_{t\pm 2} \neq v_t$).
+Thus $I_t = \{s \in \{0,\dots,L\} : |s - t| \le 1\}$, and (C2) holds vacuously because $I_t$ contains at most three indices and $\done{v_{t-1}}{v_{t+1}} = 2 > 1$.
+Moreover, because $\done{v_t}{v_{t+1}} = 1$ in $\Z^2$, the intersection of their unit $\ell_1$-balls is
+\[
+  \Bone{v_t}{1} \cap \Bone{v_{t+1}}{1} = \{v_t, v_{t+1}\}.
+\]
+Both $v_t$ and $v_{t+1}$ belong to $\LocFloor{t}$ and to $\LocFloor{t+1}$, so~\eqref{eq:overlap} holds identically.
+By Theorem~\ref{thm:intrinsic}, $\Walk$ is $\Vplus$-realizable.
+\end{proof}
+
+Proposition~\ref{prop:vplus-degenerate} explains mathematically why diagonal visibility around $90^\circ$ turns—captured by $\Vbox$ and $\Vocc$—is essential even at $r = 1$: without it, a $2 \times 2$ loop reconfigures the inner corner tile instantaneously while the player turns around it.
+In subsequent sections, we focus on $\Vbox$ and $\Vocc$ to study minimal grid sizes, periodic walks, and the growth rate of $|\ValidWalks{V}{N}{L}|$.
