@@ -52,7 +52,7 @@ We consider three visibility sets $V_t \subseteq \Grid{N}{M}$:
 \begin{enumerate}[leftmargin=1.8em]
   \item \textbf{Manhattan plus-shape:} $\Vplus(v_t) \coloneqq \Bone{v_t}{1}$ (center tile plus its orthogonal neighbors).
   \item \textbf{Full $3\times 3$ box:} $\Vbox(v_t) \coloneqq \Binf{v_t}{1}$ (all tiles within Chebyshev distance $1$, ignoring wall occlusion).
-  \item \textbf{Corner-occluded $3\times 3$ box:} $\Vocc(v_t) \subseteq \Binf{v_t}{1}$ consists of $\Bone{v_t}{1}$ together with every diagonal neighbor $p = v_t + (\sigma_x, \sigma_y) \in \Grid{N}{M}$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) such that \emph{at least one} flanking orthogonal neighbor $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$ belongs to $N_t(\Walk)$.
+  \item \textbf{Corner-occluded $3\times 3$ box:} $\Vocc(v_t) \subseteq \Binf{v_t}{1}$ consists of $\Bone{v_t}{1}$ together with every diagonal neighbor $p = v_t + (\sigma_x, \sigma_y) \in \Grid{N}{M}$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) such that \emph{at least one} of the two shared orthogonal neighbors of $v_t$ and $p$—namely $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$—belongs to $N_t(\Walk)$. Equivalently, a diagonal corner tile $p$ is occluded if and only if both of its shared orthogonal neighbors with $v_t$ are walls.
 \end{enumerate}
 \end{definition}
 
