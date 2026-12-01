@@ -109,7 +109,7 @@ Comparing $\ValidWalks{\Vbox}{N}{L}$ and $\ValidWalks{\Vocc}{N}{L}$ will let us 
 
 A key advantage of Definition~\ref{def:extrinsic} is that the extrinsic grid states $(C_t)$ can be eliminated completely, yielding a purely combinatorial characterization of $\ValidWalks{V}{N}{L}$.
 
-\begin{theorem}[Intrinsic Characterization]\label{thm:intrinsic}
+\begin{theorem}[Intrinsic Characterization]\label{thm:intrinsic}\leanref{intrinsic\_iff\_realizable}
 A corridor walk $\Walk = (v_0, \dots, v_L)$ is $V$-realizable if and only if it satisfies~(C2) and, for every $t \in \{0, \dots, L-1\}$,
 \begin{equation}\label{eq:overlap}
   \LocFloor{t} \cap V_{t+1} = \LocFloor{t+1} \cap V_t.
@@ -128,7 +128,7 @@ Conversely, if~\eqref{eq:overlap} fails at some $t$ for some $p \in V_t \cap V_{
 
 As an immediate application of Theorem~\ref{thm:intrinsic}, we show that the naive Manhattan plus-shape $\Vplus$ is too small to enforce geometric consistency around corners.
 
-\begin{proposition}[Degeneracy of $\Vplus$]\label{prop:vplus-degenerate}
+\begin{proposition}[Degeneracy of $\Vplus$]\label{prop:vplus-degenerate}\leanref{vplus\_always\_realizable}
 Under $\Vplus(v_t) = \Bone{v_t}{1}$, \emph{every} corridor walk $\Walk = (v_0, \dots, v_L)$ is $\Vplus$-realizable.
 In particular, $\SqGrid{2}$ already admits arbitrarily long (periodic) $\Vplus$-realizable walks.
 \end{proposition}

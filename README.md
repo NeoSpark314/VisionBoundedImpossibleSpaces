@@ -26,3 +26,11 @@ With MiKTeX / TeX Live installed (`latexmk` and `pdflatex` on `PATH`):
 cd paper
 latexmk -pdf main.tex
 ```
+
+## Verifying the Lean 4 Formalization
+
+With Lean 4 (`elan`/`lake`) installed:
+
+```powershell
+lake -d lean build
+```
