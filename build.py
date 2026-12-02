@@ -25,7 +25,7 @@ DOC_TARGETS: list[tuple[Path, str]] = [
     (Path("docs/01_foundations/foundations.tex"), "foundations.pdf"),
     (Path("docs/cheatsheet/cheatsheet.tex"), "cheatsheet.pdf"),
     (Path("docs/workbook/exercises.tex"), "exercises.pdf"),
-    (Path("docs/workbook/hints.tex"), "hints.pdf"),
+    (Path("docs/workbook/exercise_hints.tex"), "exercise_hints.pdf"),
 ]
 
 AUX_EXTS = {
