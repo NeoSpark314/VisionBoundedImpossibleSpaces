@@ -1,36 +1,36 @@
 # Formalizing Vision-Bounded Impossible Spaces
 
-Mathematical formalization, computational exploration, and (future) Lean 4 verification of dynamically reconfiguring tile grids hidden behind a bounded field of view (VR "impossible spaces").
+Mathematical formalization, computational exploration, learning materials, and Lean 4 verification of dynamically reconfiguring tile grids hidden behind a bounded field of view (VR "impossible spaces").
 
 ## Workspace Structure
 
 ```text
 FormalizeImpossibleCrypt/
-├── paper/                  # LaTeX paper source
-│   ├── main.tex            # Master document
-│   ├── macros.tex          # Shared mathematical notation
-│   ├── references.bib      # Bibliography
-│   ├── sections/           # Modular paper sections
-│   └── figures/            # Compiled/exported figures & TikZ diagrams
-├── src/                    # Python verifier, solvers, and figure generators
-├── notes/                  # Informal scratchpads and conjecture log
-├── lean/                   # (Future) Lean 4 formalization
-└── stuff/                  # Early prototype code (historical reference)
+├── docs/
+│   ├── shared/                 # Single source of truth (preamble, macros, TikZ styles, bib)
+│   ├── figures/
+│   │   ├── generated/          # Auto-generated TikZ .tex & SVG previews (from src/build_figures.py)
+│   │   └── manual/             # Hand-crafted custom TikZ diagrams (using shared tikz_styles.tex)
+│   ├── 01_foundations/         # Paper 1: v1 Formalization (single corridor, r = 1)
+│   ├── cheatsheet/             # Quick-reference notation & theorem sheet
+│   └── workbook/               # Learning exercises & hints
+├── src/                        # Python verifier, search scripts, and TikZ/SVG generators
+├── lean/                       # Lean 4 formalization (ImpossibleCrypt)
+├── notes/                      # Informal scratchpads and conjecture log
+└── stuff/                      # Early prototype code (historical reference)
 ```
 
-## Building the Paper
-
-With MiKTeX / TeX Live installed (`latexmk` and `pdflatex` on `PATH`):
+## Build & Verification Commands
 
 ```powershell
-cd paper
-latexmk -pdf main.tex
-```
+# 1. Regenerate all data-driven TikZ and SVG figures from src/model.py
+python src/build_figures.py
 
-## Verifying the Lean 4 Formalization
+# 2. Compile documents (with MiKTeX / TeX Live on PATH)
+latexmk -cd -pdf docs/01_foundations/foundations.tex
+latexmk -cd -pdf docs/cheatsheet/cheatsheet.tex
+latexmk -cd -pdf docs/workbook/exercises.tex
 
-With Lean 4 (`elan`/`lake`) installed:
-
-```powershell
+# 3. Verify Lean 4 proofs
 lake -d lean build
 ```

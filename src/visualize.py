@@ -170,7 +170,7 @@ if __name__ == "__main__":
         (3, 1), (3, 2), (3, 3), (2, 3),
         (1, 3), (1, 2), (1, 1), (1, 0),
     ]
-    out_dir = Path("paper/figures/generated")
+    out_dir = Path("docs/figures/generated")
     render_3d_spacetime_svg(
         fig2_walk,
         n=4,

@@ -8,7 +8,7 @@
 *.out
 *.synctex.gz
 *.toc
-paper/main.pdf
+docs/*/*.pdf
 
 # Python
 __pycache__/

@@ -59,7 +59,7 @@ We consider three visibility sets $V_t \subseteq \Grid{N}{M}$:
 Note that $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$.
 Moreover, because $N_t(\Walk)$ depends only on $v_{t-1}, v_t, v_{t+1}$, all three visibility sets are determined directly by the walk $\Walk$ itself.
 
-\input{figures/tikz/visibility_models}
+\input{../figures/generated/visibility_models}
 
 \subsection{Extrinsic Model: Perceptually Consistent Dynamic Grids}
 
@@ -96,7 +96,7 @@ We denote the set of all anchored $V$-realizable walks of length $L$ in $\SqGrid
 
 Figure~\ref{fig:reconfig-filmstrip} illustrates a concrete $\Vbox$-realizable walk on $\SqGrid{4}$ in which the corridor crosses its own earlier trail after an unseen gap.
 
-\input{figures/tikz/reconfig_filmstrip}
+\input{../figures/generated/reconfig_filmstrip}
 
 \begin{remark}[Why Diagonal Touching Is Allowed]
 Axiom~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
@@ -147,4 +147,4 @@ By Theorem~\ref{thm:intrinsic}, $\Walk$ is $\Vplus$-realizable.
 Proposition~\ref{prop:vplus-degenerate} explains mathematically why diagonal visibility around $90^\circ$ turns—captured by $\Vbox$ and $\Vocc$—is essential even at $r = 1$ (see Figure~\ref{fig:overlap-consistency}): without it, a $2 \times 2$ loop reconfigures the inner corner tile instantaneously while the player turns around it.
 In subsequent sections, we focus on $\Vbox$ and $\Vocc$ to study minimal grid sizes, periodic walks, and the growth rate of $|\ValidWalks{V}{N}{L}|$.
 
-\input{figures/tikz/overlap_consistency}
+\input{../figures/generated/overlap_consistency}

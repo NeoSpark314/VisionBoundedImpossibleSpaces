@@ -1,0 +1,60 @@
+\documentclass[10pt,a4paper]{article}
+
+\input{../shared/preamble}
+\input{../shared/macros}
+\input{../shared/tikz_styles}
+
+\geometry{margin=0.65in}
+
+\title{\vspace{-1.2em}\textbf{Vision-Bounded Impossible Spaces — Quick Reference Cheat Sheet}}
+\author{Synced with \texttt{docs/shared/macros.tex} and \texttt{lean/ImpossibleCrypt/Model.lean}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\vspace{-1.2em}
+
+\section*{1. Core Notation \& Lean 4 Dictionary}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{@{}p{2.3cm}p{5.2cm}p{4.8cm}p{4.1cm}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Formal Meaning} & \textbf{Intuition} & \textbf{Lean 4 Name} \\
+\midrule
+$\Grid{N}{M}$, $\SqGrid{N}$ & $\{0,\dots,N{-}1\}\times\{0,\dots,M{-}1\}$ & Physical $N\times M$ VR room & \texttt{inGrid N M} \\
+$\done{u}{v}$ & $|u_x-v_x| + |u_y-v_y|$ & Manhattan distance (movement) & \texttt{d1 u v} \\
+$\dinf{u}{v}$ & $\max(|u_x-v_x|, |u_y-v_y|)$ & Chebyshev distance (box vision) & \texttt{dinf u v} \\
+$\Bone{u}{r}$, $\Binf{u}{r}$ & $\{p\in \Grid{N}{M} : d(u,p)\le r\}$ & Metric balls inside the room & \texttt{B1}, \texttt{Binf} \\
+$\Walk = (v_0,\dots,v_L)$ & $\done{v_t}{v_{t+1}}=1$, $v_{t+1}\neq v_{t-1}$ & Non-backtracking corridor walk & \texttt{CorridorWalk} \\
+$N_t(\Walk)$ & $\{v_s : |s-t| = 1\}$ & Immediate corridor neighbor(s) & \texttt{isImmediateNeighbor} \\
+$\Vplus(v_t)$ & $\Bone{v_t}{1}$ & 5-tile plus-shape vision ($r=1$) & \texttt{Vplus} \\
+$\Vbox(v_t)$ & $\Binf{v_t}{1}$ & Full $3\times 3$ vision box ($r=1$) & \texttt{Vbox} \\
+$\Vocc(v_t)$ & $\Bone{v_t}{1} \cup \{\text{unblocked diagonals}\}$ & $3\times 3$ box with corner occlusion & \texttt{Vocc} \\
+$I_t$ & Maximal interval $\ni t$ with $v_k\in V_t$ & Contiguous visible step indices & \texttt{inVisibleInterval} \\
+$\LocFloor{t}$ & $\{v_s : s \in I_t\}$ & Visible corridor $\Floor$ tiles at $t$ & \texttt{inLocalFloor} \\
+$C_t$ & $C_t : \Grid{N}{M} \to \States$ & Full grid snapshot at step $t$ & \texttt{ConsistentRealization.C} \\
+$\ValidWalks{V}{N}{L}$ & Anchored $V$-realizable walks in $\SqGrid{N}$ & Set of valid corridors of length $L$ & \texttt{IsRealizable} \\
+\bottomrule
+\end{tabular}
+
+\section*{2. The Three Realizability Axioms (Definition 2.6)}
+\begin{itemize}[leftmargin=1.4em, itemsep=2pt]
+  \item \textbf{(C1) Local Corridor Fidelity:} For all $p \in V_t$, $C_t(p) = \Floor \iff p \in \LocFloor{t}$.
+  \item \textbf{(C2) No Visible Shortcuts (Locally Induced):} For all $i, j \in I_t$ with $|i - j| \ge 2$, $\done{v_i}{v_j} > 1$. (Forbids $2\times 2$ open rooms and shortcuts; allows diagonal corner-touching.)
+  \item \textbf{(C3) Perceptual Consistency (No Popping):} For all $p \in V_t \cap V_{t+1}$, $C_t(p) = C_{t+1}(p)$.
+\end{itemize}
+
+\section*{3. Key Results (Verified \& Active)}
+\begin{itemize}[leftmargin=1.4em, itemsep=3pt]
+  \item \textbf{Visibility Hierarchy:} $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$. \leanref{vplus\_sub\_vocc,\;vocc\_sub\_vbox}
+  \item \textbf{Intrinsic Characterization (Theorem 2.8):} $\Walk$ is $V$-realizable $\iff$ (C2) holds and $\LocFloor{t} \cap V_{t+1} = \LocFloor{t+1} \cap V_t$ for all $t < L$ (equivalently: every tile changing state between $t_1$ and $t_2$ has an \emph{unseen gap} $p \notin V_k$). \leanref{intrinsic\_iff\_realizable}
+  \item \textbf{Degeneracy of $\Vplus$ (Proposition 2.9):} Every corridor walk is $\Vplus$-realizable because $\Bone{v_t}{1}\cap\Bone{v_{t+1}}{1} = \{v_t, v_{t+1}\}$. \leanref{vplus\_always\_realizable}
+  \item \textbf{Observed Small-Grid Behavior under $\Vbox$ \& $\Vocc$ (\texttt{src/search.py}, next to prove):}
+    \begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+      \item $\ValidWalks{\Vbox}{N}{L} = \ValidWalks{\Vocc}{N}{L}$ for all $N, L$ (corner occlusion is redundant at $r = 1$).
+      \item $\SqGrid{2}$: max length $L_{\max} = 2$ (no infinite walk).
+      \item $\SqGrid{3}$: $|\ValidWalks{\Vbox}{3}{L}| = 2$ for all $L \ge 5$ (only the static perimeter $8$-cycle, CW/CCW).
+      \item $\SqGrid{4}$: smallest square grid with genuine dynamic reconfiguration and exponential growth.
+    \end{itemize}
+\end{itemize}
+
+\end{document}

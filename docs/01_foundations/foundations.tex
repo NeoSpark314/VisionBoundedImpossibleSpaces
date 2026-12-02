@@ -1,14 +1,8 @@
 \documentclass[11pt,a4paper]{article}
 
-\usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,amsthm,mathtools}
-\usepackage{enumitem}
-\usepackage{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,calc,patterns}
-\usepackage[hidelinks]{hyperref}
-
-\input{macros}
+\input{../shared/preamble}
+\input{../shared/macros}
+\input{../shared/tikz_styles}
 
 \title{Vision-Bounded Impossible Spaces:\\
 A Mathematical Formalization of Dynamically Reconfiguring Grid Corridors}
@@ -28,6 +22,6 @@ We formalize a discrete mathematical model for \emph{vision-bounded impossible s
 \input{sections/02_model}
 
 \bibliographystyle{plain}
-\bibliography{references}
+\bibliography{../shared/references}
 
 \end{document}

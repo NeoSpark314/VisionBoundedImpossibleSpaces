@@ -1,0 +1,67 @@
+\documentclass[11pt,a4paper]{article}
+
+\input{../shared/preamble}
+\input{../shared/macros}
+\input{../shared/tikz_styles}
+
+\title{Vision-Bounded Impossible Spaces:\\
+Learning Workbook \& Exercises}
+\author{Companion to Paper 1 (\texttt{foundations.pdf})}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\noindent This workbook collects short, progressive exercises designed to build intuition for our formal model, mathematical proof techniques, and Lean~4 verification.
+Try each exercise before checking the hints in Appendix~\ref{sec:hints}.
+
+\section{Exercises on Section 2 (Basic Model, $r = 1$)}
+
+\begin{exercise}[Hand-Tracing $I_t$ and $\LocFloor{t}$ — Warm-Up]
+Consider the anchored walk $\Walk = \bigl((0,0), (1,0), (2,0), (2,1), (1,1)\bigr)$ of length $L = 4$ in $\SqGrid{3}$ under $\Vbox$.
+\begin{enumerate}[label=(\alph*)]
+  \item Compute $V_t = \Vbox(v_t)$, the visible interval $I_t$, and the local floor set $\LocFloor{t}$ for $t = 0, 1, 2$.
+  \item Does $\Walk$ satisfy~(C2)? Does it satisfy Eq.~(1) from Theorem~2.8 ($\LocFloor{t}\cap V_{t+1} = \LocFloor{t+1}\cap V_t$)?
+  \item What happens if we truncate $\Walk$ to length $L = 3$ (dropping $v_4 = (1,1)$)?
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}[Maximum Walk Length on $\SqGrid{2}$ — Short Proof]
+Prove that under $\Vbox$, no anchored corridor walk of length $L = 3$ exists in $\SqGrid{2}$, i.e., $\ValidWalks{\Vbox}{2}{3} = \emptyset$.
+\emph{(Hint: By symmetry, $v_1$ must be $(1,0)$ or $(0,1)$. Trace the only non-backtracking continuations!)}
+\end{exercise}
+
+\begin{exercise}[Why Corner Occlusion Is Redundant at $r = 1$ — Proof Practice]
+Suppose $\Walk = (v_0, \dots, v_L)$ is a corridor walk in $\Grid{N}{M}$, and let $p \in \Vbox(v_t) \setminus \Vocc(v_t)$ be a corner tile occluded at step $t$.
+\begin{enumerate}[label=(\alph*)]
+  \item Show that $\dinf{v_{t+1}}{p} = 2$ whenever $t < L$, and $\dinf{v_{t-1}}{p} = 2$ whenever $t > 0$.
+  \item Conclude that $\Vbox(v_t) \cap \Vbox(v_{t+1}) = \Vocc(v_t) \cap \Vocc(v_{t+1})$ for every $0 \le t < L$.
+  \item Explain why $p$ can never belong to $\LocFloor{t}$ under $\Vbox$ if~(C2) holds.
+\end{enumerate}
+\end{exercise}
+
+\begin{exercise}[Minimal Self-Crossing Walk — Exploration]
+In Figure~2 of \texttt{foundations.pdf}, we saw a $\Vbox$-realizable walk of length $L = 11$ in $\SqGrid{4}$ that crosses tile $(1,0)$ in two perpendicular directions.
+Can you construct a shorter $\Vbox$-realizable walk in $\SqGrid{4}$ (or $\SqGrid{5}$) that visits some physical tile $p^\star$ twice with two different local corridor shapes?
+Verify your candidate using \texttt{python src/model.py}.
+\end{exercise}
+
+\begin{exercise}[Lean 4 Reading \& Proof Practice]
+Open \texttt{lean/ImpossibleCrypt/Model.lean} and inspect \texttt{b1\_inter\_adjacent} and \texttt{intrinsic\_iff\_realizable}.
+\begin{enumerate}[label=(\alph*)]
+  \item Why does the backward direction of \texttt{intrinsic\_iff\_realizable} use the keyword \texttt{classical}?
+  \item Try stating (and proving, using \texttt{omega}) the symmetry lemma \texttt{dinf\_symm (u v : Tile) : dinf u v = dinf v u}.
+\end{enumerate}
+\end{exercise}
+
+\appendix
+\section{Hints}\label{sec:hints}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Exercise 1.1:} At $t = 1$ ($v_1 = (1,0)$), notice that $v_4 = (1,1)$ lies inside $\Vbox(v_1)$, so $I_1 = \{0,1,2,3,4\}$. Check $\done{v_1}{v_4}$!
+  \item \textbf{Exercise 1.2:} From $v_0 = (0,0) \to v_1 = (1,0)$, the only non-backtracking next step inside $\SqGrid{2}$ is $v_2 = (1,1)$, and then $v_3 = (0,1)$. All four tiles lie in $\Vbox(v_0)$, giving $\done{v_0}{v_3} = 1$, which violates~(C2).
+  \item \textbf{Exercise 1.3:} Write $p = v_t + (\sigma_x, \sigma_y)$ with $\sigma_x, \sigma_y \in \{-1, +1\}$. Since $p$ is occluded, neither $v_t + (\sigma_x, 0)$ nor $v_t + (0, \sigma_y)$ is in $N_t(\Walk)$, so $v_{t\pm 1}$ must be $v_t + (-\sigma_x, 0)$ or $v_t + (0, -\sigma_y)$. In either case, one coordinate differs from $p$ by $|-\sigma - \sigma| = 2$.
+  \item \textbf{Exercise 1.5(a):} Because the visibility predicate \texttt{V : Fin (L+1) -> Tile -> Prop} is completely general (not assumed decidable), splitting on \texttt{if inLocalFloor ... then Floor else Wall} uses classical decidability.
+\end{itemize}
+
+\end{document}
