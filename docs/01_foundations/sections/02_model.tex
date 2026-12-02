@@ -99,7 +99,7 @@ Figure~\ref{fig:reconfig-filmstrip} illustrates a concrete $\Vbox$-realizable wa
 \input{../figures/generated/reconfig_filmstrip}
 
 \begin{remark}[Why Diagonal Touching Is Allowed]
-Axiom~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
+Condition~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
 It deliberately permits diagonal touching ($\done{v_i}{v_j} = 2, \dinf{v_i}{v_j} = 1$).
 Under $\Vocc$, a diagonally touching corridor segment behind two solid walls is occluded and therefore invisible; under $\Vbox$, that same tile lies inside $V_t$ and is subject to~(C1) and~(C3).
 Comparing $\ValidWalks{\Vbox}{N}{L}$ and $\ValidWalks{\Vocc}{N}{L}$ will let us quantify the exact geometric impact of allowing diagonal corner-touching.

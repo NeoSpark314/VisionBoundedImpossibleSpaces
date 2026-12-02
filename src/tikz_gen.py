@@ -2,7 +2,7 @@
 
 Every generated figure verifies its input walk via `check_walk` and computes
 V_t, I_t, and F_t(gamma) automatically, preventing manual coordinate or
-coloring mistakes. All emitted TikZ relies on the shared `ic/*` styles in
+coloring mistakes. All emitted TikZ relies on the shared `grid/*` styles in
 `docs/shared/tikz_styles.tex`.
 """
 
@@ -96,35 +96,35 @@ def render_visibility_comparison(
         lines.append(f"\\begin{{scope}}[xshift={idx * spacing:.2f}cm]")
         for gx in range(n):
             for gy in range(m):
-                style = "ic/floor" if (gx, gy) in floors else "ic/wall"
+                style = "grid/floor" if (gx, gy) in floors else "grid/wall"
                 lines.append(f"  \\filldraw[{style}] ({gx},{gy}) rectangle ({gx+1},{gy+1});")
         for gx, gy in sorted(vis_t):
             lines.append(
-                f"  \\draw[ic/vis] ({gx+0.07:.2f},{gy+0.07:.2f}) rectangle ({gx+0.93:.2f},{gy+0.93:.2f});"
+                f"  \\draw[grid/vis] ({gx+0.07:.2f},{gy+0.07:.2f}) rectangle ({gx+0.93:.2f},{gy+0.93:.2f});"
             )
         for gx, gy in sorted(occluded):
             lines.append(
-                f"  \\draw[ic/occ] ({gx+0.07:.2f},{gy+0.07:.2f}) rectangle ({gx+0.93:.2f},{gy+0.93:.2f});"
+                f"  \\draw[grid/occ] ({gx+0.07:.2f},{gy+0.07:.2f}) rectangle ({gx+0.93:.2f},{gy+0.93:.2f});"
             )
         local_seq = [walk[s] for s in range(lo, hi + 1)]
-        lines.append(f"  \\draw[ic/path] {_path_polyline(local_seq, 0.22)};")
+        lines.append(f"  \\draw[grid/path] {_path_polyline(local_seq, 0.22)};")
         vx, vy = walk[t]
-        lines.append(f"  \\node[ic/player] at ({vx+0.5:.2f},{vy+0.5:.2f}) {{}};")
+        lines.append(f"  \\node[grid/player] at ({vx+0.5:.2f},{vy+0.5:.2f}) {{}};")
         lines.append(f"  \\node[below] at ({n/2:.2f},-0.25) {{{subcap}}};")
         lines.append(r"\end{scope}")
 
     # Compact legend centered below panels
     lines += [
         r"\begin{scope}[yshift=-1.45cm, xshift=1.0cm]",
-        r"  \filldraw[ic/floor] (0,0) rectangle (0.42,0.42);",
+        r"  \filldraw[grid/floor] (0,0) rectangle (0.42,0.42);",
         r"  \node[right] at (0.5,0.21) {$\Floor$};",
-        r"  \filldraw[ic/wall] (2.1,0) rectangle (2.52,0.42);",
+        r"  \filldraw[grid/wall] (2.1,0) rectangle (2.52,0.42);",
         r"  \node[right] at (2.6,0.21) {$\Wall$};",
-        r"  \filldraw[ic/floor] (4.1,0) rectangle (4.52,0.42);",
-        r"  \draw[ic/vis] (4.14,0.04) rectangle (4.48,0.38);",
+        r"  \filldraw[grid/floor] (4.1,0) rectangle (4.52,0.42);",
+        r"  \draw[grid/vis] (4.14,0.04) rectangle (4.48,0.38);",
         r"  \node[right] at (4.6,0.21) {Visible ($p \in V_t$)};",
-        r"  \filldraw[ic/wall] (8.1,0) rectangle (8.52,0.42);",
-        r"  \draw[ic/occ] (8.14,0.04) rectangle (8.48,0.38);",
+        r"  \filldraw[grid/wall] (8.1,0) rectangle (8.52,0.42);",
+        r"  \draw[grid/occ] (8.14,0.04) rectangle (8.48,0.38);",
         r"  \node[right] at (8.6,0.21) {Occluded};",
         r"\end{scope}",
         r"\end{tikzpicture}",
@@ -169,28 +169,28 @@ def render_filmstrip(
             for gy in range(m):
                 p = (gx, gy)
                 if p not in vis_t:
-                    style = "ic/fog"
+                    style = "grid/fog"
                 elif p in floors:
-                    style = "ic/floor"
+                    style = "grid/floor"
                 else:
-                    style = "ic/wall"
+                    style = "grid/wall"
                 lines.append(f"  \\filldraw[{style}] ({gx},{gy}) rectangle ({gx+1},{gy+1});")
 
         # Past trail up to lo
         if lo > 0:
             trail_pts = " -- ".join(f"({x+0.5:.2f},{y+0.5:.2f})" for x, y in walk[: lo + 1])
-            lines.append(f"  \\draw[ic/trail] {trail_pts};")
+            lines.append(f"  \\draw[grid/trail] {trail_pts};")
 
         # Outer boundary of V_t
         for (x0, y0), (x1, y1) in _boundary_segments(vis_t, inset=0.05):
-            lines.append(f"  \\draw[ic/vis] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
+            lines.append(f"  \\draw[grid/vis] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
 
         # Highlighted revisited tile
         if highlight_tile is not None:
             hx, hy = highlight_tile
             if highlight_tile not in vis_t:
                 lines.append(
-                    f"  \\draw[ic/revisit] ({hx+0.06:.2f},{hy+0.06:.2f}) rectangle ({hx+0.94:.2f},{hy+0.94:.2f});"
+                    f"  \\draw[grid/revisit] ({hx+0.06:.2f},{hy+0.06:.2f}) rectangle ({hx+0.94:.2f},{hy+0.94:.2f});"
                 )
             lines.append(
                 f"  \\node[orange!85!black, anchor=north east] at ({hx+0.96:.2f},{hy+0.96:.2f}) {{{highlight_label}}};"
@@ -200,9 +200,9 @@ def render_filmstrip(
         local_seq = [walk[s] for s in range(lo, hi + 1)]
         if len(local_seq) >= 2:
             trim = 0.0 if t == len(walk) - 1 else 0.25
-            lines.append(f"  \\draw[ic/path] {_path_polyline(local_seq, trim)};")
+            lines.append(f"  \\draw[grid/path] {_path_polyline(local_seq, trim)};")
         vx, vy = walk[t]
-        lines.append(f"  \\node[ic/player] at ({vx+0.5:.2f},{vy+0.5:.2f}) {{}};")
+        lines.append(f"  \\node[grid/player] at ({vx+0.5:.2f},{vy+0.5:.2f}) {{}};")
         lines.append(
             f"  \\node[below] at ({n/2:.2f},-0.25) {{({letters[idx]}) $t={t}$, $v_{{{t}}}=({vx},{vy})$}};"
         )
@@ -211,13 +211,13 @@ def render_filmstrip(
     # Auto-spaced legend
     lines += [
         r"\begin{scope}[yshift=-1.55cm, xshift=0.3cm]",
-        r"  \filldraw[ic/floor] (0,0) rectangle (0.48,0.48);",
+        r"  \filldraw[grid/floor] (0,0) rectangle (0.48,0.48);",
         r"  \node[right] at (0.58,0.24) {$\Floor$ (visible)};",
-        r"  \filldraw[ic/wall] (4.8,0) rectangle (5.28,0.48);",
+        r"  \filldraw[grid/wall] (4.8,0) rectangle (5.28,0.48);",
         r"  \node[right] at (5.38,0.24) {$\Wall$ (visible)};",
-        r"  \filldraw[ic/fog] (9.5,0) rectangle (9.98,0.48);",
+        r"  \filldraw[grid/fog] (9.5,0) rectangle (9.98,0.48);",
         r"  \node[right] at (10.08,0.24) {Outside $V_t$ (fog)};",
-        r"  \draw[ic/vis] (14.6,0.02) rectangle (15.08,0.46);",
+        r"  \draw[grid/vis] (14.6,0.02) rectangle (15.08,0.46);",
         r"  \node[right] at (15.18,0.24) {Boundary of $V_t$};",
         r"\end{scope}",
         r"\end{tikzpicture}",
@@ -262,26 +262,26 @@ def render_overlap_comparison(
         lines.append(f"\\begin{{scope}}[xshift={idx * spacing:.2f}cm]")
         for gx in range(n):
             for gy in range(m):
-                style = "ic/floor" if (gx, gy) in walk_set else "ic/wall"
+                style = "grid/floor" if (gx, gy) in walk_set else "grid/wall"
                 lines.append(f"  \\filldraw[{style}] ({gx},{gy}) rectangle ({gx+1},{gy+1});")
         for gx, gy in sorted(ov):
             lines.append(
-                f"  \\fill[ic/overlap, opacity=0.45] ({gx},{gy}) rectangle ({gx+1},{gy+1});"
+                f"  \\fill[grid/overlap, opacity=0.45] ({gx},{gy}) rectangle ({gx+1},{gy+1});"
             )
         for (x0, y0), (x1, y1) in _boundary_segments(v0, inset=0.06):
-            lines.append(f"  \\draw[ic/vis] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
+            lines.append(f"  \\draw[grid/vis] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
         for (x0, y0), (x1, y1) in _boundary_segments(v1, inset=0.06):
-            lines.append(f"  \\draw[ic/visnext] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
+            lines.append(f"  \\draw[grid/visnext] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
 
-        lines.append(f"  \\draw[ic/path] {_path_polyline(walk, 0.25)};")
+        lines.append(f"  \\draw[grid/path] {_path_polyline(walk, 0.25)};")
         vx0, vy0 = walk[t]
         vx1, vy1 = walk[t + 1]
         lines.append(
-            f"  \\node[ic/player, label={{[blue!80!black, font=\\scriptsize, yshift=1pt]below:$v_t$}}] "
+            f"  \\node[grid/player, label={{[blue!80!black, font=\\scriptsize, yshift=1pt]below:$v_t$}}] "
             f"at ({vx0+0.5:.2f},{vy0+0.5:.2f}) {{}};"
         )
         lines.append(
-            f"  \\node[ic/playernext, label={{[green!55!black, font=\\scriptsize, yshift=1pt]below:$v_{{t+1}}$}}] "
+            f"  \\node[grid/playernext, label={{[green!55!black, font=\\scriptsize, yshift=1pt]below:$v_{{t+1}}$}}] "
             f"at ({vx1+0.5:.2f},{vy1+0.5:.2f}) {{}};"
         )
         lines.append(f"  \\node[below] at ({n/2:.2f},-0.35) {{{subcap}}};")
@@ -289,11 +289,11 @@ def render_overlap_comparison(
 
     lines += [
         r"\begin{scope}[yshift=-1.45cm, xshift=-0.3cm]",
-        r"  \draw[ic/vis] (0,0.2) -- (0.65,0.2);",
+        r"  \draw[grid/vis] (0,0.2) -- (0.65,0.2);",
         r"  \node[right] at (0.72,0.2) {Boundary of $V_t$};",
-        r"  \draw[ic/visnext] (4.3,0.2) -- (4.95,0.2);",
+        r"  \draw[grid/visnext] (4.3,0.2) -- (4.95,0.2);",
         r"  \node[right] at (5.02,0.2) {Boundary of $V_{t+1}$};",
-        r"  \fill[ic/overlap, opacity=0.55] (9.1,0.0) rectangle (9.55,0.42);",
+        r"  \fill[grid/overlap, opacity=0.55] (9.1,0.0) rectangle (9.55,0.42);",
         r"  \draw[black!60, thin] (9.1,0.0) rectangle (9.55,0.42);",
         r"  \node[right] at (9.65,0.21) {Overlap $V_t \cap V_{t+1}$ (must not change)};",
         r"\end{scope}",

@@ -1,4 +1,4 @@
-"""Exact Python mirror of Section 2 (paper/sections/02_model.tex & lean/ImpossibleCrypt/Model.lean).
+"""Exact Python mirror of Section 2 (docs/01_foundations/sections/02_model.tex & lean/VisionSpaces/Model.lean).
 
 Provides:
 - Grid metrics d1, dinf and bounds checks

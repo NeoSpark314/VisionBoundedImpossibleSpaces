@@ -1,6 +1,6 @@
-name = "ImpossibleCrypt"
+name = "VisionSpaces"
 version = "0.1.0"
-defaultTargets = ["ImpossibleCrypt"]
+defaultTargets = ["VisionSpaces"]
 
 [[lean_lib]]
-name = "ImpossibleCrypt"
+name = "VisionSpaces"

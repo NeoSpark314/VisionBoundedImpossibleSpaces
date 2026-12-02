@@ -1,7 +1,7 @@
 /-!
 # Vision-Bounded Impossible Spaces — Section 2 Formalization (v1: Single Corridor, r = 1)
 
-This module mirrors Section 2 (`paper/sections/02_model.tex`) 1-to-1:
+This module mirrors Section 2 (`docs/01_foundations/sections/02_model.tex`) 1-to-1:
 - Definition 2.1: Physical grid `inGrid`, Manhattan metric `d1`, Chebyshev metric `dinf`, balls `B1`, `Binf`.
 - Definition 2.2: Non-backtracking corridor walk `CorridorWalk`.
 - Definition 2.4: Radius-1 visibility models `Vplus`, `Vbox`, `Vocc`.
@@ -11,7 +11,7 @@ This module mirrors Section 2 (`paper/sections/02_model.tex`) 1-to-1:
 - Proposition 2.9: `vplus_always_realizable`.
 -/
 
-namespace ImpossibleCrypt
+namespace VisionSpaces
 
 /-! ## 2.1 Physical Grid and Metrics -/
 
@@ -136,7 +136,7 @@ def inLocalFloor {N M L : Nat} (γ : CorridorWalk N M L)
     (V : Fin (L + 1) → Tile → Prop) (t : Fin (L + 1)) (p : Tile) : Prop :=
   ∃ s : Fin (L + 1), inVisibleInterval γ V t s ∧ γ.v s = p
 
-/-- Corresponds to Axiom (C2): No Visible Shortcuts (Locally Induced). -/
+/-- Corresponds to Condition (C2): No Visible Shortcuts (Locally Induced). -/
 def LocallyInduced {N M L : Nat} (γ : CorridorWalk N M L)
     (V : Fin (L + 1) → Tile → Prop) : Prop :=
   ∀ t i j : Fin (L + 1),
@@ -331,4 +331,4 @@ theorem vplus_always_realizable {N M L : Nat} (γ : CorridorWalk N M L) :
     · exact ⟨fun _ => hprev, fun _ => hself ⟨t, by omega⟩⟩
     · exact ⟨fun _ => hself ⟨t + 1, by omega⟩, fun _ => hnext⟩
 
-end ImpossibleCrypt
+end VisionSpaces

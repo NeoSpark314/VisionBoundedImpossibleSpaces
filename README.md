@@ -17,7 +17,7 @@ FormalizeImpossibleCrypt/
 │   ├── cheatsheet/             # Quick-reference notation & theorem sheet
 │   └── workbook/               # Learning exercises (exercises.tex) & separate hints (exercise_hints.tex)
 ├── src/                        # Python verifier, search scripts, and TikZ/SVG generators
-├── lean/                       # Lean 4 formalization (ImpossibleCrypt)
+├── lean/                       # Lean 4 formalization (VisionSpaces)
 ├── notes/                      # Informal scratchpads and conjecture log
 └── stuff/                      # Early prototype code (historical reference)
 ```

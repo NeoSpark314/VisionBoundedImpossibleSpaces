@@ -7,7 +7,7 @@
 \geometry{margin=0.65in}
 
 \title{\vspace{-1.2em}\textbf{Vision-Bounded Impossible Spaces — Quick Reference Cheat Sheet}}
-\author{Synced with \texttt{docs/shared/macros.tex} and \texttt{lean/ImpossibleCrypt/Model.lean}}
+\author{Synced with \texttt{docs/shared/macros.tex} and \texttt{lean/VisionSpaces/Model.lean}}
 \date{\today}
 
 \begin{document}
@@ -36,7 +36,7 @@ $\ValidWalks{V}{N}{L}$ & Anchored $V$-realizable walks in $\SqGrid{N}$ & Set of 
 \bottomrule
 \end{tabular}
 
-\section*{2. The Three Realizability Axioms (Definition 2.6)}
+\section*{2. The Three Realizability Conditions (Definition 2.6)}
 \begin{itemize}[leftmargin=1.4em, itemsep=2pt]
   \item \textbf{(C1) Local Corridor Fidelity:} For all $p \in V_t$, $C_t(p) = \Floor \iff p \in \LocFloor{t}$.
   \item \textbf{(C2) No Visible Shortcuts (Locally Induced):} For all $i, j \in I_t$ with $|i - j| \ge 2$, $\done{v_i}{v_j} > 1$. (Forbids $2\times 2$ open rooms and shortcuts; allows diagonal corner-touching.)
