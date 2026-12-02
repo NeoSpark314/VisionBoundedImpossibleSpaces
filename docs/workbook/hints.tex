@@ -1,0 +1,48 @@
+\documentclass[11pt,a4paper]{article}
+
+\input{../shared/preamble}
+\input{../shared/macros}
+\input{../shared/tikz_styles}
+
+\title{Vision-Bounded Impossible Spaces:\\
+Learning Workbook — Hints \& Solutions}
+\author{Companion to \texttt{exercises.pdf}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\noindent \emph{Spoiler warning:} This document contains hints for \texttt{exercises.pdf}. Try the exercises first before consulting the hints below.
+
+\section{Hints for Section 2 Exercises}
+
+\begin{itemize}[leftmargin=1.5em, itemsep=6pt]
+  \item \textbf{Exercise 1.1:}
+    At $t = 1$ ($v_1 = (1,0)$), the $3\times 3$ box $\Vbox(v_1)$ contains $(1,1) = v_4$ as well as $v_0, v_1, v_2, v_3$, so $I_1 = \{0,1,2,3,4\}$.
+    Check $\done{v_1}{v_4} = \done{(1,0)}{(1,1)} = 1$, which violates~(C2)!
+    When truncated to $L = 3$, $I_t = \{0,1,2,3\}$ has no non-consecutive orthogonally adjacent pair, so both~(C2) and Eq.~(1) hold.
+
+  \item \textbf{Exercise 1.2:}
+    By symmetry of $\SqGrid{2}$, assume $v_1 = (1,0)$ (the case $v_1 = (0,1)$ is identical).
+    Inside $\SqGrid{2}$, the only non-backtracking step from $(1,0)$ is $v_2 = (1,1)$, and from $(1,1)$ the only non-backtracking step is $v_3 = (0,1)$.
+    Since $\Vbox(v_0) = \SqGrid{2}$, all four tiles lie in $I_0 = \{0,1,2,3\}$, yet $\done{v_0}{v_3} = 1$, violating~(C2).
+
+  \item \textbf{Exercise 1.3:}
+    Write $p = v_t + (\sigma_x, \sigma_y)$ with $\sigma_x, \sigma_y \in \{-1, +1\}$.
+    Since $p$ is occluded at step $t$, neither shared orthogonal neighbor $v_t + (\sigma_x, 0)$ nor $v_t + (0, \sigma_y)$ belongs to $N_t(\Walk)$.
+    Therefore $v_{t-1}$ and $v_{t+1}$ must lie in $\{v_t + (-\sigma_x, 0),\, v_t + (0, -\sigma_y)\}$.
+    In either case, one coordinate differs from $p$ by $|-\sigma - \sigma| = 2$, so $\dinf{v_{t\pm 1}}{p} = 2 > 1$.
+    Hence $p \notin \Vbox(v_{t\pm 1})$, giving $\Vbox(v_t)\cap\Vbox(v_{t+1}) = \Vocc(v_t)\cap\Vocc(v_{t+1})$.
+    For~(c), any path inside $\Vbox(v_t)$ from $v_t$ to $p$ must pass through $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$ at some index $i$ with $|i - t| \ge 2$, which would satisfy $\done{v_t}{v_i} = 1$, violating~(C2).
+
+  \item \textbf{Exercise 1.4:}
+    Try running \texttt{python src/search.py} or modifying \texttt{find\_shortest\_reconfiguring\_walk} to check whether length $10$ or $11$ is the true minimum for a perpendicular self-crossing on $\SqGrid{4}$.
+
+  \item \textbf{Exercise 1.5:}
+    \begin{enumerate}[label=(\alph*)]
+      \item Because \texttt{V : Fin (L + 1) -> Tile -> Prop} is an arbitrary predicate (not assumed decidable), writing \texttt{if inLocalFloor ... then Floor else Wall} requires classical decidability (\texttt{classical}).
+      \item Look at \texttt{d1\_symm} in \texttt{Model.lean}: \texttt{unfold dinf; omega} proves \texttt{dinf\_symm} in two lines!
+    \end{enumerate}
+\end{itemize}
+
+\end{document}

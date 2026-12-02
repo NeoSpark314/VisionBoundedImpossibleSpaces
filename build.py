@@ -1,0 +1,130 @@
+"""Unified build runner for Vision-Bounded Impossible Spaces.
+
+Targets:
+  python build.py all        # figures -> docs -> lean -> test (default)
+  python build.py figures    # regenerate TikZ & SVG figures via src/build_figures.py
+  python build.py docs       # compile all LaTeX documents and copy PDFs to out/
+  python build.py lean       # verify Lean 4 proofs via lake build
+  python build.py test       # run Python verifier self-tests
+  python build.py clean      # remove LaTeX auxiliary files and out/
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+OUT_DIR = ROOT / "out"
+
+# Ordered list of (source .tex relative to ROOT, output PDF filename in out/)
+DOC_TARGETS: list[tuple[Path, str]] = [
+    (Path("docs/01_foundations/foundations.tex"), "foundations.pdf"),
+    (Path("docs/cheatsheet/cheatsheet.tex"), "cheatsheet.pdf"),
+    (Path("docs/workbook/exercises.tex"), "exercises.pdf"),
+    (Path("docs/workbook/hints.tex"), "hints.pdf"),
+]
+
+AUX_EXTS = {
+    ".aux", ".bbl", ".blg", ".fdb_latexmk", ".fls", ".log", ".out", ".synctex.gz", ".toc"
+}
+
+
+def find_tool(name: str, fallback_dirs: list[Path]) -> str:
+    found = shutil.which(name)
+    if found:
+        return found
+    for d in fallback_dirs:
+        cand = d / (f"{name}.exe" if os.name == "nt" else name)
+        if cand.exists():
+            return str(cand)
+    raise FileNotFoundError(
+        f"Could not find '{name}' on PATH or in standard install locations."
+    )
+
+
+def run_step(cmd: list[str], cwd: Path = ROOT, label: str = "") -> None:
+    if label:
+        print(f"\n==> {label}")
+    print("   ", " ".join(cmd))
+    res = subprocess.run(cmd, cwd=cwd)
+    if res.returncode != 0:
+        sys.exit(res.returncode)
+
+
+def build_figures() -> None:
+    run_step([sys.executable, "src/build_figures.py"], label="Generating TikZ & SVG figures")
+
+
+def build_docs() -> None:
+    latexmk = find_tool(
+        "latexmk",
+        [Path.home() / "AppData/Local/Programs/MiKTeX/miktex/bin/x64"],
+    )
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for tex_rel, pdf_name in DOC_TARGETS:
+        tex_path = ROOT / tex_rel
+        run_step(
+            [latexmk, "-cd", "-pdf", "-interaction=nonstopmode", str(tex_path)],
+            label=f"Compiling {tex_rel.as_posix()}",
+        )
+        built_pdf = tex_path.with_suffix(".pdf")
+        dest_pdf = OUT_DIR / pdf_name
+        shutil.copy2(built_pdf, dest_pdf)
+        print(f"    -> copied to out/{pdf_name}")
+
+
+def build_lean() -> None:
+    lake = find_tool("lake", [Path.home() / ".elan/bin"])
+    run_step([lake, "-d", "lean", "build"], label="Verifying Lean 4 formalization")
+
+
+def build_test() -> None:
+    run_step([sys.executable, "src/model.py"], label="Running Python model self-tests")
+
+
+def clean() -> None:
+    print("\n==> Cleaning LaTeX build artifacts and out/")
+    removed = 0
+    for tex_rel, _ in DOC_TARGETS:
+        folder = (ROOT / tex_rel).parent
+        for item in folder.iterdir():
+            if item.is_file() and (item.suffix in AUX_EXTS or item.suffix == ".pdf"):
+                item.unlink()
+                removed += 1
+    if OUT_DIR.exists():
+        shutil.rmtree(OUT_DIR)
+        print("    removed out/")
+    print(f"    removed {removed} LaTeX artifact file(s)")
+
+
+def main() -> None:
+    targets = sys.argv[1:] or ["all"]
+    for t in targets:
+        if t == "all":
+            build_figures()
+            build_docs()
+            build_lean()
+            build_test()
+        elif t == "figures":
+            build_figures()
+        elif t == "docs":
+            build_docs()
+        elif t == "lean":
+            build_lean()
+        elif t == "test":
+            build_test()
+        elif t == "clean":
+            clean()
+        else:
+            print(f"Unknown target: {t}")
+            print("Valid targets: all, figures, docs, lean, test, clean")
+            sys.exit(2)
+    print("\nAll requested targets completed successfully.")
+
+
+if __name__ == "__main__":
+    main()

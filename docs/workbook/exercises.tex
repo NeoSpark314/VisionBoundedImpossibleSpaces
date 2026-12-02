@@ -5,7 +5,7 @@
 \input{../shared/tikz_styles}
 
 \title{Vision-Bounded Impossible Spaces:\\
-Learning Workbook \& Exercises}
+Learning Workbook — Exercises}
 \author{Companion to Paper 1 (\texttt{foundations.pdf})}
 \date{\today}
 
@@ -13,7 +13,7 @@ Learning Workbook \& Exercises}
 \maketitle
 
 \noindent This workbook collects short, progressive exercises designed to build intuition for our formal model, mathematical proof techniques, and Lean~4 verification.
-Try each exercise before checking the hints in Appendix~\ref{sec:hints}.
+Hints are kept in a separate companion document (\texttt{hints.pdf}) so you can work through each problem without accidentally peeking.
 
 \section{Exercises on Section 2 (Basic Model, $r = 1$)}
 
@@ -28,7 +28,6 @@ Consider the anchored walk $\Walk = \bigl((0,0), (1,0), (2,0), (2,1), (1,1)\bigr
 
 \begin{exercise}[Maximum Walk Length on $\SqGrid{2}$ — Short Proof]
 Prove that under $\Vbox$, no anchored corridor walk of length $L = 3$ exists in $\SqGrid{2}$, i.e., $\ValidWalks{\Vbox}{2}{3} = \emptyset$.
-\emph{(Hint: By symmetry, $v_1$ must be $(1,0)$ or $(0,1)$. Trace the only non-backtracking continuations!)}
 \end{exercise}
 
 \begin{exercise}[Why Corner Occlusion Is Redundant at $r = 1$ — Proof Practice]
@@ -53,15 +52,5 @@ Open \texttt{lean/ImpossibleCrypt/Model.lean} and inspect \texttt{b1\_inter\_adj
   \item Try stating (and proving, using \texttt{omega}) the symmetry lemma \texttt{dinf\_symm (u v : Tile) : dinf u v = dinf v u}.
 \end{enumerate}
 \end{exercise}
-
-\appendix
-\section{Hints}\label{sec:hints}
-
-\begin{itemize}[leftmargin=1.5em]
-  \item \textbf{Exercise 1.1:} At $t = 1$ ($v_1 = (1,0)$), notice that $v_4 = (1,1)$ lies inside $\Vbox(v_1)$, so $I_1 = \{0,1,2,3,4\}$. Check $\done{v_1}{v_4}$!
-  \item \textbf{Exercise 1.2:} From $v_0 = (0,0) \to v_1 = (1,0)$, the only non-backtracking next step inside $\SqGrid{2}$ is $v_2 = (1,1)$, and then $v_3 = (0,1)$. All four tiles lie in $\Vbox(v_0)$, giving $\done{v_0}{v_3} = 1$, which violates~(C2).
-  \item \textbf{Exercise 1.3:} Write $p = v_t + (\sigma_x, \sigma_y)$ with $\sigma_x, \sigma_y \in \{-1, +1\}$. Since $p$ is occluded, neither $v_t + (\sigma_x, 0)$ nor $v_t + (0, \sigma_y)$ is in $N_t(\Walk)$, so $v_{t\pm 1}$ must be $v_t + (-\sigma_x, 0)$ or $v_t + (0, -\sigma_y)$. In either case, one coordinate differs from $p$ by $|-\sigma - \sigma| = 2$.
-  \item \textbf{Exercise 1.5(a):} Because the visibility predicate \texttt{V : Fin (L+1) -> Tile -> Prop} is completely general (not assumed decidable), splitting on \texttt{if inLocalFloor ... then Floor else Wall} uses classical decidability.
-\end{itemize}
 
 \end{document}

@@ -9,6 +9,7 @@
 *.synctex.gz
 *.toc
 docs/*/*.pdf
+out/
 
 # Python
 __pycache__/
