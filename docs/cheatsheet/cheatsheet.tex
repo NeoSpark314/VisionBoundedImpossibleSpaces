@@ -4,18 +4,18 @@
 \input{../shared/macros}
 \input{../shared/tikz_styles}
 
-\geometry{margin=0.65in}
+\geometry{margin=0.58in}
 
-\title{\vspace{-1.2em}\textbf{Vision-Bounded Impossible Spaces — Quick Reference Cheat Sheet}}
+\title{\vspace{-1.4em}\textbf{Vision-Bounded Impossible Spaces — Quick Reference Cheat Sheet}}
 \author{Synced with \texttt{docs/shared/macros.tex} and \texttt{lean/VisionSpaces/Model.lean}}
 \date{\today}
 
 \begin{document}
 \maketitle
-\vspace{-1.2em}
+\vspace{-1.4em}
 
 \section*{1. Core Notation \& Lean 4 Dictionary}
-\renewcommand{\arraystretch}{1.22}
+\renewcommand{\arraystretch}{1.12}
 \begin{tabular}{@{}p{2.3cm}p{5.2cm}p{4.8cm}p{4.1cm}@{}}
 \toprule
 \textbf{Symbol} & \textbf{Formal Meaning} & \textbf{Intuition} & \textbf{Lean 4 Name} \\
@@ -29,6 +29,7 @@ $N_t(\Walk)$ & $\{v_s : |s-t| = 1\}$ & Immediate corridor neighbor(s) & \texttt{
 $\Vplus(v_t)$ & $\Bone{v_t}{1}$ & 5-tile plus-shape vision ($r=1$) & \texttt{Vplus} \\
 $\Vbox(v_t)$ & $\Binf{v_t}{1}$ & Full $3\times 3$ vision box ($r=1$) & \texttt{Vbox} \\
 $\Vocc(v_t)$ & $\Bone{v_t}{1} \cup \{\text{unblocked diagonals}\}$ & $3\times 3$ box with corner occlusion & \texttt{Vocc} \\
+$V_t$ & Chosen $V \in \{\Vplus, \Vbox, \Vocc\}$ at $t$ & Shorthand for visible tiles at step $t$ & \texttt{V t} \\
 $I_t$ & Maximal interval $\ni t$ with $v_k\in V_t$ & Contiguous visible step indices & \texttt{inVisibleInterval} \\
 $\LocFloor{t}$ & $\{v_s : s \in I_t\}$ & Visible corridor $\Floor$ tiles at $t$ & \texttt{inLocalFloor} \\
 $C_t$ & $C_t : \Grid{N}{M} \to \States$ & Full grid snapshot at step $t$ & \texttt{ConsistentRealization.C} \\

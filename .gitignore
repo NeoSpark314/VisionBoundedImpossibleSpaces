@@ -18,3 +18,7 @@ __pycache__/
 
 # Lean 4
 lean/.lake/
+
+# Web (future Vite app)
+web/node_modules/
+web/dist/

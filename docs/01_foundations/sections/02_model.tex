@@ -58,6 +58,7 @@ We consider three visibility sets $V_t \subseteq \Grid{N}{M}$:
 
 Note that $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$.
 Moreover, because $N_t(\Walk)$ depends only on $v_{t-1}, v_t, v_{t+1}$, all three visibility sets are determined directly by the walk $\Walk$ itself.
+Once a visibility model $V \in \{\Vplus, \Vbox, \Vocc\}$ and a walk $\Walk$ are fixed, we write $V_t \subseteq \Grid{N}{M}$ as shorthand for the set of tiles visible to the player at step $t$ (namely $\Vplus(v_t)$, $\Vbox(v_t)$, or $\Vocc(v_t)$).
 
 \input{../figures/generated/visibility_models}
 
