@@ -5,6 +5,7 @@ This repository develops a rigorous, readable mathematical formalization of **Vi
 ## 1. Core Principles
 
 - **Clarity + rigor**: Write idiomatic, textbook-clean mathematics that is easy to read and formally precise.
+- **Learning-oriented collaboration**: This project is as much about learning how to read, write, and verify idiomatic mathematics (and Lean 4) as it is about studying the construct itself. Explain notation choices, standard literature conventions, and proof intuition clearly rather than skipping steps.
 - **No game branding in the theory**: Keep `docs/`, `lean/`, and `src/` clean of game-specific titles (use *Vision-Bounded Impossible Spaces* and the Lean namespace `VisionSpaces`).
 - **Three-layer workflow**:
   1. **Explore & falsify** in Python (`src/`) on small grids before attempting proofs.
@@ -30,7 +31,7 @@ This repository develops a rigorous, readable mathematical formalization of **Vi
 
 - Keep `lean/VisionSpaces/` structured 1-to-1 with paper sections (e.g., `Model.lean` $\leftrightarrow$ `02_model.tex`).
 - Every committed theorem must compile cleanly with zero `sorry`s and zero warnings via `lake -d lean build`.
-- Keep dependencies minimal (pure Lean 4 unless Mathlib is genuinely required).
+- **Dependencies**: Start in pure Lean 4 while proofs remain elementary (fast builds, transparent proofs); adopt Mathlib (via `lake exe cache get`) once theorems genuinely need `Finset`/cardinality, pigeonhole, graph theory, or asymptotics, rather than re-inventing standard library infrastructure.
 
 ## 5. Verification Before Wrapping Up
 
