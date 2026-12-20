@@ -5,7 +5,8 @@ Targets:
   python build.py figures    # regenerate TikZ & SVG figures via src/build_figures.py
   python build.py docs       # compile all LaTeX documents and copy PDFs to out/
   python build.py lean       # verify Lean 4 proofs via lake build
-  python build.py test       # run Python verifier self-tests
+  python build.py test       # run Python verifier, automaton, and repo sync checks
+  python build.py check      # run Lean/LaTeX sync and log hygiene checks
   python build.py clean      # remove LaTeX auxiliary files and out/
 """
 
@@ -82,9 +83,14 @@ def build_lean() -> None:
     run_step([lake, "-d", "lean", "build"], label="Verifying Lean 4 formalization")
 
 
+def build_check() -> None:
+    run_step([sys.executable, "src/check_repo.py"], label="Running repository sync & hygiene checks")
+
+
 def build_test() -> None:
     run_step([sys.executable, "src/model.py"], label="Running Python model self-tests")
     run_step([sys.executable, "src/automaton.py"], label="Running automaton & transfer-matrix tests")
+    build_check()
 
 
 def clean() -> None:
@@ -118,11 +124,13 @@ def main() -> None:
             build_lean()
         elif t == "test":
             build_test()
+        elif t == "check":
+            build_check()
         elif t == "clean":
             clean()
         else:
             print(f"Unknown target: {t}")
-            print("Valid targets: all, figures, docs, lean, test, clean")
+            print("Valid targets: all, figures, docs, lean, test, check, clean")
             sys.exit(2)
     print("\nAll requested targets completed successfully.")
 
