@@ -12,7 +12,7 @@ For integers $N, M \ge 1$, the \emph{physical grid} of dimensions $N \times M$ i
 For a square play area ($N = M$), we write $\SqGrid{N} \coloneqq \Grid{N}{N}$.
 \end{definition}
 
-We use two standard metrics on $\Z^2$: the Manhattan metric $d_1$ to formalize orthogonal movement, and the Chebyshev metric $d_\infty$ to formalize square vision windows. For $u = (u_x, u_y), v = (v_x, v_y) \in \Z^2$, define
+We use two standard metrics on $\Z^2$: the Manhattan metric $d_1$ to formalize orthogonal movement, and the Chebyshev metric $d_\infty$ to formalize square vision windows (see Appendix~\ref{app:lattice} for their comparison and parity properties). For $u = (u_x, u_y), v = (v_x, v_y) \in \Z^2$, define
 \begin{align*}
   \done{u}{v} &\coloneqq |u_x - v_x| + |u_y - v_y| && \text{(Manhattan / $\ell_1$ distance)}, \\
   \dinf{u}{v} &\coloneqq \max(|u_x - v_x|, |u_y - v_y|) && \text{(Chebyshev / $\ell_\infty$ distance)}.

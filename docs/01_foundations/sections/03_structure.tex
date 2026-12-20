@@ -102,7 +102,7 @@ By symmetry between forward and backward traversal along $\Walk$, assume $s \ge 
 Because $I_t$ is a contiguous interval containing both $t$ and $s$, the four consecutive indices $t, t+1, t+2, t+3$ all belong to $I_t$, meaning $v_t, v_{t+1}, v_{t+2}, v_{t+3} \in \Binf{v_t}{1}$.
 
 Translate coordinates so that $v_t = (0, 0)$.
-By rotational and reflectional symmetry of $\Z^2$ (the dihedral group $D_4$), assume without loss of generality that $v_{t+1} = (1, 0)$.
+By rotational and reflectional symmetry of $\Z^2$ (the dihedral group $D_4$; Appendix~\ref{app:lattice}), assume without loss of generality that $v_{t+1} = (1, 0)$.
 Since $\done{v_{t+1}}{v_{t+2}} = 1$, $v_{t+2} \neq v_t = (0,0)$ by~(W2), and $v_{t+2} \in \Binf{(0,0)}{1}$, the tile $v_{t+2}$ cannot be $(2,0)$ (which has Chebyshev distance $2$ from $(0,0)$), so $v_{t+2} \in \{(1,1), (1,-1)\}$.
 By vertical symmetry, assume $v_{t+2} = (1, 1)$.
 Now $v_{t+3}$ must satisfy $\done{v_{t+2}}{v_{t+3}} = 1$, $v_{t+3} \neq v_{t+1} = (1,0)$ by~(W2), and $v_{t+3} \in \Binf{(0,0)}{1}$.
@@ -164,7 +164,7 @@ Geometrically, if a physical tile $p = v_s$ were visible at every step $k$ betwe
 At larger radii $r \ge 2$, a tile can stay inside a $(2r+1)\times(2r+1)$ window long enough to require an independent~(C3) check.
 \end{remark}
 
-Because Conditions~(W1), (W2), and~\eqref{eq:no-uturn} constrain only windows of $4$ consecutive tiles $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$, the set of $\Vbox$-realizable walks on $\SqGrid{N}$ forms a \emph{Subshift of Finite Type} (SFT)~\cite{lind1995symbolic} of order~$3$, represented exactly by a finite directed automaton.
+Because Conditions~(W1), (W2), and~\eqref{eq:no-uturn} constrain only windows of $4$ consecutive tiles $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$, the set of $\Vbox$-realizable walks on $\SqGrid{N}$ forms a \emph{Subshift of Finite Type} (SFT)~\cite{lind1995symbolic} of order~$3$, represented exactly by a finite directed automaton (Appendix~\ref{app:sft}).
 
 \begin{definition}[Transition Graph $\TransGraph{N}$ and Transfer Matrix $\TransMat{N}$]\label{def:transition-graph}
 For an integer $N \ge 2$, the \emph{transition graph} $\TransGraph{N} = (V(\TransGraph{N}), E(\TransGraph{N}))$ is the finite directed graph whose:
@@ -228,13 +228,13 @@ Conversely, if $\Walk$ is an infinite $\Vbox$-realizable walk, its state traject
 For every infinite binary sequence $b = (b_0, b_1, b_2, \dots) \in \{0,1\}^\N$, define an infinite walk $\Phi(b)$ in $\TransGraph{N}$ starting at $q$ by concatenating $c_0 c_1 c_2 \cdots$, where $c_k = \alpha$ if $b_k = 0$ and $c_k = \beta$ if $b_k = 1$.
 Because neither $\alpha$ nor $\beta$ visits $q$ strictly between its endpoints, the visit times to $q$ uniquely parse $\Phi(b)$ back into its factor sequence $(c_0, c_1, \dots)$, and since $\alpha \neq \beta$, the map $\Phi : \{0,1\}^\N \to \{\text{infinite walks in } \TransGraph{N}\}$ is injective.
 (If $q$ is reachable from $\mathcal{S}_0$ by a finite prefix $\pi$, prepending $\pi$ yields an injective map into \emph{anchored} infinite walks.)
-Since $\{0,1\}^\N$ has cardinality $2^{\aleph_0}$ whereas the set of eventually periodic sequences in $\SqGrid{N}^\N$ is countable (a finite prefix plus a finite repeating block), $2^{\aleph_0}$ of the walks $\Phi(b)$ are aperiodic.
+Since $\{0,1\}^\N$ has cardinality $2^{\aleph_0}$ whereas the set of eventually periodic sequences in $\SqGrid{N}^\N$ is countable (a finite prefix plus a finite repeating block; Appendix~\ref{app:cardinality}), $2^{\aleph_0}$ of the walks $\Phi(b)$ are aperiodic.
 Moreover, letting $m \coloneqq \max(|\alpha|, |\beta|)$ and $|\pi|$ be the prefix length from $\mathcal{S}_0$ to $q$, choosing $b_0, \dots, b_{k-1} \in \{0,1\}$ freely produces at least $2^k$ distinct anchored walks of length at most $|\pi| + km$ (and each extends to length $L \ge |\pi| + km$), giving
 \[
   |\ValidWalks{\Vbox}{N}{L}| \ge 2^{\lfloor (L - |\pi|)/m \rfloor}
   \implies \limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L} \ge 2^{1/m} > 1.
 \]
-By Perron--Frobenius theory~\cite{lind1995symbolic}, the exponential growth rate of walks in $\TransGraph{N}$ is bounded above by $\lambda_N = \rho(\TransMat{N})$ and achieved on any SCC reachable from $\mathcal{S}_0$.
+By Perron--Frobenius theory~\cite{lind1995symbolic} (Appendix~\ref{app:pf}), the exponential growth rate of walks in $\TransGraph{N}$ is bounded above by $\lambda_N = \rho(\TransMat{N})$ and achieved on any SCC reachable from $\mathcal{S}_0$.
 
 Conversely, suppose $\TransGraph{N}$ contains no figure-eight.
 Then every nontrivial SCC of $\TransGraph{N}$ has internal out-degree $1$ at every vertex, so every nontrivial SCC is a single simple directed cycle.

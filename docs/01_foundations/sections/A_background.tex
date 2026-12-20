@@ -1,0 +1,105 @@
+\section{Mathematical Background and Toolbox}\label{app:background}
+
+This appendix collects brief, self-contained primers on the standard mathematical tools used in Sections~\ref{sec:model} and~\ref{sec:structure}.
+Readers already familiar with these topics may skip this appendix; readers using this paper as a learning companion can jump here whenever a signpost appears in the main text.
+
+\subsection{Lattice Metrics, Bipartite Parity, and $D_4$ Symmetry}\label{app:lattice}
+
+\paragraph{Comparing $\ell_1$ and $\ell_\infty$ on $\Z^2$.}
+For any two integer points $u = (u_x, u_y), v = (v_x, v_y) \in \Z^2$, let $\Delta_x \coloneqq |u_x - v_x|$ and $\Delta_y \coloneqq |u_y - v_y|$.
+Then $\done{u}{v} = \Delta_x + \Delta_y$ and $\dinf{u}{v} = \max(\Delta_x, \Delta_y)$, which immediately satisfy
+\[
+  \dinf{u}{v} \le \done{u}{v} \le 2\,\dinf{u}{v}.
+\]
+In particular, $\Bone{u}{1} \subseteq \Binf{u}{1}$, and the four tiles in $\Binf{u}{1} \setminus \Bone{u}{1}$ are precisely the four diagonal corners $u + (\pm 1, \pm 1)$ where $\Delta_x = \Delta_y = 1$ (so $\done{u}{p} = 2$ and $\dinf{u}{p} = 1$).
+
+\paragraph{Bipartite (checkerboard) parity.}
+Color each tile $(x, y) \in \Z^2$ black if $x + y$ is even and white if $x + y$ is odd.
+Every orthogonal unit step changes $x + y$ by $\pm 1$, flipping the tile's color.
+Consequently, along any walk $\Walk = (v_0, \dots, v_L)$ satisfying~(W1),
+\[
+  \done{v_t}{v_{t+k}} \equiv k \pmod{2} \qquad \text{for all } k \ge 0.
+\]
+Two immediate consequences appear throughout Section~\ref{sec:structure}:
+\begin{itemize}[leftmargin=1.6em]
+  \item After $k = 3$ steps, the triangle inequality gives $\done{v_t}{v_{t+3}} \le 3$ while parity forces $\done{v_t}{v_{t+3}}$ to be odd; hence $\done{v_t}{v_{t+3}} \in \{1, 3\}$. Thus ``$\done{v_k}{v_{k+3}} > 1$'' and ``$\done{v_k}{v_{k+3}} = 3$'' are equivalent (Corollary~\ref{cor:no-uturn}).
+  \item Every closed cycle on $\SqGrid{N}$ returns to its starting color, so every cycle in $\TransGraph{N}$ has \emph{even} length (forcing period $p$ to be even in Perron--Frobenius theory; see Appendix~\ref{app:pf}).
+\end{itemize}
+
+\paragraph{Translation and $D_4$ symmetry (``without loss of generality'').}
+The \emph{dihedral group} $D_4$ consists of the $8$ rigid symmetries of the square ($4$ rotations by multiples of $90^\circ$ and $4$ reflections).
+Together with integer translations $(x, y) \mapsto (x + a, y + b)$, these maps are \emph{isometries} of $(\Z^2, d_1)$ and $(\Z^2, d_\infty)$: they preserve unit steps~(W1), non-backtracking~(W2), and $3\times 3$ vision boxes $\Binf{\cdot}{1}$.
+Whenever a local lemma (such as Lemma~\ref{lem:finite-memory} or Corollary~\ref{cor:no-uturn}) argues about a short walk snippet inside $\Z^2$ without boundary walls, we can translate $v_t$ to $(0,0)$, rotate $v_{t+1}$ to $(1,0)$, and reflect vertically so a first turn goes to $(1,1)$ ``without loss of generality.''
+(In Lean~4, \texttt{FiniteMemory.lean} avoids importing group theory by directly case-splitting each unit step into the $4$ cardinal directions via \texttt{d1\_eq\_one\_cases} and letting \texttt{omega} discharge all branches automatically.)
+
+\subsection{Subshifts of Finite Type, Transition Graphs, and Transfer Matrices}\label{app:sft}
+
+In symbolic dynamics~\cite{lind1995symbolic}, a \emph{Subshift of Finite Type (SFT)} of order $m$ over a finite alphabet $\Sigma$ is the set of sequences $(v_0, v_1, \dots) \in \Sigma^\N$ defined by forbidding a finite collection of contiguous blocks (``words'') of length $m + 1$.
+By Corollary~\ref{cor:no-uturn}, $\Vbox$-realizable walks in $\SqGrid{N}$ form an order-$3$ SFT over the alphabet $\Sigma = \SqGrid{N}$: a sequence is valid if and only if every $4$-tile window $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$ obeys~(W1), (W2), and $\done{v_k}{v_{k+3}} > 1$.
+
+\paragraph{Sliding-window (de~Bruijn) representation.}
+Any order-$m$ SFT can be turned into a directed graph $\mathcal{G}$ whose vertices are the valid length-$m$ windows $q = (v_0, \dots, v_{m-1})$ and whose directed edges shift the window by one symbol: $(v_0, \dots, v_{m-1}) \to (v_1, \dots, v_m)$ whenever $(v_0, \dots, v_m)$ is not forbidden.
+Because overlapping windows agree on their shared $m - 1$ symbols, directed walks of length $k$ in $\mathcal{G}$ are in exact bijection with valid sequences of length $k + m - 1$ (for $m = 3$, walks of length $L - 2$ in $\TransGraph{N}$ correspond to corridor walks of length $L$; Definition~\ref{def:transition-graph}).
+
+\paragraph{Why powers of the adjacency matrix count walks.}
+Let $A$ be the $n \times n$ adjacency (or \emph{transfer}) matrix of a directed graph $\mathcal{G}$ with $A_{q, q'} = 1$ if $q \to q'$ and $0$ otherwise.
+We claim by induction on $k \ge 0$ that $(A^k)_{q, r}$ equals the exact number of directed walks of length $k$ from $q$ to $r$:
+\begin{itemize}[leftmargin=1.6em]
+  \item For $k = 0$, $A^0 = I$ counts the unique length-$0$ walk from $q$ to itself.
+  \item For $k \to k + 1$, every walk of length $k + 1$ from $q$ to $r$ splits uniquely into a length-$k$ walk from $q$ to some penultimate state $s$ followed by a single edge $s \to r$, so
+  \[
+    (A^{k+1})_{q, r} = \sum_{s \in V(\mathcal{G})} (A^k)_{q, s}\, A_{s, r}.
+  \]
+\end{itemize}
+Multiplying on the left by an initial indicator vector $\mathbf{e}_0^\top$ and on the right by the all-ones vector $\mathbf{1}$ sums over all valid starting states and all ending states, immediately yielding~\eqref{eq:transfer-count}:
+\[
+  |\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top \TransMat{N}^{L-2} \mathbf{1}.
+\]
+
+\paragraph{Worked micro-example (the $\Z^2$ silver ratio).}
+On the unbounded lattice $\Z^2$, we only need two states: $S$ (the last two steps went straight) and $T$ (the last two steps made a $90^\circ$ turn).
+From $S$, continuing straight stays in $S$ ($1$ way) while turning left or right enters $T$ ($2$ ways); from $T$, going straight enters $S$ ($1$ way) and turning opposite stays in $T$ ($1$ way), while turning the same way is a forbidden $3$-step U-turn.
+This gives the $2\times 2$ transfer matrix $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$, whose dominant eigenvalue $\lambda_\infty = 1 + \sqrt{2} \approx \valSilverRatio$ governs walk growth on $\Z^2$.
+
+\subsection{Strongly Connected Components and Perron--Frobenius Theory}\label{app:pf}
+
+\paragraph{SCCs and the condensation DAG.}
+In a finite directed graph $\mathcal{G}$, two vertices $u, v$ are \emph{mutually reachable} if there is a directed path from $u$ to $v$ and a directed path from $v$ to $u$.
+Mutual reachability is an equivalence relation whose equivalence classes are the \emph{strongly connected components (SCCs)} of $\mathcal{G}$.
+Collapsing each SCC to a single super-vertex produces the \emph{condensation graph}, which is always a directed acyclic graph (DAG): if there were a cycle among distinct SCCs, all vertices on that cycle would be mutually reachable and thus already part of the same SCC.
+Because a finite DAG has no cycles, any infinite directed path in $\mathcal{G}$ can move from one SCC to another only finitely many times—it must eventually enter a single nontrivial SCC (one containing at least one edge) and remain inside it forever.
+This is the exact mechanism behind the converse direction of Proposition~\ref{prop:periodic-aperiodic}(2).
+
+\paragraph{Perron--Frobenius theorem and exponential growth.}
+A non-negative matrix $B \ge 0$ is \emph{irreducible} if its directed graph is strongly connected (precisely the adjacency matrix of a single nontrivial SCC).
+The \emph{spectral radius} of any square matrix $A$ is $\rho(A) \coloneqq \max\{|\lambda| : \lambda \text{ is an eigenvalue of } A\}$.
+The \emph{Perron--Frobenius Theorem}~\cite{lind1995symbolic} guarantees that for every irreducible non-negative matrix $B$:
+\begin{enumerate}[leftmargin=1.8em]
+  \item Its spectral radius $\lambda = \rho(B) > 0$ is itself a simple (algebraic multiplicity $1$) real eigenvalue, with strictly positive left and right eigenvectors $\mathbf{v}^\top B = \lambda \mathbf{v}^\top$ and $B \mathbf{w} = \lambda \mathbf{w}$.
+  \item Let the \emph{period} $p \ge 1$ be the greatest common divisor of all directed cycle lengths in the SCC. Then $B$ has exactly $p$ eigenvalues of maximum modulus $\lambda$, namely $\lambda e^{2\pi i k / p}$ for $k = 0, 1, \dots, p - 1$, and every other eigenvalue satisfies $|\mu| < \lambda$.
+\end{enumerate}
+As $L \to \infty$, the powers $B^L$ are dominated by the eigenvalues on the circle $|\mu| = \lambda$, so walk counts inside the SCC grow at exact exponential rate $\lambda$: $\lim_{L\to\infty} (\mathbf{e}^\top B^L \mathbf{1})^{1/L} = \lambda$ (and for a general finite graph $\mathcal{G}$, the maximum growth rate over all SCCs reachable from $\mathcal{S}_0$ equals the dominant SCC's Perron eigenvalue).
+
+\paragraph{Why $\pm \lambda_N$ appear and why $\SqGrid{4}$ does not oscillate.}
+Because $\Z^2$ is bipartite (Appendix~\ref{app:lattice}), every cycle in $\TransGraph{N}$ has even length, so the period $p$ of each SCC is even ($p = 2$ on $\SqGrid{4}$ and $\SqGrid{5}$).
+By Perron--Frobenius part~(2), both $+\lambda_N$ and $-\lambda_N$ are dominant eigenvalues (which is also why \texttt{src/automaton.py} runs power iteration on $\TransMat{N}^2$ so the sign oscillation cancels out cleanly).
+On $\SqGrid{4}$, the $90^\circ$ rotation $(x, y) \mapsto (3 - y, x)$ is an automorphism of each $36$-state SCC that \emph{reverses} checkerboard parity ($3 - y + x \equiv x + y + 1 \pmod 2$).
+Therefore the uniform sum vector $\mathbf{1}$ (which is rotation-invariant) has zero projection onto the parity-alternating $-\lambda_4$ eigenvector, giving smooth asymptotic growth $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ without even/odd oscillation.
+
+\subsection{Countability, $2^{\aleph_0}$, and Asymptotic Notation}\label{app:cardinality}
+
+\paragraph{Countable vs.\ uncountable sets.}
+A set $X$ is \emph{countable} if it is finite or in bijection with $\N = \{0, 1, 2, \dots\}$ (written $|X| = \aleph_0$ in the countably infinite case).
+The set of all \emph{eventually periodic} infinite walks in $\SqGrid{N}$ is countable: each is uniquely determined by a finite prefix $(v_0, \dots, v_{t_0-1})$ and a finite repeating cycle $(v_{t_0}, \dots, v_{t_0+p-1})$, and a countable union of finite sets is countable.
+
+By contrast, the set $\{0, 1\}^\N$ of all infinite binary sequences has cardinality $2^{\aleph_0}$ (the cardinality of the continuum $\mathbb{R}$), which is strictly larger than $\aleph_0$ by Cantor's diagonal argument.
+Crucially, if $S$ has cardinality $2^{\aleph_0}$ and $C \subseteq S$ is countable, then $S \setminus C$ still has cardinality $2^{\aleph_0}$.
+Thus, once a figure-eight in $\TransGraph{N}$ gives an injection $\Phi : \{0,1\}^\N \hookrightarrow \{\text{infinite walks}\}$, removing the countable subset of eventually periodic walks still leaves $2^{\aleph_0}$ genuinely aperiodic infinite walks (Proposition~\ref{prop:periodic-aperiodic} and Theorem~\ref{thm:trichotomy}).
+
+\paragraph{Asymptotic notation.}
+For sequences of positive real numbers $f(L)$ and $g(L)$ as $L \to \infty$:
+\begin{itemize}[leftmargin=1.6em]
+  \item $f(L) = \Theta(g(L))$ means there exist constants $c_1, c_2 > 0$ and $L_0 \in \N$ such that $c_1\, g(L) \le f(L) \le c_2\, g(L)$ for all $L \ge L_0$ (same order of growth up to constant factors).
+  \item $f(L) \sim c\, g(L)$ means $\lim_{L\to\infty} f(L) / (c\, g(L)) = 1$ (exact leading asymptotic constant).
+  \item $\limsup_{L\to\infty} a_L \coloneqq \lim_{k\to\infty} \sup_{L \ge k} a_L$ is the largest subsequential limit of $(a_L)$. For walk counts, $\limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L}$ always exists and equals the exponential growth base $\lambda$, even if some lengths $L$ vanish or oscillate by parity.
+\end{itemize}
