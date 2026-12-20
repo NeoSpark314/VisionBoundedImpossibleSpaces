@@ -250,11 +250,11 @@ Combining Corollary~\ref{cor:no-uturn}, Proposition~\ref{prop:periodic-aperiodic
 Under $\Vbox$ (and equivalently $\Vocc$ by Theorem~\ref{thm:box-occ-equiv}):
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em]
   \item \textbf{Finite extinction on $\SqGrid{2}$ ($2 \times 2$):}
-  The transition graph $\TransGraph{2}$ has $8$ states and $0$ edges (acyclic).
+  The transition graph $\TransGraph{2}$ has $\valGTwoStates$ states and $\valGTwoEdges$ edges (acyclic).
   Every $\Vbox$-realizable walk in $\SqGrid{2}$ has length at most $L_{\max}(2) = 2$, with anchored counts $|\ValidWalks{\Vbox}{2}{L}| = 1, 2, 2, 0, 0, \dots$ and zero infinite walks ($\lambda_2 = 0$).
 
   \item \textbf{Static periodicity on $\SqGrid{3}$ ($3 \times 3$):}
-  The transition graph $\TransGraph{3}$ has $44$ states, $48$ edges, and exactly two nontrivial SCCs—the counterclockwise (CCW) and clockwise (CW) orientations of the perimeter $8$-cycle around the central pillar $(1,1)$:
+  The transition graph $\TransGraph{3}$ has $\valGThreeStates$ states, $\valGThreeEdges$ edges, and exactly two nontrivial SCCs—the counterclockwise (CCW) and clockwise (CW) orientations of the perimeter $8$-cycle around the central pillar $(1,1)$:
   \[
     \bigl((0,0),(1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1)\bigr)
   \]
@@ -263,7 +263,7 @@ Under $\Vbox$ (and equivalently $\Vocc$ by Theorem~\ref{thm:box-occ-equiv}):
   Every infinite walk in $\SqGrid{3}$ is periodic, and beyond boundary endpoints ($t \ge 8$) the corridor is completely static with no dynamic reconfiguration.
 
   \item \textbf{Dynamic reconfiguration and exponential growth on $\SqGrid{4}$ ($4 \times 4$):}
-  The transition graph $\TransGraph{4}$ has $104$ states, $160$ edges, and two symmetric nontrivial SCCs of $36$ states each (preserving CW/CCW chirality).
+  The transition graph $\TransGraph{4}$ has $\valGFourStates$ states, $\valGFourEdges$ edges, and two symmetric nontrivial SCCs of $\valGFourSCC$ states each (preserving CW/CCW chirality).
   The anchored state $q_0 = ((0,0),(1,0),(2,0))$ supports the minimal figure-eight pair of cycles
   \begin{align*}
     \alpha &= \bigl((0,0),(1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1)\bigr) && (|\alpha| = 8), \\
@@ -273,7 +273,7 @@ Under $\Vbox$ (and equivalently $\Vocc$ by Theorem~\ref{thm:box-occ-equiv}):
   \begin{itemize}[leftmargin=1.5em]
     \item uncountably many ($2^{\aleph_0}$) anchored aperiodic infinite $\Vbox$-realizable walks;
     \item genuine dynamic tile reconfiguration (switching between $\alpha$ and $\beta$ toggles $(2,1)$ and $(3,0)$ between $\Floor$ and $\Wall$ infinitely often across unseen gaps, and $\SqGrid{4}$ also admits perpendicular self-crossings as in Figure~\ref{fig:reconfig-filmstrip});
-    \item exponential walk-count growth $|\ValidWalks{\Vbox}{4}{L}| = \Theta(\lambda_4^L)$, where $\lambda_4 \approx 1.2852$ is the unique positive real root of $\lambda^6 - \lambda^5 - 1 = 0$.
+    \item exponential walk-count growth $|\ValidWalks{\Vbox}{4}{L}| = \Theta(\lambda_4^L)$, where $\lambda_4 \approx \valLambdaFour$ is the unique positive real root of $\lambda^6 - \lambda^5 - 1 = 0$.
   \end{itemize}
 \end{enumerate}
 \end{theorem}
@@ -312,7 +312,7 @@ Because $\alpha$ and $\beta$ diverge immediately at index $3$ inside each block 
 
 For dynamic reconfiguration, whenever $\Phi(b)$ switches from $\alpha$ to $\beta$, tile $(2,1)$ is visibly $\Floor$ during $\alpha$ and visibly $\Wall$ during $\beta$ (while $(3,0)$ undergoes the opposite transition $\Wall \to \Floor$), separated by the unseen gap along $(1,2) \to (0,2) \to (0,1) \to (0,0)$.
 Finally, quotienting either $36$-state SCC of $\TransGraph{4}$ by the $4$-fold rotational symmetry $(x,y) \mapsto (3-y, x)$ of $\SqGrid{4}$ reduces it to a $9$-orbit quotient matrix whose nonzero eigenvalues are the roots of $(\lambda^2 + \lambda + 1)(\lambda^6 - \lambda^5 - 1) = 0$.
-Because $90^\circ$ rotation reverses the bipartite parity of $\SqGrid{4}$, the uniform sum vector $\mathbf{1}$ is orthogonal to the $-\lambda_4$ eigenvector, yielding $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ (with $c_4 \approx 4.5233$ and $\lambda_4 \approx 1.2852$), hence $\Theta(\lambda_4^L)$.
+Because $90^\circ$ rotation reverses the bipartite parity of $\SqGrid{4}$, the uniform sum vector $\mathbf{1}$ is orthogonal to the $-\lambda_4$ eigenvector, yielding $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ (with $c_4 \approx 4.5233$ and $\lambda_4 \approx \valLambdaFour$), hence $\Theta(\lambda_4^L)$.
 \end{proof}
 
 Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $(\alpha, \beta)$ on $\SqGrid{4}$, and Figure~\ref{fig:growth-comparison} together with Table~\ref{tab:automaton-summary} summarizes the exact transition-graph invariants and transfer-matrix counts across $\SqGrid{2}$ through $\SqGrid{5}$ (computed and cross-checked against brute-force enumeration in \texttt{src/automaton.py}).
@@ -323,17 +323,7 @@ Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $
 
 \begin{table}[ht]
 \centering
-\renewcommand{\arraystretch}{1.15}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
-\textbf{Grid} & $|V(\TransGraph{N})|$ & $|E(\TransGraph{N})|$ & \textbf{Nontrivial SCCs} & $\lambda_N = \rho(\TransMat{N})$ & $|\ValidWalks{\Vbox}{N}{20}|$ & $|\ValidWalks{\Vbox}{N}{40}|$ \\
-\midrule
-$\SqGrid{2}$ & $8$   & $0$   & $\emptyset$ & $0$              & $0$        & $0$ \\
-$\SqGrid{3}$ & $44$  & $48$  & $8,\; 8$    & $1$              & $2$        & $2$ \\
-$\SqGrid{4}$ & $104$ & $160$ & $36,\; 36$  & $1.285199\dots$  & $690$      & $103{,}354$ \\
-$\SqGrid{5}$ & $188$ & $328$ & $156$       & $1.541710\dots$  & $22{,}252$ & $134{,}724{,}080$ \\
-\bottomrule
-\end{tabular}
-\caption{Exact invariants of the order-$3$ transition graph $\TransGraph{N}$ and anchored walk counts $|\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top \TransMat{N}^{L-2} \mathbf{1}$ computed by \texttt{src/automaton.py}. Notice that $\SqGrid{4}$ splits into two chiral $36$-state SCCs (CW/CCW cannot reverse without a U-turn), whereas $\SqGrid{5}$ merges into a single $156$-state SCC where S-curves allow chirality reversal. In the infinite-grid limit $N \to \infty$ ($\Z^2$), avoiding fold-backs and $3$-step U-turns yields the $2$-state straight/turn transfer matrix $\bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$, giving the universal upper bound $\lambda_\infty = 1 + \sqrt{2} \approx 2.4142$ (the silver ratio).}
+\input{../figures/generated/automaton_table}
+\caption{Exact invariants of the order-$3$ transition graph $\TransGraph{N}$ and anchored walk counts $|\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top \TransMat{N}^{L-2} \mathbf{1}$ computed by \texttt{src/automaton.py}. Notice that $\SqGrid{4}$ splits into two chiral $\valGFourSCC$-state SCCs (CW/CCW cannot reverse without a U-turn), whereas $\SqGrid{5}$ merges into a single $\valGFiveSCC$-state SCC where S-curves allow chirality reversal. In the infinite-grid limit $N \to \infty$ ($\Z^2$), avoiding fold-backs and $3$-step U-turns yields the $2$-state straight/turn transfer matrix $\bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$, giving the universal upper bound $\lambda_\infty = 1 + \sqrt{2} \approx \valSilverRatio$ (the silver ratio).}
 \label{tab:automaton-summary}
 \end{table}

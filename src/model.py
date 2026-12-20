@@ -179,18 +179,14 @@ def is_periodic_valid(
 
 
 if __name__ == "__main__":
-    # Self-test against the two examples in paper/sections/02_model.tex
-    fig2_walk = [
-        (0, 0), (1, 0), (2, 0), (3, 0),
-        (3, 1), (3, 2), (3, 3), (2, 3),
-        (1, 3), (1, 2), (1, 1), (1, 0),
-    ]
+    from examples import CROSSING_WALK_G4, G5_CHIRALITY_REVERSAL, UTURN_G2
+
     for mode in ("plus", "occ", "box"):
-        res = check_walk(fig2_walk, 4, 4, mode)
+        res = check_walk(CROSSING_WALK_G4, 4, 4, mode)
         assert res.valid, f"Figure 2 walk failed under {mode}: {res}"
 
-    uturn = [(0, 0), (1, 0), (1, 1), (0, 1)]
-    assert check_walk(uturn, 2, 2, "plus").valid
-    assert not check_walk(uturn, 2, 2, "box").valid
-    assert not check_walk(uturn, 2, 2, "occ").valid
+    assert check_walk(UTURN_G2, 2, 2, "plus").valid
+    assert not check_walk(UTURN_G2, 2, 2, "box").valid
+    assert not check_walk(UTURN_G2, 2, 2, "occ").valid
+    assert check_walk(G5_CHIRALITY_REVERSAL, 5, 5, "box").valid
     print("All model.py self-tests passed.")

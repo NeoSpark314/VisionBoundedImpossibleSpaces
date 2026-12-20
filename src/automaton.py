@@ -355,13 +355,14 @@ def run_self_tests() -> None:
     # Exact algebraic relation: lambda_4^6 - lambda_4^5 - 1 = 0
     assert abs(lam4**6 - lam4**5 - 1.0) < 1e-10, f"Unexpected lambda_4={lam4}"
 
-    # 3. Verify minimal anchored figure-eight on G_4
-    q0: State = ((0, 0), (1, 0), (2, 0))
-    fig8 = find_minimal_figure_eight(g4, preferred_start=q0)
+    # 3. Verify minimal anchored figure-eight on G_4 matches canonical examples
+    from examples import G4_FIG8_ALPHA, G4_FIG8_BETA, G4_FIG8_SHARED_STATE
+
+    fig8 = find_minimal_figure_eight(g4, preferred_start=G4_FIG8_SHARED_STATE)
     assert fig8 is not None
     shared, alpha, beta = fig8
-    assert shared == q0
-    assert len(alpha) == 8 and len(beta) == 10
+    assert shared == G4_FIG8_SHARED_STATE
+    assert tuple(alpha) == G4_FIG8_ALPHA and tuple(beta) == G4_FIG8_BETA
     # Every 2-block combination aa, ab, ba, bb (and repeating) must be V_box and V_occ valid
     for name, seq in (
         ("aa", alpha + alpha),

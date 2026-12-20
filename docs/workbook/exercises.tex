@@ -98,12 +98,12 @@ By Corollary~\ref{F-cor:no-uturn}, a walk $\Walk = (v_0, \dots, v_L)$ is valid i
 \begin{enumerate}[label=(\alph*)]
   \item Classify every $2$-step suffix $(v_{t-2}, v_{t-1}, v_t)$ into two types: \textbf{Straight} ($S$, when $v_t - v_{t-1} = v_{t-1} - v_{t-2}$) and \textbf{Turn} ($T$, when the two steps are perpendicular).
   \item Count how many valid next steps $v_{t+1} \in \Z^2$ lead from $S$ to $S$, $S$ to $T$, $T$ to $S$, and $T$ to $T$, and assemble the $2\times 2$ transfer matrix $M$.
-  \item Compute the eigenvalues of $M$ and deduce that the growth rate of $\Vbox$-realizable walks on $\Z^2$ is the \emph{silver ratio} $\lambda_\infty = 1 + \sqrt{2} \approx 2.4142$.
+  \item Compute the eigenvalues of $M$ and deduce that the growth rate of $\Vbox$-realizable walks on $\Z^2$ is the \emph{silver ratio} $\lambda_\infty = 1 + \sqrt{2} \approx \valSilverRatio$.
 \end{enumerate}
 \end{exercise}
 
 \begin{exercise}[Pen \& Paper — Chirality Conservation on $\SqGrid{4}$ vs.\ Reversal on $\SqGrid{5}$]\label{ex:chirality}
-Table~\ref{F-tab:automaton-summary} of \texttt{foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $36$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $156$.
+Table~\ref{F-tab:automaton-summary} of \texttt{foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $\valGFourSCC$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $\valGFiveSCC$.
 \begin{enumerate}[label=(\alph*)]
   \item Explain geometrically why a walk on $\SqGrid{5}$ can transition smoothly from a counterclockwise loop to a clockwise loop via an ``S-curve'' without making a $3$-step U-turn, and write down an explicit valid walk in $\SqGrid{5}$ that starts with $((0,0),(1,0),(2,0))$ (CCW) and later passes through $((2,0),(1,0),(0,0))$ (CW).
   \item Verify your $\SqGrid{5}$ walk with \texttt{src/model.py}'s \texttt{check\_walk(..., 5, 5, 'box')}.
@@ -114,7 +114,7 @@ Table~\ref{F-tab:automaton-summary} of \texttt{foundations.pdf} shows that $\Tra
 Run \texttt{python src/automaton.py} from the workspace root and inspect how $\TransGraph{N}$ and $\TransMat{N}$ are constructed.
 \begin{enumerate}[label=(\alph*)]
   \item Extend the script interactively (or in a scratch script) to compute $|V(\TransGraph{6})|$, $|E(\TransGraph{6})|$, the number of nontrivial SCCs, and the growth rate $\lambda_6$ on $\SqGrid{6}$. How close is $\lambda_6$ to the $\Z^2$ upper bound $1 + \sqrt{2}$?
-  \item Using \texttt{automaton.py}, verify how many of the $690$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ also satisfy the prototype heuristic's stricter window condition ($\done{v_i}{v_j} > 1$ whenever $2 \le |i - j| \le 6$).
+  \item Using \texttt{automaton.py}, verify how many of the $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ also satisfy the prototype heuristic's stricter window condition ($\done{v_i}{v_j} > 1$ whenever $2 \le |i - j| \le 6$).
 \end{enumerate}
 \end{exercise}
 

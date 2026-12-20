@@ -52,9 +52,9 @@ $\TransGraph{N}$, $\TransMat{N}$, $\lambda_N$ & Order-$3$ SFT graph, adjacency m
   \item \textbf{Infinite Walks (Proposition~\ref{F-prop:periodic-aperiodic}):} Infinite walk $\iff$ cycle in $\TransGraph{N}$ $\iff$ periodic walk; aperiodic walk $\iff$ \emph{figure-eight} (two distinct first-return cycles sharing a state) $\implies$ $2^{\aleph_0}$ aperiodic walks and exponential growth ($\lambda_N > 1$).
   \item \textbf{Exact Small-Grid Trichotomy (Theorem~\ref{F-thm:trichotomy}):}
     \begin{itemize}[leftmargin=1.4em, itemsep=1pt, topsep=1pt]
-      \item $\SqGrid{2}$: $\TransGraph{2}$ acyclic ($8$ states, $0$ edges); $L_{\max}(2) = 2$; zero infinite walks ($\lambda_2 = 0$). \leanref{g2\_no\_vbox\_walk\_len\_ge\_3}
+      \item $\SqGrid{2}$: $\TransGraph{2}$ acyclic ($\valGTwoStates$ states, $\valGTwoEdges$ edges); $L_{\max}(2) = 2$; zero infinite walks ($\lambda_2 = 0$). \leanref{g2\_no\_vbox\_walk\_len\_ge\_3}
       \item $\SqGrid{3}$: two isolated $8$-cycles (CW/CCW perimeter); $|\ValidWalks{\Vbox}{3}{L}| = 2$ for all $L \ge 5$ ($\lambda_3 = 1$, static interior). \leanref{g3\_anchored\_unique\_cycles}
-      \item $\SqGrid{4}$: minimal room with dynamic reconfiguration; figure-eight $(\alpha,\beta)$ of lengths $8, 10$ at $q_0=((0,0),(1,0),(2,0))$ yields $2^{\aleph_0}$ aperiodic walks and $|\ValidWalks{\Vbox}{4}{L}| = \Theta(\lambda_4^L)$ where $\lambda_4^6 - \lambda_4^5 - 1 = 0$ ($\lambda_4 \approx 1.2852$; $\lambda_5 \approx 1.5417$; $\lambda_\infty = 1+\sqrt{2}$). \leanref{g4\_fig8\_prefix\_realizable,\;g4\_fig8\_injective}
+      \item $\SqGrid{4}$: minimal room with dynamic reconfiguration; figure-eight $(\alpha,\beta)$ of lengths $8, 10$ at $q_0=((0,0),(1,0),(2,0))$ yields $2^{\aleph_0}$ aperiodic walks and $|\ValidWalks{\Vbox}{4}{L}| = \Theta(\lambda_4^L)$ where $\lambda_4^6 - \lambda_4^5 - 1 = 0$ ($\lambda_4 \approx \valLambdaFour$; $\lambda_5 \approx \valLambdaFive$; $\lambda_\infty = 1+\sqrt{2}$). \leanref{g4\_fig8\_prefix\_realizable,\;g4\_fig8\_injective}
     \end{itemize}
 \end{itemize}
 

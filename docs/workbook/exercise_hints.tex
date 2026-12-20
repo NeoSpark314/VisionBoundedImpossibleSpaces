@@ -76,7 +76,7 @@ Learning Workbook — Hints \& Solutions}
       \item From $S$ (e.g., East then East), you may continue East ($S$) or turn North/South ($T$), and none of the $3$ choices creates a $3$-step U-turn: $S \to 1\,S + 2\,T$.
       From $T$ (e.g., East then North), continuing North gives $S$, turning East gives $T$, South is a fold-back, and turning West creates a $3$-step U-turn back to $\done{(0,0)}{(0,1)} = 1$: $T \to 1\,S + 1\,T$.
       Hence $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$.
-      \item The characteristic polynomial is $\det(\lambda I - M) = (\lambda - 1)^2 - 2 = \lambda^2 - 2\lambda - 1 = 0$, whose positive root is $\lambda_\infty = 1 + \sqrt{2} \approx 2.41421356$.
+      \item The characteristic polynomial is $\det(\lambda I - M) = (\lambda - 1)^2 - 2 = \lambda^2 - 2\lambda - 1 = 0$, whose positive root is $\lambda_\infty = 1 + \sqrt{2} \approx \valSilverRatioLong$.
     \end{enumerate}
 
   \item \textbf{Exercise~\ref{E-ex:chirality}:}
@@ -90,7 +90,7 @@ Learning Workbook — Hints \& Solutions}
 
   \item \textbf{Exercise~\ref{E-ex:automaton-explore}:}
     \begin{enumerate}[label=(\alph*)]
-      \item Calling \texttt{build\_transition\_graph(6)} and \texttt{spectral\_radius} in Python yields $|V(\TransGraph{6})| = 296$, $|E(\TransGraph{6})| = 552$, a single nontrivial SCC of size $264$, and $\lambda_6 \approx 1.7219$—still well below the $\Z^2$ limit $1 + \sqrt{2} \approx 2.4142$ because boundary reflections remain frequent at $N = 6$.
+      \item Calling \texttt{build\_transition\_graph(6)} and \texttt{spectral\_radius} in Python yields $|V(\TransGraph{6})| = \valGSixStates$, $|E(\TransGraph{6})| = \valGSixEdges$, a single nontrivial SCC of size $\valGSixSCC$, and $\lambda_6 \approx \valLambdaSix$—still well below the $\Z^2$ limit $1 + \sqrt{2} \approx \valSilverRatio$ because boundary reflections remain frequent at $N = 6$.
       \item Notice that any walk satisfying the stricter \texttt{WINDOW = 6} rule is necessarily $\Vbox$-realizable (by Corollary~\ref{F-cor:no-uturn}), while walks that pass within Manhattan distance $1$ at step difference $5$ (such as tight loops or self-crossings in $\SqGrid{4}$) are valid under $\Vbox$ yet rejected by the heuristic.
     \end{enumerate}
 
