@@ -34,7 +34,7 @@ Whenever a local lemma (such as Lemma~\ref{lem:finite-memory} or Corollary~\ref{
 
 \subsection{Subshifts of Finite Type, Transition Graphs, and Transfer Matrices}\label{app:sft}
 
-In symbolic dynamics~\cite{lind1995symbolic}, a \emph{Subshift of Finite Type (SFT)} of order $m$ over a finite alphabet $\Sigma$ is the set of sequences $(v_0, v_1, \dots) \in \Sigma^\N$ defined by forbidding a finite collection of contiguous blocks (``words'') of length $m + 1$.
+In symbolic dynamics~\cite{lind2021symbolic}, a \emph{Subshift of Finite Type (SFT)} of order $m$ over a finite alphabet $\Sigma$ is the set of sequences $(v_0, v_1, \dots) \in \Sigma^\N$ defined by forbidding a finite collection of contiguous blocks (``words'') of length $m + 1$.
 By Corollary~\ref{cor:no-uturn}, $\Vbox$-realizable walks in $\SqGrid{N}$ form an order-$3$ SFT over the alphabet $\Sigma = \SqGrid{N}$: a sequence is valid if and only if every $4$-tile window $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$ obeys~(W1), (W2), and $\done{v_k}{v_{k+3}} > 1$.
 
 \paragraph{Sliding-window (de~Bruijn) representation.}
@@ -73,7 +73,7 @@ This is the exact mechanism behind the converse direction of Proposition~\ref{pr
 \paragraph{Perron--Frobenius theorem and exponential growth.}
 A non-negative matrix $B \ge 0$ is \emph{irreducible} if its directed graph is strongly connected (precisely the adjacency matrix of a single nontrivial SCC).
 The \emph{spectral radius} of any square matrix $A$ is $\rho(A) \coloneqq \max\{|\lambda| : \lambda \text{ is an eigenvalue of } A\}$.
-The \emph{Perron--Frobenius Theorem}~\cite{lind1995symbolic} guarantees that for every irreducible non-negative matrix $B$:
+The \emph{Perron--Frobenius Theorem}~\cite{lind2021symbolic} guarantees that for every irreducible non-negative matrix $B$:
 \begin{enumerate}[leftmargin=1.8em]
   \item Its spectral radius $\lambda = \rho(B) > 0$ is itself a simple (algebraic multiplicity $1$) real eigenvalue, with strictly positive left and right eigenvectors $\mathbf{v}^\top B = \lambda \mathbf{v}^\top$ and $B \mathbf{w} = \lambda \mathbf{w}$.
   \item Let the \emph{period} $p \ge 1$ be the greatest common divisor of all directed cycle lengths in the SCC. Then $B$ has exactly $p$ eigenvalues of maximum modulus $\lambda$, namely $\lambda e^{2\pi i k / p}$ for $k = 0, 1, \dots, p - 1$, and every other eigenvalue satisfies $|\mu| < \lambda$.

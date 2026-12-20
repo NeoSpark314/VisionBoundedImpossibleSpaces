@@ -1,7 +1,7 @@
 \section{Introduction}\label{sec:intro}
 
 Room-scale virtual reality (VR) allows a user to walk naturally within a bounded physical tracking area, typically only a few meters across.
-To create virtual environments that feel far larger than the physical room, prior work on \emph{impossible spaces}~\cite{suma2012impossible} exploits overlapping non-Euclidean room layouts connected via doorways or portals.
+To create virtual environments that feel far larger than the physical room, prior work on \emph{impossible spaces}~\cite{suma2012impossible}, change-blindness redirection~\cite{suma2011change}, and dynamically generated \emph{flexible spaces}~\cite{vasylevska2013flexible} exploits self-overlapping architecture or out-of-view geometric modifications to decouple virtual layout from physical bounds.
 
 In this work, we study a complementary discrete mechanism: \emph{vision-bounded dynamic tile reconfiguration}.
 The physical play area is partitioned into a finite two-dimensional grid of square tiles, each of which is either a solid $\Wall$ or a walkable $\Floor$.
@@ -10,7 +10,7 @@ Whenever tiles lie outside this visible neighborhood, the environment may reconf
 In this way, a strictly bounded physical grid can host a seemingly vast, solid, and persistent corridor.
 
 \paragraph{Scope of the v1 Formalization.}
-To build a clean mathematical foundation that supports both human-readable proofs and machine-checked formal verification in Lean~4, we begin with a minimal, well-defined setting:
+To build a clean mathematical foundation that supports both human-readable proofs and machine-checked formal verification in Lean~4~\cite{moura2021lean4}, we begin with a minimal, well-defined setting:
 \begin{itemize}[leftmargin=1.5em]
   \item \textbf{Single non-branching corridor:} Rather than general branching mazes or multi-tile rooms, the virtual environment is a single corridor represented by a discrete walk $\Walk = (v_0, \dots, v_L)$ anchored at $v_0 = (0,0)$.
   \item \textbf{Full backtracking persistence:} The grid state $C_t$ is indexed by the user's logical position $t$ along the corridor. Walking forward ($t \to t+1$) and backward ($t \to t-1$) are completely symmetric, ensuring a persistent world all the way back to $v_0$.

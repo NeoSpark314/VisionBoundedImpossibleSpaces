@@ -184,7 +184,7 @@ Geometrically, if a physical tile $p = v_s$ remained visible at every step $k$ b
 At larger radii $r \ge 2$, a tile can stay inside a $(2r+1)\times(2r+1)$ window long enough to require an independent~(C3) check.
 \end{remark}
 
-Because Conditions~(W1), (W2), and~\eqref{eq:no-uturn} constrain only windows of $4$ consecutive tiles $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$, the set of $\Vbox$-realizable walks on $\SqGrid{N}$ forms a \emph{Subshift of Finite Type} (SFT)~\cite{lind1995symbolic} of order~$3$, represented exactly by a finite directed automaton (Appendix~\ref{app:sft}).
+Because Conditions~(W1), (W2), and~\eqref{eq:no-uturn} constrain only windows of $4$ consecutive tiles $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$, the set of $\Vbox$-realizable walks on $\SqGrid{N}$ forms a \emph{Subshift of Finite Type} (SFT)~\cite{lind2021symbolic} of order~$3$, represented exactly by a finite directed automaton (Appendix~\ref{app:sft}).
 
 \begin{definition}[Transition Graph $\TransGraph{N}$ and Transfer Matrix $\TransMat{N}$]\label{def:transition-graph}
 For an integer $N \ge 2$, the \emph{transition graph} $\TransGraph{N} = (V(\TransGraph{N}), E(\TransGraph{N}))$ is the finite directed graph whose:
@@ -258,7 +258,7 @@ Moreover, setting $m \coloneqq \max(|\alpha|, |\beta|)$, choosing $b_0, \dots, b
   |\ValidWalks{\Vbox}{N}{L}| \ge 2^{\lfloor (L - |\pi|)/m \rfloor}
   \implies \limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L} \ge 2^{1/m} > 1.
 \]
-By Perron--Frobenius theory~\cite{lind1995symbolic} (Appendix~\ref{app:pf}), the exponential growth rate of walks in $\TransGraph{N}$ is bounded above by $\lambda_N = \rho(\TransMat{N})$ and achieved on any SCC reachable from $\mathcal{S}_0$.
+By Perron--Frobenius theory~\cite{lind2021symbolic} (Appendix~\ref{app:pf}), the exponential growth rate of walks in $\TransGraph{N}$ is bounded above by $\lambda_N = \rho(\TransMat{N})$ and achieved on any SCC reachable from $\mathcal{S}_0$.
 
 \smallskip
 \noindent\textbf{(2), converse direction (no figure-eight $\Rightarrow$ eventually periodic):}

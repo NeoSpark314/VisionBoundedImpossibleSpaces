@@ -8,7 +8,7 @@ This yields a sharp threshold across small square play areas: $\SqGrid{2}$ termi
 \subsection{Formal Verification and Computational Scope}\label{sec:verification-scope}
 
 To keep mathematical exposition, computational exploration, and machine verification tightly synchronized, this work follows a three-layer architecture summarized in Table~\ref{tab:verification-map}.
-Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved from first principles in pure Lean~4 (zero \texttt{sorry}s, no external dependencies), while finite-graph spectral invariants and exact walk counts are computed and cross-checked against brute-force enumeration in \texttt{src/automaton.py}.
+Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved from first principles in pure Lean~4~\cite{moura2021lean4} (zero \texttt{sorry}s, no external dependencies), while finite-graph spectral invariants and exact walk counts are computed and cross-checked against brute-force enumeration in \texttt{src/automaton.py}.
 
 \begin{table}[ht]
 \centering
@@ -21,7 +21,7 @@ Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved
 Intrinsic char.\ \& $\Vplus$ (Thm.~\ref{thm:intrinsic}, Prop.~\ref{prop:vplus-degenerate}) & \texttt{Model.lean}: \texttt{intrinsic\_iff\_realizable}, \texttt{vplus\_always\_realizable} & \texttt{model.py}: brute-force \texttt{check\_walk} reference \\
 $\Vbox = \Vocc$ at $r = 1$ (Lem.~\ref{lem:occluded-overlap}, Thm.~\ref{thm:box-occ-equiv}) & \texttt{Equivalence.lean}: \texttt{vbox\_inter\_eq\_vocc\_inter}, \texttt{vbox\_iff\_vocc\_realizable} & Cross-checked exhaustively on small grids \\
 Finite memory \& no-U-turn (Lem.~\ref{lem:finite-memory}, Cor.~\ref{cor:no-uturn}) & \texttt{FiniteMemory.lean}: \texttt{vbox\_interval\_bound}, \texttt{vbox\_realizable\_iff\_no\_uturn} & \texttt{automaton.py}: builds $\TransGraph{N}$ and $\TransMat{N}$ \\
-Infinite-walk dichotomy (Prop.~\ref{prop:periodic-aperiodic}) & Proved analytically in Section~\ref{sec:infinite} (uses Perron--Frobenius \& $2^{\aleph_0}$) & Tarjan SCC decomposition of $\TransGraph{N}$ \\
+Infinite-walk dichotomy (Prop.~\ref{prop:periodic-aperiodic}) & Proved analytically in Section~\ref{sec:infinite} (uses Perron--Frobenius \& $2^{\aleph_0}$) & Tarjan SCC decomposition~\cite{tarjan1972depth} of $\TransGraph{N}$ \\
 Small-grid trichotomy (Thm.~\ref{thm:trichotomy}) & \texttt{SmallGrids.lean}: $\SqGrid{2}$ extinction, $\SqGrid{3}$ unique cycles, $\SqGrid{4}$ figure-eight \& injectivity & \texttt{automaton.py}: exact counts, SCC sizes, quotient polynomial $\lambda^6 - \lambda^5 - 1 = 0$, $c_4$ \\
 \bottomrule
 \end{tabular}
@@ -47,6 +47,6 @@ The $r = 1$ single-corridor model leaves several natural mathematical and algori
   \emph{post-hoc dead-end spurs} (grafting short side branches onto a valid backbone corridor to form a spined tree with player choices while preserving backtracking persistence), \emph{multi-tile rooms} ($a \times b$ rectangular subgrids joined by corridor bridges, generalizing~(C2) to local inducedness), and virtual layouts containing cycles.
 
   \item \textbf{Maximum-entropy and chirality-balanced generation.}
-  Because $\TransGraph{N}$ is an explicit finite automaton, Perron--Frobenius eigenvectors directly define the \emph{Parry measure}—the unique Markov chain achieving maximum topological entropy $\log \lambda_N$ per step with zero dead ends.
+  Because $\TransGraph{N}$ is an explicit finite automaton, Perron--Frobenius eigenvectors directly define the \emph{Parry measure}~\cite{parry1964intrinsic,lind2021symbolic}—the unique Markov chain achieving maximum topological entropy $\log \lambda_N$ per step with zero dead ends.
   On $\SqGrid{5}$ and larger grids (where the single $\valGFiveSCC$-state SCC allows chirality reversal), biasing this Markov policy by cumulative winding balance, revisit horizon, and reconfiguration density offers a principled foundation for real-time procedural generation of varied, comfortable impossible corridors.
 \end{enumerate}
