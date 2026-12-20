@@ -11,14 +11,18 @@
 
 \title{Vision-Bounded Impossible Spaces:\\
 A Mathematical Formalization of Dynamically Reconfiguring Grid Corridors}
-\author{Working Draft (v0.1)}
+\author{Foundations Paper (v1.0)}
 \date{\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We formalize a discrete mathematical model for \emph{vision-bounded impossible spaces} in room-scale virtual reality: a finite two-dimensional grid of solid-wall and walkable-floor tiles that dynamically reconfigures outside a player's bounded field of view to realize corridors longer than the physical play area would statically allow. Starting from the simplified case of a single non-branching corridor with full backtracking persistence and unit vision radius ($r = 1$), we present both an \emph{extrinsic} (perceptually consistent dynamic grid) formulation and an \emph{intrinsic} (combinatorial walk) characterization, analyze three natural radius-$1$ visibility neighborhoods, and establish the foundational framework for proving existence, minimality, and enumeration bounds.
+We formalize a discrete mathematical model for \emph{vision-bounded impossible spaces} in room-scale virtual reality: a finite two-dimensional grid of solid-wall and walkable-floor tiles that dynamically reconfigures outside a player's bounded field of view to realize corridors longer than the physical play area would statically allow.
+Focusing on a single non-branching corridor with full backtracking persistence at unit vision radius ($r = 1$), we establish both an \emph{extrinsic} (perceptually consistent dynamic grid) definition and an \emph{intrinsic} (purely combinatorial walk) characterization, and completely resolve the structure of all three natural radius-$1$ visibility models.
+Specifically, we prove that the Manhattan plus-shape $\Vplus$ is degenerate, that the full $3\times 3$ box $\Vbox$ and the corner-occluded box $\Vocc$ define the \emph{exact same} set of realizable walks on every grid, and that $\Vbox$-realizability collapses to a finite-memory order-$3$ Subshift of Finite Type characterized by avoiding $3$-step U-turns.
+Using the resulting transition graph $\TransGraph{N}$, we establish an exact small-grid trichotomy across $\SqGrid{2}$ (finite extinction, $L_{\max} = 2$), $\SqGrid{3}$ (static perimeter periodicity, $|\ValidWalks{\Vbox}{3}{L}| = 2$), and $\SqGrid{4}$ (the minimal square grid admitting dynamic tile reconfiguration, $2^{\aleph_0}$ aperiodic infinite corridors, and exponential walk growth $\Theta(\lambda_4^L)$ with $\lambda_4 \approx \valLambdaFour$).
+All core model, equivalence, finite-memory, and small-grid theorems are machine-verified in Lean~4 with zero \texttt{sorry}s.
 \end{abstract}
 
 \tableofcontents
@@ -26,6 +30,7 @@ We formalize a discrete mathematical model for \emph{vision-bounded impossible s
 \input{sections/01_introduction}
 \input{sections/02_model}
 \input{sections/03_structure}
+\input{sections/04_conclusion}
 
 \clearpage
 \appendix
