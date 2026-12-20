@@ -84,6 +84,7 @@ def build_lean() -> None:
 
 def build_test() -> None:
     run_step([sys.executable, "src/model.py"], label="Running Python model self-tests")
+    run_step([sys.executable, "src/automaton.py"], label="Running automaton & transfer-matrix tests")
 
 
 def clean() -> None:

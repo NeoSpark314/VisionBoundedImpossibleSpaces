@@ -1,1 +1,4 @@
 import VisionSpaces.Model
+import VisionSpaces.Equivalence
+import VisionSpaces.FiniteMemory
+import VisionSpaces.SmallGrids

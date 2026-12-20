@@ -9,8 +9,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from automaton import (
+    build_transition_graph,
+    count_anchored_walks,
+    find_minimal_figure_eight,
+    spectral_radius,
+)
 from tikz_gen import (
+    render_figure_eight,
     render_filmstrip,
+    render_growth_comparison,
     render_overlap_comparison,
     render_visibility_comparison,
 )
@@ -84,6 +92,59 @@ def main() -> None:
         label="fig:overlap-consistency",
     )
     (OUT_DIR / "overlap_consistency.tex").write_text(fig3, encoding="utf-8")
+
+    # Figure 4: Minimal anchored figure-eight (alpha, beta) on G_4
+    g4 = build_transition_graph(4)
+    fig8 = find_minimal_figure_eight(g4, preferred_start=((0, 0), (1, 0), (2, 0)))
+    assert fig8 is not None
+    shared_state, alpha, beta = fig8
+    fig4 = render_figure_eight(
+        shared_state=shared_state,
+        alpha=alpha,
+        beta=beta,
+        n=4,
+        m=4,
+        reconfig_tiles=[(2, 1), (3, 0)],
+        caption=(
+            r"Minimal anchored figure-eight in the transition graph $\mathcal{G}_4$ on $\SqGrid{4}$, "
+            r"branching at the shared 3-tile state $q_0 = ((0,0),(1,0),(2,0))$ (blue). "
+            r"In~(a), cycle $\alpha$ (length $8$) turns North at $(2,0)\to(2,1)$ with $(3,0)$ as a $\Wall$. "
+            r"In~(b), cycle $\beta$ (length $10$) continues East to $(3,0)$ with $(2,1)$ as a $\Wall$. "
+            r"Because both $(2,1)$ and $(3,0)$ leave $\Vbox(v_t)$ along the shared return arc "
+            r"$(1,2)\to(0,2)\to(0,1)\to(0,0)$, any sequence in $\{\alpha,\beta\}^{\N}$ is "
+            r"$\Vbox$-realizable, proving Theorem~\ref{thm:trichotomy}(3)."
+        ),
+        label="fig:g4-figure-eight",
+    )
+    (OUT_DIR / "g4_figure_eight.tex").write_text(fig4, encoding="utf-8")
+
+    # Figure 5: Exact transfer-matrix growth comparison across G_2, G_3, G_4, G_5
+    max_plot_len = 30
+    styles = {
+        2: "red!75!black",
+        3: "orange!80!black",
+        4: "blue!80!black",
+        5: "teal!75!black",
+    }
+    series = []
+    for n in (2, 3, 4, 5):
+        gn = build_transition_graph(n)
+        counts = count_anchored_walks(gn, max_plot_len)
+        lam = spectral_radius(gn)
+        series.append((n, counts, lam, styles[n]))
+    fig5 = render_growth_comparison(
+        series=series,
+        max_len=max_plot_len,
+        caption=(
+            r"Exact anchored walk counts $|\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top A_N^{L-2}\mathbf{1}$ "
+            r"on a logarithmic scale for $N \in \{2, 3, 4, 5\}$ and $0 \le L \le 30$, illustrating the "
+            r"small-grid trichotomy: finite extinction on $\SqGrid{2}$ ($L_{\max} = 2$), constant periodic "
+            r"plateau on $\SqGrid{3}$ ($|\ValidWalks{\Vbox}{3}{L}| = 2$ for $L \ge 5$), and exponential growth "
+            r"beginning at $\SqGrid{4}$ ($\lambda_4 \approx 1.2852$, $\lambda_5 \approx 1.5417$)."
+        ),
+        label="fig:growth-comparison",
+    )
+    (OUT_DIR / "growth_comparison.tex").write_text(fig5, encoding="utf-8")
 
     # SVG previews
     render_3d_spacetime_svg(
