@@ -4,6 +4,9 @@
 \input{../shared/macros}
 \input{../shared/tikz_styles}
 
+\geometry{margin=1.12in}
+\linespread{1.08}
+\setlength{\parskip}{4pt}
 \externaldocument[F-]{../01_foundations/foundations}
 \externaldocument[E-]{exercises}
 
@@ -47,7 +50,9 @@ Learning Workbook — Hints \& Solutions}
 
   \item \textbf{Exercise~\ref{E-ex:shortest-reconfig}:}
     Even in $\SqGrid{3}$, the length-$7$ perimeter walk
-    $\bigl((0,0),(1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1)\bigr)$
+    \[
+      \bigl((0,0),(1,0),(2,0),(2,1),(2,2),(1,2),(0,2),(0,1)\bigr)
+    \]
     is $\Vbox$-realizable and reconfigures tile $(0,1)$ from $\Wall$ (visible at $t=0$) to $\Floor$ (visible at $t=7$), with an unseen gap at $t = 2, 3, 4$.
     (For a true perpendicular \emph{self-crossing} where the player walks through the same tile in two directions, $\SqGrid{4}$ is required.)
 
@@ -85,12 +90,12 @@ Learning Workbook — Hints \& Solutions}
       \[
         \bigl((0,0),(1,0),(2,0),(3,0),(4,0),(4,1),(4,2),(3,2),(2,2),(2,1),(2,0),(1,0),(0,0)\bigr).
       \]
-      \item Passing this list to \texttt{check\_walk(..., 5, 5, 'box')} returns \texttt{CheckResult(valid=True, reason='ok')}. (You can also rediscover it via BFS in \texttt{src/automaton.py}.)
+      \item Passing this list to \texttt{check\_walk(..., 5, 5, 'box')} returns \texttt{valid=True}. (You can also rediscover it via BFS in \texttt{src/automaton.py}.)
     \end{enumerate}
 
   \item \textbf{Exercise~\ref{E-ex:automaton-explore}:}
     \begin{enumerate}[label=(\alph*)]
-      \item Calling \texttt{build\_transition\_graph(6)} and \texttt{spectral\_radius} in Python yields $|V(\TransGraph{6})| = \valGSixStates$, $|E(\TransGraph{6})| = \valGSixEdges$, a single nontrivial SCC of size $\valGSixSCC$, and $\lambda_6 \approx \valLambdaSix$—still well below the $\Z^2$ limit $1 + \sqrt{2} \approx \valSilverRatio$ because boundary reflections remain frequent at $N = 6$.
+      \item Running \texttt{build\_transition\_graph(6)} and \texttt{spectral\_radius} in Python yields $|V(\TransGraph{6})| = \valGSixStates$, $|E(\TransGraph{6})| = \valGSixEdges$, a single nontrivial SCC of size $\valGSixSCC$, and $\lambda_6 \approx \valLambdaSix$—still well below the $\Z^2$ limit $1 + \sqrt{2} \approx \valSilverRatio$ because boundary reflections remain frequent at $N = 6$.
       \item Notice that any walk satisfying the stricter \texttt{WINDOW = 6} rule is necessarily $\Vbox$-realizable (by Corollary~\ref{F-cor:no-uturn}), while walks that pass within Manhattan distance $1$ at step difference $5$ (such as tight loops or self-crossings in $\SqGrid{4}$) are valid under $\Vbox$ yet rejected by the heuristic.
     \end{enumerate}
 
@@ -98,9 +103,10 @@ Learning Workbook — Hints \& Solutions}
     \begin{enumerate}[label=(\alph*)]
       \item By Corollary~\ref{F-cor:no-uturn} (\texttt{vbox\_realizable\_iff\_no\_uturn}), $\Vbox$-realizability depends only on $4$-tile windows $(v_k, v_{k+1}, v_{k+2}, v_{k+3})$. Since each block $\alpha$ (length $8$) and $\beta$ (length $10$) has length $\ge 8 > 3$, every $4$-tile window lies completely inside at most two consecutive blocks $c_1 \mathbin{+\!+} c_2$.
       \item Combine the two theorems in two lines:
-      \begin{quote}\small\ttfamily
+      \begin{quote}\footnotesize\ttfamily
       intro hReal\\
-      exact g2\_no\_vbox\_walk\_len\_ge\_3 hL \(\gamma\) ((vbox\_iff\_vocc\_realizable \(\gamma\)).mpr hReal)
+      exact g2\_no\_vbox\_walk\_len\_ge\_3 hL \(\gamma\)\\
+      \quad ((vbox\_iff\_vocc\_realizable \(\gamma\)).mpr hReal)
       \end{quote}
     \end{enumerate}
 \end{itemize}

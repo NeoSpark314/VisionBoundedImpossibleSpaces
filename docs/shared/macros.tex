@@ -34,8 +34,8 @@
 % Auto-generated computed numeric macros (single source of truth from src/automaton.py)
 \input{../figures/generated/computed_values}
 
-% Lean 4 formalization cross-reference badge
-\newcommand{\leanref}[1]{\hfill{\footnotesize\textcolor{teal!70!black}{\texttt{[Lean: #1]}}}}
+% Lean 4 formalization cross-reference badge (keeps [Lean: ...] together; right-aligned)
+\newcommand{\leanref}[1]{\unskip\nobreak\hspace{0.6em}\allowbreak\hfill{\footnotesize\textcolor{teal!70!black}{\texttt{[Lean: #1]}}}}
 
 % Theorem environments
 \theoremstyle{definition}
@@ -50,3 +50,50 @@
 \newtheorem{lemma}[definition]{Lemma}
 \newtheorem{corollary}[definition]{Corollary}
 \newtheorem{conjecture}[definition]{Conjecture}
+
+% Clean, low-complexity visual framing for main manuscript & workbook
+% (Opt-in via \enabletheoremboxes so the 1-page cheatsheet stays compact.)
+\newcommand{\enabletheoremboxes}{%
+  \tcolorboxenvironment{theorem}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=blue!3!white,
+    borderline west={2.2pt}{0pt}{blue!55!black},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=10pt, after skip=10pt
+  }%
+  \tcolorboxenvironment{proposition}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=blue!3!white,
+    borderline west={2.2pt}{0pt}{blue!55!black},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=10pt, after skip=10pt
+  }%
+  \tcolorboxenvironment{lemma}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=blue!2.5!white,
+    borderline west={2pt}{0pt}{blue!45!black},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=9pt, after skip=9pt
+  }%
+  \tcolorboxenvironment{corollary}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=blue!2.5!white,
+    borderline west={2pt}{0pt}{blue!45!black},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=9pt, after skip=9pt
+  }%
+  \tcolorboxenvironment{definition}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=teal!3!white,
+    borderline west={2.2pt}{0pt}{teal!60!black},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=10pt, after skip=10pt
+  }%
+  \tcolorboxenvironment{exercise}{
+    breakable, enhanced, frame hidden, boxrule=0pt,
+    colback=black!2!white,
+    borderline west={2pt}{0pt}{black!40},
+    left=8pt, right=8pt, top=5pt, bottom=5pt,
+    before skip=10pt, after skip=10pt
+  }%
+}

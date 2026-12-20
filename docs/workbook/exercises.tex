@@ -4,6 +4,10 @@
 \input{../shared/macros}
 \input{../shared/tikz_styles}
 
+\geometry{margin=1.12in}
+\linespread{1.08}
+\setlength{\parskip}{4pt}
+\enabletheoremboxes
 \externaldocument[F-]{../01_foundations/foundations}
 
 \title{Vision-Bounded Impossible Spaces:\\
@@ -58,14 +62,15 @@ In Figure~\ref{F-fig:reconfig-filmstrip} of \texttt{foundations.pdf}, we saw a $
 \begin{enumerate}[label=(\alph*)]
   \item Can you construct a \emph{shorter} anchored $\Vbox$-realizable walk (in $\SqGrid{3}$ or $\SqGrid{4}$) where at least one physical tile $p$ is visibly $\Wall$ at some step $t_1$ ($p \in V_{t_1} \setminus \LocFloor{t_1}$) and visibly $\Floor$ at another step $t_2$ ($p \in \LocFloor{t_2}$)?
   \item Verify your candidate directly from the workspace root with Python:
-  \begin{quote}\small\ttfamily
-  python -c "import sys; sys.path.insert(0,'src'); from model import check\_walk; print(check\_walk([(0,0),(1,0),...], 4, 4, 'box'))"
+  \begin{quote}\footnotesize\ttfamily
+  python -c "import sys; sys.path.insert(0,'src');\\
+  \quad from model import check\_walk; print(check\_walk([(0,0),(1,0),...], 4, 4, 'box'))"
   \end{quote}
 \end{enumerate}
 \end{exercise}
 
 \begin{exercise}[Lean 4 — Hands-On: Reading and Writing Your First Proofs]\label{ex:lean-basics}
-Open \texttt{lean/VisionSpaces/Model.lean} (ideally in VS Code with the Lean~4 extension, or in any editor) and inspect \texttt{d1\_symm}, \texttt{vplus\_sub\_vocc}, \texttt{vocc\_sub\_vbox}, and \texttt{intrinsic\_iff\_realizable}.
+Open \texttt{lean/VisionSpaces/Model.lean} (in VS Code with the Lean~4 extension, or any editor) and inspect \texttt{d1\_symm}, \texttt{vplus\_sub\_vocc}, \texttt{vocc\_sub\_vbox}, and \texttt{intrinsic\_iff\_realizable}.
 \begin{enumerate}[label=(\alph*)]
   \item \emph{Reading:} Why does the backward direction of \texttt{intrinsic\_iff\_realizable} use the tactic \texttt{classical}?
   \item \emph{First proof:} Temporarily add the following theorem right above \texttt{end VisionSpaces} in \texttt{Model.lean}, replace \texttt{sorry} with a proof, and verify it by running \texttt{.\textbackslash build.bat lean}:
@@ -122,7 +127,7 @@ Run \texttt{python src/automaton.py} from the workspace root and inspect how $\T
 Open \texttt{lean/VisionSpaces/FiniteMemory.lean} and \texttt{lean/VisionSpaces/SmallGrids.lean}.
 \begin{enumerate}[label=(\alph*)]
   \item \emph{Reading:} In \texttt{SmallGrids.lean}, why does \texttt{g4TwoBlock\_valid} only need to check pairs of consecutive blocks $(c_1, c_2) \in \{\mathrm{false}, \mathrm{true}\}^2$ rather than arbitrary prefixes of length $L$?
-  \item \emph{Small proof:} Using \texttt{vbox\_iff\_vocc\_realizable} from \texttt{Equivalence.lean} and \texttt{g2\_no\_vbox\_walk\_len\_ge\_3} from \texttt{SmallGrids.lean}, write a 3-line Lean~4 proof of:
+  \item \emph{Small proof:} Combine \texttt{vbox\_iff\_vocc\_realizable} (\texttt{Equivalence.lean}) with \texttt{g2\_no\_vbox\_walk\_len\_ge\_3} (\texttt{SmallGrids.lean}) to write a 3-line Lean~4 proof of:
   \begin{quote}\small\ttfamily
   theorem g2\_no\_vocc\_walk\_len\_ge\_3 \{L : Nat\} (hL : 3 \(\le\) L)\\
   \quad (\(\gamma\) : CorridorWalk 2 2 L) : \(\neg\) IsRealizable \(\gamma\) (Vocc \(\gamma\))
