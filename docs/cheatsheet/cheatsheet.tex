@@ -42,7 +42,7 @@ $\TransGraph{N}$, $\TransMat{N}$, $\lambda_N$ & Order-$3$ SFT graph, adjacency m
 \end{itemize}
 
 \vspace{-0.3em}
-\section*{3. Verified Results (Sections 2 \& 3 — All Lean~4 Checked, Zero \texttt{sorry})}
+\section*{3. Main Results (Sections 2 \& 3 — Lean~4 Identifiers Tagged)}
 \begin{itemize}[leftmargin=1.4em, itemsep=2pt, topsep=2pt]
   \item \textbf{Visibility Hierarchy:} $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$. \leanref{vplus\_sub\_vocc,\;vocc\_sub\_vbox}
   \item \textbf{Intrinsic Characterization (Theorem~\ref{F-thm:intrinsic}):} $\Walk$ is $V$-realizable $\iff$ (C2) holds and $\LocFloor{t} \cap V_{t+1} = \LocFloor{t+1} \cap V_t$ for all $t < L$ (equivalently: every state-changing tile has an \emph{unseen gap} $p \notin V_k$). \leanref{intrinsic\_iff\_realizable}

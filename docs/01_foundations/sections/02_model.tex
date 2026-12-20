@@ -113,7 +113,7 @@ Figure~\ref{fig:reconfig-filmstrip} illustrates a concrete $\Vbox$-realizable wa
 Condition~(C2) forbids orthogonal adjacency ($\done{v_i}{v_j} = 1$) between non-consecutive tiles in $I_t$, preventing $2\times 2$ open rooms and unintended shortcuts.
 It deliberately permits diagonal touching ($\done{v_i}{v_j} = 2, \dinf{v_i}{v_j} = 1$).
 Under $\Vocc$, a diagonally touching corridor segment behind two solid walls is occluded and therefore invisible; under $\Vbox$, that same tile lies inside $V_t$ and is subject to~(C1) and~(C3).
-Comparing $\ValidWalks{\Vbox}{N}{L}$ and $\ValidWalks{\Vocc}{N}{L}$ will let us quantify the exact geometric impact of allowing diagonal corner-touching.
+Comparing $\ValidWalks{\Vbox}{N}{L}$ and $\ValidWalks{\Vocc}{N}{L}$ lets us quantify the exact geometric impact of corner occlusion (resolved at $r = 1$ in Theorem~\ref{thm:box-occ-equiv}).
 \end{remark}
 
 \subsection{Intrinsic Characterization and Warm-Up Results}
@@ -145,7 +145,7 @@ In particular, $\SqGrid{2}$ already admits arbitrarily long (periodic) $\Vplus$-
 \end{proposition}
 
 \begin{proof}
-For any $t$, since $\done{v_t}{v_{t+1}} = 1$ and $\Walk$ has no immediate fold-back, $v_{t-1}$ and $v_{t+1}$ are distinct orthogonal neighbors of $v_t$, while $\done{v_t}{v_{t\pm 2}} = 2 > 1$ (since $v_{t\pm 2} \neq v_t$).
+For any $t \in \{0, \dots, L\}$, since $\done{v_t}{v_{t\pm 1}} = 1$ (whenever $t \pm 1 \in \{0, \dots, L\}$) and $\Walk$ has no immediate fold-back, $v_{t-1}$ and $v_{t+1}$ are distinct orthogonal neighbors of $v_t$ for interior steps $1 \le t < L$ (with a single neighbor at endpoints $t = 0$ and $t = L$), while $\done{v_t}{v_{t\pm 2}} = 2 > 1$ (since $v_{t\pm 2} \neq v_t$).
 Thus $I_t = \{s \in \{0,\dots,L\} : |s - t| \le 1\}$, and (C2) holds vacuously because $I_t$ contains at most three indices and $\done{v_{t-1}}{v_{t+1}} = 2 > 1$.
 Moreover, because $\done{v_t}{v_{t+1}} = 1$ in $\Z^2$, the intersection of their unit $\ell_1$-balls is
 \[
@@ -156,7 +156,7 @@ By Theorem~\ref{thm:intrinsic}, $\Walk$ is $\Vplus$-realizable.
 \end{proof}
 
 Proposition~\ref{prop:vplus-degenerate} explains mathematically why diagonal visibility around $90^\circ$ turns—captured by $\Vbox$ and $\Vocc$—is essential even at $r = 1$ (see Figure~\ref{fig:overlap-consistency}): without it, a $2 \times 2$ loop reconfigures the inner corner tile instantaneously while the player turns around it.
-In subsequent sections, we focus on $\Vbox$ and $\Vocc$ to study minimal grid sizes, periodic walks, and the growth rate of $|\ValidWalks{V}{N}{L}|$.
+In Section~\ref{sec:structure}, we resolve $\Vbox$ and $\Vocc$ completely—proving their equivalence, deriving a finite-memory characterization, and establishing the exact minimal grid sizes and asymptotic walk growth rates.
 
 \begin{figure}[ht]
 \centering

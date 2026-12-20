@@ -11,7 +11,7 @@ Then $\done{u}{v} = \Delta_x + \Delta_y$ and $\dinf{u}{v} = \max(\Delta_x, \Delt
 \[
   \dinf{u}{v} \le \done{u}{v} \le 2\,\dinf{u}{v}.
 \]
-In particular, $\Bone{u}{1} \subseteq \Binf{u}{1}$, and the four tiles in $\Binf{u}{1} \setminus \Bone{u}{1}$ are precisely the four diagonal corners $u + (\pm 1, \pm 1)$ where $\Delta_x = \Delta_y = 1$ (so $\done{u}{p} = 2$ and $\dinf{u}{p} = 1$).
+In particular, $\Bone{u}{1} \subseteq \Binf{u}{1}$, and the four tiles in $\Binf{u}{1} \setminus \Bone{u}{1}$ are precisely the four diagonal corners $p = u + (\pm 1, \pm 1)$ where $\Delta_x = \Delta_y = 1$ (so $\done{u}{p} = 2$ and $\dinf{u}{p} = 1$).
 
 \paragraph{Bipartite (checkerboard) parity.}
 Color each tile $(x, y) \in \Z^2$ black if $x + y$ is even and white if $x + y$ is odd.
@@ -22,7 +22,7 @@ Consequently, along any walk $\Walk = (v_0, \dots, v_L)$ satisfying~(W1),
 \]
 Two immediate consequences appear throughout Section~\ref{sec:structure}:
 \begin{itemize}[leftmargin=1.6em]
-  \item After $k = 3$ steps, the triangle inequality gives $\done{v_t}{v_{t+3}} \le 3$ while parity forces $\done{v_t}{v_{t+3}}$ to be odd; hence $\done{v_t}{v_{t+3}} \in \{1, 3\}$. Thus ``$\done{v_k}{v_{k+3}} > 1$'' and ``$\done{v_k}{v_{k+3}} = 3$'' are equivalent (Corollary~\ref{cor:no-uturn}).
+  \item After $3$ steps, the triangle inequality gives $\done{v_k}{v_{k+3}} \le 3$ while parity forces $\done{v_k}{v_{k+3}}$ to be odd; hence $\done{v_k}{v_{k+3}} \in \{1, 3\}$. Thus ``$\done{v_k}{v_{k+3}} > 1$'' and ``$\done{v_k}{v_{k+3}} = 3$'' are equivalent (Corollary~\ref{cor:no-uturn}).
   \item Every closed cycle on $\SqGrid{N}$ returns to its starting color, so every cycle in $\TransGraph{N}$ has \emph{even} length (forcing period $p$ to be even in Perron--Frobenius theory; see Appendix~\ref{app:pf}).
 \end{itemize}
 
@@ -83,7 +83,7 @@ As $L \to \infty$, the powers $B^L$ are dominated by the eigenvalues on the circ
 \paragraph{Why $\pm \lambda_N$ appear and why $\SqGrid{4}$ does not oscillate.}
 Because $\Z^2$ is bipartite (Appendix~\ref{app:lattice}), every cycle in $\TransGraph{N}$ has even length, so the period $p$ of each SCC is even ($p = 2$ on $\SqGrid{4}$ and $\SqGrid{5}$).
 By Perron--Frobenius part~(2), both $+\lambda_N$ and $-\lambda_N$ are dominant eigenvalues (which is also why \texttt{src/automaton.py} runs power iteration on $\TransMat{N}^2$ so the sign oscillation cancels out cleanly).
-On $\SqGrid{4}$, the $90^\circ$ rotation $(x, y) \mapsto (3 - y, x)$ is an automorphism of each $36$-state SCC that \emph{reverses} checkerboard parity ($3 - y + x \equiv x + y + 1 \pmod 2$).
+On $\SqGrid{4}$, the $90^\circ$ rotation $(x, y) \mapsto (3 - y, x)$ is an automorphism of each $\valGFourSCC$-state SCC that \emph{reverses} checkerboard parity ($3 - y + x \equiv x + y + 1 \pmod 2$).
 Therefore the uniform sum vector $\mathbf{1}$ (which is rotation-invariant) has zero projection onto the parity-alternating $-\lambda_4$ eigenvector, giving smooth asymptotic growth $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ without even/odd oscillation.
 
 \subsection{Countability, $2^{\aleph_0}$, and Asymptotic Notation}\label{app:cardinality}
