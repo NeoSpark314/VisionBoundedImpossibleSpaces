@@ -317,9 +317,19 @@ Because $90^\circ$ rotation reverses the bipartite parity of $\SqGrid{4}$, the u
 
 Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $(\alpha, \beta)$ on $\SqGrid{4}$, and Figure~\ref{fig:growth-comparison} together with Table~\ref{tab:automaton-summary} summarizes the exact transition-graph invariants and transfer-matrix counts across $\SqGrid{2}$ through $\SqGrid{5}$ (computed and cross-checked against brute-force enumeration in \texttt{src/automaton.py}).
 
+\begin{figure}[ht]
+\centering
 \input{../figures/generated/g4_figure_eight}
+\caption{Minimal anchored figure-eight in the transition graph $\TransGraph{4}$ on $\SqGrid{4}$, branching at the shared $3$-tile state $q_0 = ((0,0),(1,0),(2,0))$ (blue). In~(a), cycle $\alpha$ (length $8$) turns North at $(2,0)\to(2,1)$ with $(3,0)$ as a $\Wall$. In~(b), cycle $\beta$ (length $10$) continues East to $(3,0)$ with $(2,1)$ as a $\Wall$. Because both $(2,1)$ and $(3,0)$ leave $\Vbox(v_t)$ along the shared return arc $(1,2)\to(0,2)\to(0,1)\to(0,0)$, any sequence in $\{\alpha,\beta\}^{\N}$ is $\Vbox$-realizable, proving Theorem~\ref{thm:trichotomy}(3).}
+\label{fig:g4-figure-eight}
+\end{figure}
 
+\begin{figure}[ht]
+\centering
 \input{../figures/generated/growth_comparison}
+\caption{Exact anchored walk counts $|\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top \TransMat{N}^{L-2}\mathbf{1}$ on a logarithmic scale for $N \in \{2, 3, 4, 5\}$ and $0 \le L \le 30$, illustrating the small-grid trichotomy: finite extinction on $\SqGrid{2}$ ($L_{\max} = 2$), constant periodic plateau on $\SqGrid{3}$ ($|\ValidWalks{\Vbox}{3}{L}| = 2$ for $L \ge 5$), and exponential growth beginning at $\SqGrid{4}$ ($\lambda_4 \approx \valLambdaFour$, $\lambda_5 \approx \valLambdaFive$).}
+\label{fig:growth-comparison}
+\end{figure}
 
 \begin{table}[ht]
 \centering

@@ -10,11 +10,22 @@
   grid/overlap/.style={pattern=north east lines, pattern color=teal!65!black},
   grid/player/.style={circle, fill=blue!80!black, inner sep=2.2pt},
   grid/playernext/.style={circle, fill=green!55!black, inner sep=2.2pt},
+  grid/branch/.style={circle, fill=orange!85!black, inner sep=1.9pt},
   grid/trail/.style={draw=black!40, dashed, line width=0.7pt},
   grid/revisit/.style={draw=orange!85!black, line width=1.2pt, densely dotted},
+  grid/highlight-label/.style={text=orange!85!black, anchor=north east},
   grid/path/.style={->, thick, black},
   grid/shared/.style={draw=blue!80!black, fill=blue!10, line width=1.1pt},
   grid/cycleA/.style={->, >=Stealth, line width=1.2pt, blue!75!black},
+  grid/cycleA/line/.style={line width=1.2pt, blue!75!black},
   grid/cycleB/.style={->, >=Stealth, line width=1.2pt, teal!75!black},
-  grid/state/.style={draw=blue!80!black, fill=blue!8, rounded corners=3pt, thick, inner sep=4pt}
+  grid/cycleB/line/.style={line width=1.2pt, teal!75!black},
+  grid/state/.style={draw=blue!80!black, fill=blue!8, rounded corners=3pt, thick, inner sep=4pt},
+  grid/legend/.style={
+    matrix of nodes,
+    anchor=north,
+    column sep=10pt,
+    row sep=2pt,
+    nodes={anchor=west, inner sep=1.5pt, font=\footnotesize}
+  }
 }

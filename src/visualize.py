@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Sequence
 
-from model import Tile, VisibilityMode, visible_interval, visible_set
+from model import Tile, VisibilityMode, check_walk, visible_interval, visible_set
 
 
 def render_3d_spacetime_svg(
@@ -19,9 +19,14 @@ def render_3d_spacetime_svg(
     n: int,
     out_path: Path,
     title: str = "3D Spacetime Trajectory (x, y, t)",
+    mode: VisibilityMode = "box",
+    label_steps: Sequence[int] | None = None,
 ) -> None:
-    """Render an isometric 3D spacetime plot (x, y, t) of a walk on G_n to SVG."""
+    """Render an isometric 3D spacetime plot (x, y, t) of a verified walk on G_n to SVG."""
+    res = check_walk(walk, n, n, mode)
+    assert res.valid, f"Walk invalid under {mode}: {res}"
     L = len(walk) - 1
+    labeled = set(label_steps) if label_steps is not None else {0, L}
     width, height = 560, 520
     ox, oy = 280.0, 445.0
     sx, sy, st = 46.0, 26.0, 24.0
@@ -84,7 +89,7 @@ def render_3d_spacetime_svg(
         px, py = proj(x, y, t)
         fill = "#e67e22" if walk.count((x, y)) > 1 else "#1f5aa6"
         lines.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4.5" fill="{fill}" stroke="#fff" stroke-width="1.2"/>')
-        if t in (0, 1, 6, 10, L):
+        if t in labeled:
             lines.append(
                 f'<text x="{px + 8:.1f}" y="{py + 4:.1f}" font-family="sans-serif" '
                 f'font-size="11" fill="#222">t={t} {walk[t]}</text>'
@@ -102,7 +107,9 @@ def render_filmstrip_svg(
     mode: VisibilityMode,
     out_path: Path,
 ) -> None:
-    """Render a horizontal 2D filmstrip SVG for selected steps of `walk` on G_n."""
+    """Render a horizontal 2D filmstrip SVG for selected steps of a verified `walk` on G_n."""
+    res = check_walk(walk, n, n, mode)
+    assert res.valid, f"Walk invalid under {mode}: {res}"
     cell = 34
     pad = 24
     panel_w = n * cell
@@ -165,21 +172,19 @@ def render_filmstrip_svg(
 
 
 if __name__ == "__main__":
-    fig2_walk = [
-        (0, 0), (1, 0), (2, 0), (3, 0),
-        (3, 1), (3, 2), (3, 3), (2, 3),
-        (1, 3), (1, 2), (1, 1), (1, 0),
-    ]
+    from examples import CROSSING_WALK_G4, CROSSING_WALK_G4_STEPS
+
     out_dir = Path("docs/figures/generated")
     render_3d_spacetime_svg(
-        fig2_walk,
+        CROSSING_WALK_G4,
         n=4,
         out_path=out_dir / "g4_self_crossing_3d.svg",
         title="Self-Crossing V_box Walk on G_4 in 3D Spacetime (x, y, t)",
+        label_steps=(0, *CROSSING_WALK_G4_STEPS),
     )
     render_filmstrip_svg(
-        fig2_walk,
-        steps=[1, 6, 10, 11],
+        CROSSING_WALK_G4,
+        steps=CROSSING_WALK_G4_STEPS,
         n=4,
         mode="box",
         out_path=out_dir / "g4_self_crossing_filmstrip.svg",
