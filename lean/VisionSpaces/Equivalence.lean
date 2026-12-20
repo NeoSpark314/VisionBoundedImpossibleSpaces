@@ -1,14 +1,14 @@
 import VisionSpaces.Model
 
 /-!
-# Vision-Bounded Impossible Spaces — Theorem 3.1: Equivalence of `V_□` and `V_occ` at `r = 1`
+# Vision-Bounded Impossible Spaces — Equivalence of `V_□` and `V_occ` at `r = 1` (`thm:box-occ-equiv`)
 
-This module mirrors Section 3.1 (`docs/01_foundations/sections/03_structure.tex`):
+This module mirrors `docs/01_foundations/sections/03_structure.tex` (`\label{sec:equiv}`):
 - `occluded_corner_far_from_neighbor`: any occluded corner `p ∈ V_□(v_t) \ V_occ(v_t)`
   lies at Chebyshev distance `2` from every immediate corridor neighbor `v_{t±1}`.
 - `vbox_inter_eq_vocc_inter`: `V_□(v_t) ∩ V_□(v_{t+1}) = V_occ(v_t) ∩ V_occ(v_{t+1})`.
 - `visibleInterval_vbox_iff_vocc`: under Condition (C2), `I_t^□ = I_t^occ`.
-- `vbox_iff_vocc_realizable`: Theorem 3.1 (`IsRealizable γ (Vbox γ) ↔ IsRealizable γ (Vocc γ)`).
+- `vbox_iff_vocc_realizable`: `thm:box-occ-equiv` (`IsRealizable γ (Vbox γ) ↔ IsRealizable γ (Vocc γ)`).
 -/
 
 namespace VisionSpaces
@@ -278,7 +278,7 @@ theorem locallyInduced_vbox_iff_vocc {N M L : Nat} (γ : CorridorWalk N M L) :
       ((visibleInterval_vbox_iff_vocc γ hOcc t i).mp hi)
       ((visibleInterval_vbox_iff_vocc γ hOcc t j).mp hj) hsep
 
-/-- Corresponds to Theorem 3.1 (Equivalence of `V_□` and `V_occ` at `r = 1`):
+/-- Corresponds to `thm:box-occ-equiv` (Equivalence of `V_□` and `V_occ` at `r = 1`):
 a corridor walk is `V_□`-realizable if and only if it is `V_occ`-realizable. -/
 theorem vbox_iff_vocc_realizable {N M L : Nat} (γ : CorridorWalk N M L) :
     IsRealizable γ (Vbox γ) ↔ IsRealizable γ (Vocc γ) := by

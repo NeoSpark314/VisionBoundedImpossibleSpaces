@@ -4,7 +4,7 @@ We now formalize the physical grid, corridor walks, radius-$1$ visibility neighb
 
 \subsection{Physical Grid and Metrics}
 
-\begin{definition}[Physical Grid]
+\begin{definition}[Physical Grid]\label{def:grid}
 For integers $N, M \ge 1$, the \emph{physical grid} of dimensions $N \times M$ is the finite set of integer coordinates
 \[
   \Grid{N}{M} \coloneqq \{0, 1, \dots, N-1\} \times \{0, 1, \dots, M-1\} \subset \Z^2.
@@ -27,7 +27,7 @@ Two tiles $u, v \in \Grid{N}{M}$ are \emph{orthogonally adjacent} if $\done{u}{v
 
 \subsection{Corridor Walks}
 
-\begin{definition}[Non-Backtracking Walk]
+\begin{definition}[Non-Backtracking Walk]\label{def:walk}
 A \emph{corridor walk} of length $L \ge 0$ in $\Grid{N}{M}$ is a sequence $\Walk = (v_0, v_1, \dots, v_L)$ of tiles $v_t \in \Grid{N}{M}$ satisfying:
 \begin{enumerate}[label=(W\arabic*), leftmargin=2.4em]
   \item \textbf{Unit orthogonal steps:} $\done{v_t}{v_{t+1}} = 1$ for all $0 \le t < L$.
@@ -66,7 +66,7 @@ Once a visibility model $V \in \{\Vplus, \Vbox, \Vocc\}$ and a walk $\Walk$ are 
 
 To capture the player's experience of a solid, non-branching corridor that never visibly changes, we pair a walk $\Walk$ with a sequence of grid configurations $(C_t)_{t=0}^L$, where each $C_t : \Grid{N}{M} \to \States$ assigns every physical tile to $\Wall$ or $\Floor$.
 
-\begin{definition}[Visible Corridor Interval and Local Floor Set]
+\begin{definition}[Visible Corridor Interval and Local Floor Set]\label{def:interval}
 For a walk $\Walk = (v_0, \dots, v_L)$, a visibility rule $V = (V_t)_{t=0}^L$, and step $t \in \{0, \dots, L\}$, the \emph{visible corridor interval} $I_t \subseteq \{0, \dots, L\}$ is the maximal contiguous integer interval containing $t$ whose walk tiles all lie inside $V_t$:
 \[
   I_t \coloneqq \bigl\{ s \in \{0, \dots, L\} : \forall k \text{ between } t \text{ and } s,\ v_k \in V_t \bigr\}.

@@ -1,14 +1,14 @@
 import VisionSpaces.Model
 
 /-!
-# Vision-Bounded Impossible Spaces — Lemma 3.3: Finite Memory & Local Characterization
+# Vision-Bounded Impossible Spaces — Finite Memory & Local Characterization (`lem:finite-memory`, `cor:no-uturn`)
 
-This module mirrors Section 3.2 (`docs/01_foundations/sections/03_structure.tex`):
-- `vbox_interval_bound`: Lemma 3.3 — for any locally induced (hence any `V_□`-realizable)
+This module mirrors `docs/01_foundations/sections/03_structure.tex` (`\label{sec:finite-memory}`):
+- `vbox_interval_bound`: `lem:finite-memory` — for any locally induced (hence any `V_□`-realizable)
   walk, the visible corridor interval satisfies `I_t ⊆ [t - 2, t + 2]` (hence `|I_t| ≤ 5`).
 - `NoUTurn`: the purely local 3-step forbidden-word condition `d₁(v_k, v_{k+3}) > 1`.
-- `vbox_realizable_iff_no_uturn`: Corollary 3.4 showing that at `r = 1`,
-  `V_□`-realizability (and by Theorem 3.1, `V_occ`-realizability) is equivalent to
+- `vbox_realizable_iff_no_uturn`: `cor:no-uturn` showing that at `r = 1`,
+  `V_□`-realizability (and by `thm:box-occ-equiv`, `V_occ`-realizability) is equivalent to
   `NoUTurn` — a Subshift of Finite Type of order 3.
 -/
 
@@ -262,7 +262,7 @@ theorem no_uturn_of_locallyInduced_vbox {N M L : Nat} (γ : CorridorWalk N M L)
     (self_in_visibleInterval_vbox γ ⟨k, by omega⟩) hk3_in (Or.inl (by dsimp only; omega))
   omega
 
-/-- Corresponds to Lemma 3.3 (Finite Memory):
+/-- Corresponds to `lem:finite-memory` (Finite Memory):
 for any `V_□`-realizable (in fact, any `V_□`-locally-induced) corridor walk `γ`,
 every index `s ∈ I_t` satisfies `|s - t| ≤ 2` (so `I_t ⊆ [t - 2, t + 2]` and `|I_t| ≤ 5`). -/
 theorem vbox_interval_bound {N M L : Nat} (γ : CorridorWalk N M L)
@@ -271,7 +271,7 @@ theorem vbox_interval_bound {N M L : Nat} (γ : CorridorWalk N M L)
     t.val ≤ s.val + 2 ∧ s.val ≤ t.val + 2 :=
   vbox_interval_bound_of_no_uturn γ (no_uturn_of_locallyInduced_vbox γ hInd) t s hs
 
-/-- Corresponds to Lemma 3.3 stated directly for `IsRealizable γ (Vbox γ)`. -/
+/-- Corresponds to `lem:finite-memory` stated directly for `IsRealizable γ (Vbox γ)`. -/
 theorem vbox_interval_bound_of_realizable {N M L : Nat} (γ : CorridorWalk N M L)
     (hReal : IsRealizable γ (Vbox γ)) (t s : Fin (L + 1))
     (hs : inVisibleInterval γ (Vbox γ) t s) :
@@ -483,7 +483,7 @@ theorem overlapConsistent_vbox_of_no_uturn {N M L : Nat} (γ : CorridorWalk N M 
       rw [e_t0, e_s3, d1_symm] at hnu3
       omega
 
-/-- Corresponds to Corollary 3.4 (Local No-U-Turn Characterization):
+/-- Corresponds to `cor:no-uturn` (Local No-U-Turn Characterization):
 a corridor walk is `V_□`-realizable if and only if it contains no 3-step U-turn
 (`d₁(v_k, v_{k+3}) > 1` for all `k + 3 ≤ L`). -/
 theorem vbox_realizable_iff_no_uturn {N M L : Nat} (γ : CorridorWalk N M L) :

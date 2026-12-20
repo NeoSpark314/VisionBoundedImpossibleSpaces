@@ -4,6 +4,8 @@
 \input{../shared/macros}
 \input{../shared/tikz_styles}
 
+\externaldocument[F-]{../01_foundations/foundations}
+
 \title{Vision-Bounded Impossible Spaces:\\
 Learning Workbook — Exercises}
 \author{Companion to Paper 1 (\texttt{foundations.pdf})}
@@ -17,9 +19,9 @@ Keep the 1-page \texttt{cheatsheet.pdf} open beside you as a quick dictionary of
 For pen-and-paper exercises, always start by sketching a small $3\times 3$ or $4\times 4$ grid before writing formulas.
 Hints and solutions live in a separate file (\texttt{exercise\_hints.pdf}) so you can work without accidentally peeking.
 
-\section{Exercises on Section 2 (Basic Model, $r = 1$)}
+\section{Exercises on Section~\ref{F-sec:model} (Basic Model, $r = 1$)}
 
-\begin{exercise}[Pen \& Paper — Warm-Up: Hand-Tracing $I_t$ and $\LocFloor{t}$]
+\begin{exercise}[Pen \& Paper — Warm-Up: Hand-Tracing $I_t$ and $\LocFloor{t}$]\label{ex:trace}
 Sketch a $3\times 3$ grid $\SqGrid{3}$ (coordinates $(0,0)$ bottom-left to $(2,2)$ top-right) and trace the anchored walk
 \[
   \Walk = \bigl((0,0),\, (1,0),\, (2,0),\, (2,1),\, (1,1)\bigr)
@@ -27,12 +29,12 @@ Sketch a $3\times 3$ grid $\SqGrid{3}$ (coordinates $(0,0)$ bottom-left to $(2,2
 of length $L = 4$ under the full $3\times 3$ box model $\Vbox$.
 \begin{enumerate}[label=(\alph*)]
   \item For $t = 0, 1, 2$, list the visible set $V_t = \Vbox(v_t)$, the visible corridor interval $I_t$, and the local floor set $\LocFloor{t}$.
-  \item Check whether $\Walk$ satisfies Condition~(C2) (locally induced) and Eq.~(1) of Theorem~2.8 ($\LocFloor{t}\cap V_{t+1} = \LocFloor{t+1}\cap V_t$).
+  \item Check whether $\Walk$ satisfies Condition~(C2) (locally induced) and Eq.~\eqref{F-eq:overlap} of Theorem~\ref{F-thm:intrinsic} ($\LocFloor{t}\cap V_{t+1} = \LocFloor{t+1}\cap V_t$).
   \item Now truncate $\Walk$ to length $L = 3$ (dropping $v_4 = (1,1)$) and repeat~(b). What changed?
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Pen \& Paper — Proof Practice: Maximum Walk Length on $\SqGrid{2}$]
+\begin{exercise}[Pen \& Paper — Proof Practice: Maximum Walk Length on $\SqGrid{2}$]\label{ex:g2}
 Prove that under $\Vbox$, no anchored corridor walk of length $L = 3$ exists in $\SqGrid{2}$, i.e., $\ValidWalks{\Vbox}{2}{3} = \emptyset$.
 \begin{enumerate}[label=(\alph*)]
   \item \emph{How to start:} Recall that an anchored walk begins at $v_0 = (0,0)$ and must obey~(W1) and~(W2). List all possible choices for $v_1 \in \SqGrid{2}$, and for each choice trace the forced continuation $v_2, v_3$. Show that every resulting walk violates Condition~(C2).
@@ -40,19 +42,19 @@ Prove that under $\Vbox$, no anchored corridor walk of length $L = 3$ exists in 
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Pen \& Paper — Proof Practice: Why Corner Occlusion Is Redundant at $r = 1$]
+\begin{exercise}[Pen \& Paper — Proof Practice: Why Corner Occlusion Is Redundant at $r = 1$]\label{ex:occ-equiv}
 Our computational search suggests that $\ValidWalks{\Vbox}{N}{L} = \ValidWalks{\Vocc}{N}{L}$ for all $N, L$.
 Prove this step by step:
 \begin{enumerate}[label=(\alph*)]
   \item \emph{Concrete picture first:} Draw a $3\times 3$ grid centered at $v_t = (1,1)$ for the $90^\circ$ turn $(1,0) \to (1,1) \to (2,1)$. Identify the unique occluded corner tile $p \in \Vbox(v_t) \setminus \Vocc(v_t)$, and compute $\dinf{v_{t-1}}{p}$ and $\dinf{v_{t+1}}{p}$.
   \item \emph{Generalize:} Now let $\Walk = (v_0, \dots, v_L)$ be \emph{any} corridor walk in $\Grid{N}{M}$, and let $p = v_t + (\sigma_x, \sigma_y) \in \Vbox(v_t) \setminus \Vocc(v_t)$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) be occluded at step $t$. Show that $\dinf{v_{t+1}}{p} = 2$ whenever $t < L$, and $\dinf{v_{t-1}}{p} = 2$ whenever $t > 0$.
   \item Conclude that $\Vbox(v_t) \cap \Vbox(v_{t+1}) = \Vocc(v_t) \cap \Vocc(v_{t+1})$ for every $0 \le t < L$.
-  \item Explain why $p$ can never belong to $\LocFloor{t}$ under $\Vbox$ if Condition~(C2) holds, and combine~(c) and~(d) with Theorem~2.8 to conclude that $\Walk$ is $\Vbox$-realizable if and only if it is $\Vocc$-realizable.
+  \item Explain why $p$ can never belong to $\LocFloor{t}$ under $\Vbox$ if Condition~(C2) holds, and combine~(c) and~(d) with Theorem~\ref{F-thm:intrinsic} to conclude that $\Walk$ is $\Vbox$-realizable if and only if it is $\Vocc$-realizable.
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Exploration — Python: Shortest Dynamic Reconfiguration]
-In Figure~2 of \texttt{foundations.pdf}, we saw a $\Vbox$-realizable walk of length $L = 11$ in $\SqGrid{4}$ where tiles switch between $\Floor$ and $\Wall$ during an unseen gap.
+\begin{exercise}[Exploration — Python: Shortest Dynamic Reconfiguration]\label{ex:shortest-reconfig}
+In Figure~\ref{F-fig:reconfig-filmstrip} of \texttt{foundations.pdf}, we saw a $\Vbox$-realizable walk of length $L = 11$ in $\SqGrid{4}$ where tiles switch between $\Floor$ and $\Wall$ during an unseen gap.
 \begin{enumerate}[label=(\alph*)]
   \item Can you construct a \emph{shorter} anchored $\Vbox$-realizable walk (in $\SqGrid{3}$ or $\SqGrid{4}$) where at least one physical tile $p$ is visibly $\Wall$ at some step $t_1$ ($p \in V_{t_1} \setminus \LocFloor{t_1}$) and visibly $\Floor$ at another step $t_2$ ($p \in \LocFloor{t_2}$)?
   \item Verify your candidate directly from the workspace root with Python:
@@ -62,7 +64,7 @@ In Figure~2 of \texttt{foundations.pdf}, we saw a $\Vbox$-realizable walk of len
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Lean 4 — Hands-On: Reading and Writing Your First Proofs]
+\begin{exercise}[Lean 4 — Hands-On: Reading and Writing Your First Proofs]\label{ex:lean-basics}
 Open \texttt{lean/VisionSpaces/Model.lean} (ideally in VS Code with the Lean~4 extension, or in any editor) and inspect \texttt{d1\_symm}, \texttt{vplus\_sub\_vocc}, \texttt{vocc\_sub\_vbox}, and \texttt{intrinsic\_iff\_realizable}.
 \begin{enumerate}[label=(\alph*)]
   \item \emph{Reading:} Why does the backward direction of \texttt{intrinsic\_iff\_realizable} use the tactic \texttt{classical}?
@@ -79,20 +81,20 @@ Open \texttt{lean/VisionSpaces/Model.lean} (ideally in VS Code with the Lean~4 e
 \end{enumerate}
 \end{exercise}
 
-\section{Exercises on Section 3 (Visibility Equivalence, Finite Memory, and Small Grids)}
+\section{Exercises on Section~\ref{F-sec:structure} (Visibility Equivalence, Finite Memory, and Small Grids)}
 
-\begin{exercise}[Pen \& Paper — Sharpness of the Finite-Memory Bound]
-Lemma~3.3 proves that for every $\Vbox$-realizable walk, $I_t \subseteq [t-2, t+2]$ and hence $|I_t| \le 5$.
+\begin{exercise}[Pen \& Paper — Sharpness of the Finite-Memory Bound]\label{ex:finite-memory-sharp}
+Lemma~\ref{F-lem:finite-memory} proves that for every $\Vbox$-realizable walk, $I_t \subseteq [t-2, t+2]$ and hence $|I_t| \le 5$.
 \begin{enumerate}[label=(\alph*)]
   \item Construct an explicit $\Vbox$-realizable walk of length $L = 4$ in $\SqGrid{3}$ such that $I_2 = \{0, 1, 2, 3, 4\}$ (attaining the maximum $|I_2| = 5$).
-  \item Sketch the $3\times 3$ box $\Vbox(v_2)$ for your walk and verify both Condition~(C2) and the no-U-turn condition ($\done{v_k}{v_{k+3}} > 1$).
+  \item Sketch the $3\times 3$ box $\Vbox(v_2)$ for your walk and verify both Condition~(C2) and the no-U-turn condition~\eqref{F-eq:no-uturn} ($\done{v_k}{v_{k+3}} > 1$).
   \item Why is it impossible to extend your walk to $v_5 \in \Vbox(v_2)$ without violating~(C2)?
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Pen \& Paper — The Infinite-Grid Silver Ratio $\lambda_\infty = 1 + \sqrt{2}$]
+\begin{exercise}[Pen \& Paper — The Infinite-Grid Silver Ratio $\lambda_\infty = 1 + \sqrt{2}$]\label{ex:silver-ratio}
 Consider $\Vbox$-realizable walks on the unbounded integer lattice $\Z^2$ (no boundary walls).
-By Corollary~3.4, a walk $\Walk = (v_0, \dots, v_L)$ is valid if and only if it is non-backtracking and avoids $3$-step U-turns.
+By Corollary~\ref{F-cor:no-uturn}, a walk $\Walk = (v_0, \dots, v_L)$ is valid if and only if it is non-backtracking and avoids $3$-step U-turns.
 \begin{enumerate}[label=(\alph*)]
   \item Classify every $2$-step suffix $(v_{t-2}, v_{t-1}, v_t)$ into two types: \textbf{Straight} ($S$, when $v_t - v_{t-1} = v_{t-1} - v_{t-2}$) and \textbf{Turn} ($T$, when the two steps are perpendicular).
   \item Count how many valid next steps $v_{t+1} \in \Z^2$ lead from $S$ to $S$, $S$ to $T$, $T$ to $S$, and $T$ to $T$, and assemble the $2\times 2$ transfer matrix $M$.
@@ -100,15 +102,15 @@ By Corollary~3.4, a walk $\Walk = (v_0, \dots, v_L)$ is valid if and only if it 
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Pen \& Paper — Chirality Conservation on $\SqGrid{4}$ vs.\ Reversal on $\SqGrid{5}$]
-Table~1 of \texttt{foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $36$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $156$.
+\begin{exercise}[Pen \& Paper — Chirality Conservation on $\SqGrid{4}$ vs.\ Reversal on $\SqGrid{5}$]\label{ex:chirality}
+Table~\ref{F-tab:automaton-summary} of \texttt{foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $36$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $156$.
 \begin{enumerate}[label=(\alph*)]
   \item Explain geometrically why a walk on $\SqGrid{5}$ can transition smoothly from a counterclockwise loop to a clockwise loop via an ``S-curve'' without making a $3$-step U-turn, and write down an explicit valid walk in $\SqGrid{5}$ that starts with $((0,0),(1,0),(2,0))$ (CCW) and later passes through $((2,0),(1,0),(0,0))$ (CW).
   \item Verify your $\SqGrid{5}$ walk with \texttt{src/model.py}'s \texttt{check\_walk(..., 5, 5, 'box')}.
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Exploration — Python: Exact Enumeration and Fixed-Window Comparison]
+\begin{exercise}[Exploration — Python: Exact Enumeration and Fixed-Window Comparison]\label{ex:automaton-explore}
 Run \texttt{python src/automaton.py} from the workspace root and inspect how $\TransGraph{N}$ and $\TransMat{N}$ are constructed.
 \begin{enumerate}[label=(\alph*)]
   \item Extend the script interactively (or in a scratch script) to compute $|V(\TransGraph{6})|$, $|E(\TransGraph{6})|$, the number of nontrivial SCCs, and the growth rate $\lambda_6$ on $\SqGrid{6}$. How close is $\lambda_6$ to the $\Z^2$ upper bound $1 + \sqrt{2}$?
@@ -116,7 +118,7 @@ Run \texttt{python src/automaton.py} from the workspace root and inspect how $\T
 \end{enumerate}
 \end{exercise}
 
-\begin{exercise}[Lean 4 — Hands-On: Reading \texttt{FiniteMemory.lean} and Proving a $\SqGrid{2}$ Variant]
+\begin{exercise}[Lean 4 — Hands-On: Reading \texttt{FiniteMemory.lean} and Proving a $\SqGrid{2}$ Variant]\label{ex:lean-g2-vocc}
 Open \texttt{lean/VisionSpaces/FiniteMemory.lean} and \texttt{lean/VisionSpaces/SmallGrids.lean}.
 \begin{enumerate}[label=(\alph*)]
   \item \emph{Reading:} In \texttt{SmallGrids.lean}, why does \texttt{g4TwoBlock\_valid} only need to check pairs of consecutive blocks $(c_1, c_2) \in \{\mathrm{false}, \mathrm{true}\}^2$ rather than arbitrary prefixes of length $L$?

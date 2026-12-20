@@ -1,14 +1,14 @@
 /-!
 # Vision-Bounded Impossible Spaces — Section 2 Formalization (v1: Single Corridor, r = 1)
 
-This module mirrors Section 2 (`docs/01_foundations/sections/02_model.tex`) 1-to-1:
-- Definition 2.1: Physical grid `inGrid`, Manhattan metric `d1`, Chebyshev metric `dinf`, balls `B1`, `Binf`.
-- Definition 2.2: Non-backtracking corridor walk `CorridorWalk`.
-- Definition 2.4: Radius-1 visibility models `Vplus`, `Vbox`, `Vocc`.
-- Definition 2.5: Visible corridor interval `inVisibleInterval` and local floor set `inLocalFloor`.
-- Definition 2.6: Perceptually consistent realization `ConsistentRealization` and `IsRealizable`.
-- Theorem 2.8: `intrinsic_iff_realizable`.
-- Proposition 2.9: `vplus_always_realizable`.
+This module mirrors `docs/01_foundations/sections/02_model.tex` (`\label{sec:model}`) 1-to-1:
+- `def:grid`: Physical grid `inGrid`, Manhattan metric `d1`, Chebyshev metric `dinf`, balls `B1`, `Binf`.
+- `def:walk`: Non-backtracking corridor walk `CorridorWalk`.
+- `def:visibility`: Radius-1 visibility models `Vplus`, `Vbox`, `Vocc`.
+- `def:interval`: Visible corridor interval `inVisibleInterval` and local floor set `inLocalFloor`.
+- `def:extrinsic`: Perceptually consistent realization `ConsistentRealization` and `IsRealizable`.
+- `thm:intrinsic`: `intrinsic_iff_realizable`.
+- `prop:vplus-degenerate`: `vplus_always_realizable`.
 -/
 
 namespace VisionSpaces
@@ -170,7 +170,7 @@ def OverlapConsistent {N M L : Nat} (γ : CorridorWalk N M L)
     V ⟨t, by omega⟩ p → V ⟨t + 1, by omega⟩ p →
     (inLocalFloor γ V ⟨t, by omega⟩ p ↔ inLocalFloor γ V ⟨t + 1, by omega⟩ p)
 
-/-- Corresponds to Theorem 2.8 (Intrinsic Characterization). -/
+/-- Corresponds to `thm:intrinsic` (Intrinsic Characterization). -/
 theorem intrinsic_iff_realizable {N M L : Nat} (γ : CorridorWalk N M L)
     (V : Fin (L + 1) → Tile → Prop) :
     IsRealizable γ V ↔ (LocallyInduced γ V ∧ OverlapConsistent γ V) := by
@@ -271,7 +271,7 @@ theorem vplus_interval_bound {N M L : Nat} (γ : CorridorWalk N M L)
       have hd := hk.2
       omega
 
-/-- Corresponds to Proposition 2.9 (Degeneracy of `V₊`):
+/-- Corresponds to `prop:vplus-degenerate` (Degeneracy of `V₊`):
 every corridor walk is `V₊`-realizable. -/
 theorem vplus_always_realizable {N M L : Nat} (γ : CorridorWalk N M L) :
     IsRealizable γ (Vplus γ) := by

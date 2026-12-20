@@ -2,9 +2,9 @@ import VisionSpaces.Model
 import VisionSpaces.FiniteMemory
 
 /-!
-# Vision-Bounded Impossible Spaces — Theorem 3.10: Exact Small-Grid Trichotomy (`G_2, G_3, G_4`)
+# Vision-Bounded Impossible Spaces — Exact Small-Grid Trichotomy (`thm:trichotomy`)
 
-This module mirrors Section 3.4 (`docs/01_foundations/sections/03_structure.tex`):
+This module mirrors `docs/01_foundations/sections/03_structure.tex` (`\label{sec:trichotomy}`):
 - **`G_2` (`2 × 2`)**: `g2_no_vbox_walk_len_ge_3` proves no `V_□`-realizable walk of length
   `L ≥ 3` exists in `G_2` (hence `L_max(2) = 2` and no infinite walk exists).
 - **`G_3` (`3 × 3`)**: `g3_ccw_realizable`, `g3_cw_realizable`, and `g3_anchored_unique_cycles`
@@ -37,7 +37,7 @@ private theorem g2_three_steps_uturn {a b c d : Tile}
     intro ⟨hx, hy⟩; apply hbd; subst hx; subst hy; rfl
   omega
 
-/-- Corresponds to Theorem 3.10(1) (`G_2` case):
+/-- Corresponds to `thm:trichotomy`(1) (`G_2` case):
 no `V_□`-realizable corridor walk of length `L ≥ 3` exists in `G_2`. -/
 theorem g2_no_vbox_walk_len_ge_3 {L : Nat} (hL : 3 ≤ L) (γ : CorridorWalk 2 2 L) :
     ¬ IsRealizable γ (Vbox γ) := by
@@ -257,7 +257,7 @@ private theorem g3_no_center_at_2 {a b c d e f : Tile}
   rcases he_cases with ⟨rfl | rfl | rfl, rfl | rfl | rfl⟩ <;>
   omega
 
-/-- Corresponds to Theorem 3.10(2) (`G_3` case):
+/-- Corresponds to `thm:trichotomy`(2) (`G_3` case):
 every anchored `V_□`-realizable walk of length `L ≥ 5` in `G_3` is either the CCW or the CW
 perimeter 8-cycle. Combined with `g3_ccw_realizable` and `g3_cw_realizable`, this proves
 `|W_{V_□}(3, L)| = 2` for all `L ≥ 5`. -/
@@ -495,7 +495,7 @@ def g4Fig8Walk (b : Nat → Bool) (L : Nat) : CorridorWalk 4 4 L where
     rw [h0, h2]
     exact (g4TwoBlock_valid _ _ _ (g4Locate_offset_lt b 0 (t - 1))).2.2.1
 
-/-- Corresponds to Theorem 3.10(3) (`G_4` figure-eight realizability):
+/-- Corresponds to `thm:trichotomy`(3) (`G_4` figure-eight realizability):
 for every infinite bitstring `b : ℕ → Bool` and every `L`, the length-`L` prefix of the
 figure-eight walk is anchored and `V_□`-realizable. -/
 theorem g4_fig8_prefix_realizable (b : Nat → Bool) (L : Nat) :
@@ -566,7 +566,7 @@ private theorem g4Locate_blockStart_zero (b : Nat → Bool) :
   have h0 := hgen k 0 r (by simpa using hr)
   simpa using h0
 
-/-- Corresponds to Theorem 3.10(3) (`G_4` uncountability / injectivity):
+/-- Corresponds to `thm:trichotomy`(3) (`G_4` uncountability / injectivity):
 distinct infinite bitstrings `b₁ ≠ b₂` produce distinct infinite `V_□`-realizable walks on `G_4`. -/
 theorem g4_fig8_injective (b₁ b₂ : Nat → Bool)
     (heq : ∀ t : Nat, g4Fig8Tile b₁ t = g4Fig8Tile b₂ t) :
