@@ -18,11 +18,17 @@ This repository develops a rigorous, readable mathematical formalization of **Vi
 - **Explicit variable binding**: Introduce and type all symbols (e.g., *For $u = (u_x, u_y), v = (v_x, v_y) \in \mathbb{Z}^2$, ...*) before using them in displayed equations.
 - **Single source of truth**:
   - Put all shared math macros and theorem environments in `docs/shared/macros.tex`. Never duplicate or redefine macros inside individual documents.
-  - Put all shared packages in `docs/shared/preamble.tex` and references in `docs/shared/references.bib`.
+  - Put all shared packages in `docs/shared/preamble.tex` and references in `docs/shared/references.bib` (keep BibTeX entry types accurate—e.g., `@article` for journals like IEEE TVCG, `@inproceedings` for conferences—and cite explicitly named tools/algorithms).
   - Use `xr-hyper` (`\externaldocument[F-]{../01_foundations/foundations}` and `\externaldocument[E-]{exercises}`) in companion docs so theorem, equation, figure, table, and exercise numbers stay automatically synced instead of being hard-coded.
   - Keep computed counts, spectral radii, and summary tables auto-generated via `src/build_figures.py` (`docs/figures/generated/computed_values.tex`, `automaton_table.tex`) and named canonical walks centralized in `src/examples.py`.
+- **Readability & layout**:
+  - Keep papers modular under `sections/` (`01_introduction.tex`, `02_model.tex`, `03_structure.tex`, `04_conclusion.tex`, `A_background.tex`), adding concise Appendix A primers when new mathematical machinery is introduced and placing `\clearpage` before `\appendix`.
+  - Use the standard comfortable page layout (`1.12in` margins, `\linespread{1.08}`, `\parskip=4pt`, and opt-in `\enabletheoremboxes` for subtle `tcolorbox` frames; keep `cheatsheet.tex` unboxed so it stays strictly 1 page).
+  - Structure multi-case proofs with bold lead-ins or `itemize` subcases, and promote reusable sub-arguments to standalone lemmas.
 - **Lean cross-references**: Tag verified theorems/propositions with `\leanref{<lean_identifier>}` in LaTeX (checked automatically by `src/check_repo.py`), and reference stable LaTeX `\label{...}` names in docstrings in `lean/VisionSpaces/`.
-- **Companion docs**: Keep `docs/cheatsheet/cheatsheet.tex` (strictly 1 page, verified by `src/check_repo.py`) and `docs/workbook/` (`exercises.tex` + separate `exercise_hints.tex`) updated as new sections are finalized.
+- **Companion docs & notes**:
+  - Keep `docs/cheatsheet/cheatsheet.tex` (strictly 1 page, verified by `src/check_repo.py`) and `docs/workbook/` (`exercises.tex` + separate `exercise_hints.tex`) updated as new sections are finalized.
+  - In `notes/*.md` (`conjectures.md`, `future_directions.md`), include stable LaTeX `\label{...}` names alongside theorem numbers so renumberings stay traceable, and write standard Markdown math (`$V_\square$`) rather than custom TeX macros (`\Vbox`).
 
 ## 3. Figure Generation Rules
 
@@ -34,6 +40,8 @@ This repository develops a rigorous, readable mathematical formalization of **Vi
 
 - Keep `lean/VisionSpaces/` structured 1-to-1 with paper sections (e.g., `Model.lean` $\leftrightarrow$ `02_model.tex`).
 - Every committed theorem must compile cleanly with zero `sorry`s and zero warnings via `lake -d lean build`.
+- **Accurate verification scope**: Clearly distinguish Lean-verified theorems from analytical or Python-computed results (e.g., Perron--Frobenius asymptotics and quotient eigenvalues in `src/automaton.py`); never overstate Lean coverage in headings or tables.
+- **Workbook safeguard**: Do not add `dinf_symm` to `Model.lean`, since Workbook Exercise 1.5(b) asks the reader to prove it there.
 - **Dependencies**: Start in pure Lean 4 while proofs remain elementary (fast builds, transparent proofs); adopt Mathlib (via `lake exe cache get`) once theorems genuinely need `Finset`/cardinality, pigeonhole, graph theory, or asymptotics, rather than re-inventing standard library infrastructure.
 
 ## 5. Verification Before Wrapping Up
