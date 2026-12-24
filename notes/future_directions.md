@@ -45,7 +45,15 @@ Replace the 1D path walk with a **virtual floor-plan graph $H_{\mathrm{virt}} \s
 
 ---
 
-## 4. Interactive Tools & Implementation (`web/` & `game/`)
+## 4. Planned Progression & Implementation Architecture (Order: A → B → C)
 
-- **Interactive Web Explorer (`web/`):** Dual-view browser app (left: lantern-fog first-person view $V_t$; right: god view of $G_N$ showing out-of-view wall morphing) with live Paper 2 telemetry ($W(t)$, revisit gap, flip count, empirical entropy) and toggleable $V_+ / V_\square / V_{\mathrm{occ}}$, $N \times M$, and $r \in \{1, 2\}$.
-- **Automaton-backed generator export:** Export $\mathcal{G}_N$, tilted policies $P^{(\beta)}$, and $\mathcal{G}_N^{(W_{\max})}$ from Python (`src/metrics/markov.py`) to TypeScript for real-time, provably glitch-free VR generation.
+To keep Python research cleanly separated from TypeScript runtime apps without duplicating math three times, follow a 3-stage progression with a shared TypeScript engine (`packages/engine/`) fed by Python-exported JSON artifacts (`data/`):
+
+- **Stage A — Paper 3 & Algorithm Exploration (`docs/03_floorplans/`, `src/algorithms/`):**
+  - Explore, prove, and benchmark efficient $r = 1$ online generation algorithms in Python: online revisit-repulsion penalties on $\mathcal{G}_N^{(W_{\max})}$, post-hoc dead-end spur grafting, and multi-tile room + corridor generation.
+- **Stage B — Python Exporter, Shared TS Engine & Web Explorer (`src/export/` → `data/` → `packages/engine/` → `web/`):**
+  - **Data-driven handoff (`src/export/` → `data/`):** Export compact precomputed policy tables (`data/policies/`, e.g., `g5_parry.json`, `g5_bw4.json`) so TypeScript never re-implements Perron–Frobenius or Tarjan SCC at runtime, plus golden cross-language test vectors (`data/conformance.json`) verified in `vitest`.
+  - **Shared zero-DOM TS core (`packages/engine/`, `@vision-spaces/engine`):** Loads `data/policies/`, runs $O(1)$-per-step streaming generation, online revisit repulsion, spur/room grafting, `checkWalk()`, and live telemetry ($W(t)$, revisit gap, flip count).
+  - **Interactive Web Explorer (`web/`, Vite + GitHub Pages):** Imports `@vision-spaces/engine` (no game branding); dual-pane view (lantern-fog first-person view $V_t$ beside a live god view of $G_N$ showing out-of-view wall morphing) + links to compiled PDFs.
+- **Stage C — VR Dungeon Crawler (`game/`):**
+  - Imports `@vision-spaces/engine` as a pure dependency and keeps 100% of game title, gameplay loop, dead-end loot/encounters, 3D/WebXR rendering, and audio isolated inside `game/`.
