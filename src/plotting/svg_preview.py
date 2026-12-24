@@ -1,17 +1,11 @@
-"""Zero-dependency 2D & 3D SVG visualizer for vision-bounded corridor walks.
-
-Generates:
-1. 2D filmstrip SVGs showing C_t and V_t across selected steps of a walk.
-2. 3D isometric spacetime (x, y, t) SVGs showing how a 2D self-crossing walk
-   unfolds into a non-intersecting 3D curve over logical time t.
-"""
+"""Zero-dependency 2D & 3D SVG visualizer for vision-bounded corridor walks."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Sequence
 
-from model import Tile, VisibilityMode, check_walk, visible_interval, visible_set
+from src.core.model import Tile, VisibilityMode, check_walk, visible_interval, visible_set
 
 
 def render_3d_spacetime_svg(
@@ -32,7 +26,6 @@ def render_3d_spacetime_svg(
     sx, sy, st = 46.0, 26.0, 24.0
 
     def proj(x: float, y: float, t: float) -> tuple[float, float]:
-        # Standard isometric projection: x right-up, y left-up, t straight up
         px = ox + (x - y) * sx
         py = oy - (x + y) * sy - t * st
         return px, py
@@ -43,7 +36,6 @@ def render_3d_spacetime_svg(
         f'<text x="{width/2}" y="26" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#1a1a1a">{title}</text>',
     ]
 
-    # Base grid (t = 0)
     for i in range(n + 1):
         x1, y1 = proj(i - 0.5, -0.5, 0)
         x2, y2 = proj(i - 0.5, n - 0.5, 0)
@@ -52,17 +44,14 @@ def render_3d_spacetime_svg(
         x2, y2 = proj(n - 0.5, i - 0.5, 0)
         lines.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#d0d4dc" stroke-width="1"/>')
 
-    # Vertical t-axis at origin
     ax0, ay0 = proj(-0.5, -0.5, 0)
     ax1, ay1 = proj(-0.5, -0.5, L + 0.8)
     lines.append(f'<line x1="{ax0:.1f}" y1="{ay0:.1f}" x2="{ax1:.1f}" y2="{ay1:.1f}" stroke="#666" stroke-width="1.2" stroke-dasharray="4,3"/>')
     lines.append(f'<text x="{ax1 - 12:.1f}" y="{ay1 + 4:.1f}" font-family="sans-serif" font-size="12" fill="#444">t</text>')
 
-    # 2D shadow on t = 0 plane
     shadow_pts = " ".join(f"{proj(x, y, 0)[0]:.1f},{proj(x, y, 0)[1]:.1f}" for x, y in walk)
     lines.append(f'<polyline points="{shadow_pts}" fill="none" stroke="#b0b8c8" stroke-width="2.2" stroke-dasharray="5,4"/>')
 
-    # Vertical drop lines for revisited physical tiles
     first_seen: dict[Tile, int] = {}
     for t, tile in enumerate(walk):
         if tile in first_seen:
@@ -80,11 +69,9 @@ def render_3d_spacetime_svg(
         else:
             first_seen[tile] = t
 
-    # 3D trajectory polyline
     pts_3d = " ".join(f"{proj(x, y, t)[0]:.1f},{proj(x, y, t)[1]:.1f}" for t, (x, y) in enumerate(walk))
     lines.append(f'<polyline points="{pts_3d}" fill="none" stroke="#1f5aa6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
 
-    # Nodes with step labels
     for t, (x, y) in enumerate(walk):
         px, py = proj(x, y, t)
         fill = "#e67e22" if walk.count((x, y)) > 1 else "#1f5aa6"
@@ -130,7 +117,6 @@ def render_filmstrip_svg(
 
         for gx in range(n):
             for gy in range(n):
-                # Flip y so (0,0) is bottom-left
                 rx = ox + gx * cell
                 ry = oy + (n - 1 - gy) * cell
                 p = (gx, gy)
@@ -147,20 +133,16 @@ def render_filmstrip_svg(
                     f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>'
                 )
 
-        # Draw local corridor path inside I_t
         local_pts = " ".join(
             f"{ox + walk[s][0]*cell + cell/2:.1f},{oy + (n - 1 - walk[s][1])*cell + cell/2:.1f}"
             for s in range(lo, hi + 1)
         )
         lines.append(f'<polyline points="{local_pts}" fill="none" stroke="#111" stroke-width="2.2"/>')
 
-        # Player dot
         vx, vy = walk[t]
         px = ox + vx * cell + cell / 2
         py = oy + (n - 1 - vy) * cell + cell / 2
         lines.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="5" fill="#1f5aa6"/>')
-
-        # Label
         lines.append(
             f'<text x="{ox + panel_w/2:.1f}" y="{oy + n*cell + 22}" text-anchor="middle" '
             f'font-family="sans-serif" font-size="12" fill="#222">t={t}, v={walk[t]}</text>'
@@ -169,24 +151,3 @@ def render_filmstrip_svg(
     lines.append("</svg>")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(lines), encoding="utf-8")
-
-
-if __name__ == "__main__":
-    from examples import CROSSING_WALK_G4, CROSSING_WALK_G4_STEPS
-
-    out_dir = Path("docs/figures/generated")
-    render_3d_spacetime_svg(
-        CROSSING_WALK_G4,
-        n=4,
-        out_path=out_dir / "g4_self_crossing_3d.svg",
-        title="Self-Crossing V_box Walk on G_4 in 3D Spacetime (x, y, t)",
-        label_steps=(0, *CROSSING_WALK_G4_STEPS),
-    )
-    render_filmstrip_svg(
-        CROSSING_WALK_G4,
-        steps=CROSSING_WALK_G4_STEPS,
-        n=4,
-        mode="box",
-        out_path=out_dir / "g4_self_crossing_filmstrip.svg",
-    )
-    print(f"Generated SVGs in {out_dir}")

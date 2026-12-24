@@ -1,8 +1,8 @@
-"""Single reproducible entrypoint to regenerate all generated figures.
+"""Single reproducible entrypoint to regenerate all generated figures, tables, and macros.
 
 Outputs:
-- TikZ figures -> docs/figures/generated/*.tex
-- SVG previews -> docs/figures/generated/*.svg
+- Paper 1 (`01_foundations`): docs/figures/generated/01_foundations/
+- Paper 2 (`02_interestingness`): docs/figures/generated/02_interestingness/
 """
 
 from __future__ import annotations
@@ -10,14 +10,14 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from automaton import (
+from src.core.automaton import (
     build_transition_graph,
     count_anchored_walks,
     find_minimal_figure_eight,
     nontrivial_sccs,
     spectral_radius,
 )
-from examples import (
+from src.core.examples import (
     CROSSING_WALK_G4,
     CROSSING_WALK_G4_HIGHLIGHT,
     CROSSING_WALK_G4_STEPS,
@@ -26,17 +26,18 @@ from examples import (
     OVERLAP_WALK,
     TURN_WALK,
 )
-from tikz_gen import (
-    GENERATED_HEADER,
+from src.plotting.charts import render_growth_comparison
+from src.plotting.grid_figures import (
     render_figure_eight,
     render_filmstrip,
-    render_growth_comparison,
     render_overlap_comparison,
     render_visibility_comparison,
 )
-from visualize import render_3d_spacetime_svg, render_filmstrip_svg
+from src.plotting.primitives import GENERATED_HEADER
+from src.plotting.svg_preview import render_3d_spacetime_svg, render_filmstrip_svg
 
-OUT_DIR = Path("docs/figures/generated")
+GEN_ROOT = Path("docs/figures/generated")
+P1_OUT_DIR = GEN_ROOT / "01_foundations"
 
 
 def _fmt_int_tex(val: int) -> str:
@@ -45,7 +46,7 @@ def _fmt_int_tex(val: int) -> str:
 
 
 def render_automaton_table_tex(ns: tuple[int, ...] = (2, 3, 4, 5)) -> str:
-    """Generate the pure tabular body for Table 1 directly from automaton.py."""
+    """Generate the pure tabular body for Paper 1 Table 1 directly from core.automaton."""
     lines = [
         GENERATED_HEADER,
         r"\renewcommand{\arraystretch}{1.15}",
@@ -79,11 +80,11 @@ def render_automaton_table_tex(ns: tuple[int, ...] = (2, 3, 4, 5)) -> str:
 
 
 def render_computed_values_tex() -> str:
-    """Generate shared LaTeX numeric macros from exact automaton.py computations."""
+    """Generate shared Paper 1 LaTeX numeric macros from exact core.automaton computations."""
     word = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}
     lines = [
         GENERATED_HEADER,
-        "% Single source of truth for computed transition-graph invariants and growth rates.",
+        "% Single source of truth for Paper 1 transition-graph invariants and growth rates.",
     ]
     for n in (2, 3, 4, 5, 6):
         gn = build_transition_graph(n)
@@ -105,18 +106,15 @@ def render_computed_values_tex() -> str:
     return "\n".join(lines) + "\n"
 
 
-def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+def build_paper1_figures() -> None:
+    P1_OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Generated tables and computed numeric macros
-    (OUT_DIR / "automaton_table.tex").write_text(render_automaton_table_tex(), encoding="utf-8")
-    (OUT_DIR / "computed_values.tex").write_text(render_computed_values_tex(), encoding="utf-8")
+    (P1_OUT_DIR / "automaton_table.tex").write_text(render_automaton_table_tex(), encoding="utf-8")
+    (P1_OUT_DIR / "computed_values.tex").write_text(render_computed_values_tex(), encoding="utf-8")
 
-    # Figure 1: Three r = 1 visibility neighborhoods at a 90-degree turn (pure TikZ)
     fig1 = render_visibility_comparison(walk=TURN_WALK, t=1, n=3, m=3)
-    (OUT_DIR / "visibility_models.tex").write_text(fig1, encoding="utf-8")
+    (P1_OUT_DIR / "visibility_models.tex").write_text(fig1, encoding="utf-8")
 
-    # Figure 2: Verified self-crossing V_box walk on G_4 (pure TikZ)
     fig2 = render_filmstrip(
         walk=CROSSING_WALK_G4,
         steps=CROSSING_WALK_G4_STEPS,
@@ -126,13 +124,11 @@ def main() -> None:
         highlight_tile=CROSSING_WALK_G4_HIGHLIGHT,
         highlight_label=r"$p^\star$",
     )
-    (OUT_DIR / "reconfig_filmstrip.tex").write_text(fig2, encoding="utf-8")
+    (P1_OUT_DIR / "reconfig_filmstrip.tex").write_text(fig2, encoding="utf-8")
 
-    # Figure 3: Step-to-step overlap V_t ∩ V_{t+1} under V_box vs V_+ (pure TikZ)
     fig3 = render_overlap_comparison(walk=OVERLAP_WALK, t=1, n=4, m=3)
-    (OUT_DIR / "overlap_consistency.tex").write_text(fig3, encoding="utf-8")
+    (P1_OUT_DIR / "overlap_consistency.tex").write_text(fig3, encoding="utf-8")
 
-    # Figure 4: Minimal anchored figure-eight (alpha, beta) on G_4 (pure TikZ)
     g4 = build_transition_graph(4)
     fig8 = find_minimal_figure_eight(g4, preferred_start=G4_FIG8_SHARED_STATE)
     assert fig8 is not None
@@ -145,9 +141,8 @@ def main() -> None:
         m=4,
         reconfig_tiles=G4_FIG8_RECONFIG_TILES,
     )
-    (OUT_DIR / "g4_figure_eight.tex").write_text(fig4, encoding="utf-8")
+    (P1_OUT_DIR / "g4_figure_eight.tex").write_text(fig4, encoding="utf-8")
 
-    # Figure 5: Exact transfer-matrix growth comparison across G_2, G_3, G_4, G_5 (pure TikZ)
     max_plot_len = 30
     styles = {
         2: "red!75!black",
@@ -162,13 +157,12 @@ def main() -> None:
         lam = spectral_radius(gn)
         series.append((n, counts, lam, styles[n]))
     fig5 = render_growth_comparison(series=series, max_len=max_plot_len)
-    (OUT_DIR / "growth_comparison.tex").write_text(fig5, encoding="utf-8")
+    (P1_OUT_DIR / "growth_comparison.tex").write_text(fig5, encoding="utf-8")
 
-    # SVG previews
     render_3d_spacetime_svg(
         CROSSING_WALK_G4,
         n=4,
-        out_path=OUT_DIR / "g4_self_crossing_3d.svg",
+        out_path=P1_OUT_DIR / "g4_self_crossing_3d.svg",
         title="Self-Crossing V_box Walk on G_4 in 3D Spacetime (x, y, t)",
         label_steps=(0, *CROSSING_WALK_G4_STEPS),
     )
@@ -177,10 +171,13 @@ def main() -> None:
         steps=CROSSING_WALK_G4_STEPS,
         n=4,
         mode="box",
-        out_path=OUT_DIR / "g4_self_crossing_filmstrip.svg",
+        out_path=P1_OUT_DIR / "g4_self_crossing_filmstrip.svg",
     )
+    print(f"Generated Paper 1 figures, tables, macros, and SVGs in {P1_OUT_DIR}")
 
-    print(f"Successfully generated all TikZ, tables, macros, and SVG previews in {OUT_DIR}")
+
+def main() -> None:
+    build_paper1_figures()
 
 
 if __name__ == "__main__":

@@ -1,29 +1,25 @@
-"""Finite-state automaton (transition graph G_N) and transfer matrix A_N for Section 3.
+"""Finite-state automaton (transition graph G_{N,M}) and transfer matrix A_N for r = 1.
 
-By Lemma 3.2 and the No-U-Turn Characterization (Section 3.2), a corridor walk
+By Lemma 3.4 and Corollary 3.5 (No-U-Turn Characterization), a corridor walk
 gamma = (v_0, ..., v_L) in G_{N,M} is V_box-realizable (equivalently V_occ-realizable)
 if and only if it satisfies (W1), (W2), and has no 3-step U-turn:
     d_1(v_k, v_{k+3}) > 1   for all 0 <= k <= L - 3.
 
-Consequently, V_box-realizable walks form a Subshift of Finite Type (SFT) of order 3,
-represented exactly by the finite directed transition graph G_N:
-- Vertices: valid 3-tile corridor snippets (u, v, w) with d_1(u, v) = d_1(v, w) = 1, u != w.
-- Edges:    (u, v, w) -> (v, w, z) iff d_1(w, z) = 1, z != v, and d_1(u, z) > 1.
-
-For all L >= 2, anchored V_box-realizable walks of length L are in exact bijection
-with directed walks of length L - 2 in G_N starting at states with u = (0, 0).
+Also provides NumPy-backed Perron-Frobenius eigensystem solvers (left/right eigenvectors
+on any irreducible SCC, unweighted or edge-weighted) used by Paper 2 (`src/metrics/`).
 """
 
 from __future__ import annotations
 
 import math
-import sys
 from collections import deque
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Callable, Sequence
 
-from model import DIRS, Tile, check_walk, d1, in_grid, is_periodic_valid
-from search import enumerate_anchored
+import numpy as np
+
+from src.core.model import DIRS, Tile, check_walk, d1, in_grid, is_periodic_valid
+from src.core.search import enumerate_anchored
 
 State = tuple[Tile, Tile, Tile]
 
@@ -46,6 +42,19 @@ class TransitionGraph:
 
     def anchored_indices(self) -> list[int]:
         return [i for i, s in enumerate(self.states) if s[0] == (0, 0)]
+
+    def adjacency_matrix(self, comp: Sequence[int] | None = None) -> np.ndarray:
+        """Return dense float64 adjacency matrix on all states or on a subset `comp`."""
+        nodes = list(range(self.num_states)) if comp is None else list(comp)
+        idx_map = {u: i for i, u in enumerate(nodes)}
+        k = len(nodes)
+        mat = np.zeros((k, k), dtype=np.float64)
+        for i, u in enumerate(nodes):
+            for v in self.adj[u]:
+                j = idx_map.get(v)
+                if j is not None:
+                    mat[i, j] = 1.0
+        return mat
 
 
 def build_transition_graph(n: int, m: int | None = None) -> TransitionGraph:
@@ -72,11 +81,7 @@ def build_transition_graph(n: int, m: int | None = None) -> TransitionGraph:
         nbrs: list[int] = []
         for dx, dy in DIRS:
             z = (w[0] + dx, w[1] + dy)
-            if not in_grid(n, m, z):
-                continue
-            if z == v:
-                continue
-            if d1(u, z) <= 1:
+            if not in_grid(n, m, z) or z == v or d1(u, z) <= 1:
                 continue
             nbrs.append(state_index[(v, w, z)])
         adj_lists.append(tuple(nbrs))
@@ -94,17 +99,14 @@ def count_anchored_walks(graph: TransitionGraph, max_len: int) -> list[int]:
     """Compute exact |W_{V_box}(N, L)| for L = 0..max_len via transfer matrix A_N."""
     if max_len < 0:
         return []
-    # L = 0: only ((0, 0),)
     counts = [1]
     if max_len == 0:
         return counts
-    # L = 1: orthogonal neighbors of (0, 0) in grid
     deg0 = sum(1 for dx, dy in DIRS if in_grid(graph.n, graph.m, (dx, dy)))
     counts.append(deg0)
     if max_len == 1:
         return counts
 
-    # L >= 2: e_0^T A^{L-2} 1
     vec = [0] * graph.num_states
     for idx in graph.anchored_indices():
         vec[idx] = 1
@@ -174,7 +176,7 @@ def tarjan_scc(graph: TransitionGraph) -> list[list[int]]:
 
 
 def nontrivial_sccs(graph: TransitionGraph) -> list[list[int]]:
-    """Return SCCs containing at least one directed edge."""
+    """Return SCCs containing at least one directed edge, sorted largest-first."""
     res: list[list[int]] = []
     for comp in tarjan_scc(graph):
         if len(comp) > 1 or (len(comp) == 1 and comp[0] in graph.adj[comp[0]]):
@@ -203,47 +205,92 @@ def scc_period(graph: TransitionGraph, comp: Sequence[int]) -> int:
     return g
 
 
-def spectral_radius(graph: TransitionGraph, iters: int = 400) -> float:
-    """Compute the spectral radius lambda_N = rho(A_N) via power iteration on A_N^2.
+def perron_eigensystem(
+    mat: np.ndarray,
+    tol: float = 1e-13,
+    max_iters: int = 10_000,
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Compute the Perron-Frobenius eigenvalue and positive left/right eigenvectors of an
+    irreducible non-negative matrix `mat` (normalized so v^T w = 1 and sum(w) = 1).
 
-    Because Z^2 is bipartite, every directed cycle in G_N has even length, so +lambda_N
-    and -lambda_N both appear as dominant eigenvalues. Iterating A_N^2 eliminates the
-    sign oscillation and converges cleanly to lambda_N^2.
+    Uses damped shift `mat + I` (which has strictly positive real dominant eigenvalue
+    lambda + 1 with the exact same left/right eigenvectors, avoiding bipartite +/-lambda
+    oscillation cleanly for any period p >= 1).
     """
+    m = mat.shape[0]
+    if m == 0:
+        raise ValueError("Empty matrix")
+    shifted = mat + np.eye(m, dtype=np.float64)
+
+    # Right eigenvector: shifted @ w = (lam + 1) * w
+    w = np.full(m, 1.0 / m, dtype=np.float64)
+    lam_shift = 1.0
+    for _ in range(max_iters):
+        w_next = shifted @ w
+        s = float(w_next.sum())
+        if s <= 0.0:
+            return 0.0, np.zeros(m), np.zeros(m)
+        w_next /= s
+        lam_next = float((shifted @ w_next).sum())
+        if np.max(np.abs(w_next - w)) < tol and abs(lam_next - lam_shift) < tol:
+            w = w_next
+            lam_shift = lam_next
+            break
+        w = w_next
+        lam_shift = lam_next
+
+    # Left eigenvector: v^T @ shifted = (lam + 1) * v^T
+    v = np.full(m, 1.0 / m, dtype=np.float64)
+    shifted_t = shifted.T
+    for _ in range(max_iters):
+        v_next = shifted_t @ v
+        s = float(v_next.sum())
+        if s <= 0.0:
+            return 0.0, np.zeros(m), np.zeros(m)
+        v_next /= s
+        if np.max(np.abs(v_next - v)) < tol:
+            v = v_next
+            break
+        v = v_next
+
+    lam = max(0.0, lam_shift - 1.0)
+    # Normalize so v^T w = 1 (making pi = v * w a probability distribution)
+    dot = float(np.dot(v, w))
+    if dot > 0.0:
+        v = v / dot
+    return lam, v, w
+
+
+def weighted_scc_matrix(
+    graph: TransitionGraph,
+    comp: Sequence[int],
+    weight_fn: Callable[[State, State], float],
+) -> np.ndarray:
+    """Build dense weighted transition matrix M_{ij} = weight_fn(state_i, state_j) on `comp`."""
+    idx_map = {u: i for i, u in enumerate(comp)}
+    k = len(comp)
+    mat = np.zeros((k, k), dtype=np.float64)
+    for i, u in enumerate(comp):
+        su = graph.states[u]
+        for v in graph.adj[u]:
+            j = idx_map.get(v)
+            if j is not None:
+                mat[i, j] = float(weight_fn(su, graph.states[v]))
+    return mat
+
+
+def spectral_radius(graph: TransitionGraph) -> float:
+    """Compute the spectral radius lambda_N = rho(A_N) across all nontrivial SCCs."""
     nt = nontrivial_sccs(graph)
     if not nt:
         return 0.0
-
-    best_lam = 0.0
+    best = 0.0
     for comp in nt:
-        comp_set = set(comp)
-        idx_map = {u: k for k, u in enumerate(comp)}
-        m = len(comp)
-        sub_adj = [[idx_map[v] for v in graph.adj[u] if v in comp_set] for u in comp]
-
-        vec = [1.0 / m] * m
-        lam_sq = 0.0
-        for _ in range(iters):
-            # One step: w = A * vec
-            w = [0.0] * m
-            for i, x in enumerate(vec):
-                for j in sub_adj[i]:
-                    w[j] += x
-            # Second step: nxt = A * w = A^2 * vec
-            nxt = [0.0] * m
-            for i, x in enumerate(w):
-                for j in sub_adj[i]:
-                    nxt[j] += x
-            total = sum(nxt)
-            if total == 0.0:
-                lam_sq = 0.0
-                break
-            lam_sq = total / sum(vec)
-            vec = [x / total for x in nxt]
-        lam = math.sqrt(lam_sq)
-        if lam > best_lam:
-            best_lam = lam
-    return best_lam
+        mat = graph.adjacency_matrix(comp)
+        lam, _, _ = perron_eigensystem(mat)
+        if lam > best:
+            best = lam
+    return best
 
 
 def _shortest_return_via(
@@ -278,12 +325,7 @@ def find_minimal_figure_eight(
     graph: TransitionGraph,
     preferred_start: State | None = None,
 ) -> tuple[State, list[Tile], list[Tile]] | None:
-    """Find a minimal figure-eight (two distinct first-return cycles sharing a state).
-
-    If `preferred_start` is given and lies in a branching SCC, searches at that state;
-    otherwise minimizes |alpha| + |beta| across all branching states in nontrivial SCCs.
-    Returns (shared_state, cycle_alpha_tiles, cycle_beta_tiles).
-    """
+    """Find a minimal figure-eight (two distinct first-return cycles sharing a state)."""
     nt = nontrivial_sccs(graph)
     best: tuple[int, int, State, list[Tile], list[Tile]] | None = None
 
@@ -308,7 +350,6 @@ def find_minimal_figure_eight(
                 cycles.sort(key=len)
                 c1, c2 = cycles[0], cycles[1]
                 score = len(c1) + len(c2)
-                # Prefer anchored start state ((0,0), ...) on ties
                 tie = 0 if graph.states[st][0] == (0, 0) else 1
                 key = (score, tie)
                 if best is None or key < (best[0], best[1]):
@@ -323,7 +364,6 @@ def find_minimal_figure_eight(
 
 def run_self_tests() -> None:
     """Cross-check transfer-matrix counts against brute-force search and verify G_4 figure-eight."""
-    # 1. Exact equality against brute-force enumeration for G_2, G_3, G_4 up to L = 10
     for n, max_l in ((2, 6), (3, 10), (4, 10)):
         g = build_transition_graph(n)
         tm_counts = count_anchored_walks(g, max_l)
@@ -335,7 +375,6 @@ def run_self_tests() -> None:
                 f"TM={tm_counts[L]}, box={len(bf_box[L])}, occ={len(bf_occ[L])}"
             )
 
-    # 2. Structural assertions for the Small-Grid Trichotomy (Theorem 3.4)
     g2 = build_transition_graph(2)
     assert g2.num_states == 8 and g2.num_edges == 0
     assert nontrivial_sccs(g2) == []
@@ -352,18 +391,23 @@ def run_self_tests() -> None:
     sccs4 = nontrivial_sccs(g4)
     assert [len(c) for c in sccs4] == [36, 36]
     lam4 = spectral_radius(g4)
-    # Exact algebraic relation: lambda_4^6 - lambda_4^5 - 1 = 0
-    assert abs(lam4**6 - lam4**5 - 1.0) < 1e-10, f"Unexpected lambda_4={lam4}"
+    assert abs(lam4**6 - lam4**5 - 1.0) < 1e-11, f"Unexpected lambda_4={lam4}"
 
-    # 3. Verify minimal anchored figure-eight on G_4 matches canonical examples
-    from examples import G4_FIG8_ALPHA, G4_FIG8_BETA, G4_FIG8_SHARED_STATE
+    # Verify Perron left/right eigenvectors on G_4's SCC
+    mat4 = g4.adjacency_matrix(sccs4[0])
+    lam, v, w = perron_eigensystem(mat4)
+    assert abs(lam - lam4) < 1e-11
+    assert np.allclose(mat4 @ w, lam * w, atol=1e-10)
+    assert np.allclose(v @ mat4, lam * v, atol=1e-10)
+    assert abs(float(np.dot(v, w)) - 1.0) < 1e-11
+
+    from src.core.examples import G4_FIG8_ALPHA, G4_FIG8_BETA, G4_FIG8_SHARED_STATE
 
     fig8 = find_minimal_figure_eight(g4, preferred_start=G4_FIG8_SHARED_STATE)
     assert fig8 is not None
     shared, alpha, beta = fig8
     assert shared == G4_FIG8_SHARED_STATE
     assert tuple(alpha) == G4_FIG8_ALPHA and tuple(beta) == G4_FIG8_BETA
-    # Every 2-block combination aa, ab, ba, bb (and repeating) must be V_box and V_occ valid
     for name, seq in (
         ("aa", alpha + alpha),
         ("ab", alpha + beta),
@@ -381,9 +425,12 @@ def run_self_tests() -> None:
 
 def main() -> None:
     run_self_tests()
-    print("All automaton.py cross-checks and self-tests passed!\n")
+    print("All core.automaton cross-checks and self-tests passed!\n")
 
-    print(f"{'Grid':<6} | {'|V(G_N)|':>8} | {'|E(G_N)|':>8} | {'Nontrivial SCCs':<18} | {'lambda_N':>12} | {'|W(N,20)|':>12} | {'|W(N,40)|':>15}")
+    print(
+        f"{'Grid':<6} | {'|V(G_N)|':>8} | {'|E(G_N)|':>8} | {'Nontrivial SCCs':<18} | "
+        f"{'lambda_N':>12} | {'|W(N,20)|':>12} | {'|W(N,40)|':>15}"
+    )
     print("-" * 96)
     for n in (2, 3, 4, 5):
         g = build_transition_graph(n)
@@ -395,15 +442,6 @@ def main() -> None:
             f"G_{n:<4} | {g.num_states:>8} | {g.num_edges:>8} | {scc_str:<18} | "
             f"{lam:>12.8f} | {counts[20]:>12,d} | {counts[40]:>15,d}"
         )
-
-    g4 = build_transition_graph(4)
-    fig8 = find_minimal_figure_eight(g4, preferred_start=((0, 0), (1, 0), (2, 0)))
-    assert fig8 is not None
-    shared, alpha, beta = fig8
-    print("\nMinimal anchored figure-eight on G_4:")
-    print(f"  Shared state q0 = {shared}")
-    print(f"  Cycle alpha (len {len(alpha)}): {alpha}")
-    print(f"  Cycle beta  (len {len(beta)}): {beta}")
 
 
 if __name__ == "__main__":

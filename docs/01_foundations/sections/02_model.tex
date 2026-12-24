@@ -62,7 +62,7 @@ Once a visibility model $V \in \{\Vplus, \Vbox, \Vocc\}$ and a walk $\Walk$ are 
 
 \begin{figure}[ht]
 \centering
-\input{../figures/generated/visibility_models}
+\input{../figures/generated/01_foundations/visibility_models}
 \caption{Comparison of the three radius-$1$ visibility neighborhoods around a player (blue dot) making a $90^\circ$ turn from South to East. White tiles are $\Floor$, dark gray tiles are $\Wall$, blue-framed tiles belong to the visible set $V_t$, and the red-hatched tile in~(c) is occluded behind two orthogonal walls.}
 \label{fig:visibility-models}
 \end{figure}
@@ -104,7 +104,7 @@ Figure~\ref{fig:reconfig-filmstrip} illustrates a concrete $\Vbox$-realizable wa
 
 \begin{figure}[ht]
 \centering
-\input{../figures/generated/reconfig_filmstrip}
+\input{../figures/generated/01_foundations/reconfig_filmstrip}
 \caption{A $\Vbox$-realizable self-crossing walk of length $L = 11$ in $\SqGrid{4}$: $(0,0) \to (1,0) \to (2,0) \to (3,0) \to (3,1) \to (3,2) \to (3,3) \to (2,3) \to (1,3) \to (1,2) \to (1,1) \to (1,0)$. At~(a), the corridor passes East--West through $p^\star = (1,0)$ with $(1,1)$ as a $\Wall$. At~(b), $p^\star$ and its neighbors lie completely outside $\Vbox(v_6)$ (an unseen gap). By~(c)--(d), the player returns to the exact same physical tile $p^\star = (1,0)$ along a North--South corridor whose former side exits $(0,0)$ and $(2,0)$ have quietly become solid $\Wall$s without any visible popping.}
 \label{fig:reconfig-filmstrip}
 \end{figure}
@@ -160,7 +160,7 @@ In Section~\ref{sec:structure}, we resolve $\Vbox$ and $\Vocc$ completely—prov
 
 \begin{figure}[ht]
 \centering
-\input{../figures/generated/overlap_consistency}
+\input{../figures/generated/01_foundations/overlap_consistency}
 \caption{Geometric comparison of the step-to-step overlap $V_t \cap V_{t+1}$ (teal-hatched) when stepping from $v_t$ to $v_{t+1}$. In~(a), $\Vbox$ enforces consistency across a $2\times 3$ rectangle (including adjacent walls and the upcoming corner tile). In~(b), $\Vplus$ overlaps only on $\{v_t, v_{t+1}\}$—both of which are already $\Floor$—causing Proposition~\ref{prop:vplus-degenerate}.}
 \label{fig:overlap-consistency}
 \end{figure}

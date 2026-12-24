@@ -1,4 +1,4 @@
-"""Exact Python mirror of Section 2 (docs/01_foundations/sections/02_model.tex & lean/VisionSpaces/Model.lean).
+"""Exact Python mirror of Paper 1 Section 2 (02_model.tex & lean/VisionSpaces/Model.lean).
 
 Provides:
 - Grid metrics d1, dinf and bounds checks
@@ -64,13 +64,10 @@ def visible_set(
         return vis
 
     if mode == "occ":
-        # Always include B_1(v_t, 1)
         for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
             p = (vx + dx, vy + dy)
             if in_grid(n, m, p):
                 vis.add(p)
-        # Include diagonal (vx + sx, vy + sy) iff at least one shared orthogonal
-        # neighbor (vx + sx, vy) or (vx, vy + sy) belongs to N_t(gamma)
         nbrs = immediate_neighbors(walk, t)
         for sx in (-1, 1):
             for sy in (-1, 1):
@@ -130,11 +127,8 @@ def check_walk(
 
     vis = [visible_set(walk, t, n, m, mode) for t in range(L + 1)]
     intervals = [visible_interval(walk, t, vis[t]) for t in range(L + 1)]
-    floors = [
-        {walk[s] for s in range(lo, hi + 1)} for lo, hi in intervals
-    ]
+    floors = [{walk[s] for s in range(lo, hi + 1)} for lo, hi in intervals]
 
-    # (C2) Locally induced: no non-consecutive tiles in I_t with d1 <= 1
     for t, (lo, hi) in enumerate(intervals):
         for i in range(lo, hi + 1):
             for j in range(i + 2, hi + 1):
@@ -145,7 +139,6 @@ def check_walk(
                         t,
                     )
 
-    # Theorem 2.8 Eq. (1): F_t ∩ V_{t+1} == F_{t+1} ∩ V_t
     for t in range(L):
         lhs = floors[t] & vis[t + 1]
         rhs = floors[t + 1] & vis[t]
@@ -166,10 +159,7 @@ def is_periodic_valid(
     m: int | None = None,
     mode: VisibilityMode = "box",
 ) -> CheckResult:
-    """Check whether repeating `cycle` indefinitely yields a valid infinite walk.
-
-    Testing 3 full copies guarantees every step sees full wrap-around context.
-    """
+    """Check whether repeating `cycle` indefinitely yields a valid infinite walk."""
     if len(cycle) < 4:
         return CheckResult(False, "cycle too short")
     if d1(cycle[-1], cycle[0]) != 1:
@@ -179,7 +169,7 @@ def is_periodic_valid(
 
 
 if __name__ == "__main__":
-    from examples import CROSSING_WALK_G4, G5_CHIRALITY_REVERSAL, UTURN_G2
+    from src.core.examples import CROSSING_WALK_G4, G5_CHIRALITY_REVERSAL, UTURN_G2
 
     for mode in ("plus", "occ", "box"):
         res = check_walk(CROSSING_WALK_G4, 4, 4, mode)
@@ -189,4 +179,4 @@ if __name__ == "__main__":
     assert not check_walk(UTURN_G2, 2, 2, "box").valid
     assert not check_walk(UTURN_G2, 2, 2, "occ").valid
     assert check_walk(G5_CHIRALITY_REVERSAL, 5, 5, "box").valid
-    print("All model.py self-tests passed.")
+    print("All core.model self-tests passed.")

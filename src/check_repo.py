@@ -1,12 +1,12 @@
 """Automated repository consistency and quality checker.
 
-Verifies invariants across LaTeX docs, Lean 4 proofs, and generated artifacts:
+Verifies invariants across all LaTeX papers, Lean 4 proofs, and generated artifacts:
 1. Every identifier in `\\leanref{...}` across `docs/**/*.tex` exists as a declaration
    or module filename in `lean/VisionSpaces/`.
 2. Zero `sorry` tokens appear in non-comment Lean 4 code under `lean/VisionSpaces/`.
 3. Every `\\input{../figures/generated/...}` in `docs/**/*.tex` resolves to a file.
-4. When LaTeX `.log` files exist: zero undefined reference/citation warnings, and
-   `cheatsheet.pdf` fits strictly on 1 page.
+4. Every compiled LaTeX `.log` file under `docs/` has zero undefined reference/citation
+   warnings, and `cheatsheet.pdf` fits strictly on 1 page.
 """
 
 from __future__ import annotations
@@ -19,13 +19,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "docs"
 LEAN_DIR = ROOT / "lean" / "VisionSpaces"
 GEN_DIR = DOCS_DIR / "figures" / "generated"
-
-LOG_FILES: tuple[Path, ...] = (
-    DOCS_DIR / "01_foundations" / "foundations.log",
-    DOCS_DIR / "cheatsheet" / "cheatsheet.log",
-    DOCS_DIR / "workbook" / "exercises.log",
-    DOCS_DIR / "workbook" / "exercise_hints.log",
-)
 
 
 def _strip_lean_comments(src: str) -> str:
@@ -107,14 +100,11 @@ def check_generated_inputs() -> list[str]:
 
 
 def check_latex_logs() -> list[str]:
-    """Check compiled LaTeX .log files (when present) for undefined refs and 1-page cheatsheet."""
+    """Check all compiled LaTeX .log files under docs/ for undefined refs and 1-page cheatsheet."""
     errors: list[str] = []
-    found_logs = 0
+    log_files = sorted(DOCS_DIR.rglob("*.log"))
 
-    for log_path in LOG_FILES:
-        if not log_path.exists():
-            continue
-        found_logs += 1
+    for log_path in log_files:
         text = log_path.read_text(encoding="utf-8", errors="replace")
         for line in text.splitlines():
             if "LaTeX Warning:" in line and "undefined" in line:
@@ -131,10 +121,10 @@ def check_latex_logs() -> list[str]:
                     f"cheatsheet.pdf overflowed to {m.group(1)} pages (must stay on 1 page)"
                 )
 
-    if found_logs == 0:
+    if not log_files:
         print("  [skip] No LaTeX .log files present yet (run `python build.py docs` to check logs)")
     else:
-        print(f"  [ok] Checked {found_logs} compiled LaTeX log file(s) (0 undefined refs, 1-page cheatsheet)")
+        print(f"  [ok] Checked {len(log_files)} compiled LaTeX log file(s) (0 undefined refs, 1-page cheatsheet)")
     return errors
 
 

@@ -1,19 +1,10 @@
-"""Exact search & enumeration experiments for Section 2 visibility models.
-
-Investigates:
-1. Exact counts |W_V(N, L)| of anchored V-realizable walks for V_box vs V_occ.
-2. Shortest separating witness: a walk realizable under V_occ but NOT under V_box
-   (quantifying the exact effect of corner occlusion / diagonal touching).
-3. Existence of infinite (periodic) walks and genuinely reconfiguring (self-crossing)
-   walks on G_2, G_3, G_4.
-"""
+"""Exact search & enumeration utilities for r = 1 visibility models."""
 
 from __future__ import annotations
 
 from collections import deque
-from typing import Sequence
 
-from model import DIRS, Tile, VisibilityMode, check_walk, in_grid, is_periodic_valid
+from src.core.model import DIRS, Tile, VisibilityMode, check_walk, in_grid, is_periodic_valid
 
 
 def enumerate_anchored(
@@ -67,17 +58,12 @@ def find_shortest_occ_not_box(
 def find_shortest_reconfiguring_walk(
     n: int, mode: VisibilityMode, max_len: int = 14
 ) -> tuple[Tile, ...] | None:
-    """Find shortest anchored valid walk in G_n that visits some tile twice
-    (i.e. genuine reuse of physical space, not just a static simple path)
-    AND is not merely repeating a static induced cycle (changes corridor shape at some tile).
-    """
+    """Find shortest anchored valid walk in G_n that reconfigures corridor shape at a tile."""
     q: deque[tuple[Tile, ...]] = deque([((0, 0),)])
     while q:
         w = q.popleft()
         L = len(w) - 1
-        # Check if w visits some tile twice with a different local neighbor set (true reconfiguration)
         if L >= 4 and len(set(w)) < len(w):
-            # Check if some tile appears at i < j with different incident corridor edges
             seen_edges: dict[Tile, set[Tile]] = {}
             reconfigured = False
             for t, tile in enumerate(w):
@@ -126,25 +112,6 @@ def main() -> None:
     g3_ring = [(0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (0, 1)]
     for mode in ("box", "occ"):
         print(f"G_3 perimeter 8-cycle under {mode}: {is_periodic_valid(g3_ring, 3, 3, mode)}")
-
-    print("\n=== 3. Shortest walk valid under V_occ but NOT V_box ===")
-    for n in (2, 3, 4):
-        witness = find_shortest_occ_not_box(n, max_len=12)
-        if witness is not None:
-            res = check_walk(witness, n, n, "box")
-            print(f"G_{n}: length {len(witness)-1}, walk={list(witness)}")
-            print(f"     V_box failure reason: {res.reason}")
-        else:
-            print(f"G_{n}: none found up to length 12")
-
-    print("\n=== 4. Shortest genuinely reconfiguring (crossing) walk ===")
-    for n in (3, 4):
-        for mode in ("box", "occ"):
-            w = find_shortest_reconfiguring_walk(n, mode, max_len=13)
-            if w is not None:
-                print(f"G_{n} ({mode}): length {len(w)-1}, walk={list(w)}")
-            else:
-                print(f"G_{n} ({mode}): none found up to length 13")
 
 
 if __name__ == "__main__":

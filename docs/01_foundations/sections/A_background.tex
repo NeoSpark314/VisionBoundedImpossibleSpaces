@@ -82,7 +82,7 @@ As $L \to \infty$, the powers $B^L$ are dominated by the eigenvalues on the circ
 
 \paragraph{Why $\pm \lambda_N$ appear and why $\SqGrid{4}$ does not oscillate.}
 Because $\Z^2$ is bipartite (Appendix~\ref{app:lattice}), every cycle in $\TransGraph{N}$ has even length, so the period $p$ of each SCC is even ($p = 2$ on $\SqGrid{4}$ and $\SqGrid{5}$).
-By Perron--Frobenius part~(2), both $+\lambda_N$ and $-\lambda_N$ are dominant eigenvalues (which is also why \texttt{src/automaton.py} runs power iteration on $\TransMat{N}^2$ so the sign oscillation cancels out cleanly).
+By Perron--Frobenius part~(2), both $+\lambda_N$ and $-\lambda_N$ are dominant eigenvalues (which is why \texttt{src/core/automaton.py} solves the shifted positive system $\TransMat{N} + I$ so the sign oscillation cancels out cleanly).
 On $\SqGrid{4}$, the $90^\circ$ rotation $(x, y) \mapsto (3 - y, x)$ is an automorphism of each $\valGFourSCC$-state SCC that \emph{reverses} checkerboard parity ($3 - y + x \equiv x + y + 1 \pmod 2$).
 Therefore the uniform sum vector $\mathbf{1}$ (which is rotation-invariant) has zero projection onto the parity-alternating $-\lambda_4$ eigenvector, giving smooth asymptotic growth $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ without even/odd oscillation.
 

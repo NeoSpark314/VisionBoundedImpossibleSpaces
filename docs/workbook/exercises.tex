@@ -12,7 +12,7 @@
 
 \title{Vision-Bounded Impossible Spaces:\\
 Learning Workbook — Exercises}
-\author{Companion to Paper 1 (\texttt{foundations.pdf})}
+\author{Companion to Paper 1 (\texttt{01\_foundations.pdf})}
 \date{\today}
 
 \begin{document}
@@ -58,13 +58,13 @@ Prove this step by step:
 \end{exercise}
 
 \begin{exercise}[Exploration — Python: Shortest Dynamic Reconfiguration]\label{ex:shortest-reconfig}
-In Figure~\ref{F-fig:reconfig-filmstrip} of \texttt{foundations.pdf}, we saw a $\Vbox$-realizable walk of length $L = 11$ in $\SqGrid{4}$ where tiles switch between $\Floor$ and $\Wall$ during an unseen gap.
+In Figure~\ref{F-fig:reconfig-filmstrip} of \texttt{01\_foundations.pdf}, we saw a $\Vbox$-realizable walk of length $L = 11$ in $\SqGrid{4}$ where tiles switch between $\Floor$ and $\Wall$ during an unseen gap.
 \begin{enumerate}[label=(\alph*)]
   \item Can you construct a \emph{shorter} anchored $\Vbox$-realizable walk (in $\SqGrid{3}$ or $\SqGrid{4}$) where at least one physical tile $p$ is visibly $\Wall$ at some step $t_1$ ($p \in V_{t_1} \setminus \LocFloor{t_1}$) and visibly $\Floor$ at another step $t_2$ ($p \in \LocFloor{t_2}$)?
   \item Verify your candidate directly from the workspace root with Python:
   \begin{quote}\footnotesize\ttfamily
-  python -c "import sys; sys.path.insert(0,'src');\\
-  \quad from model import check\_walk; print(check\_walk([(0,0),(1,0),...], 4, 4, 'box'))"
+  python -c "from src.core.model import check\_walk;\\
+  \quad print(check\_walk([(0,0),(1,0),...], 4, 4, 'box'))"
   \end{quote}
 \end{enumerate}
 \end{exercise}
@@ -108,15 +108,15 @@ By Corollary~\ref{F-cor:no-uturn}, a walk $\Walk = (v_0, \dots, v_L)$ is valid i
 \end{exercise}
 
 \begin{exercise}[Pen \& Paper — Chirality Conservation on $\SqGrid{4}$ vs.\ Reversal on $\SqGrid{5}$]\label{ex:chirality}
-Table~\ref{F-tab:automaton-summary} of \texttt{foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $\valGFourSCC$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $\valGFiveSCC$.
+Table~\ref{F-tab:automaton-summary} of \texttt{01\_foundations.pdf} shows that $\TransGraph{4}$ has \emph{two} disjoint nontrivial SCCs of size $\valGFourSCC$ (CW and CCW), whereas $\TransGraph{5}$ has a \emph{single} giant SCC of size $\valGFiveSCC$.
 \begin{enumerate}[label=(\alph*)]
   \item Explain geometrically why a walk on $\SqGrid{5}$ can transition smoothly from a counterclockwise loop to a clockwise loop via an ``S-curve'' without making a $3$-step U-turn, and write down an explicit valid walk in $\SqGrid{5}$ that starts with $((0,0),(1,0),(2,0))$ (CCW) and later passes through $((2,0),(1,0),(0,0))$ (CW).
-  \item Verify your $\SqGrid{5}$ walk with \texttt{src/model.py}'s \texttt{check\_walk(..., 5, 5, 'box')}.
+  \item Verify your $\SqGrid{5}$ walk with \texttt{src/core/model.py}'s \texttt{check\_walk(..., 5, 5, 'box')}.
 \end{enumerate}
 \end{exercise}
 
 \begin{exercise}[Exploration — Python: Exact Enumeration and Fixed-Window Comparison]\label{ex:automaton-explore}
-Run \texttt{python src/automaton.py} from the workspace root and inspect how $\TransGraph{N}$ and $\TransMat{N}$ are constructed.
+Run \texttt{python -m src.core.automaton} from the workspace root and inspect how $\TransGraph{N}$ and $\TransMat{N}$ are constructed.
 \begin{enumerate}[label=(\alph*)]
   \item Extend the script interactively (or in a scratch script) to compute $|V(\TransGraph{6})|$, $|E(\TransGraph{6})|$, the number of nontrivial SCCs, and the growth rate $\lambda_6$ on $\SqGrid{6}$. How close is $\lambda_6$ to the $\Z^2$ upper bound $1 + \sqrt{2}$?
   \item Using \texttt{automaton.py}, verify how many of the $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ also satisfy the prototype heuristic's stricter window condition ($\done{v_i}{v_j} > 1$ whenever $2 \le |i - j| \le 6$).

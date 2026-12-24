@@ -2,10 +2,10 @@
 
 Targets:
   python build.py all        # figures -> docs -> lean -> test (default)
-  python build.py figures    # regenerate TikZ & SVG figures via src/build_figures.py
+  python build.py figures    # regenerate TikZ & SVG figures via src.build_figures
   python build.py docs       # compile all LaTeX documents and copy PDFs to out/
   python build.py lean       # verify Lean 4 proofs via lake build
-  python build.py test       # run Python verifier, automaton, and repo sync checks
+  python build.py test       # run Python core/metrics self-tests and repo sync checks
   python build.py check      # run Lean/LaTeX sync and log hygiene checks
   python build.py clean      # remove LaTeX auxiliary files and out/
 """
@@ -23,7 +23,7 @@ OUT_DIR = ROOT / "out"
 
 # Ordered list of (source .tex relative to ROOT, output PDF filename in out/)
 DOC_TARGETS: list[tuple[Path, str]] = [
-    (Path("docs/01_foundations/foundations.tex"), "foundations.pdf"),
+    (Path("docs/01_foundations/foundations.tex"), "01_foundations.pdf"),
     (Path("docs/cheatsheet/cheatsheet.tex"), "cheatsheet.pdf"),
     (Path("docs/workbook/exercises.tex"), "exercises.pdf"),
     (Path("docs/workbook/exercise_hints.tex"), "exercise_hints.pdf"),
@@ -57,7 +57,7 @@ def run_step(cmd: list[str], cwd: Path = ROOT, label: str = "") -> None:
 
 
 def build_figures() -> None:
-    run_step([sys.executable, "src/build_figures.py"], label="Generating TikZ & SVG figures")
+    run_step([sys.executable, "-m", "src.build_figures"], label="Generating TikZ & SVG figures")
 
 
 def build_docs() -> None:
@@ -84,12 +84,12 @@ def build_lean() -> None:
 
 
 def build_check() -> None:
-    run_step([sys.executable, "src/check_repo.py"], label="Running repository sync & hygiene checks")
+    run_step([sys.executable, "-m", "src.check_repo"], label="Running repository sync & hygiene checks")
 
 
 def build_test() -> None:
-    run_step([sys.executable, "src/model.py"], label="Running Python model self-tests")
-    run_step([sys.executable, "src/automaton.py"], label="Running automaton & transfer-matrix tests")
+    run_step([sys.executable, "-m", "src.core.model"], label="Running core.model self-tests")
+    run_step([sys.executable, "-m", "src.core.automaton"], label="Running core.automaton self-tests")
     build_check()
 
 

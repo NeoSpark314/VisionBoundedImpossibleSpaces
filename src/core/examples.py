@@ -1,17 +1,13 @@
-"""Canonical verified corridor walk examples shared across tests, figures, and visualizations.
-
-Keeping named walks in a single module eliminates coordinate duplication between
-`src/model.py`, `src/automaton.py`, `src/build_figures.py`, and `src/visualize.py`.
-"""
+"""Canonical verified corridor walk examples shared across tests, figures, and visualizations."""
 
 from __future__ import annotations
 
-from model import Tile
+from src.core.model import Tile
 
-# Figure 1: 90-degree South-to-East turn centered at (1, 1) in G_3
+# Paper 1 Figure 1: 90-degree South-to-East turn centered at (1, 1) in G_3
 TURN_WALK: tuple[Tile, ...] = ((1, 0), (1, 1), (2, 1))
 
-# Figure 2: Self-crossing V_box-realizable walk of length L = 11 in G_4
+# Paper 1 Figure 2: Self-crossing V_box-realizable walk of length L = 11 in G_4
 CROSSING_WALK_G4: tuple[Tile, ...] = (
     (0, 0), (1, 0), (2, 0), (3, 0),
     (3, 1), (3, 2), (3, 3), (2, 3),
@@ -20,7 +16,7 @@ CROSSING_WALK_G4: tuple[Tile, ...] = (
 CROSSING_WALK_G4_STEPS: tuple[int, ...] = (1, 6, 10, 11)
 CROSSING_WALK_G4_HIGHLIGHT: Tile = (1, 0)
 
-# Figure 3: Step-to-step overlap comparison walk in G_{4,3}
+# Paper 1 Figure 3: Step-to-step overlap comparison walk in G_{4,3}
 OVERLAP_WALK: tuple[Tile, ...] = ((0, 1), (1, 1), (2, 1), (2, 2))
 
 # G_2 counterexample (valid under V_+, invalid under V_box / V_occ)

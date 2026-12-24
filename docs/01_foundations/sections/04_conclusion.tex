@@ -8,7 +8,7 @@ This yields a sharp threshold across small square play areas: $\SqGrid{2}$ termi
 \subsection{Formal Verification and Computational Scope}\label{sec:verification-scope}
 
 To keep mathematical exposition, computational exploration, and machine verification tightly synchronized, this work follows a three-layer architecture summarized in Table~\ref{tab:verification-map}.
-Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved from first principles in pure Lean~4~\cite{moura2021lean4} (zero \texttt{sorry}s, no external dependencies), while finite-graph spectral invariants and exact walk counts are computed and cross-checked against brute-force enumeration in \texttt{src/automaton.py}.
+Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved from first principles in pure Lean~4~\cite{moura2021lean4} (zero \texttt{sorry}s, no external dependencies), while finite-graph spectral invariants and exact walk counts are computed and cross-checked against brute-force enumeration in \texttt{src/core/automaton.py}.
 
 \begin{table}[ht]
 \centering
@@ -16,7 +16,7 @@ Every core theorem of Sections~\ref{sec:model} and~\ref{sec:structure} is proved
 \renewcommand{\arraystretch}{1.18}
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{6.0cm} >{\raggedright\arraybackslash}p{4.6cm} @{}}
 \toprule
-\textbf{Paper Result} & \textbf{Lean~4 Formalization} (\texttt{lean/VisionSpaces/}) & \textbf{Python Computation} (\texttt{src/}) \\
+\textbf{Paper Result} & \textbf{Lean~4 Formalization} (\texttt{lean/VisionSpaces/}) & \textbf{Python Computation} (\texttt{src/core/}) \\
 \midrule
 Intrinsic char.\ \& $\Vplus$ (Thm.~\ref{thm:intrinsic}, Prop.~\ref{prop:vplus-degenerate}) & \texttt{Model.lean}: \texttt{intrinsic\_iff\_realizable}, \texttt{vplus\_always\_realizable} & \texttt{model.py}: brute-force \texttt{check\_walk} reference \\
 $\Vbox = \Vocc$ at $r = 1$ (Lem.~\ref{lem:occluded-overlap}, Thm.~\ref{thm:box-occ-equiv}) & \texttt{Equivalence.lean}: \texttt{vbox\_inter\_eq\_vocc\_inter}, \texttt{vbox\_iff\_vocc\_realizable} & Cross-checked exhaustively on small grids \\
@@ -25,7 +25,7 @@ Infinite-walk dichotomy (Prop.~\ref{prop:periodic-aperiodic}) & Proved analytica
 Small-grid trichotomy (Thm.~\ref{thm:trichotomy}) & \texttt{SmallGrids.lean}: $\SqGrid{2}$ extinction, $\SqGrid{3}$ unique cycles, $\SqGrid{4}$ figure-eight \& injectivity & \texttt{automaton.py}: exact counts, SCC sizes, quotient polynomial $\lambda^6 - \lambda^5 - 1 = 0$, $c_4$ \\
 \bottomrule
 \end{tabular}
-\caption{Division of verification across Lean~4 (zero \texttt{sorry}s) and Python (\texttt{src/model.py}, \texttt{src/automaton.py}) for the v1 results. All figures and summary counts in this manuscript are auto-generated directly from the Python reference implementation.}
+\caption{Division of verification across Lean~4 (zero \texttt{sorry}s) and Python (\texttt{src/core/model.py}, \texttt{src/core/automaton.py}) for the v1 results. All figures and summary counts in this manuscript are auto-generated directly from the Python reference implementation.}
 \label{tab:verification-map}
 \end{table}
 
