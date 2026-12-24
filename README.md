@@ -10,14 +10,11 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 4. **Future interactive explorer** (`web/`): A Vite-based web visualizer deployed via GitHub Pages (linking to the compiled PDFs) to interactively explore generated spaces.
 5. **Future VR implementation** (`game/`): Room-scale VR game built on top of the formalized theory.
 
-## Current Status (v1 Foundations Complete)
+## Current Status (Papers 1 & 2 Complete at $r = 1$)
 
-Paper 1 (`out/foundations.pdf`) completely resolves the single-corridor model at unit vision radius ($r = 1$):
-
-- **Visibility collapse**: The Manhattan plus-shape $V_+$ is degenerate, while the full $3\times 3$ box $V_\square$ and corner-occluded box $V_{\mathrm{occ}}$ define the exact same set of realizable walks on every grid.
-- **Finite-memory automaton**: $V_\square$-realizability is equivalent to avoiding $3$-step U-turns (order-$3$ Subshift of Finite Type), yielding an exact finite transition graph $\mathcal{G}_N$ and transfer matrix $A_N$.
-- **Exact small-grid trichotomy**: $G_2$ terminates at length $L_{\max} = 2$; $G_3$ supports only two static perimeter $8$-cycles; $G_4$ is the minimal square grid admitting dynamic tile reconfiguration, $2^{\aleph_0}$ aperiodic infinite corridors, and exponential walk growth $\Theta(\lambda_4^L)$ ($\lambda_4 \approx 1.2852$, root of $\lambda^6 - \lambda^5 - 1 = 0$).
-- **Machine-verified**: All core model, equivalence, finite-memory, and small-grid theorems are verified in pure Lean 4 (`lean/VisionSpaces/`, zero `sorry`s), paired with exact Python enumeration and auto-generated TikZ figures.
+- **Paper 1 (`out/01_foundations.pdf`) — Foundations ($r = 1$)**: Proves $V_+$ is degenerate, $V_\square = V_{\mathrm{occ}}$ on every grid, $V_\square$-realizability collapses to avoiding $3$-step U-turns (order-$3$ SFT $\mathcal{G}_N$), and establishes the exact small-grid trichotomy across $G_2$ ($L_{\max} = 2$), $G_3$ (two static perimeter $8$-cycles), and $G_4$ (minimal square grid with dynamic reconfiguration, $2^{\aleph_0}$ aperiodic corridors, and growth $\Theta(\lambda_4^L)$, $\lambda_4 \approx 1.2852$).
+- **Paper 2 (`out/02_interestingness.pdf`) — Interestingness, Winding & Generation ($r = 1$)**: Proves the egocentric no-same-turn equivalence ($\mathsf{LL}/\mathsf{RR}$ forbidden), the sharp revisit-horizon theorem ($d_1(v_i, v_j) > 1$ for $2 \le |j-i| \le 6$, revisit gap $\ge 8$, showing `WINDOW = 6, PAD = 1` incurs $0\%$ entropy loss), the winding dichotomy ($G_4$ spins linearly at rate $\ge 1/3$ quarter-turn/step while $G_5$ admits a $16$-step zero-winding cycle with $|W(t)| \le 2$), exact Parry and exponentially tilted Perron–Frobenius chains, and the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$ (retaining $78.8\%$ of entropy on $G_5$ and $88.9\%$ on $G_6$ at $|W(t)| \le 4$, $\pm 360^\circ$).
+- **Machine-verified**: Core model, equivalence, finite-memory, small-grid, revisit-horizon, and winding theorems are verified in pure Lean 4 (`lean/VisionSpaces/`, 5 modules, zero `sorry`s), paired with exact NumPy/SciPy spectral computations and auto-generated pure-TikZ figures.
 
 ## Repository Layout
 
@@ -28,13 +25,21 @@ Paper 1 (`out/foundations.pdf`) completely resolves the single-corridor model at
 ├── docs/
 │   ├── shared/                 # Single source of truth (preamble, macros, TikZ styles, bib)
 │   ├── figures/
-│   │   ├── generated/          # Auto-generated TikZ .tex, tables, values & SVG previews
+│   │   ├── generated/
+│   │   │   ├── 01_foundations/     # Paper 1 TikZ figures, tables, macros & SVGs
+│   │   │   └── 02_interestingness/ # Paper 2 TikZ figures, charts, tables & macros
 │   │   └── manual/             # Hand-crafted conceptual TikZ diagrams
-│   ├── 01_foundations/         # Paper 1 (modular sections/ + Appendix A background primers)
+│   ├── 01_foundations/         # Paper 1: Foundations (r = 1) + Appendix A primers
+│   ├── 02_interestingness/     # Paper 2: Metrics, Winding & Markov Generation + Appendix A
 │   ├── cheatsheet/             # 1-page quick-reference notation & theorem sheet
 │   └── workbook/               # Learning exercises & separate hints
-├── src/                        # Verifier (model.py), automaton.py, examples.py, figures, check_repo.py
-├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids)
+├── src/
+│   ├── core/                   # Shared r=1 model, automaton, search & canonical examples
+│   ├── metrics/                # Paper 2 observables, Parry/tilted/bounded Markov & experiments
+│   ├── plotting/               # Modular pure-TikZ grid figures, Axes2D charts & SVG previews
+│   ├── build_figures.py        # Single entrypoint regenerating all generated figures & macros
+│   └── check_repo.py           # Cross-repo Lean/LaTeX sync & log hygiene checker
+├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
 ├── web/                        # (Planned) Vite interactive explorer for GitHub Pages
 ├── game/                       # (Planned) VR game implementation
@@ -44,7 +49,7 @@ Paper 1 (`out/foundations.pdf`) completely resolves the single-corridor model at
 ## Quick Start
 
 ### Prerequisites
-- **Python 3.11+** (standard library only)
+- **Python 3.11+** with `numpy` (and `scipy` / `networkx` for exploration scripts)
 - **LaTeX** (`latexmk` + `pdflatex`, e.g., MiKTeX or TeX Live)
 - **Lean 4** (`elan` / `lake`, toolchain pinned in `lean/lean-toolchain`)
 
@@ -64,7 +69,8 @@ Paper 1 (`out/foundations.pdf`) completely resolves the single-corridor model at
 ```
 
 Compiled documents land in `out/`:
-- `out/foundations.pdf` — Paper 1 (Foundations, $r = 1$)
+- `out/01_foundations.pdf` — Paper 1 (Foundations, $r = 1$)
+- `out/02_interestingness.pdf` — Paper 2 (Interestingness, Winding & Markov Generation, $r = 1$)
 - `out/cheatsheet.pdf` — 1-page notation & Lean 4 dictionary
 - `out/exercises.pdf` — Learning workbook (exercises)
 - `out/exercise_hints.pdf` — Separate hints & solutions

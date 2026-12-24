@@ -30,11 +30,25 @@ A running log of mathematical findings tested computationally in `src/`, formali
    - **$G_4$ ($4 \times 4$)**: $\mathcal{G}_4$ has 104 states, 160 edges, two symmetric 36-state chiral SCCs; minimal anchored figure-eight $(\alpha, \beta)$ of lengths 8 and 10 at $q_0 = ((0,0),(1,0),(2,0))$ yields $2^{\aleph_0}$ aperiodic walks, dynamic tile reconfiguration, and $|\mathcal{W}_{V_\square}(4, L)| = \Theta(\lambda_4^L)$ where $\lambda_4^6 - \lambda_4^5 - 1 = 0$ ($\lambda_4 \approx 1.285199$).
    - **$G_5$ ($5 \times 5$)**: $\mathcal{G}_5$ has 188 states, 328 edges, a single 156-state SCC (chirality reversal possible), $\lambda_5 \approx 1.541710$. Infinite-grid upper bound on $\mathbb{Z}^2$: silver ratio $\lambda_\infty = 1 + \sqrt{2} \approx 2.414214$.
 
-## Open Questions for Section 4+ (Higher Radii & Occlusion)
+## Verified in Paper 2 & Lean 4 (`02_interestingness`, `Winding.lean`)
 
-7. **Radius $r = 2$ with vs. without line-of-sight occlusion**:
-   - At $r = 2$, construct the smallest grid and walk where line-of-sight occlusion strictly expands the set of realizable walks (separating $V_\square^{(2)}$ from $V_{\mathrm{occ}}^{(2)}$), and determine whether Condition (C3) becomes strictly independent of (C2).
-8. **Asymptotics of $\lambda_N$ as $N \to \infty$**:
-   - Quantify the finite-size convergence rate of $\lambda_\infty - \lambda_N$ as a function of $N$.
-9. **Generalization to rectangular grids $G_{N,M}$ and branching mazes**:
-   - Classify rectangular grids $G_{2,M}$ and $G_{3,M}$ under $r = 1$, and extend the model from single corridors to branching graphs/rooms.
+7. **Egocentric No-Same-Turn Equivalence & Winding Speed Limit (Lemma 2.2 & Corollary 2.3 / `lem:egocentric-uturn`, `cor:winding-half`; Lean: `no_uturn_iff_no_same_turn`, `winding_abs_bound`)**:
+   - Avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$), immediately bounding $|W(k)| \le (k+1)/2$.
+
+8. **Exact Revisit Horizon & `WINDOW = 6` Exactness (Theorem 2.4 & Corollary 2.5 / `thm:revisit-horizon`, `cor:window-exact`; Lean: `no_close_approach_le_6`, `revisit_gap_ge_8`)**:
+   - Every $V_\square$-realizable walk on $\mathbb{Z}^2$ automatically satisfies $d_1(v_i, v_j) > 1$ for all $2 \le |j-i| \le 6$ and $v_i \neq v_j$ for all $1 \le |j-i| \le 7$ (sharp at the $8$-cycle).
+   - Thus `WINDOW = 6, PAD = 1` incurs $0\%$ entropy loss at $r = 1$; strict loss begins at `WINDOW = 7` ($25.5\%$ on $G_4$, $13.4\%$ on $G_5$).
+
+9. **Winding Dichotomy & Bounded-Winding Automaton (Theorem 2.6 & Proposition 4.3 / `thm:winding-dichotomy`, `prop:bounded-winding-capacity`; Lean: `g4_ccw_winding_lower_bound`, `g5_zero_winding_realizable`, `g5_zero_winding_bounded`)**:
+   - Universal minimum span: $|W(t)| \le 1$ terminates on every finite grid $G_{N,M}$.
+   - $G_4$: 9-orbit rotation-invariant potential $\phi \in [-4, 0]$ proves $3 W(k) \ge k - 4$ inside $\mathcal{G}_4^{\mathrm{CCW}}$ (every cycle satisfies $1/3 \le W(C)/|C| \le 1/2$); $\mathcal{G}_4^{(W_{\max})}$ is acyclic for all finite $W_{\max}$.
+   - $G_5$ (and $G_{5,3}$): admits a $16$-step zero-winding periodic S-loop with $|W(k)| \le 2$, exact zero-drift Parry walks ($\sigma_W^2 \approx 3.4406$ vs. $1.6211$ on $G_6$ and $(\sqrt{2}-1)/2 \approx 0.2071$ on $\mathbb{Z}^2$), and bounded-winding product automata $\mathcal{G}_5^{(4)}$ ($78.8\%$ max entropy) and $\mathcal{G}_6^{(4)}$ ($88.9\%$ max entropy).
+
+## Open Questions for Paper 3+ (Floor-Plan Topologies & Higher Radii)
+
+10. **Post-hoc dead-end spurs and multi-tile rooms ($r = 1$)**:
+    - Characterize local grafting conditions for dead-end spurs (spined trees) and local inducedness for rectangular $a \times b$ rooms connected by $1$-tile corridors.
+11. **Radius $r = 2$ with vs. without line-of-sight occlusion**:
+    - At $r = 2$, construct the smallest grid and walk where line-of-sight occlusion strictly expands the set of realizable walks (separating $V_\square^{(2)}$ from $V_{\mathrm{occ}}^{(2)}$), and determine whether Condition (C3) becomes strictly independent of (C2).
+12. **Asymptotics of $\lambda_N$ as $N \to \infty$**:
+    - Quantify the finite-size convergence rate of $\lambda_\infty - \lambda_N$ as a function of $N$.
