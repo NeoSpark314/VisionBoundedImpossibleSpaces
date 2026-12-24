@@ -468,3 +468,107 @@ def render_zero_winding_cycle(cycle: Sequence[Tile], n: int = 5, m: int = 3) -> 
     ], y_shift_pt=6)
     lines.append(r"\end{tikzpicture}")
     return "\n".join(lines) + "\n"
+
+
+def render_uniform_cascade_diagram() -> str:
+    """Render a 2-panel pure-TikZ diagram of the Corner Domino Cascade proof:
+    (a) Even grid G_4 (m=2): left/right cascades collide on edge (2,1)--(2,2).
+    (b) Odd grid G_5 (m=2): left/right cascades block tile (2,2) on three sides.
+    """
+    def _draw_x(x: float, y: float, col: str = "red!75!black") -> str:
+        r = 0.105
+        return (
+            f"    \\draw[{col}, line width=1.15pt] ({x-r:.2f},{y-r:.2f}) -- ({x+r:.2f},{y+r:.2f}) "
+            f"({x-r:.2f},{y+r:.2f}) -- ({x+r:.2f},{y-r:.2f});"
+        )
+
+    def _edge_mid(a: Tile, b: Tile) -> tuple[float, float]:
+        return ((a[0] + b[0]) / 2.0 + 0.5, (a[1] + b[1]) / 2.0 + 0.5)
+
+    def _corner_arc(a: Tile, mid: Tile, b: Tile, style: str, offset: tuple[float, float] = (0.0, 0.0)) -> str:
+        ox, oy = offset
+        return (
+            f"    \\draw[{style}, rounded corners=5pt] "
+            f"({a[0]+0.5+ox:.2f},{a[1]+0.5+oy:.2f}) -- ({mid[0]+0.5+ox:.2f},{mid[1]+0.5+oy:.2f}) -- ({b[0]+0.5+ox:.2f},{b[1]+0.5+oy:.2f});"
+        )
+
+    lines = [
+        GENERATED_HEADER,
+        r"\begin{tikzpicture}[scale=0.88, every node/.style={font=\footnotesize}]",
+    ]
+
+    # --- Panel (a): Even grid G_4 ---
+    lines.append(r"  \begin{scope}[xshift=0cm, yshift=0.5cm]")
+    left_corners_4 = {(0, 0), (1, 1)}
+    right_corners_4 = {(3, 0), (2, 1)}
+    lines += draw_grid_tiles(
+        4,
+        4,
+        lambda p: "fill=blue!10, draw=black!55, thin"
+        if p in left_corners_4
+        else ("fill=teal!12, draw=black!55, thin" if p in right_corners_4 else "grid/floor"),
+        indent="    ",
+    )
+    # Saturated corner turns from bottom-left (blue) and bottom-right (teal)
+    lines.append(_corner_arc((0, 1), (0, 0), (1, 0), "blue!75!black, line width=1.4pt"))
+    lines.append(_corner_arc((1, 2), (1, 1), (2, 1), "blue!75!black, line width=1.4pt", offset=(0.0, 0.07)))
+    lines.append(_corner_arc((2, 0), (3, 0), (3, 1), "teal!75!black, line width=1.4pt"))
+    lines.append(_corner_arc((1, 1), (2, 1), (2, 2), "teal!75!black, line width=1.4pt", offset=(0.0, -0.07)))
+
+    # Blocked edges (T = 0)
+    for a, b in [((1, 0), (1, 1)), ((0, 1), (1, 1)), ((2, 0), (2, 1)), ((3, 1), (2, 1)), ((1, 2), (2, 2))]:
+        mx, my = _edge_mid(a, b)
+        lines.append(_draw_x(mx, my))
+
+    # Collision highlight on edge (2,1)--(2,2) with clean callout above grid
+    cx, cy = _edge_mid((2, 1), (2, 2))
+    lines.append(f"    \\filldraw[fill=orange!25, draw=red!80!black, line width=1.1pt] ({cx:.2f},{cy:.2f}) circle (0.22);")
+    lines.append(_draw_x(cx, cy, "red!80!black"))
+    lines.append(r"    \draw[red!80!black, ->, >=Stealth, thin] (2.50,4.28) node[above, font=\scriptsize] {$T=0$ vs.\ $T=u$} -- (2.50,2.26);")
+    lines.append(r"    \node[below] at (2.00,-0.32) {(a) Even $\SqGrid{4}$: collision on $(2,1)\text{--}(2,2)$};")
+    lines.append(r"  \end{scope}")
+
+    # --- Panel (b): Odd grid G_5 ---
+    lines.append(r"  \begin{scope}[xshift=6.8cm, yshift=0cm]")
+    left_corners_5 = {(0, 0), (1, 1)}
+    right_corners_5 = {(4, 0), (3, 1)}
+    trapped = (2, 2)
+    lines += draw_grid_tiles(
+        5,
+        5,
+        lambda p: "fill=red!18, draw=red!75!black, line width=1.0pt"
+        if p == trapped
+        else (
+            "fill=blue!10, draw=black!55, thin"
+            if p in left_corners_5
+            else ("fill=teal!12, draw=black!55, thin" if p in right_corners_5 else "grid/floor")
+        ),
+        indent="    ",
+    )
+    lines.append(_corner_arc((0, 1), (0, 0), (1, 0), "blue!75!black, line width=1.4pt"))
+    lines.append(_corner_arc((1, 2), (1, 1), (2, 1), "blue!75!black, line width=1.4pt"))
+    lines.append(_corner_arc((3, 0), (4, 0), (4, 1), "teal!75!black, line width=1.4pt"))
+    lines.append(_corner_arc((2, 1), (3, 1), (3, 2), "teal!75!black, line width=1.4pt"))
+
+    # Blocked edges (T = 0)
+    for a, b in [
+        ((1, 0), (1, 1)), ((0, 1), (1, 1)),
+        ((3, 0), (3, 1)), ((4, 1), (3, 1)),
+        ((1, 2), (2, 2)), ((2, 1), (2, 2)), ((3, 2), (2, 2)),
+    ]:
+        mx, my = _edge_mid(a, b)
+        lines.append(_draw_x(mx, my))
+
+    # Only North exit available at (2,2)
+    lines.append(r"    \node[red!80!black, font=\tiny] at (2.50,2.52) {$(2,2)$};")
+    lines.append(r"    \draw[black!55, dashed, ->, >=Stealth, thick] (2.50,2.78) -- (2.50,3.48);")
+    lines.append(r"    \node[below] at (2.50,-0.32) {(b) Odd $\SqGrid{5}$: $(2,2)$ blocked on 3 sides};")
+    lines.append(r"  \end{scope}")
+
+    lines += render_legend([
+        (r"\draw[blue!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18);", r"Left cascade $L(k)$ ($T=u$)"),
+        (r"\draw[teal!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18);", r"Right cascade $R(k)$ ($T=u$)"),
+        (r"\draw[red!75!black, line width=1.15pt] (0.07,0.07) -- (0.29,0.29) (0.07,0.29) -- (0.29,0.07);", r"Blocked edge ($T=0$, U-turn)"),
+    ], y_shift_pt=8)
+    lines.append(r"\end{tikzpicture}")
+    return "\n".join(lines) + "\n"

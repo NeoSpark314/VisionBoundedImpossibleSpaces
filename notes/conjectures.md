@@ -44,6 +44,10 @@ A running log of mathematical findings tested computationally in `src/`, formali
    - $G_4$: 9-orbit rotation-invariant potential $\phi \in [-4, 0]$ proves $3 W(k) \ge k - 4$ inside $\mathcal{G}_4^{\mathrm{CCW}}$ (every cycle satisfies $1/3 \le W(C)/|C| \le 1/2$); $\mathcal{G}_4^{(W_{\max})}$ is acyclic for all finite $W_{\max}$.
    - $G_5$ (and $G_{5,3}$): admits a $16$-step zero-winding periodic S-loop with $|W(k)| \le 2$, exact zero-drift Parry walks ($\sigma_W^2 \approx 3.4406$ vs. $1.6211$ on $G_6$ and $(\sqrt{2}-1)/2 \approx 0.2071$ on $\mathbb{Z}^2$), and bounded-winding product automata $\mathcal{G}_5^{(4)}$ ($78.8\%$ max entropy) and $\mathcal{G}_6^{(4)}$ ($88.9\%$ max entropy).
 
+10. **Impossibility of Exact Uniform Tile Coverage & Hamiltonian Cycles (Theorem 3.3 & Corollary 3.4 / `thm:no-uniform-coverage`, `cor:no-hamiltonian`)**:
+    - On every finite grid $G_{N,M}$ ($N, M \ge 2$), no stationary valid $r = 1$ walk achieves $\pi_{\mathrm{tile}}(p) = 1/(NM)$ for all tiles (and no $V_\square$-realizable periodic Hamiltonian cycle exists), proved via the Corner Domino Cascade.
+    - Exact LP max-min uniformity ceiling rises from $85.7\%$ ($3/56$ on $G_4$) to $98.0\%$ ($G_8$), while unbiased Parry minimum corner share drops from $77.2\%$ ($G_4$) to $20.6\%$ ($G_8$).
+
 ## Open Questions for Paper 3+ (Floor-Plan Topologies & Higher Radii)
 
 10. **Post-hoc dead-end spurs and multi-tile rooms ($r = 1$)**:

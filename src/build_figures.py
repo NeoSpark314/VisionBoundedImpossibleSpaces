@@ -32,6 +32,7 @@ from src.core.examples import (
 from src.metrics.markov import (
     build_bounded_winding_policy,
     build_tilted_policy,
+    max_min_tile_uniformity,
     parry_policy,
     sample_bounded_winding_walk,
     window_heuristic_spectral_radius,
@@ -48,6 +49,7 @@ from src.plotting.grid_figures import (
     render_filmstrip,
     render_overlap_comparison,
     render_tile_heatmap_panels,
+    render_uniform_cascade_diagram,
     render_visibility_comparison,
     render_z2_parry_diagram,
     render_zero_winding_cycle,
@@ -238,6 +240,57 @@ def build_paper2_figures() -> None:
         legend_label=r"Stationary visit probability $\pi(p)$ (\% per tile)",
     )
     (P2_OUT_DIR / "tile_heatmaps.tex").write_text(fig_heat, encoding="utf-8")
+
+    # 3b. Corner Domino Cascade proof illustration + LP uniformity ceiling vs Parry corner decay
+    (P2_OUT_DIR / "uniform_coverage_cascade.tex").write_text(
+        render_uniform_cascade_diagram(),
+        encoding="utf-8",
+    )
+
+    unif_ns = [4, 5, 6, 7, 8]
+    parry_min_pct: dict[int, float] = {}
+    lp_min_pct: dict[int, float] = {}
+    for n_u in unif_ns:
+        gn_u = build_transition_graph(n_u)
+        comp_u = nontrivial_sccs(gn_u)[0]
+        pol_u = parry_policy(gn_u, comp_u)
+        unif_val = 1.0 / (n_u * n_u)
+        parry_min_pct[n_u] = 100.0 * min(pol_u.tile_distribution().values()) / unif_val
+        lp_min, _ = max_min_tile_uniformity(gn_u, comp_u)
+        lp_min_pct[n_u] = 100.0 * lp_min / unif_val
+
+    fig_unif = render_xy_chart(
+        series=[
+            Series2D(
+                label=r"LP theoretical ceiling $\max \min_p \pi_{\mathrm{tile}}(p) / (1/N^2)$",
+                xs=[float(n_u) for n_u in unif_ns],
+                ys=[lp_min_pct[n_u] for n_u in unif_ns],
+                style="plot/c2",
+                mark=True,
+            ),
+            Series2D(
+                label=r"Unbiased Parry measure $\min_p \pi_{\mathrm{tile}}(p) / (1/N^2)$",
+                xs=[float(n_u) for n_u in unif_ns],
+                ys=[parry_min_pct[n_u] for n_u in unif_ns],
+                style="plot/c1",
+                mark=True,
+            ),
+        ],
+        xlabel=r"Grid side length $N$ ($\SqGrid{N}$)",
+        ylabel=r"Minimum tile share (\% of uniform $1/N^2$)",
+        width=10.6,
+        height=4.8,
+        xlim=(3.7, 8.3),
+        ylim=(10.0, 106.0),
+        xticks=[4, 5, 6, 7, 8],
+        yticks=[20, 40, 60, 80, 100],
+        show_legend=True,
+        annotations=[
+            f"\\draw[red!70!black, dashed, thin] (0,{(100.0-10.0)/96.0*4.8:.4f}) -- (10.6,{(100.0-10.0)/96.0*4.8:.4f});",
+            f"\\node[red!70!black, font=\\scriptsize, above left] at (10.55,{(100.0-10.0)/96.0*4.8:.4f}) {{$100\\%$ exact uniformity (impossible for all finite $N$)}};",
+        ],
+    )
+    (P2_OUT_DIR / "uniformity_ceiling.tex").write_text(fig_unif, encoding="utf-8")
 
     # 4. Winding trajectories W(t) over t = 0..200: G_4 Parry vs G_5 Parry vs G_5^(4) bounded
     L_traj = 200
@@ -544,6 +597,17 @@ def build_paper2_figures() -> None:
         f"\\newcommand{{\\pTwoFlipsFour}}{{{mc_stats[4]['flips']:.2f}}}",
         f"\\newcommand{{\\pTwoFlipsFive}}{{{mc_stats[5]['flips']:.2f}}}",
         f"\\newcommand{{\\pTwoFlipsSix}}{{{mc_stats[6]['flips']:.2f}}}",
+        f"\\newcommand{{\\pTwoCoverFour}}{{{mc_stats[4]['cover']:.0f}}}",
+        f"\\newcommand{{\\pTwoCoverFive}}{{{mc_stats[5]['cover']:.0f}}}",
+        f"\\newcommand{{\\pTwoCoverSix}}{{{mc_stats[6]['cover']:.0f}}}",
+        f"\\newcommand{{\\pTwoUnifCapFour}}{{{lp_min_pct[4]:.1f}}}",
+        f"\\newcommand{{\\pTwoUnifCapFive}}{{{lp_min_pct[5]:.1f}}}",
+        f"\\newcommand{{\\pTwoUnifCapSix}}{{{lp_min_pct[6]:.1f}}}",
+        f"\\newcommand{{\\pTwoUnifCapEight}}{{{lp_min_pct[8]:.1f}}}",
+        f"\\newcommand{{\\pTwoParryMinFour}}{{{parry_min_pct[4]:.1f}}}",
+        f"\\newcommand{{\\pTwoParryMinFive}}{{{parry_min_pct[5]:.1f}}}",
+        f"\\newcommand{{\\pTwoParryMinSix}}{{{parry_min_pct[6]:.1f}}}",
+        f"\\newcommand{{\\pTwoParryMinEight}}{{{parry_min_pct[8]:.1f}}}",
     ]
     (P2_OUT_DIR / "p2_computed_values.tex").write_text("\n".join(macros_lines) + "\n", encoding="utf-8")
     print(f"Generated Paper 2 figures, tables, and macros in {P2_OUT_DIR}")

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Callable, Sequence
 
 import numpy as np
+from scipy.optimize import linprog
 
 from src.core.automaton import (
     State,
@@ -575,6 +576,63 @@ def sample_bounded_winding_walk(
     return walk
 
 
+def max_min_tile_uniformity(
+    graph: TransitionGraph,
+    comp: Sequence[int] | None = None,
+) -> tuple[float, dict[Tile, float]]:
+    """Solve the exact LP maximizing min_{p in G_{n,m}} pi_tile(p) over all stationary
+    circulations on the dominant SCC `comp` of `graph`.
+
+    Returns `(max_min_prob, optimal_tile_distribution)`.
+    """
+    if comp is None:
+        sccs = nontrivial_sccs(graph)
+        if not sccs:
+            return 0.0, {}
+        comp = sccs[0]
+    cset = set(comp)
+    k = len(comp)
+    idx = {u: i for i, u in enumerate(comp)}
+    edges = [(idx[u], idx[v]) for u in comp for v in graph.adj[u] if v in cset]
+    m_e = len(edges)
+    tiles = [(x, y) for x in range(graph.n) for y in range(graph.m)]
+    tmap = {p: ti for ti, p in enumerate(tiles)}
+
+    A_eq = np.zeros((k + 1, m_e + 1), dtype=np.float64)
+    b_eq = np.zeros(k + 1, dtype=np.float64)
+    for e_idx, (a, b) in enumerate(edges):
+        A_eq[a, e_idx] += 1.0
+        A_eq[b, e_idx] -= 1.0
+    A_eq[k, :m_e] = 1.0
+    b_eq[k] = 1.0
+
+    A_ub = np.zeros((len(tiles), m_e + 1), dtype=np.float64)
+    b_ub = np.zeros(len(tiles), dtype=np.float64)
+    for e_idx, (a, b) in enumerate(edges):
+        A_ub[tmap[graph.states[comp[a]][1]], e_idx] -= 1.0
+    A_ub[:, m_e] = 1.0
+
+    c = np.zeros(m_e + 1, dtype=np.float64)
+    c[m_e] = -1.0
+    res = linprog(
+        c,
+        A_ub=A_ub,
+        b_ub=b_ub,
+        A_eq=A_eq,
+        b_eq=b_eq,
+        bounds=[(0.0, None)] * (m_e + 1),
+        method="highs",
+    )
+    assert res.success, f"LP failed on G_{graph.n},{graph.m}: {res.message}"
+    t_min = float(res.x[m_e])
+    f = res.x[:m_e]
+    tprob: dict[Tile, float] = {p: 0.0 for p in tiles}
+    for e_idx, (a, _) in enumerate(edges):
+        p = graph.states[comp[a]][1]
+        tprob[p] += float(f[e_idx])
+    return t_min, tprob
+
+
 def run_self_tests() -> None:
     from src.core.automaton import build_transition_graph
     from src.core.model import check_walk, is_periodic_valid
@@ -627,6 +685,12 @@ def run_self_tests() -> None:
     assert bw4 is not None and bw4[1] > 1.4
     w_bw = sample_bounded_winding_walk(g5, w_max=4, length=120, seed=7)
     assert check_walk(w_bw, 5, 5, "box").valid
+
+    # Exact uniform coverage impossibility & G_4 exact 3/56 ceiling
+    min4, _ = max_min_tile_uniformity(g4)
+    assert abs(min4 - 3.0 / 56.0) < 1e-9, f"Expected 3/56 on G_4, got {min4}"
+    min5, _ = max_min_tile_uniformity(g5)
+    assert min5 < 1.0 / 25.0 - 1e-4
     print("All metrics.markov self-tests passed.")
 
 

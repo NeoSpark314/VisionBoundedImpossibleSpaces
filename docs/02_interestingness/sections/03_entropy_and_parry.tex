@@ -104,3 +104,88 @@ Three striking physical phenomena emerge immediately from Table~\ref{tab:parry-s
 \caption{Exact stationary tile-visit distributions $\pi_{\mathrm{tile}}(p)$ (in $\%$ per tile) under the maximum-entropy Parry measure on $\SqGrid{4}$, $\SqGrid{5}$, and $\SqGrid{6}$. Corners are systematically under-visited (down to $\pTwoCornerSix\%$ on $\SqGrid{6}$) because corner tiles restrict local branching, while interior ring tiles absorb the highest corridor traffic.}
 \label{fig:tile-heatmaps}
 \end{figure}
+
+\subsection{Spatial Coverage and the Impossibility of Exact Uniformity}\label{sec:p2-uniformity}
+
+Because every tile of $\SqGrid{N}$ ($N \ge 4$) lies in the dominant SCC of $\TransGraph{N}$ (unlike $\SqGrid{3}$, where the center $(1,1)$ is unreachable by infinite walks), any ergodic Markov policy on $\SqGrid{N}$ visits all $N^2$ physical tiles infinitely often—with mean Parry cover times of roughly $\pTwoCoverFour$ steps on $\SqGrid{4}$, $\pTwoCoverFive$ on $\SqGrid{5}$, and $\pTwoCoverSix$ on $\SqGrid{6}$.
+
+Figure~\ref{fig:tile-heatmaps} immediately raises a deeper structural question: is corner under-visitation merely an artifact of the unbiased Parry measure, or is \emph{exact uniform limiting tile coverage} ($\pi_{\mathrm{tile}}(p) = 1/(NM)$ for every tile $p \in \Grid{N}{M}$) fundamentally impossible at $r = 1$?
+Surprisingly, the no-U-turn rule forces a global obstruction on every finite grid.
+
+\begin{theorem}[Impossibility of Exact Uniform Tile Coverage]\label{thm:no-uniform-coverage}
+Let $N, M \ge 2$ be integers.
+No stationary circulation (in particular, no stationary Markov chain and no periodic $\Vbox$-realizable walk) on the order-$3$ transition graph $\mathcal{G}_{N,M}$ can visit every tile of $\Grid{N}{M}$ with equal limiting frequency $\pi_{\mathrm{tile}}(p) = u \coloneqq 1/(NM)$.
+\end{theorem}
+
+\begin{proof}
+By symmetry, assume without loss of generality that $2 \le N \le M$, and suppose for contradiction that a stationary distribution $\pi$ on $V(\mathcal{G}_{N,M})$ satisfies $\pi_{\mathrm{tile}}(p) = u > 0$ for every tile $p \in \Grid{N}{M}$.
+
+For any two orthogonally adjacent tiles $a, b \in \Grid{N}{M}$ ($\done{a}{b} = 1$), define the directed step traffic $F(a \to b) \coloneqq \sum_{w} \pi(a, b, w)$ and the undirected edge traffic
+\[
+  T(a, b) \coloneqq F(a \to b) + F(b \to a) \ge 0.
+\]
+By stationarity of $\pi$, $\sum_{a \sim p} F(a \to p) = \sum_{a \sim p} F(p \to a) = \pi_{\mathrm{tile}}(p) = u$, where the sums range over all orthogonal neighbors $a$ of $p$ in $\Grid{N}{M}$.
+Moreover, every visit $(x, p, y)$ to $p$ obeys non-backtracking~(W2) ($x \neq y$), so any single neighbor $a$ can appear as at most one of $\{x, y\}$.
+Hence every tile $p$ and incident edge $\{p, a\}$ satisfy the two fundamental flow laws
+\begin{equation}\label{eq:edge-traffic-laws}
+  0 \;\le\; T(p, a) \;\le\; u
+  \qquad\text{and}\qquad
+  \sum_{a \sim p} T(p, a) = 2u.
+\end{equation}
+
+We now prove by induction on $k \in \{0, 1, \dots, \lfloor N/2 \rfloor - 1\}$ the \emph{left-corner cascade} $L(k)$:
+\begin{quote}
+\emph{At diagonal tile $(k, k)$, the two inner-facing edges are saturated: $T\bigl((k,k),(k+1,k)\bigr) = T\bigl((k,k),(k,k+1)\bigr) = u$, while all other edges incident to $(k, k)$ have zero traffic.}
+\end{quote}
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item \textbf{Base case ($k = 0$):} The corner $(0,0)$ has only two neighbors $(1,0)$ and $(0,1)$ in $\Grid{N}{M}$, so~\eqref{eq:edge-traffic-laws} forces $T((0,0),(1,0)) = T((0,0),(0,1)) = u$.
+
+  \item \textbf{Propagation of blocked edges from $L(k)$:} Assume $L(k)$ holds.
+  Because $T((k,k),(k+1,k)) = u = \pi_{\mathrm{tile}}(k+1,k)$, every positive-probability visit to $(k+1,k)$ must either arrive directly from $(k,k)$ or exit directly to $(k,k)$.
+  By $L(k)$, every positive-probability visit to $(k,k)$ uses the corner turn $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)$.
+  Therefore, any positive-probability path traversing the edge $(k+1,k)\text{--}(k+1,k+1)$ would form the $4$-tile segment $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)\text{--}(k+1,k+1)$ with $\done{(k,k+1)}{(k+1,k+1)} = 1$, violating Corollary~\ref{P1-cor:no-uturn}.
+  Hence $T\bigl((k+1,k),(k+1,k+1)\bigr) = 0$, and symmetrically $T\bigl((k,k+1),(k+1,k+1)\bigr) = 0$.
+
+  \item \textbf{Inductive step ($k \to k + 1$):} Whenever $k + 1 \le \lfloor N/2 \rfloor - 1$ (so $k + 2 \le N - 1 \le M - 1$), tile $(k+1, k+1)$ has two of its four incident edges blocked ($T = 0$) by the previous step; thus~\eqref{eq:edge-traffic-laws} forces the remaining two edges to saturate at $u$, establishing $L(k+1)$.
+\end{itemize}
+
+By horizontal reflection $(x, y) \mapsto (N - 1 - x, y)$, the symmetric \emph{right-corner cascade} $R(k)$ holds simultaneously from $(N - 1, 0)$ for $0 \le k \le \lfloor N/2 \rfloor - 1$, saturating the edges of $(N - 1 - k, k)$ toward $(N - 2 - k, k)$ and $(N - 1 - k, k + 1)$.
+The two cascades collide at the vertical midline (Figure~\ref{fig:uniform-cascade}):
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item \textbf{Even $N = 2m$ ($m \ge 1$):} Applying $L(m-1)$ at $(m-1, m-1)$ blocks the edge $(m, m-1)\text{--}(m, m)$, giving $T\bigl((m, m-1),(m, m)\bigr) = 0$.
+  Simultaneously, $R(m-1)$ at $(m, m-1)$ forces $T\bigl((m, m-1),(m, m)\bigr) = u > 0$, a contradiction.
+
+  \item \textbf{Odd $N = 2m + 1$ ($m \ge 1$):} Applying $L(m-1)$ at $(m-1, m-1)$ blocks both $(m-1, m)\text{--}(m, m)$ and $(m, m-1)\text{--}(m, m)$, while $R(m-1)$ at $(m+1, m-1)$ blocks $(m+1, m)\text{--}(m, m)$.
+  Thus three of the four edges incident to $(m, m)$ have traffic $0$, leaving only $T\bigl((m,m),(m,m+1)\bigr) \le u$—contradicting $\sum_{a \sim (m,m)} T((m,m), a) = 2u$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{corollary}[No $\Vbox$-Realizable Hamiltonian Cycles]\label{cor:no-hamiltonian}
+For all integers $N, M \ge 2$, the grid $\Grid{N}{M}$ admits no $\Vbox$-realizable periodic Hamiltonian cycle (a periodic walk visiting every tile of $\Grid{N}{M}$ exactly once per period).
+\end{corollary}
+
+\begin{proof}
+A $\Vbox$-realizable periodic Hamiltonian cycle of length $NM$ induces a uniform stationary distribution on its $NM$ cycle states in $\mathcal{G}_{N,M}$ with exact tile frequencies $\pi_{\mathrm{tile}}(p) = 1/(NM)$, contradicting Theorem~\ref{thm:no-uniform-coverage}.
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/uniform_coverage_cascade}
+\caption{Visual proof of the Corner Domino Cascade (Theorem~\ref{thm:no-uniform-coverage}). Assuming exact uniform visits $u = 1/(NM)$, saturated corner turns ($T = u$) propagate diagonally inward from $(0,0)$ (blue) and $(N-1,0)$ (teal), blocking inner edges ($T = 0$, red $\times$) by the no-U-turn rule. In~(a), even $\SqGrid{4}$ forces a direct contradiction on edge $(2,1)\text{--}(2,2)$. In~(b), odd $\SqGrid{5}$ traps $(2,2)$ behind three blocked edges, leaving only a single North exit.}
+\label{fig:uniform-cascade}
+\end{figure}
+
+\paragraph{Theoretical uniformity ceiling vs.\ unbiased Parry decay.}
+Although $100\%$ exact uniformity is unattainable on any finite grid, solving the linear program $\max_{\pi} \min_{p \in \SqGrid{N}} \pi_{\mathrm{tile}}(p)$ over all stationary circulations on $\TransGraph{N}$ (\texttt{max\_min\_tile\_uniformity} in \texttt{src/metrics/markov.py}) reveals a striking divergence as $N$ grows (Figure~\ref{fig:uniformity-ceiling}):
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item The \textbf{theoretical LP ceiling} approaches $100\%$ steadily—rising from $\pTwoUnifCapFour\%$ on $\SqGrid{4}$ (attained exactly at $\frac{3}{56}$ on the $8$ corner/interior tiles versus $\frac{4}{56}$ on the $8$ edge-adjacent tiles) to $\pTwoUnifCapFive\%$ on $\SqGrid{5}$, $\pTwoUnifCapSix\%$ on $\SqGrid{6}$ (exact $\frac{3}{116}$ vs.\ $\frac{4}{116}$), and $\pTwoUnifCapEight\%$ on $\SqGrid{8}$.
+  \item By contrast, under the \textbf{unbiased Parry measure}, the minimum corner share drops monotonically from $\pTwoParryMinFour\%$ of uniform on $\SqGrid{4}$ down to $\pTwoParryMinFive\%$ ($\SqGrid{5}$), $\pTwoParryMinSix\%$ ($\SqGrid{6}$), and just $\pTwoParryMinEight\%$ on $\SqGrid{8}$, because corners restrict local branching while the Parry measure concentrates weight in the high-branching interior.
+\end{itemize}
+Thus, if an application values uniform wear across the physical play area (or avoiding neglected corners), mild positive tile-potential tilting toward perimeter tiles can recover most of the gap toward the LP ceiling without sacrificing much entropy.
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/uniformity_ceiling}
+\caption{Divergence between the theoretical uniformity ceiling $\max \min_p \pi_{\mathrm{tile}}(p)/(1/N^2)$ (teal, computed by exact LP over $\TransGraph{N}$) and the unbiased Parry measure's minimum tile share (blue) across $\SqGrid{4}$--$\SqGrid{8}$. By Theorem~\ref{thm:no-uniform-coverage}, no finite grid can reach the dashed $100\%$ line.}
+\label{fig:uniformity-ceiling}
+\end{figure}

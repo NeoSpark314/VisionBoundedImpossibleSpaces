@@ -23,6 +23,7 @@ Egocentric no-same-turn \& speed limit (Lem.~\ref{lem:egocentric-uturn}, Cor.~\r
 Exact revisit horizon \& \texttt{WINDOW=6} exactness (Thm.~\ref{thm:revisit-horizon}, Cor.~\ref{cor:window-exact}) & \texttt{no\_close\_approach\_le\_6}, \texttt{revisit\_gap\_ge\_8} & \texttt{markov.py}: fixed-window automaton entropy for $W = 3\dots 9$ \\
 Winding dichotomy $\SqGrid{4}$ vs.\ $\SqGrid{5}$ (Thm.~\ref{thm:winding-dichotomy}) & \texttt{g4\_ccw\_winding\_lower\_bound} (9-orbit potential), \texttt{g5\_zero\_winding\_realizable}, \texttt{g5\_zero\_winding\_bounded} & \texttt{markov.py}: Karp cycle-mean bounds across $\Grid{4}{3}$--$\SqGrid{6}$ \\
 Parry, tilted \& bounded-winding chains (Prop.~\ref{prop:z2-parry}, Thm.~\ref{thm:gibbs-tilt}, Prop.~\ref{prop:bounded-winding-capacity}) & Proved analytically in Sections~\ref{sec:p2-parry}--\ref{sec:p2-generation} & \texttt{markov.py} \& \texttt{experiments.py}: exact eigensystems, $Z$, capacities \& seeded MC \\
+Impossibility of exact uniform coverage (Thm.~\ref{thm:no-uniform-coverage}, Cor.~\ref{cor:no-hamiltonian}) & Proved analytically in Section~\ref{sec:p2-uniformity} (Corner Domino Cascade) & \texttt{markov.py}: exact LP max-min ceilings on $\SqGrid{4}$--$\SqGrid{8}$ \\
 \bottomrule
 \end{tabular}
 \caption{Division of verification across Lean~4 (\texttt{Winding.lean}, zero \texttt{sorry}s) and Python (\texttt{src/metrics/}) for Paper~2.}
