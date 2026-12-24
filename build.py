@@ -90,6 +90,8 @@ def build_check() -> None:
 def build_test() -> None:
     run_step([sys.executable, "-m", "src.core.model"], label="Running core.model self-tests")
     run_step([sys.executable, "-m", "src.core.automaton"], label="Running core.automaton self-tests")
+    run_step([sys.executable, "-m", "src.metrics.observables"], label="Running metrics.observables self-tests")
+    run_step([sys.executable, "-m", "src.metrics.markov"], label="Running metrics.markov self-tests")
     build_check()
 
 

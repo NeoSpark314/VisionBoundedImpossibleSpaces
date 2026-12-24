@@ -210,7 +210,7 @@ where $\mathbf{1}$ is the all-ones column vector.
 \begin{remark}[Connection to Fixed-Window Generation Heuristics]
 Early procedural prototypes for dynamically reconfiguring VR corridors enforce perceptual safety via a fixed chronological collision window—for example, forbidding physical overlap or $1$-tile adjacency (\texttt{PAD = 1}) between corridor tiles separated by at most \texttt{WINDOW = 6} logical steps.
 Lemma~\ref{lem:finite-memory} and Corollary~\ref{cor:no-uturn} give this heuristic a precise mathematical explanation: a constant-width chronological window is indeed \emph{sufficient} because perceptual memory at $r = 1$ is strictly bounded ($I_t \subseteq [t-2, t+2]$).
-Moreover, at $r = 1$ the exact horizon is only $3$ steps ($\done{v_k}{v_{k+3}} > 1$), so \texttt{WINDOW = 6} with \texttt{PAD = 1} is a strictly conservative sufficient condition: it prevents all popping, while excluding some valid tight reconfigurations (such as $4$-step or $5$-step near-approaches across an unseen corner).
+Moreover, at $r = 1$ the exact horizon is only $3$ steps ($\done{v_k}{v_{k+3}} > 1$), which in fact automatically implies $\done{v_i}{v_j} > 1$ for all $2 \le |i - j| \le 6$ (no close approach is geometrically possible before step gap $7$, achieved by an $8$-cycle); thus \texttt{WINDOW = 6} with \texttt{PAD = 1} is exact at $r = 1$, whereas larger windows ($W \ge 7$) become strictly conservative and exclude valid tight reconfigurations.
 \end{remark}
 
 \subsection{Periodic vs.\ Non-Periodic Infinite Walks}\label{sec:infinite}
