@@ -76,6 +76,8 @@ def render_xy_chart(
     show_zero_line: bool = False,
     show_legend: bool = True,
     annotations: Sequence[str] = (),
+    bg_annotations: Sequence[str] = (),
+    xlabel_below: bool = True,
 ) -> str:
     """Render a clean pure-TikZ 2D line / scatter / Pareto chart."""
     all_x = [x for s in series for x in s.xs]
@@ -106,6 +108,10 @@ def render_xy_chart(
         GENERATED_HEADER,
         r"\begin{tikzpicture}[every node/.style={font=\footnotesize}]",
     ]
+    # Background annotations (drawn behind gridlines and curves)
+    for ann in bg_annotations:
+        lines.append(f"  {ann}")
+
     # Light gridlines aligned exactly to ticks
     for xv in xt:
         px = tx(xv)
@@ -119,7 +125,11 @@ def render_xy_chart(
         lines.append(f"  \\draw[black!45, dashed, thin] (0,{py0:.4f}) -- ({width:.4f},{py0:.4f});")
 
     # Axes
-    lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- ({width + 0.35:.2f},0) node[right] {{{xlabel}}};")
+    if xlabel_below:
+        lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- ({width + 0.30:.2f},0);")
+        lines.append(f"  \\node[below=15pt] at ({width / 2:.4f},0) {{{xlabel}}};")
+    else:
+        lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- ({width + 0.35:.2f},0) node[right] {{{xlabel}}};")
     lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- (0,{height + 0.35:.2f}) node[above] {{{ylabel}}};")
 
     for xv in xt:
@@ -241,6 +251,7 @@ def render_growth_comparison(
         y_log10=True,
         show_legend=False,
         annotations=annotations,
+        xlabel_below=False,
     )
 
 
@@ -274,7 +285,8 @@ def render_grouped_bars(
     for yv in yt:
         py = ty(yv)
         lines.append(f"  \\draw[black!12, thin] (0,{py:.4f}) -- ({width:.4f},{py:.4f});")
-    lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- ({width + 0.35:.2f},0) node[right] {{{xlabel}}};")
+    lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- ({width + 0.30:.2f},0);")
+    lines.append(f"  \\node[below=15pt] at ({width / 2:.4f},0) {{{xlabel}}};")
     lines.append(f"  \\draw[->, >=Stealth, thick] (0,0) -- (0,{height + 0.35:.2f}) node[above] {{{ylabel}}};")
     for yv in yt:
         py = ty(yv)

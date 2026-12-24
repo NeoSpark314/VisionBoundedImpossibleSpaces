@@ -1,0 +1,46 @@
+\documentclass[11pt,a4paper]{article}
+
+\input{../shared/preamble}
+\input{../shared/macros}
+\input{../shared/tikz_styles}
+\input{../figures/generated/02_interestingness/p2_computed_values}
+
+\externaldocument[P1-]{../01_foundations/foundations}
+
+\geometry{margin=1.12in}
+\linespread{1.08}
+\setlength{\parskip}{4pt}
+\enabletheoremboxes
+
+\title{Vision-Bounded Impossible Spaces II:\\
+Interestingness, Winding Balance, and Maximum-Entropy Generation at $r = 1$}
+\author{Paper 2 — Single-Corridor Metrics \& Markov Generation (v1.0)}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Paper~1 (\texttt{01\_foundations.pdf}) completely characterized \emph{realizability} for single non-branching corridors at unit vision radius ($r = 1$), reducing perceptual consistency under $\Vbox$ and $\Vocc$ to an order-$3$ Subshift of Finite Type $\TransGraph{N}$ forbidding $3$-step U-turns and proving that $\SqGrid{4}$ is the minimal square room supporting dynamic reconfiguration.
+Yet validity alone does not yield a compelling or comfortable virtual corridor: a valid walk may cycle repetitively, spiral endlessly in one direction, or revisit physical tiles after short loops.
+In this paper we formalize quantitative \emph{interestingness} and comfort observables for $r = 1$ corridors—egocentric turn entropy, cumulative winding $W(t)$, straight-segment lengths, tile-reconfiguration density, revisit horizons, and spatial coverage—and analyze their mathematical trade-offs across $\SqGrid{4}$, $\SqGrid{5}$, $\SqGrid{6}$, and $\Z^2$.
+We prove three structural results: (1)~avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$/$\mathsf{RR}$) and automatically enforces a sharp revisit horizon ($d_1(v_i, v_j) > 1$ for $2 \le |j-i| \le 6$ and revisit gap $\ge 8$), implying that the heuristic \texttt{WINDOW = 6, PAD = 1} incurs \emph{zero} entropy loss at $r = 1$ while $W \ge 7$ loses $25.5\%$ on $\SqGrid{4}$; (2)~a sharp winding dichotomy separates $\SqGrid{4}$ (where an explicit $9$-orbit potential proves every walk in $\TransGraph{4}^{\mathrm{CCW}}$ spins at rate $W(L) \ge (L-4)/3$) from $\SqGrid{5}$ (which admits a $16$-step zero-winding periodic cycle with $|W(t)| \le 2$ and zero-drift Parry walks); and (3)~combining Perron--Frobenius exponential tilting with the winding-bounded product automaton $\TransGraph{N}^{(W_{\max})}$ yields $O(1)$-per-step, zero-dead-end generators that retain $\pTwoBWFourFivePct\%$ ($\SqGrid{5}$) and $\pTwoBWFourSixPct\%$ ($\SqGrid{6}$) of maximum topological entropy while guaranteeing $|W(t)| \le 4$ ($\pm 360^\circ$) forever.
+All discrete turn, revisit-horizon, and $\SqGrid{4}$/$\SqGrid{5}$ winding theorems are machine-verified in Lean~4 (\texttt{Winding.lean}, zero \texttt{sorry}s).
+\end{abstract}
+
+\tableofcontents
+
+\input{sections/01_introduction}
+\input{sections/02_observables_and_winding}
+\input{sections/03_entropy_and_parry}
+\input{sections/04_tilted_generation}
+\input{sections/05_conclusion}
+
+\clearpage
+\appendix
+\input{sections/A_background}
+
+\bibliographystyle{plain}
+\bibliography{../shared/references}
+
+\end{document}

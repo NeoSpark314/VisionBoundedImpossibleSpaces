@@ -24,6 +24,7 @@ OUT_DIR = ROOT / "out"
 # Ordered list of (source .tex relative to ROOT, output PDF filename in out/)
 DOC_TARGETS: list[tuple[Path, str]] = [
     (Path("docs/01_foundations/foundations.tex"), "01_foundations.pdf"),
+    (Path("docs/02_interestingness/interestingness.tex"), "02_interestingness.pdf"),
     (Path("docs/cheatsheet/cheatsheet.tex"), "cheatsheet.pdf"),
     (Path("docs/workbook/exercises.tex"), "exercises.pdf"),
     (Path("docs/workbook/exercise_hints.tex"), "exercise_hints.pdf"),

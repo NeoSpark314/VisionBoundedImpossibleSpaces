@@ -1,0 +1,196 @@
+\section{Egocentric Turns, Revisit Horizons, and the Winding Dichotomy}\label{sec:p2-observables}
+
+Throughout this paper, $\Walk = (v_0, \dots, v_L)$ denotes a corridor walk in $\Grid{N}{M}$ (or $\Z^2$) satisfying Paper~1 Conditions~(W1) and~(W2), and $\TransGraph{N}$ denotes the order-$3$ transition graph of Definition~\ref{P1-def:transition-graph}.
+Because $\Vbox$ and $\Vocc$ coincide at $r = 1$ (Theorem~\ref{P1-thm:box-occ-equiv}), we work with $\Vbox$-realizability—equivalently, avoiding $3$-step U-turns $\done{v_k}{v_{k+3}} > 1$ (Corollary~\ref{P1-cor:no-uturn}).
+
+\subsection{Egocentric Turn Encoding}\label{sec:p2-turns}
+
+A player walking along $\Walk$ perceives the corridor egocentrically as a sequence of straight steps and $90^\circ$ turns rather than global grid coordinates.
+
+\begin{definition}[Egocentric Turn Sequence and Cumulative Winding]\label{def:turn-winding}
+For any three consecutive corridor tiles $u, v, w \in \Z^2$ with $\done{u}{v} = \done{v}{w} = 1$ and $w \neq u$, define the \emph{signed quarter-turn} at $v$ via the two-dimensional cross product of step vectors $d_1 \coloneqq v - u$ and $d_2 \coloneqq w - v$:
+\[
+  \tau(u, v, w) \coloneqq (v_x - u_x)(w_y - v_y) - (v_y - u_y)(w_x - v_x) \in \{-1, 0, +1\}.
+\]
+Here $\tau = +1$ denotes a $90^\circ$ \emph{left} (CCW) turn ($\mathsf{L}$), $\tau = 0$ denotes \emph{straight} ($\mathsf{S}$), and $\tau = -1$ denotes a $90^\circ$ \emph{right} (CW) turn ($\mathsf{R}$).
+For a corridor walk $\Walk = (v_0, \dots, v_L)$, set $\tau_s \coloneqq \tau(v_{s-1}, v_s, v_{s+1})$ for $1 \le s \le L - 1$, and define the \emph{cumulative winding number} after $k$ interior turns ($0 \le k \le L - 1$) by
+\[
+  W(k) \coloneqq \sum_{s=1}^{k} \tau_s, \qquad W(0) \coloneqq 0.
+\]
+\end{definition}
+
+Notice that every vertex $q = (u, v, w) \in V(\TransGraph{N})$ already determines a unique turn $\tau(q) \coloneqq \tau(u, v, w) \in \{-1, 0, +1\}$.
+Expressed in egocentric turns, the $3$-step U-turn constraint of Paper~1 becomes remarkably simple.
+
+\begin{lemma}[Egocentric Characterization of No-U-Turn]\label{lem:egocentric-uturn}
+\leanref{no\_uturn\_iff\_no\_same\_turn}
+Let $a, b, c, d \in \Z^2$ be a $3$-step non-backtracking corridor segment ($\done{a}{b} = \done{b}{c} = \done{c}{d} = 1$, $c \neq a$, $d \neq b$). Then
+\[
+  \done{a}{d} > 1 \quad\Longleftrightarrow\quad \tau(a, b, c)\,\tau(b, c, d) \neq 1.
+\]
+In other words, a corridor walk is $\Vbox$-realizable if and only if its egocentric turn sequence $(\tau_1, \dots, \tau_{L-1})$ contains no consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$).
+\end{lemma}
+
+\begin{proof}
+Translate and rotate via $D_4$ symmetry so $a = (0,0)$ and $b = (1,0)$.
+By~(W1)--(W2), $c \in \{(2,0), (1,1), (1,-1)\}$:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item If $c = (2,0)$, then $\tau(a,b,c) = 0$, so $\tau(a,b,c)\tau(b,c,d) = 0 \neq 1$; all three non-backtracking choices $d \in \{(3,0), (2,1), (2,-1)\}$ satisfy $\done{a}{d} = 3 > 1$.
+  \item If $c = (1,1)$, then $\tau(a,b,c) = +1$, and $d \in \{(1,2), (2,1), (0,1)\}$ correspond respectively to $\tau(b,c,d) = 0, -1, +1$ and $\done{a}{d} = 3, 3, 1$. Thus $\done{a}{d} > 1$ holds if and only if $\tau(b,c,d) \neq +1$, i.e., $\tau(a,b,c)\tau(b,c,d) \neq 1$.
+  \item The case $c = (1,-1)$ ($\tau(a,b,c) = -1$) is identical by vertical reflection. \qedhere
+\end{itemize}
+\end{proof}
+
+Because consecutive $+1$ turns (and consecutive $-1$ turns) are forbidden, the cumulative winding can change by at most $\pm 1$ every two steps:
+
+\begin{corollary}[Universal Winding Speed Limit]\label{cor:winding-half}
+\leanref{winding\_abs\_bound}
+Every $\Vbox$-realizable walk $\Walk = (v_0, \dots, v_L)$ satisfies
+\[
+  |W(k)| \le \frac{k + 1}{2} \qquad \text{for all } 0 \le k \le L - 1.
+\]
+\end{corollary}
+
+\begin{proof}
+By induction on $k$, one verifies the slightly tighter potential invariant
+\[
+  2\,W(k) \le k + \mathbf{1}[\tau_k = +1]
+  \qquad\text{and}\qquad
+  2\,W(k) \ge -k - \mathbf{1}[\tau_k = -1].
+\]
+For $k = 0$ both hold with equality.
+At step $k \to k + 1$, if $\tau_{k+1} = +1$ then Lemma~\ref{lem:egocentric-uturn} forces $\tau_k \neq +1$, so $\mathbf{1}[\tau_k = +1] = 0$ and $2\,W(k+1) = 2\,W(k) + 2 \le k + 2 = (k+1) + \mathbf{1}[\tau_{k+1} = +1]$.
+If $\tau_{k+1} \le 0$, then $2\,W(k+1) \le 2\,W(k) \le k + 1$.
+The lower bound is symmetric.
+\end{proof}
+
+\subsection{Exact Revisit Horizon and Fixed-Window Equivalence}\label{sec:p2-revisit-horizon}
+
+A natural measure of spatial believability in 1:1 tracked VR is the \emph{physical revisit gap} $|j - i|$ whenever $v_i = v_j$ ($i < j$).
+Surprisingly, unit-radius perceptual consistency already guarantees a hard lower bound on both close approaches and physical revisits—without adding any extra window constraints.
+
+\begin{theorem}[Exact Revisit Horizon at $r = 1$]\label{thm:revisit-horizon}
+\leanref{no\_close\_approach\_le\_6,\;revisit\_gap\_ge\_8}
+Let $\Walk = (v_0, \dots, v_L)$ be any $\Vbox$-realizable walk in $\Grid{N}{M}$ (or $\Z^2$).
+\begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
+  \item \textbf{No close approaches up to step gap $6$:} For all $0 \le i < j \le L$ with $2 \le j - i \le 6$,
+  \[
+    \done{v_i}{v_j} > 1.
+  \]
+  \item \textbf{Minimum physical revisit gap:} Whenever $v_i = v_j$ for $0 \le i < j \le L$, we have $j - i \ge 8$.
+  \item \textbf{Sharpness:} Both bounds are sharp—the perimeter $8$-cycle in $\SqGrid{3}$ attains $\done{v_0}{v_7} = 1$ (gap $7$) and $v_0 = v_8$ (revisit gap $8$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\textbf{(1)} Set $\Delta \coloneqq j - i \in \{2, 3, 4, 5, 6\}$:
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item \emph{$\Delta = 2$ and $\Delta = 3$:} Immediate from non-backtracking~(W2) ($\done{v_i}{v_{i+2}} = 2$) and Corollary~\ref{P1-cor:no-uturn} ($\done{v_i}{v_{i+3}} > 1$).
+  \item \emph{$\Delta = 4$:} By bipartite parity on $\Z^2$, $\done{v_i}{v_{i+4}}$ is even, so $\done{v_i}{v_{i+4}} \le 1$ would force $v_{i+4} = v_i$.
+  Then $\done{v_i}{v_{i+3}} = \done{v_{i+4}}{v_{i+3}} = 1$, contradicting Corollary~\ref{P1-cor:no-uturn}.
+  \item \emph{$\Delta = 5$:} Write the five consecutive step vectors as $d_0, d_1, d_2, d_3, d_4 \in \{\pm e_1, \pm e_2\}$.
+  By Lemma~\ref{lem:egocentric-uturn}, reversing along any axis ($+e_1$ followed later by $-e_1$) without a fold-back or $\mathsf{LL}$/$\mathsf{RR}$ requires at least two identical perpendicular steps in between (e.g., $E, N, N, W$), and a subsequent turn back to $S$ immediately creates the forbidden $\mathsf{LL}$ pair $(N, W, S)$.
+  Exhaustive finite verification over all $4^5$ direction $5$-tuples (discharged by \texttt{decide} in \texttt{Winding.lean}) confirms that every valid $5$-step snippet satisfies $|d_0 + \dots + d_4|_1 \ge 3 > 1$.
+  \item \emph{$\Delta = 6$:} By parity, $\done{v_i}{v_{i+6}} \le 1$ forces $v_{i+6} = v_i$, whence $\done{v_i}{v_{i+5}} = \done{v_{i+6}}{v_{i+5}} = 1$, contradicting the $\Delta = 5$ case.
+\end{itemize}
+
+\smallskip
+\noindent\textbf{(2)} Suppose $v_i = v_j$ with $i < j$ and $j - i \le 7$.
+Since $\done{v_i}{v_{j-1}} = \done{v_j}{v_{j-1}} = 1$, we cannot have $j - i = 1$ (since $v_i \neq v_{i+1}$), nor $j - i = 2$ (by~(W2)), nor $3 \le j - i \le 7$ (which puts $2 \le (j-1) - i \le 6$, contradicting part~(1)).
+Hence $j - i \ge 8$.
+Part~(3) follows directly from the $8$-cycle in Theorem~\ref{P1-thm:trichotomy}(2).
+\end{proof}
+
+\begin{corollary}[Exactness of \texttt{WINDOW = 6, PAD = 1}]\label{cor:window-exact}
+Consider the fixed-window collision heuristic forbidding $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le W$.
+At $r = 1$, this rule defines the \emph{exact same} set of valid walks as $\Vbox$-realizability for every $W \in \{3, 4, 5, 6\}$ (zero entropy loss).
+Strict entropy loss begins at $W = 7$, which forbids $8$-cycles and reduces topological entropy by $\pTwoLossSevenFour\%$ on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$ (Figure~\ref{fig:window-entropy-loss}).
+\end{corollary}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/window_entropy_loss}
+\caption{Exact topological entropy $h_N^{(W)} = \log_2 \lambda_N^{(W)}$ of the fixed-window heuristic (\texttt{PAD = 1}) as a function of window size $W \in \{3, \dots, 9\}$ on $\SqGrid{4}$ and $\SqGrid{5}$ (computed by \texttt{src/metrics/markov.py}). By Theorem~\ref{thm:revisit-horizon}, $W = 3, 4, 5, 6$ form a completely flat plateau with $0\%$ entropy loss; the first drop occurs at $W = 7$ ($\pTwoLossSevenFour\%$ on $\SqGrid{4}$, $\pTwoLossSevenFive\%$ on $\SqGrid{5}$), with $W = 7$ and $W = 8$ identical because any $8$-step revisit already creates a $7$-step close approach.}
+\label{fig:window-entropy-loss}
+\end{figure}
+
+\subsection{The Winding Dichotomy: Forced Spin on $\SqGrid{4}$ vs.\ Balance on $\SqGrid{5}$}\label{sec:p2-winding}
+
+Paper~1 showed that $\TransGraph{4}$ splits into two symmetric $\valGFourSCC$-state SCCs (CCW and CW), whereas $\TransGraph{5}$ merges into a single $\valGFiveSCC$-state SCC.
+We now quantify the exact physical consequence for a walking player: on $\SqGrid{4}$, the player is mathematically forced to spin continuously at a strictly linear rate, whereas $\SqGrid{5}$ is the smallest square play area allowing zero-drift and bounded-winding corridors.
+
+\begin{theorem}[Winding Dichotomy across Finite Grids]\label{thm:winding-dichotomy}
+\leanref{g4\_ccw\_winding\_lower\_bound,\;g5\_zero\_winding\_realizable,\;g5\_zero\_winding\_bounded}
+Under $\Vbox$ (equivalently $\Vocc$):
+\begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=4pt]
+  \item \textbf{Universal minimum winding amplitude:} On every finite grid $\Grid{N}{M}$, every infinite corridor walk has winding span $\max_t W(t) - \min_t W(t) \ge 3$.
+  In particular, no infinite walk on any finite grid satisfies $|W(t)| \le 1$ ($\pm 90^\circ$).
+
+  \item \textbf{Unavoidable linear spin on $\SqGrid{4}$:} Every directed cycle $C$ in $\TransGraph{4}^{\mathrm{CCW}}$ satisfies
+  \[
+    \frac{1}{3} \;\le\; \frac{W(C)}{|C|} \;\le\; \frac{1}{2},
+  \]
+  and every $\Vbox$-realizable walk of length $L \ge 2$ whose $3$-tile states remain inside $\TransGraph{4}^{\mathrm{CCW}}$ satisfies
+  \[
+    \frac{k - 4}{3} \;\le\; W(k) \;\le\; \frac{k + 1}{2}
+    \qquad \text{for all } 0 \le k \le L - 2
+  \]
+  (symmetrically $-\frac{k+1}{2} \le W(k) \le -\frac{k-4}{3}$ on $\TransGraph{4}^{\mathrm{CW}}$).
+  In particular, every infinite walk on $\SqGrid{4}$ completes at least one net $360^\circ$ rotation every $12$ steps asymptotically, and no infinite walk on $\SqGrid{4}$ has bounded winding.
+
+  \item \textbf{Bounded-winding zero-drift corridors on $\SqGrid{5}$ (and $\Grid{5}{3}$):}
+  The $16$-step periodic S-loop
+  \begin{align*}
+    \Walk_{\mathrm{S}} = \bigl(&(0,1),(0,0),(1,0),(2,0),(2,1),(2,2),(3,2),(4,2),\\
+      &(4,1),(4,0),(3,0),(2,0),(2,1),(2,2),(1,2),(0,2)\bigr)
+  \end{align*}
+  is $\Vbox$-realizable inside $\Grid{5}{3} \subseteq \SqGrid{5}$, has exact net winding $W(16) = 0$ per period, and satisfies $|W(k)| \le 2$ ($\pm 180^\circ$) for all $k \in \N$.
+  Hence $\SqGrid{5}$ is the smallest square grid admitting zero-drift and bounded-winding infinite corridors.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\textbf{(1)} Suppose an infinite corridor walk $\Walk$ in $\Grid{N}{M}$ had winding span at most $2$, so $W(k) \in \{w_0 - 1, w_0, w_0 + 1\}$ for all $k$.
+Then the walk's cardinal heading $h_k \equiv h_0 + W(k) \pmod{4}$ visits at most three of the four cardinal directions; without loss of generality by $D_4$ symmetry, $\Walk$ never steps West ($d_t \neq (-1, 0)$).
+Thus the $x$-coordinate is non-decreasing: $(v_{t+1})_x \ge (v_t)_x$ for all $t$.
+Because $0 \le (v_t)_x < N$, there can be at most $N - 1$ East steps, so beyond some step $t_0$ every step is North or South.
+Non-backtracking~(W2) then forces all steps after $t_0$ to have the same vertical direction, exiting $\{0, \dots, M-1\}$ in at most $M$ steps—contradicting that $\Walk$ is infinite.
+
+\smallskip
+\noindent\textbf{(2)} The upper bound $W(k) \le (k+1)/2$ is Corollary~\ref{cor:winding-half}.
+For the lower bound, let $\rho(x, y) \coloneqq (3 - y, x)$ be the $90^\circ$ counterclockwise rotation of $\SqGrid{4}$.
+Define a rotation-invariant integer potential $\phi : V(\TransGraph{4}^{\mathrm{CCW}}) \to \{-4, -3, -2, -1, 0\}$ on the $9$ rotational orbits of $\TransGraph{4}^{\mathrm{CCW}}$ by assigning:
+\begin{center}
+\small
+\begin{tabular}{@{}lc|lc|lc@{}}
+\toprule
+\textbf{Orbit rep.} & $\phi$ & \textbf{Orbit rep.} & $\phi$ & \textbf{Orbit rep.} & $\phi$ \\
+\midrule
+$((0,0),(1,0),(2,0))$ & $-1$ & $((0,1),(1,1),(2,1))$ & $0$ & $((1,1),(1,0),(2,0))$ & $-4$ \\
+$((0,1),(0,0),(1,0))$ & $-3$ & $((0,2),(0,1),(0,0))$ & $-2$ & $((1,1),(2,1),(2,2))$ & $-1$ \\
+$((0,1),(1,1),(1,0))$ & $0$ & $((0,2),(0,1),(1,1))$ & $-2$ & $((1,1),(2,1),(3,1))$ & $-1$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Direct finite verification over every directed edge $q \to q'$ inside $\TransGraph{4}^{\mathrm{CCW}}$ (certified by \texttt{g4\_ccw\_edge\_potential} in \texttt{Winding.lean}) confirms
+\[
+  3\,\tau(q) + \phi(q) - \phi(q') \;\ge\; 1.
+\]
+Summing along any $k$-edge trajectory $q_0 \to q_1 \to \dots \to q_k$ in $\TransGraph{4}^{\mathrm{CCW}}$ telescopes to
+\[
+  3\,W(k) + \phi(q_0) - \phi(q_k) \;\ge\; k.
+\]
+Because $-4 \le \phi(q) \le 0$, we have $\phi(q_k) - \phi(q_0) \ge -4$, giving $3\,W(k) \ge k - 4$ (\texttt{g4\_ccw\_winding\_lower\_bound}).
+On any closed cycle ($q_k = q_0$), $\phi(q_k) - \phi(q_0) = 0$ immediately yields $W(C)/|C| \ge 1/3$ (attained by a $12$-cycle with $W = +4$; the $8$-cycle $\alpha$ attains $W/L = 4/8 = 1/2$).
+Moreover, because every edge leaving $\TransGraph{4}^{\mathrm{CCW}}$ hits a dead end in at most $2$ steps (verified in \texttt{src/core/automaton.py}), every infinite walk on $\SqGrid{4}$ eventually remains inside $\TransGraph{4}^{\mathrm{CCW}}$ or $\TransGraph{4}^{\mathrm{CW}}$ forever, forcing $|W(t)| = \Theta(t)$.
+
+\smallskip
+\noindent\textbf{(3)} Direct modular verification of~(W1), (W2), and~\eqref{P1-eq:no-uturn} modulo $16$ proves $\Walk_{\mathrm{S}}$ is $\Vbox$-realizable in $\Grid{5}{3} \subseteq \SqGrid{5}$ (\texttt{g5\_zero\_winding\_realizable}), with exact period-$16$ winding $W(16) = 0$ and $|W(k)| \le 2$ for all $k \in \N$ (\texttt{g5\_zero\_winding\_bounded}; see Figure~\ref{fig:g5-zero-winding}).
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/g5_zero_winding_cycle}
+\caption{Minimal zero-winding periodic corridor $\Walk_{\mathrm{S}}$ (length $16$) inside $\Grid{5}{3} \subseteq \SqGrid{5}$ (verified in \texttt{Winding.lean}). In~(a), the walk alternates between a CCW left lobe (blue) and a CW right lobe (teal) across the shared central vertical spine $(2,0)\text{--}(2,1)\text{--}(2,2)$. In~(b), cumulative winding $W(k)$ oscillates symmetrically inside $[-2, +2]$ ($\pm 180^\circ$) and returns to $0$ every $16$ steps.}
+\label{fig:g5-zero-winding}
+\end{figure}

@@ -1,0 +1,103 @@
+\section{Controlled Generation: Exponential Tilting and Winding-Bounded Automata}\label{sec:p2-generation}
+
+The unbiased Parry measure maximizes topological entropy, but a real VR corridor generator needs controllable trade-offs: slightly longer straight sightlines (to avoid cramped zig-zags) and strict protection against unbounded winding (to prevent dizziness and cable twist).
+We present two exact, zero-dead-end mechanisms built directly on $\TransGraph{N}$.
+
+\subsection{Exponentially Tilted Perron--Frobenius Chains}\label{sec:p2-tilting}
+
+Given any local edge reward function $R : E(\mathcal{C}) \to \mathbb{R}$ on an irreducible SCC $\mathcal{C}$ of $\TransGraph{N}$ and an inverse-temperature (tilt) parameter $\beta \in \mathbb{R}$, form the strictly non-negative \emph{tilted transfer matrix}
+\[
+  (B^{(\beta)})_{ij} \coloneqq (A_{\mathcal{C}})_{ij} \exp\bigl(\beta\, R(i, j)\bigr),
+\]
+with Perron eigenvalue $\lambda(\beta) = \rho(B^{(\beta)})$ and positive left/right eigenvectors $\mathbf{v}_\beta, \mathbf{w}_\beta$ ($\mathbf{v}_\beta^\top \mathbf{w}_\beta = 1$).
+
+\begin{theorem}[Gibbs Variational Optimality of Tilted Parry Chains]\label{thm:gibbs-tilt}
+Define the tilted Markov chain $P^{(\beta)}_{ij} \coloneqq (B^{(\beta)})_{ij} (w_\beta)_j / \bigl(\lambda(\beta)(w_\beta)_i\bigr)$ with stationary distribution $(\pi_\beta)_i = (v_\beta)_i (w_\beta)_i$.
+Among all stationary Markov chains $Q$ supported on $E(\mathcal{C})$, $P^{(\beta)}$ is the unique maximizer of the free-energy objective
+\[
+  \mathcal{F}_\beta(Q) \coloneqq H_{\mathrm{nat}}(Q) + \beta\,\mathbb{E}_{\pi_Q}[R],
+\]
+attaining the exact maximum $\mathcal{F}_\beta(P^{(\beta)}) = \ln \lambda(\beta)$, where $H_{\mathrm{nat}}(Q) = -\sum_{i,j} (\pi_Q)_i Q_{ij} \ln Q_{ij}$ is the Shannon entropy rate in nats.
+\end{theorem}
+
+\begin{proof}
+For any stationary Markov chain $Q$ supported on $E(\mathcal{C})$ with stationary distribution $\pi_Q$, the relative entropy (Kullback--Leibler divergence) between $Q$ and $P^{(\beta)}$ satisfies
+\begin{align*}
+  D_{\mathrm{KL}}(Q \,\|\, P^{(\beta)})
+  &\coloneqq \sum_{i, j} (\pi_Q)_i Q_{ij} \ln \frac{Q_{ij}}{P^{(\beta)}_{ij}} \\
+  &= -H_{\mathrm{nat}}(Q) - \sum_{i,j} (\pi_Q)_i Q_{ij} \Bigl(\beta R(i,j) + \ln(w_\beta)_j - \ln(w_\beta)_i - \ln \lambda(\beta)\Bigr).
+\end{align*}
+Because $\pi_Q$ is stationary ($\sum_i (\pi_Q)_i Q_{ij} = (\pi_Q)_j$), the coboundary terms $\sum_{i,j} (\pi_Q)_i Q_{ij}(\ln(w_\beta)_j - \ln(w_\beta)_i)$ cancel identically, leaving
+\[
+  D_{\mathrm{KL}}(Q \,\|\, P^{(\beta)}) = \ln \lambda(\beta) - \mathcal{F}_\beta(Q) \;\ge\; 0,
+\]
+with equality if and only if $Q = P^{(\beta)}$ (Appendix~\ref{app:p2-gibbs}).
+\end{proof}
+
+By Theorem~\ref{thm:gibbs-tilt}, sweeping $\beta \in \mathbb{R}$ traces the \emph{exact Pareto frontier} between unpredictability $H(P)$ and expected local reward $\mathbb{E}[R]$.
+
+\paragraph{Straight-segment tilt ($R_{\mathsf{S}}(q \to q') = \mathbf{1}[\tau(q') = 0]$).}
+Figure~\ref{fig:tilted-pareto} plots the resulting Pareto frontiers on $\SqGrid{4}$, $\SqGrid{5}$, and $\SqGrid{6}$ as $\beta$ varies from $-2$ to $+3$.
+Because the entropy curve has zero slope at the Parry maximum $\beta = 0$, moderate positive tilting buys significantly longer corridors for very little entropy cost: at $\beta = +1.0$ on $\SqGrid{5}$, mean straight-segment length increases by $22.7\%$ (from $2.066$ to $\pTwoBetaOneSegFive$ steps) and spatial uniformity $\widehat{H}_{\mathrm{tile}}$ peaks at $0.9945$, while retaining $\pTwoBetaOnePctFive\%$ of maximum entropy ($\pTwoBetaOneHFive$ bits/step).
+
+\paragraph{A counterintuitive pitfall of naive local rewards.}
+Parameter sweeps in \texttt{experiments.py} also reveal an important caution about local tilting on small rooms:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \emph{Rewarding immediate S-curve zig-zags} ($\tau(q)\tau(q') = -1$ with $\beta > 0$) does \emph{not} reduce winding variance on $\SqGrid{5}$—instead it traps walks inside high-winding staircase loops ($\sigma_W^2$ explodes from $3.44$ to $> 146$ at $\beta = +2$). Conversely, \emph{mildly penalizing} cramped zig-zags ($\beta = -1$) lowers $\sigma_W^2$ from $3.44$ to $2.58$ while keeping $92.4\%$ of maximum entropy.
+  \item \emph{Rewarding interior tiles} on $\SqGrid{5}$ with large $\beta > 0$ collapses the walk onto the static central $3\times 3$ perimeter $8$-cycle, causing entropy to vanish and $\sigma_W^2 \to \infty$.
+\end{itemize}
+To control \emph{global} cumulative winding $W(t)$ reliably, we need an explicit winding state.
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/tilted_pareto}
+\caption{Exact tilted Perron--Frobenius Pareto frontiers (Theorem~\ref{thm:gibbs-tilt}) trading Shannon entropy rate $H(P^{(\beta)})$ against mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}]$ for $\beta \in [-2, +3]$ on $\SqGrid{4}$, $\SqGrid{5}$, and $\SqGrid{6}$. Near the Parry peak ($\beta = 0$), tilting to $\beta = +1$ on $\SqGrid{5}$ increases straight segments from $2.07$ to $\pTwoBetaOneSegFive$ steps while retaining $\pTwoBetaOnePctFive\%$ of maximum entropy.}
+\label{fig:tilted-pareto}
+\end{figure}
+
+\subsection{The Winding-Bounded Product Automaton $\TransGraph{N}^{(W_{\max})}$}\label{sec:p2-bounded-winding}
+
+To guarantee $|W(t)| \le W_{\max}$ for \emph{every} step $t \ge 0$ without ever hitting a dead end or rejecting samples, we lift the transition graph $\TransGraph{N}$ into a finite product automaton tracking cumulative winding.
+
+\begin{definition}[Winding-Bounded Product Automaton $\TransGraph{N}^{(W_{\max})}$]\label{def:bounded-winding-graph}
+For an integer $N \ge 2$ and winding cap $W_{\max} \ge 1$, define the finite directed graph $\TransGraph{N}^{(W_{\max})}$ with:
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt]
+  \item \textbf{Vertices:} pairs $(q, w) \in V(\TransGraph{N}) \times \{-W_{\max}, \dots, +W_{\max}\}$.
+  \item \textbf{Edges:} $(q, w) \to (q', w')$ whenever $q \to q'$ in $\TransGraph{N}$ and $w' = w + \tau(q') \in \{-W_{\max}, \dots, +W_{\max}\}$.
+\end{enumerate}
+Let $\lambda_N(W_{\max})$ denote the spectral radius of $\TransGraph{N}^{(W_{\max})}$, and $h_N(W_{\max}) \coloneqq \log_2 \lambda_N(W_{\max})$ its topological entropy (with $h_N(W_{\max}) = 0$ if acyclic).
+\end{definition}
+
+Running Tarjan's SCC decomposition~\cite{tarjan1972depth} and the Parry measure on the dominant SCC of $\TransGraph{N}^{(W_{\max})}$ immediately yields an exact $O(1)$-per-step, zero-dead-end, maximum-entropy generator whose output is provably $\Vbox$-realizable and strictly satisfies $|W(t)| \le W_{\max}$ forever.
+
+\begin{proposition}[Bounded-Winding Capacity Thresholds]\label{prop:bounded-winding-capacity}
+Combining Theorem~\ref{thm:winding-dichotomy} with exact spectral evaluation of $\TransGraph{N}^{(W_{\max})}$ (\texttt{src/metrics/markov.py}):
+\begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
+  \item For every finite $N \ge 2$, $\TransGraph{N}^{(1)}$ is acyclic ($\lambda_N(1) = 0$).
+  \item For every finite $W_{\max} \ge 1$, $\TransGraph{4}^{(W_{\max})}$ is acyclic ($\lambda_4(W_{\max}) = 0$).
+  \item On $\SqGrid{5}$ and $\SqGrid{6}$, positive exponential capacity appears immediately at the theoretical minimum $W_{\max} = 2$ ($\pm 180^\circ$, retaining $\pTwoBWTwoFivePct\%$ on $\SqGrid{5}$ and $\pTwoBWTwoSixPct\%$ on $\SqGrid{6}$), and at a single full-turn tolerance $W_{\max} = 4$ ($\pm 360^\circ$) the generator retains $\pTwoBWFourFivePct\%$ ($\lambda_5(4) \approx \pTwoBWFourFiveLam$) on $\SqGrid{5}$ and $\pTwoBWFourSixPct\%$ ($\lambda_6(4) \approx \pTwoBWFourSixLam$) on $\SqGrid{6}$ (Figure~\ref{fig:bounded-winding-capacity} and Table~\ref{tab:bounded-winding}).
+\end{enumerate}
+\end{proposition}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/bounded_winding_capacity}
+\caption{Exact fraction of maximum topological entropy retained by the winding-bounded product automaton $\TransGraph{N}^{(W_{\max})}$ as a function of winding cap $W_{\max}$. While $\SqGrid{4}^{(W_{\max})}$ is acyclic for every finite cap and $W_{\max} = 1$ ($\pm 90^\circ$) is acyclic on every finite grid, capping cumulative spin at $\pm 360^\circ$ ($W_{\max} = 4$) already preserves $\pTwoBWFourFivePct\%$ of entropy on $\SqGrid{5}$ and $\pTwoBWFourSixPct\%$ on $\SqGrid{6}$, with asymptotic loss decaying as $O(1/W_{\max}^2)$.}
+\label{fig:bounded-winding-capacity}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\input{../figures/generated/02_interestingness/bounded_winding_table}
+\caption{Exact dominant SCC sizes, Perron eigenvalues $\lambda_N(W_{\max})$, and retained entropy percentages for $\TransGraph{5}^{(W_{\max})}$ and $\TransGraph{6}^{(W_{\max})}$ (computed by \texttt{src/metrics/markov.py}).}
+\label{tab:bounded-winding}
+\end{table}
+
+Figure~\ref{fig:winding-trajectories} visually summarizes the entire story over $200$ steps: a typical $\SqGrid{4}$ Parry walk climbs relentlessly above the Lean-certified $(t - 4)/3$ lower envelope (nearly $20$ net $360^\circ$ turns in $200$ steps), an unbiased $\SqGrid{5}$ Parry walk has zero drift but exhibits noticeable diffusive excursions, and the $\SqGrid{5}^{(4)}$ bounded-winding Parry generator stays permanently inside the cable-safe $\pm 360^\circ$ corridor while preserving almost $80\%$ of $\SqGrid{5}$'s maximal unpredictability.
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/winding_trajectories}
+\caption{Cumulative winding trajectories $W(t)$ over $t = 0\dots 200$ steps for seeded Parry walks on $\SqGrid{4}$ (red, forced above the Lean-certified $(t-4)/3$ lower bound), $\SqGrid{5}$ unbounded (blue, zero drift with diffusive excursions), and $\SqGrid{5}^{(4)}$ bounded-winding (teal, strictly trapped inside the shaded $|W| \le 4$ band forever with zero dead ends).}
+\label{fig:winding-trajectories}
+\end{figure}

@@ -1,0 +1,49 @@
+\section{Mathematical Background and Toolbox}\label{app:p2-background}
+
+This appendix provides concise, self-contained primers on the probabilistic and graph-theoretic tools introduced in Paper~2.
+For lattice metrics, Subshifts of Finite Type, and Perron--Frobenius fundamentals, see Paper~1 Appendix~\ref{P1-app:background}.
+
+\subsection{Finite Markov Chains and the Fundamental Matrix}\label{app:p2-markov}
+
+A \emph{finite Markov chain} on a finite state space $\mathcal{C}$ is specified by a row-stochastic transition matrix $P$ ($P_{ij} \ge 0$ and $\sum_j P_{ij} = 1$ for every $i \in \mathcal{C}$).
+When the directed support graph of $P$ is strongly connected (irreducible), the Perron--Frobenius theorem guarantees a unique \emph{stationary distribution} $\pi$ satisfying $\pi^\top P = \pi^\top$, $\pi_i > 0$, and $\sum_i \pi_i = 1$.
+
+For any observable $f : \mathcal{C} \to \mathbb{R}$ with zero stationary mean ($\sum_i \pi_i f_i = 0$), the partial sum $S_L = \sum_{t=0}^{L-1} f(X_t)$ obeys a Markov Central Limit Theorem with exact asymptotic variance rate $\sigma_f^2 = \lim_{L\to\infty} \mathrm{Var}(S_L)/L$.
+Even when $P$ is periodic (such as period $2$ on a bipartite grid, where $-1$ is an eigenvalue of $P$), the matrix $I - P + \mathbf{1}\pi^\top$ is always invertible~\cite{kemeny1976finite}: its inverse
+\[
+  Z \coloneqq (I - P + \mathbf{1}\pi^\top)^{-1}
+\]
+is the \emph{Kemeny--Snell fundamental matrix}, and yields the closed-form variance
+\[
+  \sigma_f^2 = \sum_{i \in \mathcal{C}} \pi_i f_i^2 + 2 \sum_{i,j \in \mathcal{C}} \pi_i f_i (Z_{ij} - \delta_{ij}) f_j.
+\]
+(Note that $(Z - I)\mathbf{1} = 0$, so subtracting $\pi_j$ from $Z_{ij}$ leaves the sum unchanged when $\sum_j \pi_j f_j = 0$.)
+
+\subsection{Shannon vs.\ Topological Entropy and the Parry Measure}\label{app:p2-parry}
+
+For an irreducible Subshift of Finite Type with adjacency matrix $A$ and Perron eigenvalue $\lambda = \rho(A)$, the number of allowed length-$L$ paths grows as $\Theta(\lambda^L)$, so the \emph{topological entropy} is $h_{\mathrm{top}} = \log_2 \lambda$ bits/step.
+Any stationary Markov chain $(P, \pi)$ supported on the edges of $A$ generates random paths with \emph{Shannon entropy rate}
+\[
+  H(P) \coloneqq -\sum_{i,j} \pi_i P_{ij} \log_2 P_{ij} \;\le\; \log_2 \lambda.
+\]
+Parry~\cite{parry1964intrinsic,lind2021symbolic} proved that equality $H(P) = \log_2 \lambda$ is achieved uniquely by setting $P_{ij} = A_{ij} w_j / (\lambda w_i)$ and $\pi_i = v_i w_i$, where $\mathbf{v}^\top A = \lambda \mathbf{v}^\top$ and $A \mathbf{w} = \lambda \mathbf{w}$ ($\mathbf{v}^\top \mathbf{w} = 1$).
+Intuitively, weighting each outgoing edge by $w_j$ steers transitions proportionally to how many long valid continuations start at $j$—so the probability of any valid path $(q_0, \dots, q_L)$ becomes
+\[
+  \pi_{q_0} P_{q_0 q_1} \cdots P_{q_{L-1} q_L} = \frac{v_{q_0} w_{q_L}}{\lambda^L},
+\]
+which is nearly uniform across all $\Theta(\lambda^L)$ valid paths of length $L$.
+
+\subsection{Exponential Tilting and the Gibbs Variational Principle}\label{app:p2-gibbs}
+
+Replacing $A_{ij}$ by the weighted matrix $B^{(\beta)}_{ij} = A_{ij} e^{\beta R(i,j)}$ generalizes the Parry measure to a one-parameter exponential family $P^{(\beta)}$.
+For any path $(q_0, \dots, q_L)$, the path probability under $P^{(\beta)}$ scales as $\lambda(\beta)^{-L} \exp\bigl(\beta \sum_{t=0}^{L-1} R(q_t, q_{t+1})\bigr)$—a discrete-time Gibbs--Boltzmann distribution.
+Because $D_{\mathrm{KL}}(Q \,\|\, P^{(\beta)}) = \ln \lambda(\beta) - H_{\mathrm{nat}}(Q) - \beta\,\mathbb{E}_{\pi_Q}[R] \ge 0$ (Theorem~\ref{thm:gibbs-tilt}), $\ln \lambda(\beta)$ is the convex conjugate (log-partition function) of the entropy--reward Pareto frontier: its derivative is $\frac{d}{d\beta} \ln \lambda(\beta) = \mathbb{E}_{\pi_\beta}[R]$, and its curvature gives the variance rate of the cumulative reward.
+
+\subsection{Karp's Cycle-Mean Theorem and Potential Certificates}\label{app:p2-karp}
+
+Given a finite strongly connected digraph $\mathcal{C}$ with edge weights $c(u, v) \in \mathbb{R}$, the \emph{minimum cycle mean} $\mu_{\min} \coloneqq \min_{C} \frac{1}{|C|}\sum_{(u,v)\in C} c(u,v)$ governs the exact asymptotic lower bound on all long walks in $\mathcal{C}$ and is computed exactly in $O(|V|\,|E|)$ time by Karp's algorithm~\cite{karp1978characterization}.
+By linear-programming duality (or shortest paths in the shifted graph with weights $c(u, v) - \mu_{\min}$, which has no negative cycles), a rational lower bound $\mu \le \mu_{\min}$ holds if and only if there exists a vertex potential $\phi : V(\mathcal{C}) \to \mathbb{R}$ satisfying the local edge inequality
+\[
+  c(u, v) + \phi(u) - \phi(v) \;\ge\; \mu \qquad \text{for every edge } (u, v) \in E(\mathcal{C}).
+\]
+Such a potential $\phi$ turns a global statement about infinitely many paths of arbitrary length into a finite, single-edge check that telescopes automatically—which is precisely how \texttt{Winding.lean} certifies $3\,W(k) \ge k - 4$ on $\TransGraph{4}^{\mathrm{CCW}}$ in Theorem~\ref{thm:winding-dichotomy}(2).

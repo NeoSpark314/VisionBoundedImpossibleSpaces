@@ -1,0 +1,106 @@
+\section{Entropy, the Parry Measure, and Stationary Observables}\label{sec:p2-parry}
+
+Having characterized the hard geometric constraints on winding and revisits, we now ask how a \emph{typical} maximally unpredictable corridor behaves inside $\SqGrid{N}$.
+Because $\TransGraph{N}$ is an explicit finite Subshift of Finite Type, symbolic dynamics provides a canonical maximum-entropy probability measure: the \emph{Parry measure}~\cite{parry1964intrinsic,lind2021symbolic} (Appendix~\ref{app:p2-parry}).
+
+\subsection{Closed-Form Warm-Up: The Unbounded $\Z^2$ Parry Chain}\label{sec:p2-z2-parry}
+
+Before examining finite room boundaries, we solve the $r = 1$ no-U-turn chain on the unbounded lattice $\Z^2$ completely in closed form.
+
+\begin{proposition}[Exact $\Z^2$ Silver-Ratio Parry Chain]\label{prop:z2-parry}
+On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $r = 1$ $\Vbox$-realizable walks has topological entropy $h_\infty = \log_2(1 + \sqrt{2}) \approx \pTwoHInf$ bits/step and reduces to a $2$-state chain on $\{\text{Straight } (S),\, \text{Turn } (T)\}$ (or symmetrically $3$ states $\{S, L, R\}$) with:
+\begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
+  \item \textbf{Transition probabilities:} $P_{S \to S} = P_{T \to T} = \sqrt{2} - 1 \approx 0.4142$ and $P_{S \to T} = P_{T \to S} = 2 - \sqrt{2} \approx 0.5858$ (with $S \to L$ and $S \to R$ each having probability $(2 - \sqrt{2})/2$, and $L \to R$, $R \to L$ each having probability $\sqrt{2} - 1$).
+  \item \textbf{Exact stationary statistics:} $p_{\mathsf{S}} = \pi_S = \frac{1}{2}$, $p_{\mathsf{L}} = p_{\mathsf{R}} = \frac{1}{4}$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 2$, and zero winding drift $\mathbb{E}[\tau] = 0$.
+  \item \textbf{Suppressed winding variance:} Turn autocorrelations decay alternatingly as $\mathrm{Cov}(\tau_0, \tau_k) = \frac{1}{2}\bigl(-(\sqrt{2}-1)\bigr)^k$, yielding the exact asymptotic winding variance rate
+  \[
+    \sigma_W^2(\Z^2) \coloneqq \lim_{L\to\infty} \frac{\mathrm{Var}(W(L))}{L}
+    = \frac{\sqrt{2} - 1}{2} \approx 0.2071.
+  \]
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+By Lemma~\ref{lem:egocentric-uturn}, the $2$-state transfer matrix on $(S, T)$ is $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$ with Perron eigenvalue $\lambda_\infty = 1 + \sqrt{2}$, positive right eigenvector $\mathbf{w} = (\sqrt{2}, 1)^\top$, and left eigenvector $\mathbf{v}^\top = (1, \sqrt{2}) / (2\sqrt{2})$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
+Applying the Parry formula $P_{ij} = M_{ij} w_j / (\lambda_\infty w_i)$ yields
+\[
+  P_{S\to S} = P_{T\to T} = \frac{1}{1 + \sqrt{2}} = \sqrt{2} - 1, \qquad
+  P_{S\to T} = \frac{2}{(1 + \sqrt{2})\sqrt{2}} = 2 - \sqrt{2} = P_{T\to S}.
+\]
+The stationary distribution is $\pi_S = v_S w_S = \frac{1}{2}$ and $\pi_T = v_T w_T = \frac{1}{2}$ (splitting symmetrically into $\pi_L = \pi_R = \frac{1}{4}$), immediately giving $\mathbb{E}[\ell_{\mathrm{seg}}] = 1 / \pi_T = 2$ and $\mathbb{E}[\tau] = 0$.
+
+For part~(3), write $a \coloneqq \sqrt{2} - 1$.
+Conditioned on starting in $L$ ($\tau_0 = +1$), the chain steps to $S$ ($\tau = 0$) with probability $2 - \sqrt{2}$ and to $R$ ($\tau = -1$) with probability $a$, never to $L$.
+Because $\mathbb{E}[\tau_k \mid S] = 0$ for all $k \ge 1$ by left--right symmetry and $\mathbb{E}[\tau_1 \mid R] = +a$, induction gives $\mathbb{E}[\tau_k \mid L] = (-a)^k$ and $\mathbb{E}[\tau_k \mid R] = -(-a)^k$.
+Hence $\mathbb{E}[\tau_0 \tau_k] = \frac{1}{4}(-a)^k + \frac{1}{4}(-a)^k = \frac{1}{2}(-a)^k$, and summing the geometric series gives
+\[
+  \sigma_W^2(\Z^2)
+  = \mathbb{E}[\tau_0^2] + 2 \sum_{k=1}^{\infty} \mathbb{E}[\tau_0 \tau_k]
+  = \frac{1}{2} + \sum_{k=1}^{\infty} (-a)^k
+  = \frac{1}{2} \cdot \frac{1 - a}{1 + a}
+  = \frac{\sqrt{2} - 1}{2}. \qedhere
+\]
+\end{proof}
+
+Notice how Lemma~\ref{lem:egocentric-uturn} creates \emph{anti-persistence} in turns on $\Z^2$: forbidding $\mathsf{LL}$ and $\mathsf{RR}$ cuts the winding variance from $0.500$ (what independent turns with $p_{\mathsf{L}} = p_{\mathsf{R}} = 1/4$ would produce) down by more than half to $0.2071$ (Figure~\ref{fig:z2-parry}).
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/z2_parry_chain}
+\caption{Exact $2$-state Parry Markov chain on $\Z^2$ (Proposition~\ref{prop:z2-parry}). Both states share stationary weight $1/2$, while transitions from $T$ to $T$ must reverse turn direction ($\mathsf{L} \leftrightarrow \mathsf{R}$), suppressing winding variance to $(\sqrt{2}-1)/2 \approx 0.207$.}
+\label{fig:z2-parry}
+\end{figure}
+
+\subsection{Exact Parry Measure on Finite Rooms $\SqGrid{4}, \SqGrid{5}, \SqGrid{6}$}\label{sec:p2-finite-parry}
+
+On a finite square room $\SqGrid{N}$ ($N \ge 4$), let $\mathcal{C} \subseteq V(\TransGraph{N})$ be a dominant irreducible SCC of $\TransGraph{N}$ with adjacency submatrix $A_{\mathcal{C}}$, Perron eigenvalue $\lambda_N = \rho(A_{\mathcal{C}})$, and strictly positive left/right eigenvectors $\mathbf{v}^\top A_{\mathcal{C}} = \lambda_N \mathbf{v}^\top$, $A_{\mathcal{C}} \mathbf{w} = \lambda_N \mathbf{w}$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
+
+\begin{definition}[Parry Generator and Stationary Observables]\label{def:parry-measure}
+The \emph{Parry Markov chain} on $\mathcal{C}$ has transition probabilities and stationary distribution
+\[
+  P_{ij} \coloneqq \frac{(A_{\mathcal{C}})_{ij}\, w_j}{\lambda_N\, w_i},
+  \qquad
+  \pi_i \coloneqq v_i\, w_i \qquad (i, j \in \mathcal{C}).
+\]
+It achieves the unique maximum Shannon entropy rate $H(P) = -\sum_{i,j} \pi_i P_{ij} \log_2 P_{ij} = \log_2 \lambda_N$ (bits/step).
+From $\pi$ and $P$ we obtain exact closed-form stationary observables:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{Tile utilization:} $\pi_{\mathrm{tile}}(p) \coloneqq \sum_{q=(u,v,w) \in \mathcal{C} : v = p} \pi_q$, with normalized spatial entropy $\widehat{H}_{\mathrm{tile}} \coloneqq -\frac{1}{\log_2(N^2)} \sum_{p \in \SqGrid{N}} \pi_{\mathrm{tile}}(p) \log_2 \pi_{\mathrm{tile}}(p) \in [0, 1]$.
+  \item \textbf{Turn frequencies and drift:} $p_{\mathsf{S}}, p_{\mathsf{L}}, p_{\mathsf{R}}$ from $\tau(q)$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 1/(p_{\mathsf{L}} + p_{\mathsf{R}})$, and winding drift $\mathbb{E}[\tau] = p_{\mathsf{L}} - p_{\mathsf{R}}$.
+  \item \textbf{Asymptotic winding variance:} Writing $f_i \coloneqq \tau(q_i) - \mathbb{E}[\tau]$ and letting $Z \coloneqq (I - P + \mathbf{1}\pi^\top)^{-1}$ be the Kemeny--Snell fundamental matrix~\cite{kemeny1976finite} (Appendix~\ref{app:p2-markov}),
+  \[
+    \sigma_W^2 = \sum_{i \in \mathcal{C}} \pi_i f_i^2 + 2 \sum_{i,j \in \mathcal{C}} \pi_i f_i (Z_{ij} - \delta_{ij}) f_j.
+  \]
+\end{itemize}
+\end{definition}
+
+Table~\ref{tab:parry-summary} combines these exact linear-algebraic invariants with seeded non-local observables (averaged over $10$ independent $1{,}500$-step walks in \texttt{src/build\_figures.py}): visible tile-flip rate ($\Wall \leftrightarrow \Floor$ transitions across unseen gaps), perpendicular self-crossing rate, and mean physical revisit gap.
+
+\begin{table}[ht]
+\centering
+\input{../figures/generated/02_interestingness/parry_summary_table}
+\caption{Exact stationary Parry observables (columns 2--7, computed from left/right Perron eigenvectors and the fundamental matrix $Z$) and seeded Monte Carlo non-local observables (columns 8--9, $L = 1{,}500$, $10$ trials) across $\SqGrid{4}, \SqGrid{5}, \SqGrid{6}$, and $\Z^2$.}
+\label{tab:parry-summary}
+\end{table}
+
+Three striking physical phenomena emerge immediately from Table~\ref{tab:parry-summary} and the stationary tile heatmaps in Figure~\ref{fig:tile-heatmaps}:
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=4pt]
+  \item \textbf{Boundary-induced metastable chirality trapping on $\SqGrid{5}$:}
+  While $\SqGrid{4}$ exhibits relentless linear drift ($\mathbb{E}[\tau] = +\pTwoDriftFour$ quarter-turns/step, i.e., one full $360^\circ$ rotation every $10.2$ steps) with tiny variance around that spin ($\sigma_W^2 = \pTwoVarFour$), $\SqGrid{5}$ restores exact zero drift ($\mathbb{E}[\tau] = 0$)—yet its asymptotic winding variance jumps to $\sigma_W^2 = \pTwoVarFive$, more than \textbf{$16\times$ larger} than $\Z^2$'s $0.207$!
+  Geometrically, chirality-reversing S-curves on $\SqGrid{5}$ act as narrow bottlenecks between CW and CCW basins, so an unbiased Parry walk still spins in one sense for tens of steps before flipping.
+  Moving to $\SqGrid{6}$ opens wider S-curve channels and cuts $\sigma_W^2$ more than in half to $\pTwoVarSix$.
+
+  \item \textbf{Corner neglect and interior concentration (Figure~\ref{fig:tile-heatmaps}):}
+  Although normalized spatial entropy $\widehat{H}_{\mathrm{tile}} > 0.985$ stays high on all three grids, physical corners are systematically under-visited because entering a corner leaves only a single forced $90^\circ$ exit (reducing branching factor): corner probability drops from $\pTwoCornerFour\%$ on $\SqGrid{4}$ (uniform $6.25\%$, max/min ratio $\pTwoRatioFour\times$) to $\pTwoCornerFive\%$ on $\SqGrid{5}$ (uniform $4.00\%$, $\pTwoRatioFive\times$) and $\pTwoCornerSix\%$ on $\SqGrid{6}$ (uniform $2.78\%$, $\pTwoRatioSix\times$).
+
+  \item \textbf{Reconfiguration density and revisit horizon scale cleanly with $N$:}
+  Because $\pi_{\mathrm{tile}}$ spreads over $N^2$ tiles, mean physical revisit gap scales linearly with room area ($\approx N^2$: $\pTwoRevFour$ steps on $\SqGrid{4}$, $\pTwoRevFive$ on $\SqGrid{5}$, $\pTwoRevSix$ on $\SqGrid{6}$), while visible tile flips per step rise from $\pTwoFlipsFour$ ($\SqGrid{4}$) to $\pTwoFlipsFive$ ($\SqGrid{5}$) and $\pTwoFlipsSix$ ($\SqGrid{6}$) as higher entropy creates richer local layout variations.
+\end{enumerate}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/tile_heatmaps}
+\caption{Exact stationary tile-visit distributions $\pi_{\mathrm{tile}}(p)$ (in $\%$ per tile) under the maximum-entropy Parry measure on $\SqGrid{4}$, $\SqGrid{5}$, and $\SqGrid{6}$. Corners are systematically under-visited (down to $\pTwoCornerSix\%$ on $\SqGrid{6}$) because corner tiles restrict local branching, while interior ring tiles absorb the highest corridor traffic.}
+\label{fig:tile-heatmaps}
+\end{figure}

@@ -360,3 +360,111 @@ def render_tile_heatmap_panels(
     ], y_shift_pt=6, col_sep_pt=10)
     lines.append(r"\end{tikzpicture}")
     return "\n".join(lines) + "\n"
+
+
+def render_z2_parry_diagram() -> str:
+    """Render the exact 2-state Straight (S) / Turn (T) Parry Markov chain on Z^2."""
+    import math
+
+    p_same = math.sqrt(2.0) - 1.0
+    p_switch = 2.0 - math.sqrt(2.0)
+    lines = [
+        GENERATED_HEADER,
+        r"\begin{tikzpicture}[every node/.style={font=\footnotesize}]",
+        r"  \node[grid/state, minimum width=2.2cm, align=center] (S) at (0, 0) {\textbf{Straight ($S$)}\\{\scriptsize $\pi_S = \frac{1}{2}$}};",
+        r"  \node[grid/state, draw=teal!75!black, fill=teal!8, minimum width=2.2cm, align=center] (T) at (6.0, 0) {\textbf{Turn ($T$)}\\{\scriptsize $\pi_T = \frac{1}{2}$}};",
+        rf"  \draw[->, >=Stealth, plot/c1] (S) edge[loop left, looseness=6, out=150, in=210] node[left, align=right] {{$\sqrt{{2}}-1$\\($\approx {p_same:.3f}$)}} (S);",
+        rf"  \draw[->, >=Stealth, plot/c2] (T) edge[loop right, looseness=6, out=30, in=330] node[right, align=left] {{$\sqrt{{2}}-1$\\($\approx {p_same:.3f}$)\\{{\scriptsize opposite turn}}}} (T);",
+        rf"  \draw[->, >=Stealth, plot/c1] (S.north east) to[bend left=22] node[above] {{$2 - \sqrt{{2}} \approx {p_switch:.3f}$ (L or R equally, $\frac{{2-\sqrt{{2}}}}{{2}}$ each)}} (T.north west);",
+        rf"  \draw[->, >=Stealth, plot/c2] (T.south west) to[bend left=22] node[below] {{$2 - \sqrt{{2}} \approx {p_switch:.3f}$ (straighten out)}} (S.south east);",
+        r"\end{tikzpicture}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def render_zero_winding_cycle(cycle: Sequence[Tile], n: int = 5, m: int = 3) -> str:
+    """Render a 2-panel figure of the G_{5,3} 16-step zero-winding cycle:
+    (a) spatial figure-8 S-loop on G_{5,3} (with shared central spine),
+    (b) exact cumulative winding profile W(k) in [-2, +2] over k = 0..16.
+    """
+    from src.metrics.observables import turn_of_triple
+
+    assert is_periodic_valid(cycle, n, m, "box").valid
+    L = len(cycle)
+    ext = list(cycle) + [cycle[0], cycle[1]]
+    w_prof = [0]
+    acc = 0
+    for k in range(L):
+        acc += turn_of_triple(ext[k], ext[k + 1], ext[k + 2])
+        w_prof.append(acc)
+    assert w_prof[-1] == 0
+
+    cyc_set = set(cycle)
+    spine = {(2, 0), (2, 1), (2, 2)}
+    lines = [
+        GENERATED_HEADER,
+        r"\begin{tikzpicture}[every node/.style={font=\footnotesize}]",
+        # Panel (a): spatial grid
+        r"  \begin{scope}[scale=0.92]",
+    ]
+    lines += draw_grid_tiles(
+        n,
+        m,
+        lambda p: "grid/shared" if p in spine else ("grid/floor" if p in cyc_set else "grid/wall"),
+        indent="    ",
+    )
+    # Draw left CCW lobe (steps 0..4 and 13..15) in blue, right CW lobe (steps 5..12) in teal,
+    # slightly offset along the shared central spine so both traversals are visible!
+    pts: list[tuple[float, float]] = []
+    for k, (x, y) in enumerate(list(cycle) + [cycle[0]]):
+        ox = 0.0
+        if (x, y) in spine:
+            ox = -0.11 if k <= 5 else 0.11
+        pts.append((x + 0.5 + ox, y + 0.5))
+
+    for k in range(L):
+        x0, y0 = pts[k]
+        x1, y1 = pts[k + 1]
+        is_cw = 5 <= k <= 12
+        style = ("grid/cycleB" if k in (6, 8, 10) else "grid/cycleB/line") if is_cw else (
+            "grid/cycleA" if k in (1, 3, 14) else "grid/cycleA/line"
+        )
+        lines.append(f"    \\draw[{style}] ({x0:.2f},{y0:.2f}) -- ({x1:.2f},{y1:.2f});")
+
+    sx, sy = cycle[0]
+    lines.append(f"    \\node[grid/player] at ({sx+0.5:.2f},{sy+0.5:.2f}) {{}};")
+    lines.append(rf"    \node[below] at ({n/2:.2f},-0.30) {{(a) Symmetric S-loop in $\Grid{{5}}{{3}} \subseteq \SqGrid{{5}}$}};")
+    lines.append(r"  \end{scope}")
+
+    # Panel (b): winding profile W(k) over k = 0..16
+    pw, ph = 5.6, 2.76
+    x_off = n * 0.92 + 1.45
+    lines.append(f"  \\begin{{scope}}[xshift={x_off:.2f}cm]")
+    # Shaded [-2, +2] band
+    lines.append(f"    \\fill[teal!8] (0,0) rectangle ({pw:.2f},{ph:.2f});")
+    for wv in (-2, -1, 0, 1, 2):
+        py = ((wv + 2) / 4.0) * ph
+        style = "black!45, dashed, thin" if wv == 0 else "black!15, thin"
+        lines.append(f"    \\draw[{style}] (0,{py:.3f}) -- ({pw:.2f},{py:.3f});")
+        lines.append(f"    \\draw (0,{py:.3f}) -- (-0.08,{py:.3f}) node[left, font=\\scriptsize] {{{wv:+d}}};")
+    for kv in (0, 4, 8, 12, 16):
+        px = (kv / L) * pw
+        lines.append(f"    \\draw[black!12, thin] ({px:.3f},0) -- ({px:.3f},{ph:.2f});")
+        lines.append(f"    \\draw ({px:.3f},0) -- ({px:.3f},-0.08) node[below, font=\\scriptsize] {{{kv}}};")
+    lines.append(f"    \\draw[->, >=Stealth, thick] (0,0) -- ({pw + 0.30:.2f},0) node[right, font=\\scriptsize] {{$k$}};")
+    lines.append(f"    \\draw[->, >=Stealth, thick] (0,0) -- (0,{ph + 0.30:.2f}) node[above, font=\\scriptsize] {{$W(k)$}};")
+    poly = " -- ".join(f"({(k/L)*pw:.3f},{((w+2)/4.0)*ph:.3f})" for k, w in enumerate(w_prof))
+    lines.append(f"    \\draw[plot/c1] {poly};")
+    for k, w in enumerate(w_prof):
+        lines.append(f"    \\fill[blue!75!black] ({(k/L)*pw:.3f},{((w+2)/4.0)*ph:.3f}) circle (1.5pt);")
+    lines.append(rf"    \node[below] at ({pw/2:.2f},-0.42) {{(b) Cumulative winding $W(k) \in [-2, +2]$}};")
+    lines.append(r"  \end{scope}")
+
+    lines += render_legend([
+        (r"\draw[grid/cycleA/line] (0,0.18) -- (0.36,0.18);", r"CCW lobe ($\Delta W > 0$)"),
+        (r"\draw[grid/cycleB/line] (0,0.18) -- (0.36,0.18);", r"CW lobe ($\Delta W < 0$)"),
+        (r"\filldraw[grid/shared] (0,0) rectangle (0.36,0.36);", r"Shared vertical spine"),
+        (r"\node[grid/player] at (0.18,0.18) {};", r"Start $(0,1)$"),
+    ], y_shift_pt=6)
+    lines.append(r"\end{tikzpicture}")
+    return "\n".join(lines) + "\n"
