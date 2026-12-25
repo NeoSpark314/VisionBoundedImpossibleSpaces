@@ -18,7 +18,7 @@ Keeping $r = 1$ and the single-corridor setting fixed so we can reuse the exact 
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Egocentric turn encoding and exact revisit horizon (Section~\ref{sec:p2-observables}):}
   We show that avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$; Lemma~\ref{lem:egocentric-uturn}) and automatically forbids close approaches $d_1(v_i, v_j) \le 1$ for all $2 \le |j - i| \le 6$ and tile revisits for $|j - i| \le 7$ (Theorem~\ref{thm:revisit-horizon}).
-  This refines Paper~1's remark on fixed-window heuristics: \texttt{WINDOW = 6, PAD = 1} incurs \emph{zero} entropy loss at $r = 1$, whereas $W = 7$ immediately discards $\pTwoLossSevenFour\%$ of entropy on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$.
+  This proves that imposing a $W$-step non-adjacency constraint ($\done{v_i}{v_j} > 1$ for $2 \le |j - i| \le W$) incurs \emph{zero} entropy loss for all $W \in \{3, 4, 5, 6\}$ at $r = 1$, whereas $W = 7$ immediately discards $\pTwoLossSevenFour\%$ of entropy on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$.
 
   \item \textbf{Sharp winding dichotomy between $\SqGrid{4}$ and $\SqGrid{5}$ (Section~\ref{sec:p2-winding}):}
   Using Karp's cycle-mean theorem~\cite{karp1978characterization} and an explicit $9$-orbit rotation-invariant integer potential verified in Lean~4~\cite{moura2021lean4}, we prove that every walk in $\SqGrid{4}$'s nontrivial SCCs rotates at asymptotic rate at least $1/3$ quarter-turn per step ($3\,W(k) \ge k - 4$, i.e., at least one full $360^\circ$ spin every $12$ steps).

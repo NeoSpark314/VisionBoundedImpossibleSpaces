@@ -13,7 +13,7 @@ This module mirrors `docs/02_interestingness/sections/02_observables_and_winding
   `no_close_approach_le_6` proves that every `V_□`-realizable walk on any grid `G_{N,M}`
   automatically satisfies `d₁(v_i, v_j) > 1` for all `2 ≤ j - i ≤ 6`, and
   `revisit_gap_ge_8` deduces that every physical tile revisit has gap `j - i ≥ 8`
-  (showing that `WINDOW = 6, PAD = 1` is exact at `r = 1`).
+  (showing that every $W$-step non-adjacency horizon $W \le 6$ is redundant at `r = 1`).
 - **Winding dichotomy (`G_4` vs. `G_5`)** (`thm:winding-dichotomy`):
   - `g4_ccw_winding_lower_bound` verifies an explicit 9-orbit rotation-invariant integer
     potential `g4CCWPotential ∈ [-4, 0]` proving `3 * W(L) ≥ L - 4` along every walk
@@ -315,7 +315,7 @@ private theorem step_parity {u v : Tile} (h : d1 u v = 1) :
 
 /-- Corresponds to `thm:revisit-horizon`(1): for every `V_□`-realizable walk `γ` on
 any grid `G_{N,M}` and every `i, j` with `2 ≤ j - i ≤ 6`, we automatically have
-`d₁(v_i, v_j) > 1`. Consequently, `WINDOW = 6, PAD = 1` excludes zero valid walks. -/
+`d₁(v_i, v_j) > 1`. Consequently, any W-step non-adjacency horizon with W ≤ 6 excludes zero valid walks. -/
 theorem no_close_approach_le_6 {N M L : Nat} (γ : CorridorWalk N M L)
     (hReal : IsRealizable γ (Vbox γ)) (i j : Fin (L + 1))
     (hlo : i.val + 2 ≤ j.val) (hhi : j.val ≤ i.val + 6) :

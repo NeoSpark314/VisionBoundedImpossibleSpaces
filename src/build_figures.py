@@ -369,7 +369,7 @@ def build_paper2_figures() -> None:
             (r"$\SqGrid{4}$ ($h_{\mathrm{exact}} = 0.362$ bits)", h_w4, "plot/bar1"),
             (r"$\SqGrid{5}$ ($h_{\mathrm{exact}} = 0.625$ bits)", h_w5, "plot/bar2"),
         ],
-        xlabel=r"Heuristic window $W$ (\texttt{PAD = 1})",
+        xlabel=r"Non-adjacency horizon $W$ ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le W$)",
         ylabel=r"Topological entropy $h_N^{(W)}$ (bits/step)",
         width=10.6,
         height=4.7,

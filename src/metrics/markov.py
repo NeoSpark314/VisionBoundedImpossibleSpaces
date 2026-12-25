@@ -6,7 +6,7 @@ Builds directly on `src.core.automaton.TransitionGraph`:
 - Exact stationary observables: tile distribution pi(p), turn rates, drift, asymptotic
   winding variance (via the Markov fundamental matrix), and spectral gap
 - Karp's exact min/max cycle-mean winding algorithm on any SCC
-- Exact fixed-window heuristic automaton (WINDOW = W, PAD = 1) for entropy-loss measurement
+- Exact $W$-step non-adjacency automaton ($d_1(v_i, v_j) > 1$ for $2 \le |j - i| \le W$)
 """
 
 from __future__ import annotations
@@ -312,8 +312,8 @@ def find_shortest_zero_winding_cycle(
 
 
 def window_heuristic_spectral_radius(n: int, window: int = 6, m: int | None = None) -> tuple[int, float]:
-    """Compute exact (num_states, spectral_radius) of the fixed-window heuristic automaton:
-    forbids d_1(v_i, v_j) <= 1 for all 2 <= |i - j| <= window (the prototype's PAD=1, WINDOW=W rule).
+    """Compute exact (num_states, spectral_radius) of the W-step non-adjacency automaton:
+    forbids d_1(v_i, v_j) <= 1 for all 2 <= |i - j| <= window.
     """
     if m is None:
         m = n

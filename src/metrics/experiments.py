@@ -72,7 +72,7 @@ def main() -> None:
         )
 
     print("\n" + "=" * 88)
-    print("3. EXACT ENTROPY LOSS OF FIXED-WINDOW HEURISTIC (WINDOW = 3, 4, 5, 6)")
+    print("3. EXACT ENTROPY LOSS OF W-STEP NON-ADJACENCY CONSTRAINT (W = 3, 4, 5, 6)")
     print("=" * 88)
     for n in (4, 5):
         g = build_transition_graph(n)
@@ -82,7 +82,7 @@ def main() -> None:
             ns, lam_w = window_heuristic_spectral_radius(n, window=W)
             h_w = math.log2(lam_w) if lam_w > 0 else 0.0
             loss_pct = (1.0 - h_w / h_exact) * 100.0 if h_exact > 0 else 0.0
-            print(f"  WINDOW={W}: states={ns:>5}, lambda={lam_w:.6f}, h={h_w:.4f} bits/step, entropy lost={loss_pct:5.1f}%")
+            print(f"  W={W}: states={ns:>5}, lambda={lam_w:.6f}, h={h_w:.4f} bits/step, entropy lost={loss_pct:5.1f}%")
 
     print("\n" + "=" * 88)
     print("4. SEEDED MONTE CARLO NON-LOCAL OBSERVABLES (PARRY, L=2000, 10 TRIALS)")

@@ -64,7 +64,7 @@ If $\tau_{k+1} \le 0$, then $2\,W(k+1) \le 2\,W(k) \le k + 1$.
 The lower bound is symmetric.
 \end{proof}
 
-\subsection{Exact Revisit Horizon and Fixed-Window Equivalence}\label{sec:p2-revisit-horizon}
+\subsection{Exact Revisit Horizon and $W$-Step Non-Adjacency Thresholds}\label{sec:p2-revisit-horizon}
 
 A natural measure of spatial believability in 1:1 tracked VR is the \emph{physical revisit gap} $|j - i|$ whenever $v_i = v_j$ ($i < j$).
 Surprisingly, unit-radius perceptual consistency already guarantees a hard lower bound on both close approaches and physical revisits—without adding any extra window constraints.
@@ -101,16 +101,16 @@ Hence $j - i \ge 8$.
 Part~(3) follows directly from the $8$-cycle in Theorem~\ref{P1-thm:trichotomy}(2).
 \end{proof}
 
-\begin{corollary}[Exactness of \texttt{WINDOW = 6, PAD = 1}]\label{cor:window-exact}
-Consider the fixed-window collision heuristic forbidding $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le W$.
-At $r = 1$, this rule defines the \emph{exact same} set of valid walks as $\Vbox$-realizability for every $W \in \{3, 4, 5, 6\}$ (zero entropy loss).
+\begin{corollary}[Threshold for $W$-Step Non-Adjacency Constraints]\label{cor:window-exact}
+For an integer $W \ge 3$, consider the $W$-step non-adjacency constraint forbidding $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le W$.
+At $r = 1$, this constraint defines the \emph{exact same} set of valid walks as $\Vbox$-realizability for every $W \in \{3, 4, 5, 6\}$ (zero entropy loss).
 Strict entropy loss begins at $W = 7$, which forbids $8$-cycles and reduces topological entropy by $\pTwoLossSevenFour\%$ on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$ (Figure~\ref{fig:window-entropy-loss}).
 \end{corollary}
 
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/02_interestingness/window_entropy_loss}
-\caption{Exact topological entropy $h_N^{(W)} = \log_2 \lambda_N^{(W)}$ of the fixed-window heuristic (\texttt{PAD = 1}) as a function of window size $W \in \{3, \dots, 9\}$ on $\SqGrid{4}$ and $\SqGrid{5}$ (computed by \texttt{src/metrics/markov.py}). By Theorem~\ref{thm:revisit-horizon}, $W = 3, 4, 5, 6$ form a completely flat plateau with $0\%$ entropy loss; the first drop occurs at $W = 7$ ($\pTwoLossSevenFour\%$ on $\SqGrid{4}$, $\pTwoLossSevenFive\%$ on $\SqGrid{5}$), with $W = 7$ and $W = 8$ identical because any $8$-step revisit already creates a $7$-step close approach.}
+\caption{Exact topological entropy $h_N^{(W)} = \log_2 \lambda_N^{(W)}$ under the $W$-step non-adjacency constraint ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le W$) as a function of horizon $W \in \{3, \dots, 9\}$ on $\SqGrid{4}$ and $\SqGrid{5}$ (computed by \texttt{src/metrics/markov.py}). By Theorem~\ref{thm:revisit-horizon}, $W = 3, 4, 5, 6$ form a completely flat plateau with $0\%$ entropy loss; the first drop occurs at $W = 7$ ($\pTwoLossSevenFour\%$ on $\SqGrid{4}$, $\pTwoLossSevenFive\%$ on $\SqGrid{5}$), with $W = 7$ and $W = 8$ identical because any $8$-step revisit already creates a $7$-step close approach.}
 \label{fig:window-entropy-loss}
 \end{figure}
 

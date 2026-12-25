@@ -35,9 +35,9 @@ A running log of mathematical findings tested computationally in `src/`, formali
 7. **Egocentric No-Same-Turn Equivalence & Winding Speed Limit (Lemma 2.2 & Corollary 2.3 / `lem:egocentric-uturn`, `cor:winding-half`; Lean: `no_uturn_iff_no_same_turn`, `winding_abs_bound`)**:
    - Avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$), immediately bounding $|W(k)| \le (k+1)/2$.
 
-8. **Exact Revisit Horizon & `WINDOW = 6` Exactness (Theorem 2.4 & Corollary 2.5 / `thm:revisit-horizon`, `cor:window-exact`; Lean: `no_close_approach_le_6`, `revisit_gap_ge_8`)**:
+8. **Exact Revisit Horizon & $W$-Step Non-Adjacency Threshold (Theorem 2.4 & Corollary 2.5 / `thm:revisit-horizon`, `cor:window-exact`; Lean: `no_close_approach_le_6`, `revisit_gap_ge_8`)**:
    - Every $V_\square$-realizable walk on $\mathbb{Z}^2$ automatically satisfies $d_1(v_i, v_j) > 1$ for all $2 \le |j-i| \le 6$ and $v_i \neq v_j$ for all $1 \le |j-i| \le 7$ (sharp at the $8$-cycle).
-   - Thus `WINDOW = 6, PAD = 1` incurs $0\%$ entropy loss at $r = 1$; strict loss begins at `WINDOW = 7` ($25.5\%$ on $G_4$, $13.4\%$ on $G_5$).
+   - Thus any $W$-step non-adjacency constraint incurs $0\%$ entropy loss for $W \le 6$; strict loss begins at $W = 7$ ($25.5\%$ on $G_4$, $13.4\%$ on $G_5$).
 
 9. **Winding Dichotomy & Bounded-Winding Automaton (Theorem 2.6 & Proposition 4.3 / `thm:winding-dichotomy`, `prop:bounded-winding-capacity`; Lean: `g4_ccw_winding_lower_bound`, `g5_zero_winding_realizable`, `g5_zero_winding_bounded`)**:
    - Universal minimum span: $|W(t)| \le 1$ terminates on every finite grid $G_{N,M}$.

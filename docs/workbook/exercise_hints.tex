@@ -96,7 +96,7 @@ Learning Workbook — Hints \& Solutions}
   \item \textbf{Exercise~\ref{E-ex:automaton-explore}:}
     \begin{enumerate}[label=(\alph*)]
       \item Running \texttt{build\_transition\_graph(6)} and \texttt{spectral\_radius} in Python yields $|V(\TransGraph{6})| = \valGSixStates$, $|E(\TransGraph{6})| = \valGSixEdges$, a single nontrivial SCC of size $\valGSixSCC$, and $\lambda_6 \approx \valLambdaSix$—still well below the $\Z^2$ limit $1 + \sqrt{2} \approx \valSilverRatio$ because boundary reflections remain frequent at $N = 6$.
-      \item Surprisingly, all $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ satisfy \texttt{WINDOW = 6}: avoiding $3$-step U-turns already forces $\done{v_i}{v_j} > 1$ for every $2 \le |i - j| \le 6$ on $\Z^2$! The heuristic only starts excluding valid walks at \texttt{WINDOW = 7} (which forbids $8$-cycles and cuts the growth rate on $\SqGrid{4}$ from $\lambda_4 \approx \valLambdaFour$ down to $\approx 1.2057$).
+      \item Surprisingly, all $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ already satisfy the $W = 6$ non-adjacency condition: avoiding $3$-step U-turns forces $\done{v_i}{v_j} > 1$ for every $2 \le |i - j| \le 6$ on $\Z^2$! Strict exclusion only starts at $W = 7$ (which forbids $8$-cycles and cuts the growth rate on $\SqGrid{4}$ from $\lambda_4 \approx \valLambdaFour$ down to $\approx 1.2057$).
     \end{enumerate}
 
   \item \textbf{Exercise~\ref{E-ex:lean-g2-vocc}:}

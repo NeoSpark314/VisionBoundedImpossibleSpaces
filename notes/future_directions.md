@@ -1,6 +1,6 @@
 # Future Research & Design Directions (Paper 3+ Roadmap)
 
-Papers 1 (`docs/01_foundations/`) and 2 (`docs/02_interestingness/`) resolve single non-branching corridors at $r = 1$, including visibility equivalence, finite memory, the $G_2 / G_3 / G_4$ trichotomy, revisit horizons (`WINDOW = 6` exactness), the $G_4$ vs. $G_5$ winding dichotomy, Parry/tilted chains, and the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$.
+Papers 1 (`docs/01_foundations/`) and 2 (`docs/02_interestingness/`) resolve single non-branching corridors at $r = 1$, including visibility equivalence, finite memory, the $G_2 / G_3 / G_4$ trichotomy, revisit horizons ($W \le 6$ non-adjacency redundancy), the $G_4$ vs. $G_5$ winding dichotomy, impossibility of exact uniform tile coverage, Parry/tilted chains, and the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$.
 
 This note tracks the **remaining open directions** across four tracks (no overlap with already-completed results in Papers 1–2).
 

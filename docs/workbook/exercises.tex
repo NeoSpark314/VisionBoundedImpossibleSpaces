@@ -119,7 +119,7 @@ Table~\ref{F-tab:automaton-summary} of \texttt{01\_foundations.pdf} shows that $
 Run \texttt{python -m src.core.automaton} from the workspace root and inspect how $\TransGraph{N}$ and $\TransMat{N}$ are constructed.
 \begin{enumerate}[label=(\alph*)]
   \item Extend the script interactively (or in a scratch script) to compute $|V(\TransGraph{6})|$, $|E(\TransGraph{6})|$, the number of nontrivial SCCs, and the growth rate $\lambda_6$ on $\SqGrid{6}$. How close is $\lambda_6$ to the $\Z^2$ upper bound $1 + \sqrt{2}$?
-  \item Using \texttt{automaton.py}, verify how many of the $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ also satisfy the prototype heuristic's stricter window condition ($\done{v_i}{v_j} > 1$ whenever $2 \le |i - j| \le 6$).
+  \item Using \texttt{automaton.py}, verify how many of the $\valGFourCountTwenty$ anchored $\Vbox$-realizable walks of length $L = 20$ on $\SqGrid{4}$ also satisfy the $W$-step non-adjacency condition ($\done{v_i}{v_j} > 1$ whenever $2 \le |i - j| \le W$) for $W = 6$ versus $W = 7$.
 \end{enumerate}
 \end{exercise}
 
