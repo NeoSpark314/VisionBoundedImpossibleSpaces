@@ -3,3 +3,4 @@ import VisionSpaces.Equivalence
 import VisionSpaces.FiniteMemory
 import VisionSpaces.SmallGrids
 import VisionSpaces.Winding
+import VisionSpaces.FloorPlan

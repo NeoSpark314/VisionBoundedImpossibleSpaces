@@ -25,6 +25,7 @@ OUT_DIR = ROOT / "out"
 DOC_TARGETS: list[tuple[Path, str]] = [
     (Path("docs/01_foundations/foundations.tex"), "01_foundations.pdf"),
     (Path("docs/02_interestingness/interestingness.tex"), "02_interestingness.pdf"),
+    (Path("docs/03_floorplans/floorplans.tex"), "03_floorplans.pdf"),
     (Path("docs/cheatsheet/cheatsheet.tex"), "01_cheatsheet.pdf"),
     (Path("docs/workbook/exercises.tex"), "01_exercises.pdf"),
     (Path("docs/workbook/exercise_hints.tex"), "01_exercise_hints.pdf"),
@@ -93,6 +94,9 @@ def build_test() -> None:
     run_step([sys.executable, "-m", "src.core.automaton"], label="Running core.automaton self-tests")
     run_step([sys.executable, "-m", "src.metrics.observables"], label="Running metrics.observables self-tests")
     run_step([sys.executable, "-m", "src.metrics.markov"], label="Running metrics.markov self-tests")
+    run_step([sys.executable, "-m", "src.floorplans.model"], label="Running floorplans.model self-tests")
+    run_step([sys.executable, "-m", "src.floorplans.trees"], label="Running floorplans.trees self-tests")
+    run_step([sys.executable, "-m", "src.floorplans.rooms"], label="Running floorplans.rooms self-tests")
     build_check()
 
 
