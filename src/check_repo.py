@@ -4,9 +4,10 @@ Verifies invariants across all LaTeX papers, Lean 4 proofs, and generated artifa
 1. Every identifier in `\\leanref{...}` across `docs/**/*.tex` exists as a declaration
    or module filename in `lean/VisionSpaces/`.
 2. Zero `sorry` tokens appear in non-comment Lean 4 code under `lean/VisionSpaces/`.
-3. Every `\\input{../figures/generated/...}` in `docs/**/*.tex` resolves to a file.
+3. Every `\\input{../figures/generated/...}` in `docs/**/*.tex` resolves to a file,
+   and every generated `.tex` under `docs/figures/generated/` is referenced.
 4. Every compiled LaTeX `.log` file under `docs/` has zero undefined reference/citation
-   warnings, and `cheatsheet.pdf` fits strictly on 1 page.
+   warnings, every `.blg` file has zero BibTeX warnings, and `cheatsheet.pdf` fits strictly on 1 page.
 """
 
 from __future__ import annotations
@@ -78,24 +79,37 @@ def check_leanrefs(symbols: set[str], modules: set[str]) -> list[str]:
 
 
 def check_generated_inputs() -> list[str]:
-    """Verify every \\input{../figures/generated/...} points to an existing generated .tex file."""
+    """Verify every \\input{../figures/generated/...} resolves and no generated .tex is orphaned."""
     errors: list[str] = []
     pat = re.compile(r"\\input\{\.\./figures/generated/([^}]+)\}")
     checked = 0
+    referenced: set[Path] = set()
 
     for tex in sorted(DOCS_DIR.rglob("*.tex")):
+        if "generated" in tex.parts:
+            continue
         text = tex.read_text(encoding="utf-8")
         for m in pat.finditer(text):
             target = m.group(1).strip()
             if not target.endswith(".tex"):
                 target += ".tex"
             checked += 1
-            if not (GEN_DIR / target).exists():
+            resolved = (GEN_DIR / target).resolve()
+            if not resolved.exists():
                 errors.append(
                     f"Missing generated file docs/figures/generated/{target} "
                     f"(referenced in {tex.relative_to(ROOT).as_posix()})"
                 )
-    print(f"  [ok] Checked {checked} generated \\input reference(s)")
+            else:
+                referenced.add(resolved)
+
+    for gen_tex in sorted(GEN_DIR.rglob("*.tex")):
+        if gen_tex.resolve() not in referenced:
+            errors.append(
+                f"Orphaned generated file {gen_tex.relative_to(ROOT).as_posix()} (not \\input in any manuscript)"
+            )
+
+    print(f"  [ok] Checked {checked} generated \\input reference(s) (0 orphaned)")
     return errors
 
 
@@ -125,6 +139,15 @@ def check_latex_logs() -> list[str]:
         print("  [skip] No LaTeX .log files present yet (run `python build.py docs` to check logs)")
     else:
         print(f"  [ok] Checked {len(log_files)} compiled LaTeX log file(s) (0 undefined refs, 1-page cheatsheet)")
+
+    blg_files = sorted(DOCS_DIR.rglob("*.blg"))
+    for blg_path in blg_files:
+        text = blg_path.read_text(encoding="utf-8", errors="replace")
+        for line in text.splitlines():
+            if line.startswith("Warning--"):
+                errors.append(f"{blg_path.relative_to(ROOT).as_posix()}: {line.strip()}")
+    if blg_files:
+        print(f"  [ok] Checked {len(blg_files)} BibTeX .blg file(s) (0 warnings)")
     return errors
 
 

@@ -390,6 +390,20 @@ def run_self_tests() -> None:
     g4 = build_transition_graph(4)
     sccs4 = nontrivial_sccs(g4)
     assert [len(c) for c in sccs4] == [36, 36]
+    # Verify chirality trapping (Paper 2 Thm 2.6(2)): every edge leaving either G_4 SCC
+    # hits a dead end in at most 2 steps and can never re-enter either SCC.
+    c0_set, c1_set = set(sccs4[0]), set(sccs4[1])
+    for own, other in ((c0_set, c1_set), (c1_set, c0_set)):
+        def _dead_depth(u: int, depth: int) -> int:
+            assert u not in own and u not in other, "Leaked edge re-entered an SCC"
+            best = depth
+            for nxt in g4.adj[u]:
+                best = max(best, _dead_depth(nxt, depth + 1))
+            return best
+        for u in own:
+            for v in g4.adj[u]:
+                if v not in own:
+                    assert _dead_depth(v, 1) <= 2
     lam4 = spectral_radius(g4)
     assert abs(lam4**6 - lam4**5 - 1.0) < 1e-11, f"Unexpected lambda_4={lam4}"
 

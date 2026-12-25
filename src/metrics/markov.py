@@ -24,7 +24,6 @@ from src.core.automaton import (
     TransitionGraph,
     nontrivial_sccs,
     perron_eigensystem,
-    weighted_scc_matrix,
 )
 from src.core.model import DIRS, Tile, d1, in_grid
 from src.metrics.observables import turn_of_state

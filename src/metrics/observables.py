@@ -156,46 +156,11 @@ def revisit_gaps(walk: Sequence[Tile]) -> tuple[list[int], list[int]]:
 
 
 def lz76_complexity_bits(seq: Sequence[int]) -> float:
-    """Normalized Lempel-Ziv (LZ76) complexity estimate in bits/symbol: c(n) * log2(n) / n."""
+    """Normalized dictionary-based Lempel-Ziv (LZ78) complexity in bits/symbol: c(n) * log2(n) / n."""
     n = len(seq)
     if n <= 1:
         return 0.0
     s = "".join("L" if x > 0 else ("R" if x < 0 else "S") for x in seq)
-    i = 0
-    k = 1
-    l = 1
-    c = 1
-    while True:
-        if i + k >= n or l + k >= n:
-            c += 1
-            break
-        if s[i + k - 1] == s[l + k - 1]:
-            k += 1
-            if l + k > n:
-                c += 1
-                break
-        else:
-            if k > 1:
-                i += 1
-                if i == l:
-                    c += 1
-                    l += k
-                    if l >= n:
-                        break
-                    i = 0
-                    k = 1
-                else:
-                    k = 1
-            else:
-                i += 1
-                if i == l:
-                    c += 1
-                    l += 1
-                    if l >= n:
-                        break
-                    i = 0
-                    k = 1
-    # Use clean dictionary-based LZ76 phrase count (exact O(n) for small alphabets)
     phrases: set[str] = set()
     w = ""
     count = 0

@@ -114,6 +114,26 @@ def main() -> None:
             f"E[seg]={pol.mean_segment_length():.3f}, sigma_W^2={var_w:.4f}, H_tile_norm={pol.tile_entropy_norm():.4f}"
         )
 
+    print("\n" + "=" * 88)
+    print("6. LOCAL TILTING PITFALLS ON G_5 (S-CURVE ZIG-ZAG & INTERIOR-TILE REWARDS)")
+    print("=" * 88)
+    rew_alt = lambda s1, s2: 1.0 if turn_of_state(s1) * turn_of_state(s2) == -1 else 0.0
+    print("S-curve alternation (LR / RL):")
+    for beta in (-1.0, 0.0, 1.0, 2.0):
+        pol = build_tilted_policy(g5, c5, edge_reward_fn=rew_alt, beta=beta)
+        print(
+            f"  beta={beta:+.1f}: h={pol.entropy_bits:.4f} bits ({100*pol.entropy_bits/parry_policy(g5).entropy_bits:5.1f}%), "
+            f"sigma_W^2={pol.asymptotic_winding_variance():.4f}"
+        )
+    rew_center = lambda s1, s2: 1.0 if (1 <= s2[2][0] <= 3 and 1 <= s2[2][1] <= 3) else 0.0
+    print("Interior 3x3 preference:")
+    for beta in (-1.0, 0.0, 1.0, 2.0):
+        pol = build_tilted_policy(g5, c5, edge_reward_fn=rew_center, beta=beta)
+        print(
+            f"  beta={beta:+.1f}: h={pol.entropy_bits:.4f} bits, sigma_W^2={pol.asymptotic_winding_variance():.4f}, "
+            f"H_tile_norm={pol.tile_entropy_norm():.4f}"
+        )
+
 
 if __name__ == "__main__":
     main()
