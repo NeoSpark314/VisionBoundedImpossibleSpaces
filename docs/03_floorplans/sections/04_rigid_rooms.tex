@@ -41,13 +41,38 @@ For steps $k \ge 2$, Paper~1 Corollary~\ref{P1-cor:no-uturn} guarantees no short
 Theorem~\ref{thm:fp-c2-implies-c3} then supplies edge-wise consistency~(C3) automatically across the doorway and throughout $R \cup \Walk$.
 \end{proof}
 
+Lemma~\ref{lem:doorway-clearance} immediately yields a sharp universal clearance bound for rigid rooms of \emph{arbitrary} rectangular size $a \times b$ on any physical grid $\Grid{N}{M}$, with no case-by-case explosion as rooms grow larger:
+
+\begin{corollary}[Universal Room-Margin Bound at $r = 1$]\label{cor:room-margin-bound}
+Let $a, b \ge 2$ and $N \ge a, M \ge b$.
+If a rigid $a \times b$ room $R \subseteq \Grid{N}{M}$ admits a $\Vbox$-realizable exiting corridor of length $L \ge 3$ (in particular, any connection to an infinite corridor), then at least one physical axis must leave $2$ tiles of free margin:
+\[
+  \max(N - a,\; M - b) \;\ge\; 2.
+\]
+\end{corollary}
+
+\begin{proof}
+Suppose for contradiction that $N - a \le 1$ and $M - b \le 1$.
+Any exterior doorway tile $c_1 \in \Grid{N}{M} \setminus R$ lies in a $1$-tile-wide boundary strip pinned against the outer edge of $\Grid{N}{M}$, so stepping straight away from $R$ exits $\Grid{N}{M}$.
+Hence $c_2$ must turn parallel to the wall of $R$.
+If $c_2$ stays adjacent to $R$, it violates Lemma~\ref{lem:doorway-clearance}.
+The only remaining possibility is that $c_2$ steps into an outer corner of $\Grid{N}{M}$ diagonally opposite the doorway $d \in R$—from which the unique non-backtracking next tile $c_3 \in \Grid{N}{M}$ satisfies $\done{d}{c_3} = 1$, creating a forbidden $3$-step U-turn $(d, c_1, c_2, c_3)$ and blocking length $L \ge 3$.
+\end{proof}
+
+Corollary~\ref{cor:room-margin-bound} explains all observed size cutoffs at once: $2{\times}2$ fails on $\SqGrid{3}$, $3{\times}3$ fails on $\SqGrid{4}$, and $4{\times}4$ fails on $\SqGrid{5}$ (each has margin $1$ on both axes), whereas $\Grid{4}{3}$ hosts $2{\times}2$, $\Grid{5}{3}$ hosts $3{\times}3$, and $\SqGrid{6}$ hosts $4{\times}4$ ($64$ $1$-exit starts and $328$ pass-through gadgets).
+
+\begin{remark}[Irregular / Non-Convex Polyomino Rooms]
+Theorems~\ref{thm:fp-c2-implies-c3} and~\ref{thm:fp-vbox-iff-vocc} already cover arbitrary rigid polyomino rooms (e.g., L-shaped or notched chambers modeled as induced subsets $R \subseteq \Grid{N}{M}$).
+The only extra doorway restriction for a non-convex room is that $c_1$ cannot be placed inside an inner reflex notch (where $c_1$ would touch two room tiles simultaneously without edges to both, violating~(C2)); outside reflex notches, the exact same clearance rule $\done{c_1}{r} > 1$ ($r \in R \setminus \{d\}$) and $\done{c_2}{r} > 1$ ($r \in R$) applies verbatim.
+\end{remark}
+
 \subsection{Minimal Grids and $\SqGrid{4}$ Room Chirality Persistence}\label{sec:p3-room-thresholds}
 
 Because Lemma~\ref{lem:doorway-clearance} depends only on the $3$-tile doorway state $q = (d, c_1, c_2) \in V(\TransGraph{N,M})$ (or reversed $(c_2, c_1, d)$ for an incoming entry), every rigid room placement $R$ induces:
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
   \item a set of valid \emph{$1$-exit start states} $q_{\mathrm{out}} = (d, c_1, c_2)$ capable of reaching a recurrent SCC of $\TransGraph{N,M}$;
   \item a set of valid \emph{$1$-exit final (terminal) states} $q_{\mathrm{in}} = (c_2, c_1, d)$ lying inside a recurrent SCC of $\TransGraph{N,M}$; and
-  \item a set of valid \emph{$2$-exit pass-through macro-edges} $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ where $d_{\mathrm{in}} \neq d_{\mathrm{out}}$ and the two doorway corridors satisfy mutual clearance inside $R$'s visibility boxes (checked exactly by \texttt{check\_floorplan} in \texttt{src/floorplans/rooms.py}).
+  \item a set of valid \emph{$2$-exit pass-through macro-edges} $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ where $d_{\mathrm{in}} \neq d_{\mathrm{out}}$, both doorways individually obey~\eqref{eq:doorway-clearance}, and the two exterior corridor stubs $(c_1^{\mathrm{in}}, c_2^{\mathrm{in}})$ and $(c_1^{\mathrm{out}}, c_2^{\mathrm{out}})$ are mutually disjoint and non-adjacent ($\done{p}{q} > 1$) whenever both lie inside a shared visible component $I_x$ (verified exactly by \texttt{check\_floorplan} in \texttt{src/floorplans/rooms.py}).
 \end{itemize}
 
 Table~\ref{tab:p3-rooms} summarizes the exact counts across $\SqGrid{3}$ through $\SqGrid{6}$ for rigid $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms.
@@ -77,7 +102,7 @@ Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-d
 \begin{table}[ht]
 \centering
 \input{../figures/generated/03_floorplans/room_thresholds_table}
-\caption{Exact counts of valid $1$-exit terminal starts, $2$-exit pass-through room macro-edges, and worst-case steering steps (from any recurrent corridor state into a $1$-exit final room) for rigid $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms across $\SqGrid{3}$--$\SqGrid{6}$ (computed by \texttt{src/floorplans/rooms.py}).}
+\caption{Exact counts of valid $1$-exit terminal starts, $2$-exit pass-through room macro-edges, and worst-case steering steps (from any recurrent corridor state into a $1$-exit final room) for rigid $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms across $\SqGrid{3}$--$\SqGrid{6}$ (computed by \texttt{src/floorplans/rooms.py}). The $2{\times}3$ column counts a fixed vertical orientation; on square grids $\SqGrid{N}$, the rotated $3{\times}2$ orientation yields identical counts by $90^\circ$ symmetry.}
 \label{tab:p3-rooms}
 \end{table}
 
@@ -92,8 +117,10 @@ Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-d
 
 From a generation perspective, Definition~\ref{def:rigid-room} and Lemma~\ref{lem:doorway-clearance} compose cleanly with the single-corridor automata of Papers~1 and~2 (Appendix~\ref{app:p3-macro}):
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
-  \item \textbf{Pass-through rooms as macro-edges:} Each valid $2$-exit room gadget $R$ defines a directed macro-edge $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{N}$ (Figure~\ref{fig:room-macro-gadgets}(b)--(c)). Whenever a corridor generator enters $q_{\mathrm{in}}$, it may transition with any desired probability through $R$ and resume normal $O(1)$-per-step Parry or tilted corridor generation from $q_{\mathrm{out}}$—with zero dead ends and full backtracking persistence guaranteed by Theorem~\ref{thm:fp-c2-implies-c3}.
-  \item \textbf{Start and final rooms with bounded-time guaranteed termination:} A finite run can begin cleanly inside any $1$-exit start room ($R_{\mathrm{start}} \to q_{\mathrm{out}}$), traverse corridors, dead-end alcoves, and pass-through rooms arbitrarily long, and terminate on demand in a $1$-exit final room ($q_{\mathrm{in}} \to R_{\mathrm{end}}$) by following a precomputed shortest-path BFS table to the target set of final-room entry states.
+  \item \textbf{Pass-through rooms as winding-tracked macro-edges:} Each valid $2$-exit room gadget $R$ defines a directed macro-edge $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{N}$ (Figure~\ref{fig:room-macro-gadgets}(b)--(c)).
+  Because a rigid rectangle $R$ is simply connected, the minimal signed heading change $\Delta W(R) \in \{-1, 0, +1, \pm 2\}$ between the incoming doorway heading and outgoing doorway heading is well-defined and path-independent; hence every pass-through gadget also lifts directly to the winding-bounded automaton $\TransGraph{N}^{(W_{\max})}$ via $(q_{\mathrm{in}}, w) \xrightarrow{R} (q_{\mathrm{out}}, w + \Delta W(R))$ whenever $|w + \Delta W(R)| \le W_{\max}$.
+  Whenever a generator enters $q_{\mathrm{in}}$, it may transition through $R$ and resume normal $O(1)$-per-step Parry or tilted corridor generation from $q_{\mathrm{out}}$—with zero dead ends and full backtracking persistence guaranteed by Theorem~\ref{thm:fp-c2-implies-c3}.
+  \item \textbf{Start rooms, grafted side chambers, and guaranteed termination:} A finite run can begin cleanly inside any $1$-exit start room ($R_{\mathrm{start}} \to q_{\mathrm{out}}$), attach $1$-exit side chambers at the ends of valid deep spurs on $\SqGrid{5}$ (composing Section~\ref{sec:p3-trees} with Definition~\ref{def:rigid-room}), and terminate on demand in a $1$-exit final room ($q_{\mathrm{in}} \to R_{\mathrm{end}}$) by following a precomputed shortest-path BFS table to the target set of final-room entry states (Figure~\ref{fig:macro-pipeline}).
 \end{enumerate}
 
 Remarkably, this bounded-step termination guarantee survives \emph{even inside Paper~2's winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$ (Definition~\ref{P2-def:bounded-winding-graph}), without ever exceeding the cable-safe winding cap:
@@ -111,4 +138,11 @@ Computed exactly via backward BFS on the dominant SCC of $\TransGraph{N}^{(W_{\m
 \input{../figures/generated/03_floorplans/room_macro_gadgets}
 \caption{Verified rigid room floor plans on $\SqGrid{5}$ (all checked under $\Vbox$ and $\Vocc$ by \texttt{src/floorplans/model.py}). In~(a), a $1$-exit terminal $3{\times}3$ room serves as a start or final chamber (reachable in $\le \pThreeBWFiveSteerThree$ steps from any state of $\TransGraph{5}^{(4)}$). In~(b) and~(c), $2$-exit pass-through $2{\times}2$ and $3{\times}3$ rooms act as drop-in macro-edges $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{5}$.}
 \label{fig:room-macro-gadgets}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/03_floorplans/macro_automaton_pipeline}
+\caption{End-to-end room--corridor macro-automaton architecture uniting Papers~1--3 at $r = 1$. A run starts in a $1$-exit start chamber, evolves in $O(1)$/step inside $\TransGraph{N}$ or $\TransGraph{N}^{(W_{\max})}$ with optional $2$-exit pass-through room macro-edges (updating winding by $\Delta W$) and $O(L)$ post-hoc alcoves or deep spurs, and steers on demand into a $1$-exit final chamber in at most $4$--$5$ steps with zero dead ends.}
+\label{fig:macro-pipeline}
 \end{figure}

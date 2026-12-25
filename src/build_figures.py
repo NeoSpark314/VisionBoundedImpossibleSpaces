@@ -52,6 +52,7 @@ from src.plotting.charts import (
 )
 from src.plotting.floorplan_figures import (
     render_binary_tree_diagram,
+    render_macro_automaton_pipeline,
     render_room_doorway_and_chirality,
     render_room_macro_gadgets,
     render_spurs_and_trees_diagram,
@@ -667,6 +668,9 @@ def build_paper3_figures() -> None:
     )
     (P3_OUT_DIR / "room_macro_gadgets.tex").write_text(
         render_room_macro_gadgets(), encoding="utf-8"
+    )
+    (P3_OUT_DIR / "macro_automaton_pipeline.tex").write_text(
+        render_macro_automaton_pipeline(), encoding="utf-8"
     )
 
     # 2. Table 1: Spurs, alcoves, and infinite binary trees across small grids
