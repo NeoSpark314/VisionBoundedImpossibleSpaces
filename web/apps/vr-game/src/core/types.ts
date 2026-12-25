@@ -8,6 +8,10 @@ export interface GridTransform {
   readonly height: number;
   readonly tileSize: number;
   readonly ceilingHeight: number;
+  /** Physical world-space center X (meters) of the discretized play area (non-zero for off-center XR bounds). */
+  readonly originOffsetX?: number;
+  /** Physical world-space center Z (meters) of the discretized play area (non-zero for off-center XR bounds). */
+  readonly originOffsetZ?: number;
 }
 
 export const DEFAULT_TILE_SIZE = 0.5; // 50 cm default
@@ -24,8 +28,10 @@ export function gridToWorld(
   tf: GridTransform,
   y = 0
 ): THREE.Vector3 {
-  const x = (tile[0] - (tf.width - 1) / 2) * tf.tileSize;
-  const z = -((tile[1] - (tf.height - 1) / 2) * tf.tileSize);
+  const ox = tf.originOffsetX ?? 0;
+  const oz = tf.originOffsetZ ?? 0;
+  const x = ox + (tile[0] - (tf.width - 1) / 2) * tf.tileSize;
+  const z = oz - (tile[1] - (tf.height - 1) / 2) * tf.tileSize;
   return new THREE.Vector3(x, y, z);
 }
 
@@ -37,8 +43,10 @@ export function worldToContinuousGrid(
   pos: THREE.Vector3,
   tf: GridTransform
 ): { fx: number; fy: number } {
-  const fx = pos.x / tf.tileSize + (tf.width - 1) / 2;
-  const fy = -pos.z / tf.tileSize + (tf.height - 1) / 2;
+  const ox = tf.originOffsetX ?? 0;
+  const oz = tf.originOffsetZ ?? 0;
+  const fx = (pos.x - ox) / tf.tileSize + (tf.width - 1) / 2;
+  const fy = -(pos.z - oz) / tf.tileSize + (tf.height - 1) / 2;
   return { fx, fy };
 }
 
@@ -60,9 +68,11 @@ export function worldToTile(
 
 export interface PlayAreaFit {
   readonly label: string;
-  readonly source: "xr_boundary" | "desktop_preset";
+  readonly source: "xr_boundary" | "desktop_preset" | "manual_grid";
   readonly mask: WalkableMask;
   readonly tileSize: number;
+  readonly originOffsetX: number;
+  readonly originOffsetZ: number;
   readonly polygonMeters: readonly (readonly [number, number])[];
 }
 

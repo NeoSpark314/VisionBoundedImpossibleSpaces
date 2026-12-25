@@ -31,10 +31,13 @@ jobs:
       - name: Install web workspace dependencies
         run: npm --prefix web ci
 
-      - name: Run TypeScript engine conformance tests
+      - name: Typecheck web workspace (engine, explorer, vr-game)
+        run: npm --prefix web run typecheck
+
+      - name: Run TypeScript tests (conformance + VR playtest)
         run: npm --prefix web test
 
-      - name: Build Explorer & Landing Page
+      - name: Build Explorer, Landing Page & VR Game
         run: npm --prefix web run build
 
       - name: Compile LaTeX papers into dist/papers/

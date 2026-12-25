@@ -3,23 +3,40 @@ import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { PhysicsWorld } from "./physicsWorld.js";
 
+/** Vertical offset from lantern center of mass to the top bail ring pivot (meters). */
+export const LANTERN_PIVOT_Y = 0.145;
+
 /**
- * Spring-damped physical lantern rig coupled to the left hand (VR controller or desktop rig).
+ * Physically-jointed pendulum lantern rig coupled to the left hand (VR controller or desktop rig).
  *
- * Because the lantern body is a Rapier dynamic collider with CCD enabled and PD velocity
- * tracking, it follows the hand tightly in open air, collides solidly against stone walls
- * instead of clipping through them, triggers metallic clank foley + haptics, and exposes its
- * authoritative physical world position for r = 1 tile reconfiguration.
+ * Architecture:
+ * - `gripBody`: zero-gravity dynamic bail hook driven toward the hand via PD velocity spring
+ *   with CCD so the hand anchor itself stops cleanly at solid stone walls (no snap-through exploit).
+ * - `body`: full-gravity dynamic brass lantern (0.8 kg capsule with CCD, unlocked rotations)
+ *   suspended from `gripBody` by a native Rapier `SphericalImpulseJoint` at the top handle ring.
+ *
+ * Result: the lantern swings naturally with inertia as you walk and turn, kicks and tilts
+ * realistically when bumping a stone wall or timber beam, rests naturally when lowered onto the
+ * floor, emits velocity-scaled brass clank foley + haptics, and keeps its inner flame upright.
  */
 export class LanternRig {
   readonly group = new THREE.Group();
+  readonly handLagGroup = new THREE.Group();
   readonly light: THREE.PointLight;
   readonly colliderHandle: number;
 
+  private readonly gripBody: RAPIER.RigidBody;
   private readonly body: RAPIER.RigidBody;
   private readonly flameMesh: THREE.Mesh;
-  private readonly targetPos = new THREE.Vector3(0, 1.15, 0);
+  private readonly handGhostRing: THREE.Mesh;
+  private readonly handLagLine: THREE.Line;
+  private readonly handLagMat: THREE.LineBasicMaterial;
+  private readonly handRingMat: THREE.MeshBasicMaterial;
+  private readonly targetPos = new THREE.Vector3(0, 1.15 + LANTERN_PIVOT_Y, 0);
+  private readonly gripPos = new THREE.Vector3(0, 1.15 + LANTERN_PIVOT_Y, 0);
   private readonly currentPos = new THREE.Vector3(0, 1.15, 0);
+  private readonly tempQuat = new THREE.Quaternion();
+  private readonly tempUp = new THREE.Vector3();
   private readonly sound: SoundEngine;
   private onImpactHaptic: ((strength: number) => void) | null = null;
   private timeAcc = 0;
@@ -43,7 +60,7 @@ export class LanternRig {
     this.group.add(cap);
 
     const handleRing = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.006, 6, 12), brassMat);
-    handleRing.position.y = 0.135;
+    handleRing.position.y = LANTERN_PIVOT_Y - 0.008;
     this.group.add(handleRing);
 
     const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.145, 8), glassMat);
@@ -57,34 +74,90 @@ export class LanternRig {
       this.group.add(strut);
     }
 
-    // Inner glowing warm flame core
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+    // Inner glowing warm flame core (unaffected by darkness fog; counter-rotated upright in syncVisual)
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
     this.flameMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 1), flameMat);
     this.flameMesh.scale.set(0.85, 1.45, 0.85);
     this.group.add(this.flameMesh);
 
-    // Warm point light whose cutoff radius is strictly coupled to tileSize (r = 1 darkness bound)
-    this.light = new THREE.PointLight(0xffb454, 2.8, initialTileSize * 2.5, 2.0);
+    // Warm point light reaching floor flagstones & vaulted ceilings cleanly without blowing out close walls
+    this.light = new THREE.PointLight(0xffb454, 2.3 + initialTileSize * 1.1, Math.max(2.8, initialTileSize * 4.0), 1.75);
     this.light.castShadow = false;
     this.group.add(this.light);
 
-    // Rapier dynamic collider (zero gravity, stiff PD velocity drive, CCD prevents wall tunneling)
-    const bodyDesc = physics.rapier.RigidBodyDesc.dynamic()
-      .setTranslation(0, 1.15, 0)
+    // Translucent brass ghost-hand ring + tether shown when the lantern grip is physically blocked by a wall
+    const ghostGeo = new THREE.RingGeometry(0.022, 0.034, 16);
+    ghostGeo.rotateX(-Math.PI / 2);
+    this.handRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf4c266,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      fog: false,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.handGhostRing = new THREE.Mesh(ghostGeo, this.handRingMat);
+    this.handGhostRing.renderOrder = 995;
+    this.handLagGroup.add(this.handGhostRing);
+
+    const lagLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+    ]);
+    this.handLagMat = new THREE.LineBasicMaterial({
+      color: 0xf4c266,
+      transparent: true,
+      opacity: 0.65,
+      fog: false,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.handLagLine = new THREE.Line(lagLineGeo, this.handLagMat);
+    this.handLagLine.renderOrder = 995;
+    this.handLagGroup.add(this.handLagLine);
+    this.handLagGroup.visible = false;
+
+    // 1. Dynamic hand-grip bail anchor (zero gravity, locked rotations, CCD-solid against stone walls)
+    const gripDesc = physics.rapier.RigidBodyDesc.dynamic()
+      .setTranslation(0, 1.15 + LANTERN_PIVOT_Y, 0)
       .setGravityScale(0.0)
-      .setLinearDamping(8.0)
-      .setAngularDamping(10.0)
+      .setLinearDamping(10.0)
       .setCcdEnabled(true)
       .lockRotations();
+    this.gripBody = physics.world.createRigidBody(gripDesc);
+
+    const gripColDesc = physics.rapier.ColliderDesc.ball(0.028)
+      .setMass(0.6)
+      .setRestitution(0.1)
+      .setFriction(0.15);
+    physics.world.createCollider(gripColDesc, this.gripBody);
+
+    // 2. Dynamic hanging brass lantern (real gravity + unlocked 3D rotations + smooth capsule collider)
+    const bodyDesc = physics.rapier.RigidBodyDesc.dynamic()
+      .setTranslation(0, 1.15, 0)
+      .setGravityScale(1.0)
+      .setLinearDamping(1.6)
+      .setAngularDamping(3.2)
+      .setCcdEnabled(true);
     this.body = physics.world.createRigidBody(bodyDesc);
 
-    const colDesc = physics.rapier.ColliderDesc.cylinder(0.095, 0.062)
+    // Smooth capsule collider glides around 90-degree corners & tilts realistically on wall/floor contact
+    const colDesc = physics.rapier.ColliderDesc.capsule(0.055, 0.058)
       .setMass(0.8) // realistic ~800g brass lantern mass
-      .setRestitution(0.35)
-      .setFriction(0.2)
+      .setRestitution(0.32)
+      .setFriction(0.18)
       .setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
     const collider = physics.world.createCollider(colDesc, this.body);
     this.colliderHandle = collider.handle;
+
+    // 3. Spherical pendulum joint attaching top handle ring of lantern to hand grip anchor
+    const jointData = physics.rapier.JointData.spherical(
+      { x: 0, y: 0, z: 0 },
+      { x: 0, y: LANTERN_PIVOT_Y, z: 0 }
+    );
+    const joint = physics.world.createImpulseJoint(jointData, this.gripBody, this.body, true);
+    joint.setContactsEnabled(false);
 
     physics.onContactForce((h1, h2, impulse) => {
       if (h1 === this.colliderHandle || h2 === this.colliderHandle) {
@@ -102,40 +175,57 @@ export class LanternRig {
     this.onImpactHaptic = cb;
   }
 
-  /** Scale lantern illumination radius tightly to tileSize so tiles beyond r = 1 stay dark. */
+  /** Scale lantern illumination so floors & vaulted ceilings are warm while XZ fog caps r = 1. */
   setTileSize(tileSize: number): void {
-    // At r = 1, nearest out-of-box tile wall is 1.0..1.5 * tileSize away.
-    // Smooth distance cutoff keeps V_box warmly lit and fades to pure black beyond r = 1.
-    this.light.distance = Math.max(0.95, tileSize * 2.45);
-    this.light.intensity = 2.2 + tileSize * 1.6;
+    this.light.distance = Math.max(2.8, tileSize * 4.0);
+    this.light.intensity = 2.3 + tileSize * 1.1;
   }
 
-  /** Immediately snap lantern body (used on scene transitions / elevator arrival). */
-  teleport(pos: THREE.Vector3): void {
-    this.targetPos.copy(pos);
-    this.currentPos.copy(pos);
-    this.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+  /** Immediately snap grip & lantern body upright (used on scene transitions / elevator arrival). */
+  teleport(lanternCenterPos: THREE.Vector3): void {
+    const gx = lanternCenterPos.x;
+    const gy = lanternCenterPos.y + LANTERN_PIVOT_Y;
+    const gz = lanternCenterPos.z;
+    this.targetPos.set(gx, gy, gz);
+    this.gripPos.set(gx, gy, gz);
+    this.currentPos.copy(lanternCenterPos);
+
+    this.gripBody.setTranslation({ x: gx, y: gy, z: gz }, true);
+    this.gripBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+
+    this.body.setTranslation({ x: lanternCenterPos.x, y: lanternCenterPos.y, z: lanternCenterPos.z }, true);
+    this.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    this.group.position.copy(pos);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    this.group.position.copy(lanternCenterPos);
+    this.group.quaternion.identity();
+    this.flameMesh.quaternion.identity();
+    this.handLagGroup.visible = false;
   }
 
-  /** Drive spring-coupled lantern toward desired left-hand world position. */
-  updateTarget(desiredWorldPos: THREE.Vector3, dt: number): void {
-    this.targetPos.copy(desiredWorldPos);
-    const t = this.body.translation();
-    this.currentPos.set(t.x, t.y, t.z);
+  /**
+   * Drive spring-coupled hand grip anchor toward desired left-hand world position;
+   * the hanging lantern follows organically via its spherical pendulum joint.
+   * `allowSnap` stays false inside the dungeon so players can never teleport through walls.
+   */
+  updateTarget(desiredLanternPos: THREE.Vector3, dt: number, allowSnap = false): void {
+    // Shift grip anchor to the top handle ring above desired lantern center
+    this.targetPos.set(desiredLanternPos.x, desiredLanternPos.y + LANTERN_PIVOT_Y, desiredLanternPos.z);
+    const gt = this.gripBody.translation();
+    this.gripPos.set(gt.x, gt.y, gt.z);
 
-    const dx = this.targetPos.x - this.currentPos.x;
-    const dy = this.targetPos.y - this.currentPos.y;
-    const dz = this.targetPos.z - this.currentPos.z;
+    const dx = this.targetPos.x - this.gripPos.x;
+    const dy = this.targetPos.y - this.gripPos.y;
+    const dz = this.targetPos.z - this.gripPos.z;
     const dist = Math.hypot(dx, dy, dz);
 
-    // If hand pulled far away (e.g. teleported or walked rapidly across lobby), snap softly
-    if (dist > 0.9) {
-      this.teleport(this.targetPos);
+    // Snap only when explicitly permitted (lobby / non-solid transitions)
+    if (allowSnap && dist > 0.9) {
+      this.teleport(desiredLanternPos);
     } else {
-      const stiffness = 18.0;
-      const maxSpeed = 4.5;
+      const stiffness = 20.0;
+      const maxSpeed = 5.0;
       let vx = dx * stiffness;
       let vy = dy * stiffness;
       let vz = dz * stiffness;
@@ -146,28 +236,61 @@ export class LanternRig {
         vy *= s;
         vz *= s;
       }
-      this.body.setLinvel({ x: vx, y: vy, z: vz }, true);
+      this.gripBody.setLinvel({ x: vx, y: vy, z: vz }, true);
     }
 
-    // Gentle organic flame flicker
+    // Gentle organic flame flicker (slightly livelier when swinging!)
     this.timeAcc += dt;
-    const flicker = 1.0 + 0.05 * Math.sin(this.timeAcc * 11.3) + 0.03 * Math.cos(this.timeAcc * 19.7);
+    const swingBoost = Math.min(0.12, this.getTiltRadians() * 0.16);
+    const flicker =
+      1.0 +
+      (0.05 + swingBoost) * Math.sin(this.timeAcc * 11.3) +
+      0.03 * Math.cos(this.timeAcc * 19.7);
     this.flameMesh.scale.set(0.85 * flicker, 1.45 * flicker, 0.85 * flicker);
   }
 
-  /** Sync Three.js mesh transform after Rapier physics step. */
-  syncVisual(): void {
+  /** Sync Three.js position + pendulum rotation + upright flame + wall-lag tether after Rapier step. */
+  syncVisual(showHandLag = false): void {
+    const gt = this.gripBody.translation();
+    this.gripPos.set(gt.x, gt.y, gt.z);
+
     const t = this.body.translation();
+    const r = this.body.rotation();
     this.currentPos.set(t.x, t.y, t.z);
     this.group.position.copy(this.currentPos);
+    this.group.quaternion.set(r.x, r.y, r.z, r.w);
+
+    // Keep inner candle flame pointing gently toward world-up even as the brass cage swings/tilts
+    this.tempQuat.copy(this.group.quaternion).invert();
+    this.flameMesh.quaternion.copy(this.tempQuat);
+
+    const lag = this.getHandLagDistance();
+    const visible = showHandLag && lag > 0.08;
+    this.handLagGroup.visible = visible;
+    if (visible) {
+      const fade = Math.min(1, (lag - 0.08) / 0.14);
+      this.handRingMat.opacity = 0.72 * fade;
+      this.handLagMat.opacity = 0.65 * fade;
+      this.handGhostRing.position.copy(this.targetPos);
+      const posAttr = this.handLagLine.geometry.getAttribute("position") as THREE.BufferAttribute;
+      posAttr.setXYZ(0, this.gripPos.x, this.gripPos.y, this.gripPos.z);
+      posAttr.setXYZ(1, this.targetPos.x, this.targetPos.y, this.targetPos.z);
+      posAttr.needsUpdate = true;
+    }
   }
 
   getWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {
     return out.copy(this.currentPos);
   }
 
-  /** Distance between desired hand pose and physically blocked lantern (> 0.12 m = pressed against wall). */
+  /** Angle in radians between the lantern's local +Y axis and world +Y (0 = hanging straight down). */
+  getTiltRadians(): number {
+    this.tempUp.set(0, 1, 0).applyQuaternion(this.group.quaternion);
+    return Math.acos(Math.max(-1, Math.min(1, this.tempUp.y)));
+  }
+
+  /** Distance between desired hand grip pose and physically blocked grip anchor (> 0.08 m = blocked by wall). */
   getHandLagDistance(): number {
-    return this.currentPos.distanceTo(this.targetPos);
+    return this.gripPos.distanceTo(this.targetPos);
   }
 }

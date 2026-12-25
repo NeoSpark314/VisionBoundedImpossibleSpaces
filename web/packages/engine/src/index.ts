@@ -15,6 +15,7 @@ export {
 } from "./grid.js";
 export {
   checkFloorPlan,
+  checkFloorPlanLocal,
   checkWalk,
   floorPlanAdjacency,
   floorPlanVisibleSet,

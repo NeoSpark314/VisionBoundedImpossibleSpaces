@@ -24,13 +24,16 @@ export class DesktopInput {
   private yaw = 0;
   private pitch = 0;
   private eyeHeight = 1.62;
-  private lanternReach = 0.24;
+  private lanternReach = 0.22;
+  private lateralOffset = 0.095; // scaled to tileSize so lantern clears narrow 45-50cm corridor walls
   private pendingClick = false;
   private pointerLocked = false;
+  private suppressNextUnlockCb = false;
   private rightDragging = false;
   private onTogglePause: (() => void) | null = null;
   private onToggleMinimap: (() => void) | null = null;
   private onToggleInspectorLight: (() => void) | null = null;
+  private onPointerLockExit: (() => void) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -57,7 +60,15 @@ export class DesktopInput {
     });
 
     document.addEventListener("pointerlockchange", () => {
+      const wasLocked = this.pointerLocked;
       this.pointerLocked = document.pointerLockElement === domElement;
+      if (wasLocked && !this.pointerLocked) {
+        if (this.suppressNextUnlockCb) {
+          this.suppressNextUnlockCb = false;
+        } else {
+          this.onPointerLockExit?.();
+        }
+      }
     });
 
     domElement.addEventListener("mousemove", (e) => {
@@ -98,11 +109,22 @@ export class DesktopInput {
   setCallbacks(
     onTogglePause: () => void,
     onToggleMinimap: () => void,
-    onToggleInspectorLight?: () => void
+    onToggleInspectorLight?: () => void,
+    onPointerLockExit?: () => void
   ): void {
     this.onTogglePause = onTogglePause;
     this.onToggleMinimap = onToggleMinimap;
     this.onToggleInspectorLight = onToggleInspectorLight ?? null;
+    this.onPointerLockExit = onPointerLockExit ?? null;
+  }
+
+  /** Scale lateral lantern offset to tileSize so walking centered never scrapes narrow corridor walls. */
+  setTileSize(tileSize: number): void {
+    this.lateralOffset = Math.min(0.13, Math.max(0.075, tileSize * 0.19));
+  }
+
+  getLateralOffset(): number {
+    return this.lateralOffset;
   }
 
   requestPointerLock(domElement: HTMLElement): void {
@@ -113,6 +135,7 @@ export class DesktopInput {
 
   exitPointerLock(): void {
     if (this.pointerLocked && document.exitPointerLock) {
+      this.suppressNextUnlockCb = true;
       document.exitPointerLock();
     }
   }
@@ -129,6 +152,12 @@ export class DesktopInput {
 
   setPositionXZ(x: number, z: number): void {
     this.playerRig.position.set(x, 0, z);
+  }
+
+  /** Reset playerRig to the exact WebXR tracking origin (0, 0, 0) when entering immersive VR/AR. */
+  resetForXr(): void {
+    this.playerRig.position.set(0, 0, 0);
+    this.playerRig.rotation.set(0, 0, 0);
   }
 
   isWallClipModifierHeld(): boolean {
@@ -180,13 +209,19 @@ export class DesktopInput {
     const headPos = new THREE.Vector3();
     this.camera.getWorldPosition(headPos);
 
-    // Left-hand lantern offset relative to heading
+    // Left-hand lantern offset relative to heading; gently pull closer when walking backwards
+    // so activeNodeId follows smoothly without leaving the head pinned against an invisible rear seam
+    const walkingBackward =
+      (this.keys.has("KeyS") || this.keys.has("ArrowDown")) &&
+      !(this.keys.has("KeyW") || this.keys.has("ArrowUp"));
+    const effectiveReach = walkingBackward ? Math.min(this.lanternReach, 0.04) : this.lanternReach;
+
     const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const left = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     const lanternTargetPos = headPos
       .clone()
-      .addScaledVector(fwd, this.lanternReach)
-      .addScaledVector(left, 0.16);
+      .addScaledVector(fwd, effectiveReach)
+      .addScaledVector(left, this.lateralOffset);
     lanternTargetPos.y = Math.max(0.75, headPos.y - 0.36);
 
     // Raycast from mouse cursor (unlocked) or screen center (pointer-locked)

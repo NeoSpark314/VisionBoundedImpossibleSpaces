@@ -111,7 +111,7 @@ export class TileReconciler {
 
 function disposeGroupGeometries(group: THREE.Object3D): void {
   group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.geometry) {
+    if (obj instanceof THREE.Mesh && obj.geometry && !obj.userData?.sharedGeometry) {
       obj.geometry.dispose();
     }
   });

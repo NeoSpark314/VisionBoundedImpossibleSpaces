@@ -11,6 +11,7 @@ import {
   DESKTOP_ROOM_PRESETS,
   fitPlayAreaFromPolygon,
   fitPlayAreaFromPreset,
+  fitPlayAreaManualGrid,
 } from "./core/playArea.js";
 import {
   DEFAULT_TILE_SIZE,
@@ -30,6 +31,7 @@ import { PhysicsWorld } from "./physics/physicsWorld.js";
 import { ElevatorRig } from "./scenes/elevatorRig.js";
 import { LobbyScene } from "./scenes/lobbyScene.js";
 import { PauseMenu, type PauseMenuCallbacks } from "./scenes/pauseMenu.js";
+import { DesktopHud, mountCornerControls, type CornerControlsHandle } from "./ui/bootOverlay.js";
 import { DebugMinimap } from "./ui/debugMinimap.js";
 import { DungeonDirector } from "./world/dungeonDirector.js";
 import type { DecorationOverrides } from "./world/nodeMetadata.js";
@@ -55,7 +57,7 @@ async function bootstrap(): Promise<void> {
   const sound = new SoundEngine();
   const mats = new MaterialLibrary();
   const assets = new AssetRegistry();
-  const lighting = new LightingRig(scene);
+  const lighting = new LightingRig(scene, renderer);
 
   const desktopInput = new DesktopInput(camera, renderer.domElement);
   scene.add(desktopInput.playerRig);
@@ -64,6 +66,7 @@ async function bootstrap(): Promise<void> {
   const lantern = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, DEFAULT_TILE_SIZE);
   lantern.setHapticCallback((strength) => xrInput.pulseLeftHaptic(strength));
   scene.add(lantern.group);
+  scene.add(lantern.handLagGroup);
 
   const reconciler = new TileReconciler(physics, mats, assets);
   scene.add(reconciler.root);
@@ -83,26 +86,33 @@ async function bootstrap(): Promise<void> {
 
   const minimap = new DebugMinimap();
   hudOverlay.appendChild(minimap.element);
-  const hudBar = document.createElement("div");
-  hudBar.className = "hud-bar";
-  hudBar.style.display = "none";
-  hudOverlay.appendChild(hudBar);
-  const crosshair = document.createElement("div");
-  crosshair.className = "hud-crosshair";
-  crosshair.style.display = "none";
-  hudOverlay.appendChild(crosshair);
+  const desktopHud = new DesktopHud(hudOverlay);
 
   // --- Persistent Debug / Sandbox Config + Mutable Game State ---
   const debug = loadDebugConfig();
   let phase: GamePhase = "lobby";
   let tileSize = DEFAULT_TILE_SIZE;
   let presetIndex = 1; // 3.2 x 3.2 m Living Room default for Desktop
+  let manualGrid: { width: number; height: number } | null = null;
   let xrPolygon: [number, number][] | null = null;
+  let needsVrMenuAlign = false;
   let worldSeed = 42;
   let director!: DungeonDirector;
   let elevatorStepTimer = 0;
   let elevatorAutoArmed = false;
-  let isDesktopActive = false;
+  let lastOnElevatorTile = false;
+  let lobbyStatusNotice = "";
+  let cornerControls: CornerControlsHandle | null = null;
+  const isDesktopActive = true;
+
+  // Unlock Web Audio seamlessly on the first user gesture (no blocking boot modal needed)
+  const unlockOnce = (): void => {
+    sound.unlock();
+    window.removeEventListener("pointerdown", unlockOnce);
+    window.removeEventListener("keydown", unlockOnce);
+  };
+  window.addEventListener("pointerdown", unlockOnce, { passive: true });
+  window.addEventListener("keydown", unlockOnce, { passive: true });
 
   function decoOverrides(): DecorationOverrides {
     return {
@@ -112,6 +122,9 @@ async function bootstrap(): Promise<void> {
   }
 
   function computeFit(): PlayAreaFit {
+    if (manualGrid) {
+      return fitPlayAreaManualGrid(manualGrid.width, manualGrid.height, tileSize);
+    }
     if (xrPolygon && xrPolygon.length >= 3) {
       return fitPlayAreaFromPolygon(xrPolygon, tileSize);
     }
@@ -119,33 +132,59 @@ async function bootstrap(): Promise<void> {
   }
 
   function teleportToNode(targetNodeId: number): void {
-    const node = director.session.getNodes()[targetNodeId];
+    const nodes = director.session.getNodes();
+    const node = nodes[targetNodeId];
     if (!node) return;
     const pos = gridToWorld(node.tile, director.transform, 0);
     guard.reset(targetNodeId, director.transform.tileSize);
     reconciler.sync(director, targetNodeId, decoOverrides());
     if (!renderer.xr.isPresenting) {
-      desktopInput.setPositionXZ(pos.x, pos.z);
+      // Auto-orient Desktop view toward an open neighbor tile instead of facing a blank stone wall
+      const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
+      if (firstNbrId !== undefined && nodes[firstNbrId]) {
+        const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, director.transform, 0);
+        desktopInput.setPositionAndLookAt(pos.x, pos.z, nbrPos.x, nbrPos.z);
+      } else {
+        desktopInput.setPositionXZ(pos.x, pos.z);
+      }
     }
-    lantern.teleport(new THREE.Vector3(pos.x - 0.14, 1.18, pos.z - 0.16));
+    lantern.teleport(new THREE.Vector3(pos.x, 1.18, pos.z));
+    mats.setLanternFogPosition(lantern.getWorldPosition());
   }
 
-  function rebuildLobbyWorld(): void {
-    const fit = computeFit();
+  function rebuildLobbyWorld(notice = ""): void {
+    lobbyStatusNotice = notice;
+    let fit = computeFit();
     director = new DungeonDirector(fit, worldSeed);
+
+    // On Meta Quest stationary/passthrough sessions where WebXR reports no bounds or a tiny
+    // ~1.5 m circle (resulting in an unstartable 3x3 grid), automatically fall back to a
+    // playable 5x5 manual grid so the user can immediately tune W/D/Tile and descend!
+    if (fit.source === "xr_boundary" && director.capabilities.dominantSccSize === 0 && !manualGrid) {
+      manualGrid = { width: 5, height: 5 };
+      fit = computeFit();
+      director = new DungeonDirector(fit, worldSeed);
+      lobbyStatusNotice =
+        "XR bounds too small (stationary?) — using 5×5 manual grid. Use W/D ± or OS Recenter to fit room.";
+    }
+
     lantern.setTileSize(tileSize);
+    desktopInput.setTileSize(tileSize);
     reconciler.clear();
     elevator.stop();
     guard.reset(director.startNodeId, tileSize);
     lobby.root.visible = true;
+    lobby.menuPanel.mesh.visible = true;
     pauseMenu.setOpen(false, camera, director, debug, pauseCallbacks);
     elevatorStepTimer = 0;
     elevatorAutoArmed = false;
+    lastOnElevatorTile = false;
     phase = "lobby";
 
     const isAr = renderer.xr.isPresenting && xrInput.getIsArPassthrough();
     lighting.applyLobbyMode(isAr);
     sound.setDungeonAmbience(0);
+    cornerControls?.setLobbyControlsVisible(true);
 
     lobby.rebuild(director, mats, isAr, debug, {
       onAdjustTileSize: (delta) => {
@@ -153,9 +192,26 @@ async function bootstrap(): Promise<void> {
         tileSize = Math.round(Math.max(MIN_TILE_SIZE, Math.min(MAX_TILE_SIZE, tileSize + delta)) * 100) / 100;
         rebuildLobbyWorld();
       },
+      onAdjustGridSize: (dWidth, dHeight) => {
+        sound.playUiClick();
+        const nextW = Math.max(3, Math.min(10, director.transform.width + dWidth));
+        const nextH = Math.max(3, Math.min(10, director.transform.height + dHeight));
+        manualGrid = { width: nextW, height: nextH };
+        rebuildLobbyWorld();
+      },
       onCycleRoomPreset: () => {
         sound.playUiClick();
-        presetIndex = (presetIndex + 1) % DESKTOP_ROOM_PRESETS.length;
+        if (renderer.xr.isPresenting) {
+          // Toggle between detected XR bounds (if playable) and a fresh 5x5 manual grid
+          if (manualGrid && xrPolygon && xrPolygon.length >= 3) {
+            manualGrid = null;
+          } else {
+            manualGrid = { width: 5, height: 5 };
+          }
+        } else {
+          manualGrid = null;
+          presetIndex = (presetIndex + 1) % DESKTOP_ROOM_PRESETS.length;
+        }
         rebuildLobbyWorld();
       },
       onNewSeed: () => {
@@ -189,34 +245,59 @@ async function bootstrap(): Promise<void> {
         saveDebugConfig(debug);
         rebuildLobbyWorld();
       },
-    });
+    }, lobbyStatusNotice);
 
-    if (!renderer.xr.isPresenting) {
-      const elev = lobby.getElevatorWorldPosition();
+    if (renderer.xr.isPresenting) {
+      const pose = xrInput.getHeadPose();
+      if (pose.pos.y > 0.3) {
+        lobby.placeMenuFacingViewer(pose.pos, pose.forwardXZ);
+      } else {
+        needsVrMenuAlign = true;
+      }
+    } else {
+      // Spawn Desktop player in front of the menu looking straight at its front face
+      // (with the SW corner Brass Elevator Tile clearly visible on the floor to front-left)
       const panelPos = lobby.menuPanel.mesh.position;
-      const dirX = elev.x - panelPos.x;
-      const dirZ = elev.z - panelPos.z;
-      const len = Math.hypot(dirX, dirZ) || 1;
-      const spawnX = panelPos.x + (dirX / len) * Math.min(1.0, len * 0.72);
-      const spawnZ = panelPos.z + (dirZ / len) * Math.min(1.0, len * 0.72);
-      const dElev = Math.hypot(spawnX - elev.x, spawnZ - elev.z);
-      const finalX = dElev < tileSize * 0.6 ? 0 : spawnX;
-      const finalZ = dElev < tileSize * 0.6 ? 0 : spawnZ;
-      desktopInput.setPositionAndLookAt(finalX, finalZ, panelPos.x, panelPos.z);
+      const ox = director.transform.originOffsetX ?? 0;
+      const oz = director.transform.originOffsetZ ?? 0;
+      const halfRoomZ = Math.max(0.55, director.transform.height * tileSize * 0.5 - 0.25);
+      const spawnZ = Math.max(panelPos.z + 0.95, oz + Math.min(0.65, halfRoomZ * 0.55));
+      desktopInput.setPositionAndLookAt(ox, spawnZ, panelPos.x, panelPos.z);
     }
   }
 
   function beginDescent(skipAnimation: boolean): void {
     if (director.capabilities.dominantSccSize === 0) return;
-    lobby.root.visible = false;
+    // In real room-scale VR, prevent launching the elevator while standing across the room
+    // (which would drop the player into instant blackout outside startNodeId's V_box).
+    if (renderer.xr.isPresenting && !lastOnElevatorTile && !skipAnimation) {
+      rebuildLobbyWorld("Step onto the Brass Elevator Tile first to descend!");
+      return;
+    }
+    // Keep lobby visible briefly at the start of animated descent while the stone shaft rises
+    // around the player from floor level (hidden automatically once shaft encloses eye level).
+    if (skipAnimation) {
+      lobby.root.visible = false;
+    } else {
+      lobby.menuPanel.mesh.visible = false;
+    }
+    cornerControls?.setLobbyControlsVisible(false);
     pauseMenu.setOpen(false, camera, director, debug, pauseCallbacks);
 
     const elevPos = gridToWorld(director.startTile, director.transform, 0);
     if (!renderer.xr.isPresenting) {
-      desktopInput.setPositionXZ(elevPos.x, elevPos.z);
+      const nodes = director.session.getNodes();
+      const firstNbrId = director.session.getNeighbors(director.startNodeId)[0];
+      if (firstNbrId !== undefined && nodes[firstNbrId]) {
+        const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, director.transform, 0);
+        desktopInput.setPositionAndLookAt(elevPos.x, elevPos.z, nbrPos.x, nbrPos.z);
+      } else {
+        desktopInput.setPositionXZ(elevPos.x, elevPos.z);
+      }
       desktopInput.requestPointerLock(renderer.domElement);
     }
-    lantern.teleport(new THREE.Vector3(elevPos.x - 0.16, 1.15, elevPos.z - 0.2));
+    lantern.teleport(new THREE.Vector3(elevPos.x, 1.15, elevPos.z));
+    mats.setLanternFogPosition(lantern.getWorldPosition());
 
     guard.reset(director.startNodeId, director.transform.tileSize);
     reconciler.sync(director, director.startNodeId, decoOverrides());
@@ -230,7 +311,7 @@ async function bootstrap(): Promise<void> {
     phase = "descending";
     reconciler.root.visible = false;
     elevator.start(elevPos, director.transform.tileSize, director.transform.ceilingHeight, mats);
-    sound.playElevatorDescent(3.0);
+    sound.playElevatorDescent(elevator.duration);
   }
 
   function finishDescent(): void {
@@ -352,78 +433,56 @@ async function bootstrap(): Promise<void> {
         lighting.applyDungeonMode(director.transform.tileSize, debug.inspectorLight);
         if (pauseMenu.isOpen()) pauseMenu.refresh(director, debug, pauseCallbacks);
       }
+    },
+    () => {
+      // Pressing Esc exits Pointer Lock in browsers -> open Pause Menu seamlessly
+      if (phase === "dungeon" && !pauseMenu.isOpen() && !renderer.xr.isPresenting) {
+        togglePause(true);
+      }
     }
   );
   xrInput.setPauseCallback(() => togglePause());
-
-  // --- Thin HTML Boot Overlay ---
-  const hasAr = Boolean(navigator.xr && (await navigator.xr.isSessionSupported("immersive-ar").catch(() => false)));
-  const hasVr = Boolean(navigator.xr && (await navigator.xr.isSessionSupported("immersive-vr").catch(() => false)));
-  const xrLabel = hasAr
-    ? "Enter VR (Passthrough AR)"
-    : hasVr
-      ? "Enter VR Headset"
-      : "Enter VR (No WebXR Headset Detected)";
-
-  bootOverlay.innerHTML = `
-    <div class="boot-card">
-      <h1>Impossible Descent</h1>
-      <p>
-        Explore an infinite, solid subterranean labyrinth inside your physical tracking boundary
-        using a unit-radius lantern (<span style="font-family:monospace">r = 1</span>).
-        Calibrate your tile size in the lobby, step onto the brass Elevator Tile, and descend.
-      </p>
-      <div class="boot-actions">
-        <button class="boot-btn boot-btn-primary" id="btn-enter-vr" ${hasAr || hasVr ? "" : "disabled"}>${xrLabel}</button>
-        <button class="boot-btn" id="btn-desktop">Play on Desktop (WASD + Mouse)</button>
-        <button class="boot-btn" id="btn-desktop-debug">Quick Debug Launch (Skip Lobby &amp; Elevator)</button>
-      </div>
-      <div class="boot-meta">
-        <span>WASD walk · Q/E lantern · L inspector light · G map · M menu · ?debug=1</span>
-        <a href="../">← Paper &amp; 2D Explorer</a>
-      </div>
-    </div>
-  `;
-
-  bootOverlay.querySelector("#btn-desktop")?.addEventListener("click", () => {
-    sound.unlock();
-    isDesktopActive = true;
-    bootOverlay.style.display = "none";
-    hudBar.style.display = "block";
-    rebuildLobbyWorld();
-    if (debug.debugMode && debug.skipElevator) beginDescent(true);
-  });
-
-  bootOverlay.querySelector("#btn-desktop-debug")?.addEventListener("click", () => {
-    sound.unlock();
-    debug.debugMode = true;
-    saveDebugConfig(debug);
-    isDesktopActive = true;
-    bootOverlay.style.display = "none";
-    hudBar.style.display = "block";
-    minimap.setVisible(true);
-    rebuildLobbyWorld();
-    beginDescent(true);
-  });
-
-  bootOverlay.querySelector("#btn-enter-vr")?.addEventListener("click", async () => {
-    sound.unlock();
-    try {
-      const res = await xrInput.startSession(true);
-      xrPolygon = res.polygon;
-      bootOverlay.style.display = "none";
-      hudBar.style.display = "none";
-      minimap.setVisible(false);
-      rebuildLobbyWorld();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`Could not start WebXR session: ${msg}`);
+  xrInput.setRecenterCallback(() => {
+    if (phase === "lobby") {
+      // Re-read XR bounds (if available) and snap Lobby menu cleanly in front of viewer after Quest recenter
+      xrPolygon = xrInput.readBoundaryPolygon();
+      needsVrMenuAlign = true;
     }
+  });
+
+  // --- Non-blocking Corner Controls (Bottom-right Enter VR when WebXR detected + Top-left back link) ---
+  cornerControls = await mountCornerControls(bootOverlay, {
+    onEnterVr: async () => {
+      sound.unlock();
+      try {
+        const res = await xrInput.startSession(true);
+        // Reset Desktop playerRig offset so WebXR tracking aligns 1:1 with the physical room origin
+        desktopInput.resetForXr();
+        xrPolygon = res.polygon;
+        // If Quest reported no boundary polygon at all (e.g. Passthrough / local-floor), start with a playable 5x5 manual grid
+        manualGrid = xrPolygon && xrPolygon.length >= 3 ? null : { width: 5, height: 5 };
+        needsVrMenuAlign = true;
+        cornerControls?.setInXr(true);
+        desktopHud.setVisible(false);
+        minimap.setVisible(false);
+        rebuildLobbyWorld(
+          manualGrid
+            ? "No XR room bounds detected — using 5×5 manual grid (OS Recenter aligns, W/D ± resizes)."
+            : ""
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        alert(`Could not start WebXR session: ${msg}`);
+      }
+    },
   });
 
   renderer.xr.addEventListener("sessionend", () => {
     xrPolygon = null;
-    bootOverlay.style.display = "flex";
+    manualGrid = null;
+    needsVrMenuAlign = false;
+    cornerControls?.setInXr(false);
+    desktopHud.setVisible(true);
     rebuildLobbyWorld();
   });
 
@@ -433,7 +492,12 @@ async function bootstrap(): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  // Start immediately playable inside the 3D Lobby (or skip straight into dungeon if ?debug=1&skip=1)
+  desktopHud.setVisible(true);
   rebuildLobbyWorld();
+  if (debug.debugMode && debug.skipElevator) {
+    beginDescent(true);
+  }
 
   // --- Main Render + Physics Loop ---
   let prevTime = performance.now();
@@ -457,13 +521,33 @@ async function bootstrap(): Promise<void> {
       desktopInput.requestPointerLock(renderer.domElement);
     }
 
-    lantern.updateTarget(input.lanternTargetPos, dt);
+    lantern.updateTarget(input.lanternTargetPos, dt, phase === "lobby");
     physics.step(dt);
-    lantern.syncVisual();
+    lantern.syncVisual(phase !== "lobby");
+    const lanternPos = lantern.getWorldPosition();
+    if (phase === "dungeon") {
+      // Clamp fog center within 0.54 * tileSize of activeNodeId's center so even off-path
+      // arm stretching can never reveal an unmounted tile edge outside V_box.
+      const activeNode = director.session.getNodes()[guard.getActiveNodeId()];
+      if (activeNode) {
+        const anchor = gridToWorld(activeNode.tile, director.transform, 0);
+        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
+      } else {
+        mats.setLanternFogPosition(lanternPos);
+      }
+    } else {
+      mats.setLanternFogPosition(lanternPos);
+    }
 
     if (phase === "lobby") {
+      if (inXr && needsVrMenuAlign && input.headPos.y > 0.3) {
+        const pose = xrInput.getHeadPose();
+        lobby.placeMenuFacingViewer(pose.pos, pose.forwardXZ);
+        needsVrMenuAlign = false;
+      }
       lobby.menuPanel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
-      const { onElevatorTile } = lobby.update(dt, input.headPos);
+      const { onElevatorTile } = lobby.update(dt, input.headPos, inXr);
+      lastOnElevatorTile = onElevatorTile;
       if (!onElevatorTile) {
         elevatorAutoArmed = true;
         elevatorStepTimer = 0;
@@ -475,28 +559,39 @@ async function bootstrap(): Promise<void> {
         }
       }
       if (!inXr) {
-        hudBar.textContent =
+        desktopHud.setCrosshairVisible(false);
+        desktopHud.setText(
           elevatorStepTimer > 0.1
             ? `Standing on Elevator Tile — descending in ${(1.5 - elevatorStepTimer).toFixed(1)}s...`
-            : `LOBBY · Click 3D panel buttons or walk onto Brass Elevator Tile (WASD / Right-Drag look)`;
+            : `LOBBY · Click 3D panel buttons or walk onto Brass Elevator Tile (WASD / Right-Drag look)`
+        );
       }
     } else if (phase === "descending") {
-      const { progress, finished } = elevator.update(dt);
-      lighting.applyDescentBlend(progress, director.transform.tileSize, inXr && xrInput.getIsArPassthrough());
-      if (progress > 0.72) reconciler.root.visible = true;
-      if (finished) finishDescent();
-      if (!inXr) hudBar.textContent = `DESCENDING INTO DUNGEON (${Math.round(progress * 100)}%)...`;
+      const res = elevator.update(dt);
+      if (res.shaftEnclosed) lobby.root.visible = false;
+      if (res.revealDungeon) reconciler.root.visible = true;
+      lighting.applyDescentBlend(
+        res.progress,
+        director.transform.tileSize,
+        inXr && xrInput.getIsArPassthrough(),
+        res.skylightFactor
+      );
+      if (res.finished) finishDescent();
+      if (!inXr) {
+        desktopHud.setCrosshairVisible(false);
+        desktopHud.setText(`DESCENDING INTO DUNGEON (${Math.round(res.progress * 100)}%)...`);
+      }
     } else if (phase === "dungeon") {
       if (pauseOpen) {
         pauseMenu.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
       }
-      const res = guard.update(director, input.headPos, lantern.getWorldPosition(), dt);
+      const res = guard.update(director, input.headPos, lanternPos, dt);
       if (res.activeNodeChanged) {
         reconciler.sync(director, res.activeNodeId, decoOverrides());
       }
       if (!inXr) {
         minimap.render(director, res.activeNodeId, res.lanternOffPath, res.headOutOfBounds);
-        crosshair.style.display = desktopInput.isPointerLocked() && !pauseOpen ? "block" : "none";
+        desktopHud.setCrosshairVisible(desktopInput.isPointerLocked() && !pauseOpen);
         const warn = res.headOutOfBounds
           ? " | HEAD IN WALL — STEP BACK"
           : res.lanternOffPath
@@ -505,7 +600,9 @@ async function bootstrap(): Promise<void> {
         const dbgTag = debug.debugMode
           ? ` · ${BIOME_LABELS[debug.biomeOverride]}${debug.inspectorLight ? " [LIGHT]" : ""}`
           : "";
-        hudBar.textContent = `DUNGEON · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()}${dbgTag} · Q/E lantern · L light · G map · M menu${warn}`;
+        desktopHud.setText(
+          `DUNGEON · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()}${dbgTag} · Q/E lantern · L light · G map · M menu${warn}`
+        );
       }
     }
 

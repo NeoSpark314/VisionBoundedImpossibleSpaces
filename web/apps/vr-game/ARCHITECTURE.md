@@ -18,9 +18,9 @@ This document defines the module boundaries, coordinate conventions, and extensi
 - **Engine Grid Coordinates `(gx, gy)`**: integers with `0 <= gx < width`, `0 <= gy < height`.
 - **Three.js / WebXR World Coordinates `(x, y, z)`** (right-handed, Y-up, meters):
   - Tile `(gx, gy)` center sits at:
-    - `x = (gx - (width - 1) / 2) * tileSize`
+    - `x = originOffsetX + (gx - (width - 1) / 2) * tileSize`
     - `y = 0` (floor plane)
-    - `z = -((gy - (height - 1) / 2) * tileSize)` (so Grid North `+gy` maps to World `-Z`, standard forward in Three.js/WebXR).
+    - `z = originOffsetZ - ((gy - (height - 1) / 2) * tileSize)` (so Grid North `+gy` maps to World `-Z`, standard forward in Three.js/WebXR, centered on the real tracking polygon center `(originOffsetX, originOffsetZ)`).
   - Grid walls map directly: `N -> -Z`, `S -> +Z`, `E -> +X`, `W -> -X`.
   - Default `tileSize = 0.50 m` (configurable `0.45 m .. 1.00 m` in the passthrough lobby).
   - Ceiling height defaults to `2.35 m`.
@@ -45,12 +45,14 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/graphics/tileBuilder.ts` | Watertight modular tile assembler: shared perimeter corner pilasters (never blocking interior room corners), wall kits, floor/grate pits, ceiling rafters/shafts/vaults, and doorway arch lintels. |
 | `src/graphics/lighting.ts` | Warm left-hand `PointLight` + `tileSize`-coupled $r = 1$ darkness fog falloff. |
 | `src/physics/physicsWorld.ts` | Rapier3D WASM world, static wall/floor collider registry, dynamic bodies, and contact-impulse callbacks. |
-| `src/physics/lanternRig.ts` | Spring-damped dynamic rigid-body lantern tracking the left hand; collides solidly with stone walls and emits impact impulses for clank audio + haptics. |
+| `src/physics/lanternRig.ts` | Rapier3D spherical pendulum-joint lantern (`gripBody` bail hook + full-gravity dynamic lantern body); swings organically with inertia, tilts/clanks on wall & floor contact, and keeps its flame upright. |
 | `src/audio/soundEngine.ts` | Procedural Web Audio synthesizer (velocity-scaled metallic clank, elevator descent rumble/chime, subtle stone ambience, UI clicks). |
-| `src/ui/spatialPanel.ts` | Unified 3D Canvas UI quad intersected identically by VR controller rays and Desktop mouse rays. |
+| `src/ui/bootOverlay.ts` | Non-blocking corner controls (bottom-right Enter VR button when WebXR is detected + top-left Explorer link) and memoized Desktop-only HUD bar & crosshair. |
+| `src/ui/spatialPanel.ts` | Unified 3D Canvas UI quad intersected identically by VR controller rays and Desktop mouse rays (with `layoutButtonRows`). |
+| `src/preview/tileStudio.ts` | Dev-only 4-panel Tile Preview Studio (`preview.html`): semi-open orthographic cutaways, grazing lantern close-up, normal-map inspector, z-fight jitter, and PNG export (excluded from prod game bundle). |
 | `src/scenes/lobbyScene.ts` | Passthrough main menu (`immersive-ar` / fallback grid room): live tiled floor preview, `tileSize`, Debug Mode drawer, and Brass Elevator Tile. |
 | `src/scenes/pauseMenu.ts` | Floating 3D Pause & Debug Sandbox menu (`SpatialPanel`): Biome Override, Kit Showcase, Inspector Light, Jump +10 / Next Room / Spur / Final, Replay Lift. |
-| `src/scenes/elevatorRig.ts` | Physical elevator cage descent animation cleanly transitioning passthrough lobby $\to$ dark stone start chamber. |
+| `src/scenes/elevatorRig.ts` | Seamless 5.4 s physical shaft descent: gates close, 7.8 m masonry shaft rises slowly from floor level with receding top skylight, transitions to lantern-only deep shaft, and lifts off above the vaulted Start Chamber ceiling. |
 | `src/input/` | Unified input controller (`desktopInput.ts` WASD + mouse + lantern reach + optional `G` god-view debug overlay; `xrInput.ts` WebXR controllers + haptics + bounds). |
 
 ---
@@ -68,4 +70,22 @@ Every wall kit in `src/graphics/wallKits.ts` obeys four watertight geometric inv
 3. **Add levers, keys, barred gates, or throwable objects:**
    - Attach state to `DungeonDirector.getNodeState(virtualNodeId)`.
    - Implement `IInteractable` (collider + `onActivate` / `onGrab`).
-   - To bar a passage, add a blocked edge `(u, v)` in `DungeonDirector.isEdgeBlocked(u, v)` — `ProgressionGuard` automatically prevents advancing across barred edges until unlocked!
+   - To bar a passage, add a blocked edge `(u, v)` in `DungeonDirector.isEdgeBlocked(u, v)` — `ProgressionGuard` and `slideDesktopPosition` automatically enforce barred edges in lockstep until unlocked!
+
+---
+
+## 5. Codebase Robustness & Engineering Invariants
+
+Follow these rules when extending `vr-game/` so the codebase stays principled, fast on standalone VR hardware (Quest), and free of fragile workarounds:
+
+1. **Mathematically pop-free $r = 1$ visibility:** Keep `FOG_FAR_RATIO < 1.5 - (1 - SEAM_HYSTERESIS) - 0.04` (`0.90 < 0.93`) and clamp the horizontal XZ fog center within `0.54 * tileSize` of `activeNodeId`'s tile center. Never decouple fog radius from `tileSize` or reintroduce 3D camera Z-depth fog (which hides floors/ceilings at `50 cm` tiles).
+2. **Explicit `fog: false` on every UI & diegetic guide:** Three.js `MeshBasicMaterial` and `LineBasicMaterial` default to `fog: true`. Any floating menu, laser pointer, return beacon, tether, or blackout sphere MUST set `fog: false` (verified by `test/playtest.test.ts`).
+3. **Universal fog & world-metric UVs on all architectural meshes:**
+   - All procedural box geometry MUST use `applyBoxWorldUvs(...)` (`1.0 m × 1.0 m` metric mapping, no stretched faces).
+   - Any imported `.glb` or custom mesh added to the dungeon MUST be passed through `mats.applyDungeonFog(root)` so it obeys the exact same $r = 1$ horizontal lantern cutoff.
+4. **AR-to-VR opacity without hacks:** In WebXR `immersive-ar` (`alpha-blend`), Three.js's `WebGLBackground` forces `clearAlpha = 0` every frame. Use `LightingRig.dungeonBackdrop` (a 12-triangle inverted cube rendered *after* opaque dungeon walls with `depthTest: true, depthWrite: false` for hardware early-Z culling) rather than fighting clear-color state.
+5. **Distance-locked comfort blackout (no laggy binary timers):** Head-near-wall blackout must stay tied directly to physical wall clearance (`HEAD_FADE_START = 0.11 m` → `HEAD_FADE_FULL = 0.06 m`, strictly greater than `camera.near = 0.05 m`) so players hit 100% black before eyes can clip stone.
+6. **Zero per-frame `O(|V|)` scans & strict GPU resource hygiene:**
+   - Keep `SpaceSession.getVisibleWorld()` and incremental verification `O(1)` per frame/step, cached by `(activeNodeId, graphVersion)` in `DungeonDirector`.
+   - Never dispose shared template geometries (`userData.sharedGeometry = true` on `AssetRegistry` overrides), reuse materials across lobby rebuilds, and memoize DOM updates (`DebugMinimap`, `DesktopHud`).
+7. **Single source of truth for gameplay state & UI layout:** Drive barred gates, Rapier colliders, VR progression, and Desktop wall-sliding from `DungeonDirector` state; use `layoutButtonRows(...)` in `src/ui/spatialPanel.ts` when authoring new 3D menus instead of hand-coding normalized coordinates.

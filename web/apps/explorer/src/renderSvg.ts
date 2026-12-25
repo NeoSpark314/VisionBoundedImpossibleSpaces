@@ -185,6 +185,8 @@ export function renderGodViewSvg(
     showOverlap?: boolean;
     editObstacles?: boolean;
     svgIdPrefix?: string;
+    /** Optional explicit comparison node (e.g. previous node when exploring off-backbone spurs/rooms). */
+    compareNodeId?: number | null;
   } = {}
 ): string {
   const { width, height, blocked } = session.playArea;
@@ -195,8 +197,13 @@ export function renderGodViewSvg(
   const prefix = options.svgIdPrefix ?? "gv";
 
   const timeline = session.getTimeline();
-  const nextNodeId =
-    options.showOverlap && timelineIdx + 1 < timeline.length ? timeline[timelineIdx + 1]! : null;
+  const nextNodeId = !options.showOverlap
+    ? null
+    : options.compareNodeId !== undefined
+      ? options.compareNodeId
+      : timelineIdx + 1 < timeline.length
+        ? timeline[timelineIdx + 1]!
+        : null;
   const snap = session.getPhysicalSnapshot(playerNodeId, nextNodeId, timelineIdx);
 
   const blockedSet = new Set(blocked.map(tileKey));

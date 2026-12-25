@@ -111,7 +111,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
           This project develops a three-paper mathematical theory at <span class="mono">r = 1</span>,
           machine-verifies the structural theorems in pure Lean&nbsp;4 with zero <span class="mono">sorry</span>s,
           and ships a conformance-tested TypeScript engine powering both the interactive 2D explorer
-          and the upcoming WebXR VR application.
+          and the playable <a href="${PROJECT_LINKS.game}">WebXR VR application</a>.
         </p>
       </section>
 
@@ -210,7 +210,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
             <tr>
               <td><strong>TS Engine &amp; Apps</strong></td>
               <td class="mono">web/packages/engine/</td>
-              <td>Dynamic solver for arbitrary <span class="mono">N×M</span> or obstacle-masked play areas; powers Explorer &amp; future VR Game.</td>
+              <td>Dynamic solver for arbitrary <span class="mono">N×M</span> or obstacle-masked play areas; powers the 2D Explorer and WebXR VR Game.</td>
             </tr>
           </tbody>
         </table>

@@ -12,6 +12,73 @@ export interface PanelButtonSpec {
   readonly onClick: () => void;
 }
 
+export interface PanelButtonRowItem {
+  readonly id: string;
+  readonly label: string;
+  /** Relative horizontal flex weight inside the row (defaults to 1). */
+  readonly weight?: number;
+  readonly primary?: boolean;
+  readonly disabled?: boolean;
+  readonly onClick: () => void;
+}
+
+export interface PanelButtonRowSpec {
+  readonly height?: number;
+  readonly items: readonly PanelButtonRowItem[];
+}
+
+/**
+ * Clean declarative row-grid helper for `SpatialPanel` buttons so new menus (settings,
+ * inventory, puzzle hints, run summaries) never hand-calculate normalized `(x, y, w, h)` floats.
+ */
+export function layoutButtonRows(
+  rows: readonly PanelButtonRowSpec[],
+  opts: { top?: number; bottom?: number; marginX?: number; gapX?: number; gapY?: number } = {}
+): PanelButtonSpec[] {
+  const top = opts.top ?? 0.44;
+  const bottom = opts.bottom ?? 0.94;
+  const marginX = opts.marginX ?? 0.045;
+  const gapX = opts.gapX ?? 0.018;
+  const gapY = opts.gapY ?? 0.02;
+  const usableW = 1 - 2 * marginX;
+  const nRows = rows.length;
+  if (nRows === 0) return [];
+
+  const totalGapY = gapY * Math.max(0, nRows - 1);
+  const availH = Math.max(0.05, bottom - top - totalGapY);
+  const weightSumY = rows.reduce((acc, r) => acc + (r.height ?? 1), 0);
+
+  const out: PanelButtonSpec[] = [];
+  let curY = top;
+  for (const row of rows) {
+    const rh = ((row.height ?? 1) / weightSumY) * availH;
+    const nCols = row.items.length;
+    if (nCols > 0) {
+      const totalGapX = gapX * Math.max(0, nCols - 1);
+      const availW = Math.max(0.05, usableW - totalGapX);
+      const weightSumX = row.items.reduce((acc, it) => acc + (it.weight ?? 1), 0);
+      let curX = marginX;
+      for (const item of row.items) {
+        const bw = ((item.weight ?? 1) / weightSumX) * availW;
+        out.push({
+          id: item.id,
+          label: item.label,
+          x: curX,
+          y: curY,
+          w: bw,
+          h: rh,
+          primary: item.primary,
+          disabled: item.disabled,
+          onClick: item.onClick,
+        });
+        curX += bw + gapX;
+      }
+    }
+    curY += rh + gapY;
+  }
+  return out;
+}
+
 export interface PanelRenderContent {
   readonly title: string;
   readonly subtitle?: string;
@@ -35,7 +102,7 @@ export class SpatialPanel {
   private readonly cw = 768;
   private readonly ch = 560;
 
-  constructor(widthMeters = 0.88, heightMeters = 0.64) {
+  constructor(widthMeters = 0.88, heightMeters = 0.64, alwaysOnTop = false) {
     this.canvas = document.createElement("canvas");
     this.canvas.width = this.cw;
     this.canvas.height = this.ch;
@@ -50,12 +117,35 @@ export class SpatialPanel {
     const geo = new THREE.PlaneGeometry(widthMeters, heightMeters);
     const mat = new THREE.MeshBasicMaterial({
       map: this.texture,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       transparent: true,
       opacity: 0.96,
+      fog: false,
+      depthTest: !alwaysOnTop,
+      depthWrite: !alwaysOnTop,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = "spatial_ui_panel";
+    if (alwaysOnTop) {
+      this.mesh.renderOrder = 990;
+    }
+
+    // Solid dark slate backing plate so walking behind a panel in VR never shows mirrored backwards text
+    const backGeo = new THREE.PlaneGeometry(widthMeters, heightMeters);
+    backGeo.rotateY(Math.PI);
+    const backMat = new THREE.MeshBasicMaterial({
+      color: 0x121417,
+      side: THREE.FrontSide,
+      transparent: true,
+      opacity: 0.92,
+      fog: false,
+      depthTest: !alwaysOnTop,
+      depthWrite: !alwaysOnTop,
+    });
+    const backMesh = new THREE.Mesh(backGeo, backMat);
+    backMesh.position.z = -0.004;
+    if (alwaysOnTop) backMesh.renderOrder = 989;
+    this.mesh.add(backMesh);
   }
 
   setContent(content: PanelRenderContent): void {
@@ -169,7 +259,7 @@ export class SpatialPanel {
       ctx.font = `${btn.primary ? "600" : "500"} 21px Inter, system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(btn.label, bx + bw / 2, by + bh / 2);
+      ctx.fillText(btn.label, bx + bw / 2, by + bh / 2, Math.max(20, bw - 14));
     }
 
     this.texture.needsUpdate = true;

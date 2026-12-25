@@ -8,6 +8,7 @@ Targets:
   python build.py lean       # verify Lean 4 proofs via lake build
   python build.py test       # run Python core/metrics self-tests and repo sync checks
   python build.py check      # run Lean/LaTeX sync and log hygiene checks
+  python build.py web        # typecheck, test, and build the web/ workspace (engine, explorer, vr-game)
   python build.py clean      # remove LaTeX auxiliary files and out/
 """
 
@@ -94,6 +95,13 @@ def build_check() -> None:
     run_step([sys.executable, "-m", "src.check_repo"], label="Running repository sync & hygiene checks")
 
 
+def build_web() -> None:
+    npm = find_tool("npm", [Path("C:/Program Files/nodejs")])
+    run_step([npm, "--prefix", "web", "run", "typecheck"], label="Typechecking web workspace")
+    run_step([npm, "--prefix", "web", "test"], label="Running web test suites")
+    run_step([npm, "--prefix", "web", "run", "build"], label="Building web apps (explorer + vr-game)")
+
+
 def build_test() -> None:
     run_step([sys.executable, "-m", "src.core.model"], label="Running core.model self-tests")
     run_step([sys.executable, "-m", "src.core.automaton"], label="Running core.automaton self-tests")
@@ -141,11 +149,13 @@ def main() -> None:
             build_test()
         elif t == "check":
             build_check()
+        elif t == "web":
+            build_web()
         elif t == "clean":
             clean()
         else:
             print(f"Unknown target: {t}")
-            print("Valid targets: all, figures, docs, lean, test, check, clean")
+            print("Valid targets: all, figures, export, docs, lean, test, check, web, clean")
             sys.exit(2)
     print("\nAll requested targets completed successfully.")
 

@@ -9,8 +9,10 @@ import {
   buildBoundedWindingPolicy,
   buildTiltedPolicy,
   checkFloorPlan,
+  checkFloorPlanLocal,
   checkWalk,
   computeBoundedSteering,
+  floorPlanAdjacency,
   makeRectMask,
   minRevisitGap,
   nontrivialSccs,
@@ -196,5 +198,56 @@ describe("SpaceSession high-level facade", () => {
     expect(tel.validBox).toBe(true);
     expect(tel.validOcc).toBe(true);
     expect(tel.maxAbsWinding).toBeLessThanOrEqual(6);
+  });
+
+  it("maintains exact parity between O(1) checkFloorPlanLocal, global checkFloorPlan, and O(1) getVisibleWorld", () => {
+    const s = new SpaceSession({
+      playArea: makeRectMask(6, 6),
+      maxWinding: 4,
+      straightness: 0.2,
+      revisitAvoidance: 16,
+      seed: 314,
+    });
+    const v0 = s.getGraphVersion();
+    expect(s.startInRoom({ width: 2, height: 2 })).toBe(true);
+    expect(s.getGraphVersion()).toBeGreaterThan(v0);
+
+    // Stream 60 steps with multiple rooms and spurs, verifying local verifier never admits an invalid graph
+    for (let k = 0; k < 4; k++) {
+      s.advanceFrontier(15);
+      s.requestPassThroughRoom({ width: 2, height: 2 });
+      s.attachDeadEndSpurs(3, 4, 2);
+    }
+    const fp = s.toFloorPlanGraph();
+    expect(checkFloorPlan(fp, "box").valid).toBe(true);
+    expect(checkFloorPlan(fp, "occ").valid).toBe(true);
+
+    // Spot-check getVisibleWorld across every node for structural consistency
+    const nodes = s.getNodes();
+    for (let nid = 0; nid < nodes.length; nid += 5) {
+      const vis = s.getVisibleWorld(nid);
+      expect(vis.playerNodeId).toBe(nid);
+      const selfCell = vis.cells.find((c) => c.virtualNodeId === nid);
+      expect(selfCell?.isFloor).toBe(true);
+    }
+
+    // Negative test: construct an invalid 3-step U-turn (violates C2) and confirm checkFloorPlanLocal rejects it
+    const badPos: Tile[] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
+    const badEdges: [number, number][] = [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+    ];
+    const badAdj = floorPlanAdjacency({ width: 5, height: 5, pos: badPos, edges: badEdges });
+    const badEdgeSet = new Set(badEdges.map(([a, b]) => `${Math.min(a, b)}:${Math.max(a, b)}`));
+    const localRes = checkFloorPlanLocal(5, 5, badPos, badAdj, badEdgeSet, [2, 3], "box");
+    const globalRes = checkFloorPlan({ width: 5, height: 5, pos: badPos, edges: badEdges }, "box");
+    expect(localRes.valid).toBe(false);
+    expect(globalRes.valid).toBe(false);
   });
 });

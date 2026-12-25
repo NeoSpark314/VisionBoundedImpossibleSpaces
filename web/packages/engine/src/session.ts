@@ -30,7 +30,12 @@ import type {
   VisibleWorld,
   WalkableMask,
 } from "./types.js";
-import { checkFloorPlan, floorPlanAdjacency, floorPlanVisibleSet, visibleComponent } from "./verifier.js";
+import {
+  checkFloorPlan,
+  checkFloorPlanLocal,
+  floorPlanVisibleSet,
+  visibleComponent,
+} from "./verifier.js";
 
 const CANDIDATE_ROOM_SIZES: readonly RoomSize[] = [
   { width: 2, height: 2 },
@@ -60,9 +65,12 @@ export class SpaceSession {
   private readonly maxWinding: number | null;
   private readonly revisitAvoidance: number;
   private readonly rng: () => number;
+  private readonly blockedSet: ReadonlySet<TileKey>;
 
   private nodes: VirtualNode[] = [];
+  private nodePositions: Tile[] = [];
   private edges: [number, number][] = [];
+  private edgeSet = new Set<string>();
   private adj: number[][] = [];
   private rooms: PlacedRoom[] = [];
   private backboneIds: number[] = [];
@@ -73,9 +81,11 @@ export class SpaceSession {
   private currentWinding = 0;
   private lastVisitStep = new Map<TileKey, number>();
   private finalized = false;
+  private graphVersion = 0;
 
   constructor(config: SessionConfig) {
     this.playArea = config.playArea;
+    this.blockedSet = new Set(config.playArea.blocked.map(tileKey));
     this.maxWinding = config.maxWinding === undefined ? 4 : config.maxWinding;
     const beta = config.straightness ?? 0.0;
     this.revisitAvoidance = Math.max(0, config.revisitAvoidance ?? 0.0);
@@ -190,12 +200,12 @@ export class SpaceSession {
   }
 
   /** Initialize a fresh corridor run (optionally starting inside a 1-exit rigid room). */
-  startCorridor(startRoom?: RoomSize): boolean {
+  startCorridor(startRoom?: RoomSize, preferOrigin = false): boolean {
     this.resetGraph();
     if (this.domScc.length === 0) return false;
 
     if (startRoom) {
-      const ok = this.startInRoom(startRoom);
+      const ok = this.startInRoom(startRoom, preferOrigin);
       if (ok) return true;
     }
 
@@ -206,13 +216,38 @@ export class SpaceSession {
       for (let i = 0; i < this.bwPolicy.prodStates.length; i++) {
         if (this.bwPolicy.prodStates[i]![1] === 0) zeroStates.push(i);
       }
-      const pool = zeroStates.length > 0 ? zeroStates : Array.from({ length: this.bwPolicy.prodStates.length }, (_, i) => i);
+      let pool = zeroStates.length > 0 ? zeroStates : Array.from({ length: this.bwPolicy.prodStates.length }, (_, i) => i);
+      if (preferOrigin) {
+        let minOriginDist = Infinity;
+        for (const pi of pool) {
+          const u = this.graph.states[this.bwPolicy.prodStates[pi]![0]]![0];
+          const d = u[0] + u[1];
+          if (d < minOriginDist) minOriginDist = d;
+        }
+        pool = pool.filter((pi) => {
+          const u = this.graph.states[this.bwPolicy!.prodStates[pi]![0]]![0];
+          return u[0] + u[1] === minOriginDist;
+        });
+      }
       const chosenProd = pool[Math.floor(this.rng() * pool.length)]!;
       this.currentProdIdx = chosenProd;
       stateIdx = this.bwPolicy.prodStates[chosenProd]![0];
       this.currentWinding = this.bwPolicy.prodStates[chosenProd]![1];
     } else {
-      stateIdx = this.domScc[Math.floor(this.rng() * this.domScc.length)]!;
+      let pool = this.domScc;
+      if (preferOrigin) {
+        let minOriginDist = Infinity;
+        for (const si of pool) {
+          const u = this.graph.states[si]![0];
+          const d = u[0] + u[1];
+          if (d < minOriginDist) minOriginDist = d;
+        }
+        pool = pool.filter((si) => {
+          const u = this.graph.states[si]![0];
+          return u[0] + u[1] === minOriginDist;
+        });
+      }
+      stateIdx = pool[Math.floor(this.rng() * pool.length)]!;
       this.currentProdIdx = null;
       this.currentWinding = 0;
     }
@@ -234,7 +269,7 @@ export class SpaceSession {
   }
 
   /** Start the session inside a valid 1-exit rigid start room. */
-  startInRoom(size: RoomSize = { width: 2, height: 2 }): boolean {
+  startInRoom(size: RoomSize = { width: 2, height: 2 }, preferOrigin = false): boolean {
     this.resetGraph();
     const ra = this.getRoomAnalysis(size.width, size.height, false);
     if (ra.oneExitStarts.length === 0) return false;
@@ -259,7 +294,22 @@ export class SpaceSession {
     const candidates = ra.oneExitStarts.filter((d) =>
       this.bwPolicy ? prodByBase.has(d.stateIdx) : domSet.has(d.stateIdx)
     );
-    const pool = candidates.length > 0 ? candidates : ra.oneExitStarts;
+    let pool = candidates.length > 0 ? candidates : ra.oneExitStarts;
+    if (preferOrigin) {
+      // Anchor start chamber at grid origin (0, 0) (or closest walkable corner if blocked)
+      let minOriginDist = Infinity;
+      for (const d of pool) {
+        const dist = d.origin[0] + d.origin[1];
+        if (dist < minOriginDist) minOriginDist = dist;
+      }
+      const originPool = pool.filter((d) => d.origin[0] + d.origin[1] === minOriginDist);
+      // Prefer doorways orthogonally adjacent to origin so the player starts literally on origin (0, 0)
+      const adjOriginPool = originPool.filter((d) => {
+        const doorTile = this.graph.states[d.stateIdx]![0];
+        return d1(d.origin, doorTile) === 1;
+      });
+      pool = adjOriginPool.length > 0 ? adjOriginPool : originPool;
+    }
     const chosen = pool[Math.floor(this.rng() * pool.length)]!;
 
     const [door, c1, c2] = this.graph.states[chosen.stateIdx]!;
@@ -283,8 +333,12 @@ export class SpaceSession {
     }
 
     const doorNodeId = rNodeByTile.get(tileKey(door))!;
-    // Start player on an interior/opposite room tile if available, walking to the doorway
-    const startTileNode = nodeIds.find((id) => id !== doorNodeId && d1(this.nodes[id]!.tile, door) === 1) ?? doorNodeId;
+    // When anchored to origin, start directly on the room's origin corner tile (e.g. (0, 0))
+    const originNodeId = rNodeByTile.get(tileKey(chosen.origin));
+    const startTileNode =
+      preferOrigin && originNodeId !== undefined && originNodeId !== doorNodeId && d1(chosen.origin, door) === 1
+        ? originNodeId
+        : (nodeIds.find((id) => id !== doorNodeId && d1(this.nodes[id]!.tile, door) === 1) ?? doorNodeId);
     const c1Vc: Tile = [c1[0] - door[0], c1[1] - door[1]];
     const c2Vc: Tile = [c2[0] - door[0], c2[1] - door[1]];
     const c1Id = this.addNode(c1, c1Vc, "corridor", null, 1);
@@ -479,8 +533,18 @@ export class SpaceSession {
       this.addEdge(doorOutNodeId, c1Id);
       this.addEdge(c1Id, c2Id);
 
-      // Verify exact realizability (protects against rare c3_in grazing a far room corner)
-      const check = checkFloorPlan(this.toFloorPlanGraph(), "box");
+      // Verify exact realizability in O(1) via incremental local verifier
+      const affected = [doorInNodeId];
+      for (let nid = snapshotLen; nid < this.nodes.length; nid++) affected.push(nid);
+      const check = checkFloorPlanLocal(
+        this.playArea.width,
+        this.playArea.height,
+        this.nodePositions,
+        this.adj,
+        this.edgeSet,
+        affected,
+        "box"
+      );
       if (!check.valid) {
         this.rollback(snapshotLen, snapshotEdges, snapshotRooms, snapshotBb, snapshotTl, snapshotWb, doorInNodeId);
         continue;
@@ -557,7 +621,17 @@ export class SpaceSession {
       const u1Id = this.addNode(u1, u1Vc, "spur", null, null);
       this.addEdge(id0, u1Id);
 
-      if (!checkFloorPlan(this.toFloorPlanGraph(), "box").valid) {
+      if (
+        !checkFloorPlanLocal(
+          this.playArea.width,
+          this.playArea.height,
+          this.nodePositions,
+          this.adj,
+          this.edgeSet,
+          [id0, u1Id],
+          "box"
+        ).valid
+      ) {
         this.rollbackSpur(snapNodes, snapEdges);
         continue;
       }
@@ -577,7 +651,17 @@ export class SpaceSession {
           const nxtVc: Tile = [tipNode.virtualCoord[0] + dx, tipNode.virtualCoord[1] + dy];
           const nxtId = this.addNode(nxt, nxtVc, "spur", null, null);
           this.addEdge(tipId, nxtId);
-          if (checkFloorPlan(this.toFloorPlanGraph(), "box").valid) {
+          if (
+            checkFloorPlanLocal(
+              this.playArea.width,
+              this.playArea.height,
+              this.nodePositions,
+              this.adj,
+              this.edgeSet,
+              [tipId, nxtId],
+              "box"
+            ).valid
+          ) {
             prevTile = tipNode.tile;
             tipId = nxtId;
             extended = true;
@@ -670,7 +754,19 @@ export class SpaceSession {
         }
       }
 
-      if (!checkFloorPlan(this.toFloorPlanGraph(), "box").valid) {
+      const affected = [doorNodeId];
+      for (let nid = snapN; nid < this.nodes.length; nid++) affected.push(nid);
+      if (
+        !checkFloorPlanLocal(
+          this.playArea.width,
+          this.playArea.height,
+          this.nodePositions,
+          this.adj,
+          this.edgeSet,
+          affected,
+          "box"
+        ).valid
+      ) {
         this.rollback(snapN, snapE, snapR, snapBb, snapTl, snapWb, doorNodeId);
         continue;
       }
@@ -717,40 +813,53 @@ export class SpaceSession {
     return this.adj[nodeId] ?? [];
   }
 
+  /** Monotonic version counter incremented whenever graph topology or node metadata changes. */
+  getGraphVersion(): number {
+    return this.graphVersion;
+  }
+
   toFloorPlanGraph(): FloorPlanGraph {
     return {
       width: this.playArea.width,
       height: this.playArea.height,
-      pos: this.nodes.map((n) => n.tile),
+      pos: this.nodePositions.slice(),
       edges: this.edges,
     };
   }
 
   /**
    * Primary 3D/VR & Player-View query: returns the exact solid world geometry
-   * inside the player's 3x3 lantern box around `playerNodeId`.
+   * inside the player's 3x3 lantern box around `playerNodeId` in O(1) time.
    */
   getVisibleWorld(playerNodeId: number): VisibleWorld {
-    const fp = this.toFloorPlanGraph();
-    const adj = floorPlanAdjacency(fp);
-    const vis = floorPlanVisibleSet(fp, adj, playerNodeId, "box");
-    const comp = visibleComponent(fp, adj, playerNodeId, vis);
-    const nodeByTile = new Map<TileKey, number>();
-    const edgeSet = new Set<string>();
-    for (const [a, b] of this.edges) {
-      edgeSet.add(`${Math.min(a, b)}:${Math.max(a, b)}`);
-    }
-    for (const nid of comp) {
-      nodeByTile.set(tileKey(this.nodes[nid]!.tile), nid);
-    }
-
-    const blockedSet = new Set(this.playArea.blocked.map(tileKey));
     const playerTile = this.nodes[playerNodeId]!.tile;
-    const cells: VisibleTileCell[] = [];
+    const [px, py] = playerTile;
 
+    // Local BFS inside Chebyshev radius 1 around playerTile using incremental `this.adj`
+    const seen = new Set<number>([playerNodeId]);
+    const comp: number[] = [playerNodeId];
+    for (let head = 0; head < comp.length; head++) {
+      const u = comp[head]!;
+      for (const v of this.adj[u]!) {
+        if (!seen.has(v)) {
+          const vt = this.nodePositions[v]!;
+          if (Math.abs(vt[0] - px) <= 1 && Math.abs(vt[1] - py) <= 1) {
+            seen.add(v);
+            comp.push(v);
+          }
+        }
+      }
+    }
+
+    const nodeByTile = new Map<TileKey, number>();
+    for (const nid of comp) {
+      nodeByTile.set(tileKey(this.nodePositions[nid]!), nid);
+    }
+
+    const cells: VisibleTileCell[] = [];
     for (let dy = 1; dy >= -1; dy--) {
       for (let dx = -1; dx <= 1; dx++) {
-        const t: Tile = [playerTile[0] + dx, playerTile[1] + dy];
+        const t: Tile = [px + dx, py + dy];
         if (!inGrid(this.playArea.width, this.playArea.height, t)) continue;
         const k = tileKey(t);
         const nid = nodeByTile.get(k) ?? null;
@@ -760,7 +869,7 @@ export class SpaceSession {
           if (nid === null) return false;
           const nbId = nodeByTile.get(`${nx},${ny}`);
           if (nbId === undefined) return false;
-          return edgeSet.has(`${Math.min(nid, nbId)}:${Math.max(nid, nbId)}`);
+          return this.edgeSet.has(`${Math.min(nid, nbId)}:${Math.max(nid, nbId)}`);
         };
 
         const walls: TileWalls = {
@@ -773,7 +882,7 @@ export class SpaceSession {
         cells.push({
           tile: t,
           isFloor: nid !== null,
-          isBlocked: blockedSet.has(k),
+          isBlocked: this.blockedSet.has(k),
           virtualNodeId: nid,
           kind: node ? node.kind : null,
           roomId: node ? node.roomId : null,
@@ -800,7 +909,7 @@ export class SpaceSession {
     timelineIdx?: number
   ): PhysicalGridSnapshot {
     const fp = this.toFloorPlanGraph();
-    const adj = floorPlanAdjacency(fp);
+    const adj = this.adj;
     const vis = floorPlanVisibleSet(fp, adj, playerNodeId, "box");
     const comp = visibleComponent(fp, adj, playerNodeId, vis);
     const playerTile = this.nodes[playerNodeId]!.tile;
@@ -907,7 +1016,7 @@ export class SpaceSession {
     }
 
     // Total wall flip events along timeline up to `end`
-    const adj = floorPlanAdjacency(fp);
+    const adj = this.adj;
     const lastState = new Map<TileKey, boolean>();
     let totalWallFlips = 0;
     for (let s = 0; s <= end && s < this.timeline.length; s++) {
@@ -1103,7 +1212,9 @@ export class SpaceSession {
 
   private resetGraph(): void {
     this.nodes = [];
+    this.nodePositions = [];
     this.edges = [];
+    this.edgeSet.clear();
     this.adj = [];
     this.rooms = [];
     this.backboneIds = [];
@@ -1114,6 +1225,7 @@ export class SpaceSession {
     this.currentWinding = 0;
     this.lastVisitStep.clear();
     this.finalized = false;
+    this.graphVersion++;
   }
 
   private addNode(
@@ -1125,25 +1237,33 @@ export class SpaceSession {
   ): number {
     const id = this.nodes.length;
     this.nodes.push({ id, tile, virtualCoord, kind, roomId, backboneIndex });
+    this.nodePositions.push(tile);
     this.adj.push([]);
+    this.graphVersion++;
     return id;
   }
 
   private addEdge(u: number, v: number): void {
-    if (this.adj[u]!.includes(v)) return;
+    const ek = `${Math.min(u, v)}:${Math.max(u, v)}`;
+    if (this.edgeSet.has(ek)) return;
+    this.edgeSet.add(ek);
     this.edges.push([u, v]);
     this.adj[u]!.push(v);
     this.adj[v]!.push(u);
+    this.graphVersion++;
   }
 
   private rollbackSpur(snapNodes: number, snapEdges: number): void {
     while (this.edges.length > snapEdges) {
       const [u, v] = this.edges.pop()!;
+      this.edgeSet.delete(`${Math.min(u, v)}:${Math.max(u, v)}`);
       this.adj[u] = this.adj[u]!.filter((x) => x !== v);
       this.adj[v] = this.adj[v]!.filter((x) => x !== u);
     }
     this.nodes.length = snapNodes;
+    this.nodePositions.length = snapNodes;
     this.adj.length = snapNodes;
+    this.graphVersion++;
   }
 
   private rollback(
@@ -1165,6 +1285,7 @@ export class SpaceSession {
       kind: "corridor",
       roomId: null,
     };
+    this.graphVersion++;
   }
 }
 

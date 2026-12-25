@@ -92,6 +92,8 @@ export function fitPlayAreaFromPolygon(
     source,
     mask: makeRectMask(cols, rows, blocked),
     tileSize,
+    originOffsetX: cx,
+    originOffsetZ: cz,
     polygonMeters: polyMeters,
   };
 }
@@ -121,4 +123,30 @@ export function fitPlayAreaFromPreset(preset: SimulatedRoomPreset, tileSize: num
     ];
   }
   return fitPlayAreaFromPolygon(poly, tileSize, preset.label, "desktop_preset", 0.04);
+}
+
+/**
+ * Build an explicit manual `cols x rows` rectangular grid centered at (0, 0).
+ * Ideal for Quest Passthrough calibration (align with real room via OS Recenter, then tune W/D/Tile).
+ */
+export function fitPlayAreaManualGrid(cols: number, rows: number, tileSize: number): PlayAreaFit {
+  const c = Math.max(3, Math.min(10, Math.round(cols)));
+  const r = Math.max(3, Math.min(10, Math.round(rows)));
+  const hw = (c * tileSize) / 2;
+  const hh = (r * tileSize) / 2;
+  const poly: [number, number][] = [
+    [-hw, hh],
+    [hw, hh],
+    [hw, -hh],
+    [-hw, -hh],
+  ];
+  return {
+    label: `Manual ${c}×${r} (${(c * tileSize).toFixed(1)} × ${(r * tileSize).toFixed(1)} m)`,
+    source: "manual_grid",
+    mask: makeRectMask(c, r, []),
+    tileSize,
+    originOffsetX: 0,
+    originOffsetZ: 0,
+    polygonMeters: poly,
+  };
 }

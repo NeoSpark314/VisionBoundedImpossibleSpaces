@@ -25,7 +25,15 @@ export class AssetRegistry {
   /** Return a fresh clone of a registered override, or null to fall back to procedural builder. */
   instantiateOverride(key: AssetKey): THREE.Object3D | null {
     const tpl = this.overrides.get(key);
-    return tpl ? tpl.clone(true) : null;
+    if (!tpl) return null;
+    const clone = tpl.clone(true);
+    // Mark cloned meshes so TileReconciler never disposes template geometries shared across tiles
+    clone.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.userData.sharedGeometry = true;
+      }
+    });
+    return clone;
   }
 
   /** Optional lazy GLTF loader hook (avoids bundling GLTFLoader until actually called). */

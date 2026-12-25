@@ -41,6 +41,10 @@ function hashInt(seed: number, id: number, salt: number): number {
 export function toRomanNumeral(num: number): string {
   if (num <= 0) return "I";
   const table: readonly (readonly [number, string])[] = [
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
     [100, "C"],
     [90, "XC"],
     [50, "L"],

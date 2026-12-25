@@ -23,86 +23,55 @@ canvas {
 #boot-overlay {
   position: fixed;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(11, 13, 16, 0.92);
+  pointer-events: none;
   z-index: 20;
 }
 
-.boot-card {
-  width: min(480px, calc(100vw - 32px));
-  background: #14171c;
-  border: 1px solid #b8965a;
-  padding: 28px 28px 24px;
+.corner-back-link {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #d8cfc0;
+  text-decoration: none;
+  background: rgba(18, 20, 24, 0.84);
+  border: 1px solid rgba(184, 150, 90, 0.45);
+  transition: background 140ms ease, border-color 140ms ease;
 }
 
-.boot-card h1 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 28px;
-  font-weight: 500;
-  margin: 0 0 8px;
+.corner-back-link:hover {
+  background: rgba(34, 38, 46, 0.94);
+  border-color: #d9a95c;
   color: #f6f0e4;
 }
 
-.boot-card p {
-  font-size: 14px;
-  line-height: 1.55;
-  color: #c2b8a5;
-  margin: 0 0 18px;
-}
-
-.boot-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.boot-btn {
-  padding: 11px 16px;
+.corner-vr-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid #b8965a;
-  background: #1f232a;
-  color: #f6f0e4;
-  text-align: center;
-  text-decoration: none;
-}
-
-.boot-btn:hover:not(:disabled) {
-  background: #2b303a;
-}
-
-.boot-btn-primary {
-  background: #c29345;
   color: #12100c;
-  border-color: #f0d399;
+  background: #c29345;
+  border: 1px solid #f0d399;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  transition: background 140ms ease, transform 120ms ease;
 }
 
-.boot-btn-primary:hover:not(:disabled) {
+.corner-vr-btn:hover {
   background: #d6a452;
-}
-
-.boot-btn:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-
-.boot-meta {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(184, 150, 90, 0.25);
-  font-size: 12px;
-  color: #938b7d;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.boot-meta a {
-  color: #d6b67a;
+  transform: translateY(-1px);
 }
 
 #hud-overlay {

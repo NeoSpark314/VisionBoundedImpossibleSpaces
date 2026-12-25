@@ -6,5 +6,5 @@
       "@vision-spaces/engine": ["../../packages/engine/src/index.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

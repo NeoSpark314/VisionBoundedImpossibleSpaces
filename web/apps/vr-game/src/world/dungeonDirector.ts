@@ -30,6 +30,9 @@ export class DungeonDirector {
   private readonly nodeStates = new Map<number, NodeGameplayState>();
   private readonly blockedEdges = new Set<string>();
   private roomsInserted = 0;
+  private lastRoomBackboneIdx = 0;
+  private visCacheKey = "";
+  private visCacheVal: VisibleWorld | null = null;
 
   constructor(fit: PlayAreaFit, seed = 42) {
     this.fit = fit;
@@ -39,6 +42,8 @@ export class DungeonDirector {
       height: fit.mask.height,
       tileSize: fit.tileSize,
       ceilingHeight: DEFAULT_CEILING_HEIGHT,
+      originOffsetX: fit.originOffsetX,
+      originOffsetZ: fit.originOffsetZ,
     };
 
     const capsProbe = createSpaceSession({
@@ -61,14 +66,14 @@ export class DungeonDirector {
             seed,
           });
 
-    // Prefer starting inside a 1-exit 2x2 start chamber (matches elevator arrival cleanly)
+    // Prefer starting inside a 1-exit 2x2 start chamber anchored at grid origin (0, 0)
     const has22 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 2 && r.height === 2
     );
     if (has22) {
-      this.session.startInRoom({ width: 2, height: 2 });
+      this.session.startInRoom({ width: 2, height: 2 }, true);
     } else {
-      this.session.startCorridor();
+      this.session.startCorridor(undefined, true);
     }
 
     // Stream an initial stretch of corridors + optional room + dead-end alcoves/spurs
@@ -76,6 +81,7 @@ export class DungeonDirector {
     if (has22) {
       if (this.session.requestPassThroughRoom({ width: 2, height: 2 })) {
         this.roomsInserted++;
+        this.lastRoomBackboneIdx = this.session.getTimeline().length;
       }
       this.session.advanceFrontier(12);
     }
@@ -93,7 +99,14 @@ export class DungeonDirector {
   }
 
   getVisibleWorld(activeNodeId: number): VisibleWorld {
-    return this.session.getVisibleWorld(activeNodeId);
+    const key = `${activeNodeId}:${this.session.getGraphVersion()}`;
+    if (this.visCacheVal && this.visCacheKey === key) {
+      return this.visCacheVal;
+    }
+    const vis = this.session.getVisibleWorld(activeNodeId);
+    this.visCacheKey = key;
+    this.visCacheVal = vis;
+    return vis;
   }
 
   getNodeState(nodeId: number): NodeGameplayState {
@@ -140,13 +153,15 @@ export class DungeonDirector {
     const has22 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 2 && r.height === 2
     );
-    if (has22 && this.roomsInserted < 12) {
+    const currentTimelineLen = this.session.getTimeline().length;
+    if (has22 && currentTimelineLen - this.lastRoomBackboneIdx >= 22) {
       const want33 =
         this.roomsInserted % 2 === 1 &&
         this.session.capabilities.supportedRoomSizes.some((r) => r.width === 3 && r.height === 3);
       const sz = want33 ? { width: 3, height: 3 } : { width: 2, height: 2 };
       if (this.session.requestPassThroughRoom(sz)) {
         this.roomsInserted++;
+        this.lastRoomBackboneIdx = this.session.getTimeline().length;
       }
       this.session.advanceFrontier(8);
     }

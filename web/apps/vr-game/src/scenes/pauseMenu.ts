@@ -28,7 +28,8 @@ export class PauseMenu {
   private open = false;
 
   constructor() {
-    this.panel = new SpatialPanel(0.84, 0.64);
+    // Always-on-top compact panel so it never gets occluded by stone walls in 45-50cm corridors
+    this.panel = new SpatialPanel(0.7, 0.52, true);
     this.panel.mesh.visible = false;
   }
 
@@ -59,8 +60,8 @@ export class PauseMenu {
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
 
-    this.panel.mesh.position.copy(pos).addScaledVector(fwd, 0.84);
-    this.panel.mesh.position.y = Math.max(1.18, pos.y - 0.04);
+    this.panel.mesh.position.copy(pos).addScaledVector(fwd, 0.66);
+    this.panel.mesh.position.y = Math.max(1.16, pos.y - 0.04);
     this.panel.mesh.lookAt(pos.x, this.panel.mesh.position.y, pos.z);
   }
 

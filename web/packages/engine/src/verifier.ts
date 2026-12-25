@@ -182,6 +182,148 @@ export function checkFloorPlan(
   return { valid: true, mode, reason: "ok" };
 }
 
+/**
+ * O(1) incremental local realizability verifier for appending nodes/edges to an already-valid
+ * floor-plan graph.
+ *
+ * By triangle inequality on d_inf, any vertex x whose visible connected component I_x
+ * touches an affected vertex a satisfies d_inf(pos[x], pos[a]) <= 1, and every vertex u on
+ * the path from a to x inside I_x satisfies d_inf(pos[u], pos[a]) <= 2. Thus BFS from
+ * `affectedNodes` within Chebyshev radius 2 captures every vertex whose I_x or incident (C3)
+ * overlap could have changed, giving exact parity with global `checkFloorPlan` in O(1) time.
+ */
+export function checkFloorPlanLocal(
+  width: number,
+  height: number,
+  pos: readonly Tile[],
+  adj: readonly (readonly number[])[],
+  edgeSet: ReadonlySet<string>,
+  affectedNodes: readonly number[],
+  mode: VisibilityMode = "box"
+): VerificationResult {
+  if (affectedNodes.length === 0) return { valid: true, mode, reason: "ok" };
+
+  // Validate (F0) on affected nodes and their incident edges
+  const affectedTiles: Tile[] = [];
+  for (const u of affectedNodes) {
+    const pu = pos[u]!;
+    if (!inGrid(width, height, pu)) {
+      return { valid: false, mode, reason: `Vertex ${u} out of bounds at (${pu[0]},${pu[1]})` };
+    }
+    affectedTiles.push(pu);
+    for (const v of adj[u]!) {
+      if (u === v) {
+        return { valid: false, mode, reason: `Self-loop at vertex ${u}` };
+      }
+      if (d1(pu, pos[v]!) !== 1) {
+        return { valid: false, mode, reason: `Edge (${u},${v}) does not have Manhattan length 1` };
+      }
+    }
+  }
+
+  const nearAffected = (t: Tile): boolean => {
+    for (const a of affectedTiles) {
+      if (dInf(t, a) <= 2) return true;
+    }
+    return false;
+  };
+
+  // Collect all vertices reachable within Chebyshev distance <= 2 of affected tiles
+  const scope = new Set<number>();
+  const queue: number[] = [];
+  for (const u of affectedNodes) {
+    if (!scope.has(u)) {
+      scope.add(u);
+      queue.push(u);
+    }
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const u = queue[head]!;
+    for (const v of adj[u]!) {
+      if (!scope.has(v) && nearAffected(pos[v]!)) {
+        scope.add(v);
+        queue.push(v);
+      }
+    }
+  }
+
+  const fpView: FloorPlanGraph = { width, height, pos, edges: [] };
+  const visCache = new Map<number, Set<TileKey>>();
+  const floorCache = new Map<number, Set<TileKey>>();
+
+  const computeVisAndFloors = (x: number): { vis: Set<TileKey>; floors: Set<TileKey>; comp: number[] } => {
+    const vis = floorPlanVisibleSet(fpView, adj, x, mode);
+    const comp = visibleComponent(fpView, adj, x, vis);
+    const floors = new Set<TileKey>();
+    for (const u of comp) floors.add(tileKey(pos[u]!));
+    visCache.set(x, vis);
+    floorCache.set(x, floors);
+    return { vis, floors, comp };
+  };
+
+  // Check (F1) local injectivity and (C2) local inducedness on every vertex in scope
+  for (const x of scope) {
+    const { comp } = computeVisAndFloors(x);
+    const tileOwner = new Map<TileKey, number>();
+    for (const u of comp) {
+      const k = tileKey(pos[u]!);
+      if (tileOwner.has(k)) {
+        return {
+          valid: false,
+          mode,
+          reason: `(F1) collision at vertex ${x}: nodes ${tileOwner.get(k)} and ${u} share tile ${k}`,
+        };
+      }
+      tileOwner.set(k, u);
+    }
+
+    for (let i = 0; i < comp.length; i++) {
+      const u = comp[i]!;
+      for (let j = i + 1; j < comp.length; j++) {
+        const v = comp[j]!;
+        if (d1(pos[u]!, pos[v]!) === 1) {
+          const a = Math.min(u, v);
+          const b = Math.max(u, v);
+          if (!edgeSet.has(`${a}:${b}`)) {
+            return {
+              valid: false,
+              mode,
+              reason: `(C2) local inducedness violated at vertex ${x}: nodes ${u} and ${v} are adjacent without an edge`,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // Check (C3) edge-wise overlap consistency on every edge incident to scope
+  const checkedEdges = new Set<string>();
+  for (const x of scope) {
+    const vx = visCache.get(x)!;
+    const fx = floorCache.get(x)!;
+    for (const y of adj[x]!) {
+      const ek = `${Math.min(x, y)}:${Math.max(x, y)}`;
+      if (checkedEdges.has(ek)) continue;
+      checkedEdges.add(ek);
+
+      if (!visCache.has(y)) computeVisAndFloors(y);
+      const vy = visCache.get(y)!;
+      const fy = floorCache.get(y)!;
+      for (const t of vx) {
+        if (vy.has(t) && fx.has(t) !== fy.has(t)) {
+          return {
+            valid: false,
+            mode,
+            reason: `(C3) overlap mismatch across edge (${x},${y}) at tile ${t}`,
+          };
+        }
+      }
+    }
+  }
+
+  return { valid: true, mode, reason: "ok" };
+}
+
 /** Exact realizability checker for a corridor walk (Paper 1 Def 2.5 / Thm 2.8). */
 export function checkWalk(
   walk: readonly Tile[],

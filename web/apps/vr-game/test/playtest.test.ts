@@ -7,14 +7,27 @@ import {
   DESKTOP_ROOM_PRESETS,
   fitPlayAreaFromPolygon,
   fitPlayAreaFromPreset,
+  fitPlayAreaManualGrid,
 } from "../src/core/playArea.js";
-import { gridToWorld } from "../src/core/types.js";
-import { MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
+import { gridToWorld, worldToTile } from "../src/core/types.js";
+import { AssetRegistry } from "../src/graphics/assetRegistry.js";
+import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
+import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { applyBoxWorldUvs, MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { computeNodeDecoration, selectBiome, toRomanNumeral } from "../src/world/nodeMetadata.js";
-import { ProgressionGuard, slideDesktopPosition } from "../src/world/progressionGuard.js";
+import {
+  HEAD_FADE_FULL,
+  HEAD_FADE_START,
+  ProgressionGuard,
+  SEAM_HYSTERESIS,
+  slideDesktopPosition,
+} from "../src/world/progressionGuard.js";
+import { layoutButtonRows } from "../src/ui/spatialPanel.js";
+import { TileReconciler } from "../src/world/tileReconciler.js";
 
 function createMockSound() {
   return {
@@ -26,12 +39,39 @@ function createMockSound() {
   } as unknown as SoundEngine & { playLanternClank: ReturnType<typeof vi.fn> };
 }
 
+function createMockMaterials(): MaterialLibrary {
+  const mat = new THREE.MeshStandardMaterial();
+  return {
+    wallBricks: mat,
+    wallCrackedBricks: mat,
+    wallIrregularStone: mat,
+    wallDamp: mat,
+    wallSanctum: mat,
+    wallMossy: mat,
+    wallDry: mat,
+    wallRoom: mat,
+    timberWood: mat,
+    floorFlagstone: mat,
+    floorCobble: mat,
+    floorRoom: mat,
+    ceilingStone: mat,
+    pitDarkStone: mat,
+    ironGrate: mat,
+    brass: mat,
+    lanternGlass: mat,
+    trimStone: mat,
+    getRomanPlaqueMaterial: () => mat,
+    applyDungeonFog: vi.fn(),
+  } as unknown as MaterialLibrary;
+}
+
 describe("Impossible Descent — Automated Headless Playtest", () => {
   it("discretizes all desktop presets & arbitrary XR boundary polygons cleanly at 50cm and 75cm", () => {
     for (const preset of DESKTOP_ROOM_PRESETS) {
       const fit50 = fitPlayAreaFromPreset(preset, 0.5);
       const dir = new DungeonDirector(fit50, 42);
       expect(dir.capabilities.dominantSccSize, `${preset.id} @ 50cm SCC`).toBeGreaterThan(0);
+      expect(dir.startTile, `${preset.id} elevator anchored at (0,0)`).toEqual([0, 0]);
       expect(checkFloorPlan(dir.session.toFloorPlanGraph(), "box").valid, `${preset.id} V_box`).toBe(true);
       expect(checkFloorPlan(dir.session.toFloorPlanGraph(), "occ").valid, `${preset.id} V_occ`).toBe(true);
     }
@@ -55,6 +95,16 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const large75 = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.75);
     expect(large75.mask.width).toBeGreaterThanOrEqual(5);
     expect(large75.mask.height).toBeGreaterThanOrEqual(4);
+
+    // Manual grid override (used on Quest Passthrough / Stationary bounds fallback)
+    const manual55 = fitPlayAreaManualGrid(5, 5, 0.5);
+    expect(manual55.source).toBe("manual_grid");
+    expect(manual55.originOffsetX).toBe(0);
+    expect(manual55.originOffsetZ).toBe(0);
+    const manualDir = new DungeonDirector(manual55, 42);
+    expect(manualDir.capabilities.dominantSccSize).toBeGreaterThan(0);
+    expect(manualDir.startTile).toEqual([0, 0]);
+    expect(checkFloorPlan(manualDir.session.toFloorPlanGraph(), "box").valid).toBe(true);
   });
 
   it("drives Rapier3D lantern physically against a stone wall without tunneling and fires clank impulse", async () => {
@@ -71,30 +121,138 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     );
     lantern.setHapticCallback((s) => haptics.push(s));
 
-    // Place a solid stone wall collider at x = +0.25 (matching a 50cm tile East wall)
+    // Place a solid stone wall collider at x = +0.25 and floor collider at y = 0
     physics.setTileColliders("0,0", [
       {
         center: new THREE.Vector3(0.29, 1.15, 0),
         halfExtents: new THREE.Vector3(0.04, 1.15, 0.25),
       },
+      {
+        center: new THREE.Vector3(0, -0.04, 0),
+        halfExtents: new THREE.Vector3(0.5, 0.04, 0.5),
+      },
     ]);
 
-    lantern.teleport(new THREE.Vector3(0.0, 1.15, 0.0));
+    // 1. Verify natural pendulum inertia swing when accelerating hand horizontally in open air
+    lantern.teleport(new THREE.Vector3(-0.15, 1.15, 0.0));
+    let maxSwingTilt = 0;
+    for (let f = 0; f < 18; f++) {
+      lantern.updateTarget(new THREE.Vector3(0.05, 1.15, 0.0), 1 / 90, false);
+      physics.step(1 / 90);
+      lantern.syncVisual(true);
+      maxSwingTilt = Math.max(maxSwingTilt, lantern.getTiltRadians());
+    }
+    expect(maxSwingTilt).toBeGreaterThan(0.04);
 
-    // Push the hand target straight through the wall to x = +0.45 over 45 frames (90 Hz)
+    // 2. Push the hand target straight through the wall to x = +0.45 over 45 frames (90 Hz)
+    lantern.teleport(new THREE.Vector3(0.0, 1.15, 0.0));
     const desired = new THREE.Vector3(0.45, 1.15, 0.0);
     for (let f = 0; f < 45; f++) {
-      lantern.updateTarget(desired, 1 / 90);
+      lantern.updateTarget(desired, 1 / 90, false);
       physics.step(1 / 90);
-      lantern.syncVisual();
+      lantern.syncVisual(true);
     }
 
     const finalPos = lantern.getWorldPosition();
-    // Lantern cylinder radius is 0.062, wall inner face is at x = 0.25 -> must stop near <= 0.21
+    // Lantern capsule radius is 0.058, wall inner face is at x = 0.25 -> must stop near <= 0.21
     expect(finalPos.x).toBeLessThan(0.23);
     expect(lantern.getHandLagDistance()).toBeGreaterThan(0.18);
+    expect(lantern.handLagGroup.visible).toBe(true);
     expect(sound.playLanternClank).toHaveBeenCalled();
     expect(haptics.length).toBeGreaterThan(0);
+
+    // 3. Lowering hand toward floor collides cleanly without sinking below y = 0
+    lantern.teleport(new THREE.Vector3(0.0, 0.35, 0.0));
+    for (let f = 0; f < 45; f++) {
+      lantern.updateTarget(new THREE.Vector3(0.0, -0.1, 0.0), 1 / 90, false);
+      physics.step(1 / 90);
+      lantern.syncVisual(true);
+    }
+    expect(lantern.getWorldPosition().y).toBeGreaterThan(0.04);
+
+    // 4. Pulling hand far past the wall (> 0.9 m) in dungeon mode (allowSnap = false) must NOT teleport through wall!
+    lantern.teleport(new THREE.Vector3(0.0, 1.15, 0.0));
+    const farDesired = new THREE.Vector3(1.6, 1.15, 0.0);
+    for (let f = 0; f < 45; f++) {
+      lantern.updateTarget(farDesired, 1 / 90, false);
+      physics.step(1 / 90);
+      lantern.syncVisual(true);
+    }
+    expect(lantern.getWorldPosition().x).toBeLessThan(0.23);
+    expect(lantern.getHandLagDistance()).toBeGreaterThan(1.2);
+    expect(lantern.handLagGroup.visible).toBe(true);
+
+    // 5. Verify seamless ElevatorRig choreography milestones (slow start -> skylight fades -> lantern-only -> reveal -> finish)
+    const elev = new ElevatorRig();
+    elev.start(new THREE.Vector3(0, 0, 0), 0.5, 2.35, createMockMaterials());
+    let sawInitialOpen = false;
+    let sawLanternOnlyShaft = false;
+    let sawSeamlessReveal = false;
+    let finished = false;
+    const stepDt = 1 / 60;
+    for (let f = 0; f < 400; f++) {
+      const r = elev.update(stepDt);
+      if (r.progress < 0.1 && !r.shaftEnclosed && r.skylightFactor > 0.95) sawInitialOpen = true;
+      if (r.shaftEnclosed && r.skylightFactor < 0.01 && !r.revealDungeon) sawLanternOnlyShaft = true;
+      if (r.revealDungeon && !r.finished) sawSeamlessReveal = true;
+      if (r.finished) {
+        finished = true;
+        break;
+      }
+    }
+    expect(sawInitialOpen).toBe(true);
+    expect(sawLanternOnlyShaft).toBe(true);
+    expect(sawSeamlessReveal).toBe(true);
+    expect(finished).toBe(true);
+    expect(elev.root.visible).toBe(false);
+
+    // Verify vertical illumination + strict pop-free fog + early-Z AR-blocking dungeon backdrop
+    const testScene = new THREE.Scene();
+    const lighting = new LightingRig(testScene);
+    lighting.applyLobbyMode(true);
+    expect(lighting.dungeonBackdrop.visible).toBe(false);
+    expect(lighting.dungeonBackdrop.renderOrder).toBe(500);
+    const minPopDistRatio = 1.5 - (1 - SEAM_HYSTERESIS) - 0.04; // accounting for inward trim protrusion
+    expect(FOG_FAR_RATIO).toBeLessThan(minPopDistRatio);
+    for (const ts of [0.45, 0.5, 0.75, 1.0]) {
+      lighting.applyDungeonMode(ts, false);
+      expect(lighting.dungeonBackdrop.visible).toBe(true);
+      const bMat = lighting.dungeonBackdrop.material as THREE.MeshBasicMaterial;
+      expect(bMat.fog).toBe(false);
+      expect(bMat.depthTest).toBe(true);
+      expect(bMat.depthWrite).toBe(false);
+      expect(testScene.fog).toBeInstanceOf(THREE.Fog);
+      const fog = testScene.fog as THREE.Fog;
+      expect(fog.near).toBeCloseTo(ts * FOG_NEAR_RATIO, 5);
+      expect(fog.far).toBeCloseTo(ts * FOG_FAR_RATIO, 5);
+      expect(fog.far).toBeLessThan(ts * minPopDistRatio);
+    }
+    lantern.setTileSize(0.5);
+    expect(lantern.light.distance).toBeGreaterThanOrEqual(2.8);
+
+    // Every diegetic guide material on lantern must opt out of darkness fog (`fog: false`)
+    lantern.handLagGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        expect((obj.material as THREE.Material & { fog?: boolean }).fog).toBe(false);
+      }
+    });
+
+    // Verify applyBoxWorldUvs produces exact 1:1 world-metric spans on front (+Z) face with zero stretch
+    const wallGeo = applyBoxWorldUvs(new THREE.BoxGeometry(0.66, 2.35, 0.08), 0.66, 2.35, 0.08, 1.0, 0, 0);
+    const uv = wallGeo.getAttribute("uv") as THREE.BufferAttribute;
+    let minU = Infinity;
+    let maxU = -Infinity;
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let i = 16; i < 20; i++) {
+      minU = Math.min(minU, uv.getX(i));
+      maxU = Math.max(maxU, uv.getX(i));
+      minV = Math.min(minV, uv.getY(i));
+      maxV = Math.max(maxV, uv.getY(i));
+    }
+    expect(maxU - minU).toBeCloseTo(0.66, 5);
+    expect(maxV - minV).toBeCloseTo(2.35, 5);
+    wallGeo.dispose();
   });
 
   it("simulates linear walking, backtracking, infinite streaming, off-path beacon, head blackout, and final steering", () => {
@@ -171,30 +329,80 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(offRes.activeNodeId).toBe(visitedId); // progression frozen!
     expect(guard.beaconGroup.visible).toBe(true);
 
-    // 4. Test head-in-wall / out-of-bounds fade-to-black blackout
-    let alpha = 0;
-    const outHead = new THREE.Vector3(9.5, 1.62, 9.5);
-    for (let f = 0; f < 40; f++) {
-      const r = guard.update(director, outHead, fwdPos, 1 / 60);
-      expect(r.headOutOfBounds).toBe(true);
-      alpha = r.blackoutAlpha;
+    // 4. Test distance-locked proximity head blackout (100% black BEFORE clipping wall + un-fogged beacon)
+    guard.beaconGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        expect((obj.material as THREE.Material & { fog?: boolean }).fog).toBe(false);
+      }
+    });
+    expect((guard.blackoutSphere.material as THREE.MeshBasicMaterial).fog).toBe(false);
+
+    // Find a closed wall on the current tile and approach it smoothly
+    const curVisWall = director.getVisibleWorld(visitedId);
+    const curCellWall = curVisWall.cells.find((c) => c.virtualNodeId === visitedId)!;
+    const halfS = director.transform.tileSize * 0.5;
+    if (curCellWall.walls.E || curCellWall.walls.W || curCellWall.walls.N || curCellWall.walls.S) {
+      const midDist = (HEAD_FADE_START + HEAD_FADE_FULL) * 0.5;
+      const offsetFor = (clearance: number): THREE.Vector3 => {
+        const d = halfS - clearance;
+        if (curCellWall.walls.E) return new THREE.Vector3(fwdPos.x + d, 1.62, fwdPos.z);
+        if (curCellWall.walls.W) return new THREE.Vector3(fwdPos.x - d, 1.62, fwdPos.z);
+        if (curCellWall.walls.N) return new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z - d);
+        return new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z + d);
+      };
+
+      // Mid-fade (~8.5cm from wall): partial darkness immediately on 1st frame
+      const midRes = guard.update(director, offsetFor(midDist), fwdPos, 1 / 90);
+      expect(midRes.blackoutAlpha).toBeCloseTo(0.5, 1);
+
+      // 5.5cm from wall (still before 5cm camera near-plane clips stone): 100% black immediately!
+      const fullRes = guard.update(director, offsetFor(HEAD_FADE_FULL - 0.005), fwdPos, 1 / 90);
+      expect(fullRes.blackoutAlpha).toBe(1.0);
+      expect(fullRes.headOutOfBounds).toBe(true);
+      expect(guard.blackoutSphere.visible).toBe(true);
+      expect(guard.beaconGroup.visible).toBe(true);
     }
-    expect(alpha).toBeGreaterThan(0.95);
+
+    // Out-of-bounds head is immediately 100% black
+    const outHead = new THREE.Vector3(9.5, 1.62, 9.5);
+    const outRes = guard.update(director, outHead, fwdPos, 1 / 60);
+    expect(outRes.headOutOfBounds).toBe(true);
+    expect(outRes.blackoutAlpha).toBe(1.0);
     expect(guard.blackoutSphere.visible).toBe(true);
 
     // Return head inside valid tile -> blackout clears smoothly
+    let alpha = outRes.blackoutAlpha;
     for (let f = 0; f < 60; f++) {
       alpha = guard.update(director, new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z), fwdPos, 1 / 60).blackoutAlpha;
     }
     expect(alpha).toBeLessThan(0.05);
 
-    // 4b. Test Desktop wall-sliding prevents accidental wall clipping
+    // 4b. Test Desktop wall-sliding prevents accidental wall clipping AND respects barred gates
     const curVis = director.getVisibleWorld(visitedId);
     const curCell = curVis.cells.find((c) => c.virtualNodeId === visitedId)!;
     if (curCell.walls.E) {
       const slid = slideDesktopPosition(director, visitedId, fwdPos.x, fwdPos.z, fwdPos.x + 0.4, fwdPos.z);
       expect(slid.x).toBe(fwdPos.x);
     }
+    const openNbrId = director.session.getNeighbors(visitedId)[0];
+    if (openNbrId !== undefined) {
+      const openNbrPos = gridToWorld(nodes()[openNbrId]!.tile, director.transform, 0);
+      director.setEdgeBlocked(visitedId, openNbrId, true);
+      const barred = slideDesktopPosition(director, visitedId, fwdPos.x, fwdPos.z, openNbrPos.x, openNbrPos.z);
+      expect(barred.x).toBe(fwdPos.x);
+      expect(barred.z).toBe(fwdPos.z);
+      director.setEdgeBlocked(visitedId, openNbrId, false);
+    }
+
+    // Sanity-check declarative SpatialPanel row layout helper stays within [0, 1]^2 with no overlap
+    const laidOut = layoutButtonRows([
+      { items: [{ id: "a", label: "A", weight: 2, onClick: () => {} }, { id: "b", label: "B", onClick: () => {} }] },
+      { height: 1.5, items: [{ id: "c", label: "C", primary: true, onClick: () => {} }] },
+    ]);
+    expect(laidOut).toHaveLength(3);
+    expect(laidOut[0]!.x + laidOut[0]!.w).toBeLessThan(laidOut[1]!.x);
+    expect(laidOut[0]!.y + laidOut[0]!.h).toBeLessThan(laidOut[2]!.y);
+    expect(laidOut[2]!.y + laidOut[2]!.h).toBeLessThanOrEqual(1.0);
 
     // 5. Steer into a verified 1-exit final chamber in <= 5 steps
     const fin = director.steerToFinalRoom();
@@ -272,5 +480,93 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(nextRoom).not.toBeNull();
     const spur = dir.findNearestSpurNode(dir.startNodeId);
     expect(spur).not.toBeNull();
+  });
+
+  it("aligns off-center WebXR polygons, permits diagonal room movement, protects head-in-box, and preserves shared override geometries", async () => {
+    // 1. Off-center WebXR boundary polygon centered at (2.8, -2.0)
+    const shiftedPoly: [number, number][] = [
+      [1.2, -0.4],
+      [4.4, -0.4],
+      [4.4, -3.6],
+      [1.2, -3.6],
+    ];
+    const shiftedFit = fitPlayAreaFromPolygon(shiftedPoly, 0.5);
+    expect(shiftedFit.originOffsetX).toBeCloseTo(2.8, 5);
+    expect(shiftedFit.originOffsetZ).toBeCloseTo(-2.0, 5);
+
+    const dir = new DungeonDirector(shiftedFit, 77);
+    const startWorld = gridToWorld(dir.startTile, dir.transform, 0);
+    expect(startWorld.x).toBeGreaterThan(1.2);
+    expect(startWorld.x).toBeLessThan(4.4);
+    expect(startWorld.z).toBeGreaterThan(-3.6);
+    expect(startWorld.z).toBeLessThan(-0.4);
+    const roundTrip = worldToTile(startWorld, dir.transform);
+    expect(roundTrip?.tile).toEqual(dir.startTile);
+
+    // 2. Diagonal traversal inside the 2x2 start room should NOT trigger lanternOffPath
+    const guard = new ProgressionGuard();
+    guard.reset(dir.startNodeId, dir.transform.tileSize);
+    const startRoom = dir.session.getRooms()[0]!;
+    const nodes = dir.session.getNodes();
+    const startTile = nodes[dir.startNodeId]!.tile;
+    const diagNodeId = startRoom.nodeIds.find(
+      (nid) =>
+        Math.abs(nodes[nid]!.tile[0] - startTile[0]) === 1 &&
+        Math.abs(nodes[nid]!.tile[1] - startTile[1]) === 1
+    );
+    expect(diagNodeId).toBeDefined();
+    const diagPos = gridToWorld(nodes[diagNodeId!]!.tile, dir.transform, 1.2);
+    const diagRes = guard.update(dir, new THREE.Vector3(diagPos.x, 1.62, diagPos.z), diagPos, 1 / 60);
+    expect(diagRes.activeNodeChanged).toBe(true);
+    expect(diagRes.activeNodeId).toBe(diagNodeId);
+    expect(diagRes.lanternOffPath).toBe(false);
+
+    // 3. Head-in-box safeguard: stretching lantern 2 tiles ahead of head must not eject head out of V_box
+    const tl = dir.session.getTimeline();
+    // Find a straight 3-tile corridor triple (a -> b -> c) where d_inf(a, c) == 2
+    let triple: [number, number, number] | null = null;
+    for (let i = 0; i + 2 < tl.length; i++) {
+      const a = tl[i]!;
+      const b = tl[i + 1]!;
+      const c = tl[i + 2]!;
+      const ta = nodes[a]!.tile;
+      const tc = nodes[c]!.tile;
+      if (Math.max(Math.abs(ta[0] - tc[0]), Math.abs(ta[1] - tc[1])) === 2) {
+        triple = [a, b, c];
+        break;
+      }
+    }
+    expect(triple).not.toBeNull();
+    const [aId, bId, cId] = triple!;
+    guard.reset(bId, dir.transform.tileSize);
+    const headAtA = gridToWorld(nodes[aId]!.tile, dir.transform, 1.62);
+    const lanternAtC = gridToWorld(nodes[cId]!.tile, dir.transform, 1.2);
+    const stretchRes = guard.update(dir, headAtA, lanternAtC, 1 / 60);
+    expect(stretchRes.activeNodeId).toBe(bId); // held at b so tile a under head stays mounted!
+    expect(stretchRes.headOutOfBounds).toBe(false);
+    expect(stretchRes.lanternOffPath).toBe(false);
+
+    // 4. TileReconciler mount/unmount & AssetRegistry shared-geometry protection
+    const physics = await PhysicsWorld.create();
+    const mats = createMockMaterials();
+    const assets = new AssetRegistry();
+    const tplGeo = new THREE.BoxGeometry(0.5, 2.35, 0.08);
+    const disposeSpy = vi.spyOn(tplGeo, "dispose");
+    const tplMesh = new THREE.Mesh(tplGeo, mats.wallBricks);
+    assets.registerOverride("wall_kit:brick_plain", tplMesh);
+
+    const reconciler = new TileReconciler(physics, mats, assets);
+    reconciler.sync(dir, dir.startNodeId);
+    expect(reconciler.root.children.length).toBeGreaterThan(0);
+    reconciler.sync(dir, bId);
+    reconciler.clear();
+    expect(reconciler.root.children.length).toBe(0);
+    expect(disposeSpy).not.toHaveBeenCalled();
+
+    // 5. Extended Roman numerals
+    expect(toRomanNumeral(400)).toBe("CD");
+    expect(toRomanNumeral(500)).toBe("D");
+    expect(toRomanNumeral(999)).toBe("CMXCIX");
+    expect(toRomanNumeral(1000)).toBe("M");
   });
 });

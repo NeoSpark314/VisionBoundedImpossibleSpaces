@@ -52,6 +52,8 @@ export function mountExplorer(
   let session: SpaceSession = buildFromPresetOrCustom();
   let timelineIdx = 0;
   let activeNodeId = session.getTimeline()[0] ?? 0;
+  let prevActiveNodeId: number | null = null;
+  let onBackbone = true;
   let timer: number | null = null;
   let statusMsg = "Click adjacent blue dots in Player View or use Arrow/WASD keys to walk & backtrack.";
 
@@ -63,6 +65,13 @@ export function mountExplorer(
         state.width = s.playArea.width;
         state.height = s.playArea.height;
         state.blocked = [...s.playArea.blocked];
+        state.maxWinding = s.capabilities.boundedWindingSccSize !== null ? 4 : null;
+        const startRoom = s.getRooms().find((r) => r.role === "start");
+        state.startRoomSize = startRoom
+          ? startRoom.width === 3 && startRoom.height === 3
+            ? "3x3"
+            : "2x2"
+          : "none";
         return s;
       }
     }
@@ -298,8 +307,12 @@ export function mountExplorer(
     rngH.value = String(state.height);
     valW.textContent = String(state.width);
     valH.textContent = String(state.height);
+    selWmax.value = state.maxWinding === null ? "none" : String(state.maxWinding);
+    rngBeta.value = String(state.straightness);
     valBeta.textContent = state.straightness.toFixed(2);
+    rngAlpha.value = String(state.revisitAvoidance);
     valAlpha.textContent = String(state.revisitAvoidance);
+    selStartRoom.value = state.startRoomSize;
     selPreset.value = state.presetId;
   }
 
@@ -308,8 +321,54 @@ export function mountExplorer(
     session = buildFromPresetOrCustom();
     timelineIdx = 0;
     activeNodeId = session.getTimeline()[0] ?? 0;
+    prevActiveNodeId = null;
+    onBackbone = true;
     if (msg) statusMsg = msg;
     syncControls();
+    renderAll();
+  }
+
+  function wireObstacleToggleListeners(): void {
+    panelGod.querySelectorAll<SVGElement>("[data-toggle-tile]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const [xs, ys] = el.dataset.toggleTile!.split(",");
+        const tx = Number(xs);
+        const ty = Number(ys);
+        const key = `${tx},${ty}`;
+        const exists = state.blocked.some((b) => tileKey(b) === key);
+        state.blocked = exists
+          ? state.blocked.filter((b) => tileKey(b) !== key)
+          : [...state.blocked, [tx, ty]];
+        state.presetId = "custom";
+        rebuildSession(`Toggled obstacle at (${tx}, ${ty}); re-solved automaton dynamically.`);
+      });
+    });
+  }
+
+  function walkToNode(targetId: number): void {
+    prevActiveNodeId = activeNodeId;
+    activeNodeId = targetId;
+    let tl = session.getTimeline();
+    const foundTl = tl.indexOf(targetId);
+    if (foundTl >= 0) {
+      timelineIdx = foundTl;
+      onBackbone = true;
+      // Auto-stream ahead when manually walking near the frontier so 2D exploration feels infinite
+      let autoNote = "";
+      if (timelineIdx >= tl.length - 4) {
+        const added = session.advanceFrontier(6);
+        if (added > 0) {
+          tl = session.getTimeline();
+          autoNote = ` (+${added} steps streamed ahead)`;
+        }
+      }
+      const node = session.getNodes()[targetId]!;
+      statusMsg = `Walked to virtual node #${targetId} (${node.kind}) at physical (${node.tile[0]}, ${node.tile[1]})${autoNote}.`;
+    } else {
+      onBackbone = false;
+      const node = session.getNodes()[targetId]!;
+      statusMsg = `Exploring off-backbone ${node.kind} node #${targetId} at physical (${node.tile[0]}, ${node.tile[1]}).`;
+    }
     renderAll();
   }
 
@@ -318,17 +377,18 @@ export function mountExplorer(
     const maxStep = Math.max(0, tl.length - 1);
     timelineIdx = Math.max(0, Math.min(timelineIdx, maxStep));
     if (session.getNodes().length === 0) {
-      panelPlayer.innerHTML = `<div style="font-size:13px; color:var(--ink-muted); text-align:center;">No infinite valid walks on this play area.<br/>Increase size or remove obstacles.</div>`;
+      panelPlayer.innerHTML = `<div style="font-size:13px; color:var(--ink-muted); text-align:center;">No infinite valid walks on this play area.<br/>Click gray obstacles in Physical Room to unblock, or increase size.</div>`;
       panelGod.innerHTML = renderGodViewEmpty();
       panelVirtual.innerHTML = "";
+      wireObstacleToggleListeners();
       capReadout.innerHTML = formatCapabilities();
-      statusEl.textContent = "Play area has zero nontrivial SCCs (below G_3 threshold).";
+      statusEl.textContent = "Play area has zero nontrivial SCCs — click blocked tiles in Physical Room to remove obstacles.";
       return;
     }
 
     sliderEl.max = String(maxStep);
     sliderEl.value = String(timelineIdx);
-    stepReadout.textContent = `t = ${timelineIdx} / ${maxStep}`;
+    stepReadout.textContent = onBackbone ? `t = ${timelineIdx} / ${maxStep}` : `spur/room`;
 
     const preset = EXPLORER_PRESETS.find((p) => p.id === state.presetId);
     presetDesc.textContent = preset
@@ -346,6 +406,7 @@ export function mountExplorer(
       showOverlap: state.showOverlap,
       editObstacles: state.editObstacles,
       svgIdPrefix: "egv",
+      compareNodeId: onBackbone ? undefined : prevActiveNodeId,
     });
     panelVirtual.innerHTML = renderVirtualMapSvg(session, activeNodeId);
 
@@ -353,13 +414,7 @@ export function mountExplorer(
     panelPlayer.querySelectorAll<SVGElement>("[data-walk-node]").forEach((el) => {
       el.addEventListener("click", () => {
         stopAuto();
-        const targetId = Number(el.dataset.walkNode);
-        activeNodeId = targetId;
-        const foundTl = session.getTimeline().indexOf(targetId);
-        if (foundTl >= 0) timelineIdx = foundTl;
-        const node = session.getNodes()[targetId]!;
-        statusMsg = `Walked to virtual node #${targetId} (${node.kind}) at physical (${node.tile[0]}, ${node.tile[1]}).`;
-        renderAll();
+        walkToNode(Number(el.dataset.walkNode));
       });
     });
 
@@ -368,9 +423,15 @@ export function mountExplorer(
       el.addEventListener("click", () => {
         stopAuto();
         const targetId = Number(el.dataset.jumpNode);
+        prevActiveNodeId = activeNodeId;
         activeNodeId = targetId;
         const foundTl = session.getTimeline().indexOf(targetId);
-        if (foundTl >= 0) timelineIdx = foundTl;
+        if (foundTl >= 0) {
+          timelineIdx = foundTl;
+          onBackbone = true;
+        } else {
+          onBackbone = false;
+        }
         const node = session.getNodes()[targetId]!;
         statusMsg = `Inspecting virtual node #${targetId} (${node.kind}) at physical (${node.tile[0]}, ${node.tile[1]}).`;
         renderAll();
@@ -379,20 +440,7 @@ export function mountExplorer(
 
     // Wire obstacle editing on Physical Room God View
     if (state.editObstacles) {
-      panelGod.querySelectorAll<SVGElement>("[data-toggle-tile]").forEach((el) => {
-        el.addEventListener("click", () => {
-          const [xs, ys] = el.dataset.toggleTile!.split(",");
-          const tx = Number(xs);
-          const ty = Number(ys);
-          const key = `${tx},${ty}`;
-          const exists = state.blocked.some((b) => tileKey(b) === key);
-          state.blocked = exists
-            ? state.blocked.filter((b) => tileKey(b) !== key)
-            : [...state.blocked, [tx, ty]];
-          state.presetId = "custom";
-          rebuildSession(`Toggled obstacle at (${tx}, ${ty}); re-solved automaton dynamically.`);
-        });
-      });
+      wireObstacleToggleListeners();
     }
 
     // Telemetry
@@ -535,16 +583,20 @@ export function mountExplorer(
   // Playback
   container.querySelector("#btn-prev")?.addEventListener("click", () => {
     stopAuto();
+    prevActiveNodeId = activeNodeId;
     timelineIdx = Math.max(0, timelineIdx - 1);
     activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
+    onBackbone = true;
     renderAll();
   });
 
   container.querySelector("#btn-next")?.addEventListener("click", () => {
     stopAuto();
+    prevActiveNodeId = activeNodeId;
     const maxStep = Math.max(0, session.getTimeline().length - 1);
     timelineIdx = Math.min(maxStep, timelineIdx + 1);
     activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
+    onBackbone = true;
     renderAll();
   });
 
@@ -557,16 +609,20 @@ export function mountExplorer(
     timer = window.setInterval(() => {
       const tl = session.getTimeline();
       const maxStep = Math.max(0, tl.length - 1);
+      prevActiveNodeId = activeNodeId;
       timelineIdx = timelineIdx >= maxStep ? 0 : timelineIdx + 1;
       activeNodeId = tl[timelineIdx] ?? 0;
+      onBackbone = true;
       renderAll();
     }, 450);
   });
 
   sliderEl.addEventListener("input", () => {
     stopAuto();
+    prevActiveNodeId = activeNodeId;
     timelineIdx = Number(sliderEl.value);
     activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
+    onBackbone = true;
     renderAll();
   });
 
@@ -574,9 +630,11 @@ export function mountExplorer(
   container.querySelector("#dir-step10")?.addEventListener("click", () => {
     stopAuto();
     const added = session.advanceFrontier(10);
-    timelineIdx = Math.max(0, session.getTimeline().length - 1);
-    activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
-    statusMsg = added > 0 ? `Streamed ${added} corridor steps ahead.` : "Session is finalized (or no valid moves).";
+    const maxStep = Math.max(0, session.getTimeline().length - 1);
+    statusMsg =
+      added > 0
+        ? `Streamed ${added} corridor steps ahead (frontier now t = ${maxStep}); keep walking or scrub timeline.`
+        : "Session is finalized (or no valid moves).";
     renderAll();
   });
 
@@ -625,16 +683,20 @@ export function mountExplorer(
     }
     if (e.key === "[") {
       stopAuto();
+      prevActiveNodeId = activeNodeId;
       timelineIdx = Math.max(0, timelineIdx - 1);
       activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
+      onBackbone = true;
       renderAll();
       return;
     }
     if (e.key === "]") {
       stopAuto();
+      prevActiveNodeId = activeNodeId;
       const maxStep = Math.max(0, session.getTimeline().length - 1);
       timelineIdx = Math.min(maxStep, timelineIdx + 1);
       activeNodeId = session.getTimeline()[timelineIdx] ?? 0;
+      onBackbone = true;
       renderAll();
       return;
     }
@@ -660,12 +722,7 @@ export function mountExplorer(
         return t[0] === tx && t[1] === ty;
       });
       if (nbr !== undefined) {
-        activeNodeId = nbr;
-        const foundTl = session.getTimeline().indexOf(nbr);
-        if (foundTl >= 0) timelineIdx = foundTl;
-        const nNode = session.getNodes()[nbr]!;
-        statusMsg = `Walked to virtual node #${nbr} (${nNode.kind}) at (${tx}, ${ty}).`;
-        renderAll();
+        walkToNode(nbr);
       }
     }
   };

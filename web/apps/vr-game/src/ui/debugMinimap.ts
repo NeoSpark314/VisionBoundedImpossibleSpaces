@@ -8,6 +8,7 @@ import type { DungeonDirector } from "../world/dungeonDirector.js";
 export class DebugMinimap {
   readonly element: HTMLDivElement;
   private visible = false;
+  private lastRenderKey = "";
 
   constructor() {
     this.element = document.createElement("div");
@@ -18,12 +19,14 @@ export class DebugMinimap {
   toggle(): boolean {
     this.visible = !this.visible;
     this.element.style.display = this.visible ? "block" : "none";
+    if (this.visible) this.lastRenderKey = "";
     return this.visible;
   }
 
   setVisible(v: boolean): void {
     this.visible = v;
     this.element.style.display = v ? "block" : "none";
+    if (v) this.lastRenderKey = "";
   }
 
   render(
@@ -34,6 +37,11 @@ export class DebugMinimap {
   ): void {
     if (!this.visible) return;
     const tf = director.transform;
+    const visited = director.getVisitedCount();
+    const renderKey = `${director.worldSeed}:${director.session.getGraphVersion()}:${activeNodeId}:${lanternOffPath ? 1 : 0}:${headOutOfBounds ? 1 : 0}:${visited}:${tf.width}x${tf.height}:${tf.tileSize}`;
+    if (renderKey === this.lastRenderKey) return;
+    this.lastRenderKey = renderKey;
+
     const vis = director.getVisibleWorld(activeNodeId);
     const cellMap = new Map(vis.cells.map((c) => [tileKey(c.tile), c]));
     const blockedSet = new Set(director.fit.mask.blocked.map(tileKey));

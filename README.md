@@ -90,5 +90,5 @@ Compiled documents land in `out/`:
 
 ## License
 
-- **Code & Lean 4 formalization** (`src/`, `lean/`, `build.py`, future `web/`): [MIT License](LICENSE).
+- **Code & Lean 4 formalization** (`src/`, `lean/`, `build.py`, `web/`): [MIT License](LICENSE).
 - **Papers, cheat sheets, workbook & diagrams** (`docs/`, `notes/`): [CC BY 4.0](docs/LICENSE) (Creative Commons Attribution 4.0 International).

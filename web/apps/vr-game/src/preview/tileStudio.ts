@@ -1,0 +1,819 @@
+import * as THREE from "three";
+import type { VisibleTileCell } from "@vision-spaces/engine";
+import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
+import { AssetRegistry } from "../graphics/assetRegistry.js";
+import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
+import { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
+import type { BiomeId, Cardinal, CornerStyle, NodeDecoration } from "../world/nodeMetadata.js";
+
+type LightMode = "lantern" | "fog" | "studio" | "normal";
+type PanelFilter = "all" | "0" | "1" | "2" | "3";
+
+interface StudioPanel {
+  readonly id: number;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.OrthographicCamera | THREE.PerspectiveCamera;
+  readonly lanternLight: THREE.PointLight;
+  readonly lanternBasePos: THREE.Vector3;
+  readonly hemiLight: THREE.HemisphereLight;
+  readonly ambientLight: THREE.AmbientLight;
+  readonly dirLight: THREE.DirectionalLight;
+  readonly baseTarget: THREE.Vector3;
+  readonly baseCamPos: THREE.Vector3;
+  readonly isOrtho: boolean;
+  readonly orthoHalfH: number;
+  readonly worldRoot: THREE.Group;
+}
+
+const BIOMES: readonly BiomeId[] = [
+  "hewn_crypt",
+  "timber_catacombs",
+  "mossy_cistern",
+  "ancient_sanctum",
+];
+
+const BIOME_NAMES: Readonly<Record<BiomeId, string>> = {
+  hewn_crypt: "Hewn Crypt",
+  timber_catacombs: "Timber Catacombs",
+  mossy_cistern: "Mossy Cistern",
+  ancient_sanctum: "Ancient Sanctum",
+};
+
+function cornerStyleForBiome(biome: BiomeId): CornerStyle {
+  return biome === "timber_catacombs"
+    ? "timber_post"
+    : biome === "mossy_cistern"
+      ? "iron_rib"
+      : "stone_quoin";
+}
+
+function makeCell(
+  gx: number,
+  gy: number,
+  nodeId: number,
+  kind: "corridor" | "room" | "spur",
+  walls: { N: boolean; E: boolean; S: boolean; W: boolean },
+  roomId: number | null = null
+): VisibleTileCell {
+  return {
+    tile: [gx, gy],
+    isFloor: true,
+    isBlocked: false,
+    virtualNodeId: nodeId,
+    kind,
+    roomId,
+    walls,
+  };
+}
+
+function makeDeco(
+  biome: BiomeId,
+  partial: Partial<Omit<NodeDecoration, "wallKits">> & {
+    wallKits?: Partial<Record<Cardinal, NodeDecoration["wallKits"][Cardinal]>>;
+  }
+): NodeDecoration {
+  const defaultKit =
+    biome === "timber_catacombs"
+      ? "timber_braced"
+      : biome === "mossy_cistern"
+        ? "irregular_stones"
+        : "brick_plain";
+  return {
+    biome,
+    cornerStyle: partial.cornerStyle ?? cornerStyleForBiome(biome),
+    wallKits: {
+      N: partial.wallKits?.N ?? defaultKit,
+      E: partial.wallKits?.E ?? defaultKit,
+      S: partial.wallKits?.S ?? defaultKit,
+      W: partial.wallKits?.W ?? defaultKit,
+    },
+    romanLabel: partial.romanLabel ?? null,
+    floorKit: partial.floorKit ?? "flagstone",
+    ceilingKit: partial.ceilingKit ?? "slab",
+    roomCornerPillar: partial.roomCornerPillar ?? false,
+  };
+}
+
+function injectStyles(): void {
+  const style = document.createElement("style");
+  style.textContent = `
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #0c0e12; color: #ece5d8;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    canvas { display: block; }
+    #studio-toolbar {
+      position: fixed; top: 0; left: 0; right: 0; height: 42px;
+      display: flex; align-items: center; gap: 7px; padding: 0 10px;
+      background: rgba(16, 18, 23, 0.94); border-bottom: 1px solid rgba(184, 150, 90, 0.45);
+      z-index: 20; font-size: 11.5px; flex-wrap: nowrap; overflow-x: auto;
+    }
+    #studio-toolbar .brand {
+      font-family: Georgia, serif; font-weight: 600; color: #f0d399;
+      margin-right: 4px; white-space: nowrap; font-size: 12.5px;
+    }
+    #studio-toolbar label {
+      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: #cbc2b2;
+    }
+    #studio-toolbar select, #studio-toolbar button {
+      background: #1e222a; color: #f2ece1; border: 1px solid rgba(184, 150, 90, 0.55);
+      padding: 3px 7px; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+    }
+    #studio-toolbar button.active {
+      background: #c29345; color: #12100c; border-color: #f0d399; font-weight: 600;
+    }
+    #studio-toolbar .spacer { flex: 1; }
+    #studio-toolbar a { color: #d9b87a; text-decoration: none; white-space: nowrap; }
+    #studio-labels {
+      position: fixed; inset: 42px 0 0 0; pointer-events: none; z-index: 10;
+    }
+    .panel-badge {
+      position: absolute; padding: 5px 9px;
+      background: rgba(12, 14, 18, 0.78); border: 1px solid rgba(184, 150, 90, 0.45);
+      font-size: 11px; line-height: 1.3; pointer-events: auto; cursor: pointer;
+    }
+    .panel-badge strong { color: #f2d9a2; display: block; font-size: 12px; }
+    .panel-badge span { color: #bcb3a2; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10.5px; }
+  `;
+  document.head.appendChild(style);
+}
+
+function createPanel(
+  id: number,
+  title: string,
+  subtitle: string,
+  isOrtho: boolean,
+  baseCamPos: THREE.Vector3,
+  baseTarget: THREE.Vector3,
+  lanternBasePos: THREE.Vector3,
+  orthoHalfH = 1.45
+): StudioPanel {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x11141a);
+
+  const camera = isOrtho
+    ? new THREE.OrthographicCamera(-orthoHalfH, orthoHalfH, orthoHalfH, -orthoHalfH, 0.05, 40)
+    : new THREE.PerspectiveCamera(64, 1, 0.04, 25);
+  camera.position.copy(baseCamPos);
+  camera.lookAt(baseTarget);
+
+  const hemiLight = new THREE.HemisphereLight(0xf6efe2, 0x30333b, 0.9);
+  const ambientLight = new THREE.AmbientLight(0x28231d, 0.16);
+  const dirLight = new THREE.DirectionalLight(0xfff4e0, 0.75);
+  dirLight.position.set(2.5, 4.2, 3.2);
+  const lanternLight = new THREE.PointLight(0xffb454, 4.0, 3.2, 1.6);
+  lanternLight.position.copy(lanternBasePos);
+
+  // Small visible warm bulb marker so you see exact lantern placement in cutaway views
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.032, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false })
+  );
+  lanternLight.add(bulb);
+
+  scene.add(hemiLight, ambientLight, dirLight, lanternLight);
+
+  const worldRoot = new THREE.Group();
+  scene.add(worldRoot);
+
+  return {
+    id,
+    title,
+    subtitle,
+    scene,
+    camera,
+    lanternLight,
+    lanternBasePos: lanternBasePos.clone(),
+    hemiLight,
+    ambientLight,
+    dirLight,
+    baseTarget: baseTarget.clone(),
+    baseCamPos: baseCamPos.clone(),
+    isOrtho,
+    orthoHalfH,
+    worldRoot,
+  };
+}
+
+function buildDioramaTiles(
+  panelIdx: number,
+  biome: BiomeId,
+  tileSize: number,
+  mats: MaterialLibrary,
+  assets: AssetRegistry
+): THREE.Group {
+  const group = new THREE.Group();
+  const seed = 42;
+
+  const addTile = (input: TileBuildInput, tf: GridTransform): void => {
+    const built = buildTileAssembly(input, seed, tf, mats, assets);
+    group.add(built.group);
+  };
+
+  if (panelIdx === 0) {
+    // 1. Straight Corridor Seam Test & Wall Kit Strip (3x1 tiles, South + Ceiling cutaway)
+    const tf: GridTransform = { width: 3, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    addTile(
+      {
+        cell: makeCell(0, 0, 10, "corridor", { N: true, S: true, W: true, E: false }),
+        virtualCoord: [0, 0],
+        backboneIndex: 10,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "brick_plain", W: "brick_cracked" },
+          floorKit: "flagstone",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 0, 11, "corridor", { N: true, S: true, W: false, E: false }),
+        virtualCoord: [1, 0],
+        backboneIndex: 11,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "irregular_stones" },
+          floorKit: "iron_grate",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(2, 0, 12, "corridor", { N: true, S: true, W: false, E: true }),
+        virtualCoord: [2, 0],
+        backboneIndex: 15,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "timber_braced", E: "roman_plaque" },
+          romanLabel: "XV",
+          floorKit: "cobble",
+        }),
+      },
+      tf
+    );
+  } else if (panelIdx === 1) {
+    // 2. 90-Degree Corner Bend + Perpendicular Concave Niches + Dead-End Spur
+    const tf: GridTransform = { width: 2, height: 2, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    addTile(
+      {
+        cell: makeCell(0, 1, 20, "corridor", { N: true, W: true, S: false, E: false }),
+        virtualCoord: [0, 1],
+        backboneIndex: 20,
+        doorwayArches: ["E"],
+        cutaway: { hideCeiling: true },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "concave_niche", W: "concave_niche" },
+          floorKit: "flagstone",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 1, 21, "spur", { N: true, E: true, S: true, W: false }),
+        virtualCoord: [1, 1],
+        backboneIndex: null,
+        doorwayArches: ["W"],
+        cutaway: { hideCeiling: true, hideWalls: ["S"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "brick_cracked", E: "irregular_stones" },
+          floorKit: "cobble",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(0, 0, 19, "corridor", { N: false, W: true, E: true, S: true }),
+        virtualCoord: [0, 0],
+        backboneIndex: 19,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { W: "timber_braced" },
+          floorKit: "iron_grate",
+        }),
+      },
+      tf
+    );
+  } else if (panelIdx === 2) {
+    // 3. Corridor -> Vaulted 2x2 Room + Doorway Arch Lintel & Open Interior Corners
+    const tf: GridTransform = { width: 2, height: 3, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    addTile(
+      {
+        cell: makeCell(0, 0, 30, "corridor", { N: false, S: true, W: true, E: true }),
+        virtualCoord: [0, 0],
+        backboneIndex: 30,
+        doorwayArches: ["N"],
+        cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { W: "brick_plain" },
+          floorKit: "flagstone",
+          ceilingKit: "timber_rafters",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(0, 1, 31, "room", { N: false, S: false, W: true, E: false }, 1),
+        virtualCoord: [0, 1],
+        backboneIndex: null,
+        doorwayArches: ["S"],
+        cutaway: { hideCeiling: true },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { W: "brick_cracked" },
+          floorKit: "flagstone",
+          ceilingKit: "room_vault",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 1, 32, "room", { N: false, S: true, W: false, E: true }, 1),
+        virtualCoord: [1, 1],
+        backboneIndex: null,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
+        forcedDecoration: makeDeco(biome, {
+          floorKit: "flagstone",
+          ceilingKit: "room_vault",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(0, 2, 33, "room", { N: true, S: false, W: true, E: false }, 1),
+        virtualCoord: [0, 2],
+        backboneIndex: null,
+        doorwayArches: [],
+        cutaway: { hideCeiling: false },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "concave_niche", W: "brick_plain" },
+          floorKit: "flagstone",
+          ceilingKit: "room_vault",
+          roomCornerPillar: true,
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 2, 34, "room", { N: true, S: false, W: false, E: true }, 1),
+        virtualCoord: [1, 2],
+        backboneIndex: null,
+        doorwayArches: [],
+        cutaway: { hideCeiling: false, hideWalls: ["E"] },
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "roman_plaque" },
+          romanLabel: "XXV",
+          floorKit: "flagstone",
+          ceilingKit: "room_vault",
+        }),
+      },
+      tf
+    );
+  } else {
+    // 4. First-Person Grazing Lantern Close-Up (enclosed 3x1 corridor, realistic 25cm distance!)
+    const tf: GridTransform = { width: 3, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    addTile(
+      {
+        cell: makeCell(0, 0, 40, "corridor", { N: true, S: true, W: true, E: false }),
+        virtualCoord: [0, 0],
+        backboneIndex: 40,
+        doorwayArches: [],
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "brick_plain", S: "brick_cracked", W: "brick_plain" },
+          floorKit: "flagstone",
+          ceilingKit: biome === "timber_catacombs" ? "timber_rafters" : "slab",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 0, 41, "corridor", { N: true, S: true, W: false, E: false }),
+        virtualCoord: [1, 0],
+        backboneIndex: 41,
+        doorwayArches: [],
+        forcedDecoration: makeDeco(biome, {
+          wallKits: {
+            N: biome === "mossy_cistern" ? "irregular_stones" : biome === "timber_catacombs" ? "timber_braced" : "brick_cracked",
+            S: "concave_niche",
+          },
+          floorKit: "iron_grate",
+          ceilingKit: biome === "timber_catacombs" ? "timber_rafters" : "shaft",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(2, 0, 42, "corridor", { N: true, S: true, W: false, E: true }),
+        virtualCoord: [2, 0],
+        backboneIndex: 42,
+        doorwayArches: [],
+        forcedDecoration: makeDeco(biome, {
+          wallKits: { N: "concave_niche", E: "irregular_stones", S: "brick_plain" },
+          floorKit: "cobble",
+          ceilingKit: "slab",
+        }),
+      },
+      tf
+    );
+  }
+
+  return group;
+}
+
+function disposeGroup(g: THREE.Group): void {
+  while (g.children.length > 0) {
+    const child = g.children.pop()!;
+    child.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry?.dispose();
+      }
+    });
+  }
+}
+
+function bootstrapStudio(): void {
+  injectStyles();
+
+  const params = new URLSearchParams(window.location.search);
+  let biome: BiomeId = BIOMES.includes(params.get("biome") as BiomeId)
+    ? (params.get("biome") as BiomeId)
+    : "hewn_crypt";
+  let lightMode: LightMode = (["lantern", "fog", "studio", "normal"] as const).includes(
+    params.get("light") as LightMode
+  )
+    ? (params.get("light") as LightMode)
+    : "lantern";
+  let panelFilter: PanelFilter = (["all", "0", "1", "2", "3"] as const).includes(
+    params.get("panel") as PanelFilter
+  )
+    ? (params.get("panel") as PanelFilter)
+    : "all";
+  let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
+  tileSize = Math.max(0.45, Math.min(1.0, tileSize));
+  let wireframe = params.get("wire") === "1";
+  let jitter = params.get("jitter") === "1";
+  let sweepLight = params.get("sweep") === "1";
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    preserveDrawingBuffer: true, // allows clean PNG export & automated screenshot capture
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.setScissorTest(true);
+  document.body.appendChild(renderer.domElement);
+
+  const mats = new MaterialLibrary();
+  const assets = new AssetRegistry();
+
+  // Normal-map inspection material cache (neutral matte gray + original normalMap)
+  const normalMatCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
+  const getNormalInspectMat = (orig: THREE.Material): THREE.Material => {
+    const cached = normalMatCache.get(orig);
+    if (cached) return cached;
+    const std = orig as THREE.MeshStandardMaterial;
+    const m = new THREE.MeshStandardMaterial({
+      color: 0x90949a,
+      normalMap: std.normalMap ?? null,
+      normalScale: std.normalScale ? std.normalScale.clone() : new THREE.Vector2(1, 1),
+      roughness: 0.48,
+      metalness: 0.0,
+    });
+    normalMatCache.set(orig, m);
+    return m;
+  };
+
+  const panels: StudioPanel[] = [
+    createPanel(
+      0,
+      "1. Straight Corridor Seams & Wall Kits",
+      "Ortho cutaway · Bricks · Irregular Stones · Timber · Plaque · Grate",
+      true,
+      new THREE.Vector3(0.45, 2.05, 2.65),
+      new THREE.Vector3(0.0, 0.95, -0.05),
+      new THREE.Vector3(-0.08, 1.15, 0.04),
+      1.38
+    ),
+    createPanel(
+      1,
+      "2. 90° Bend, Perpendicular Niches & Spur",
+      "Ortho cutaway · Corner pilasters · 0.46 recess envelope · Spur arch",
+      true,
+      new THREE.Vector3(2.25, 2.1, 2.45),
+      new THREE.Vector3(-0.02, 0.98, -0.05),
+      new THREE.Vector3(-0.18, 1.18, -0.18),
+      1.42
+    ),
+    createPanel(
+      2,
+      "3. Corridor → Vaulted 2×2 Room & Arch",
+      "Ortho cutaway · +30cm vault step · Arch lintel/corbels · Open room corners",
+      true,
+      new THREE.Vector3(2.55, 2.25, 2.65),
+      new THREE.Vector3(0.0, 1.12, -0.2),
+      new THREE.Vector3(-0.1, 1.25, -0.15),
+      1.62
+    ),
+    createPanel(
+      3,
+      "4. First-Person Grazing Lantern (25 cm)",
+      "Real eye-level perspective · Exposes normal maps, seams & mortar relief",
+      false,
+      new THREE.Vector3(-0.42, 1.48, 0.09),
+      new THREE.Vector3(0.32, 1.18, -0.22),
+      new THREE.Vector3(-0.14, 1.2, -0.06)
+    ),
+  ];
+
+  // Interactive orbit state (dragging rotates camera around active panel's target)
+  let orbitYaw = 0;
+  let orbitPitch = 0;
+  let orbitZoom = 1.0;
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  renderer.domElement.addEventListener("mousedown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener("mouseup", () => {
+    dragging = false;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    orbitYaw -= (e.clientX - lastX) * 0.008;
+    orbitPitch = Math.max(-0.7, Math.min(0.7, orbitPitch + (e.clientY - lastY) * 0.008));
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  renderer.domElement.addEventListener(
+    "wheel",
+    (e) => {
+      orbitZoom = Math.max(0.45, Math.min(2.0, orbitZoom * (1 + Math.sign(e.deltaY) * 0.08)));
+    },
+    { passive: true }
+  );
+
+  // Build toolbar UI
+  const toolbar = document.querySelector<HTMLElement>("#studio-toolbar")!;
+  const labelsLayer = document.querySelector<HTMLElement>("#studio-labels")!;
+
+  toolbar.innerHTML = `
+    <span class="brand">Tile Preview Studio</span>
+    <label>Biome
+      <select id="sel-biome">
+        ${BIOMES.map((b) => `<option value="${b}" ${b === biome ? "selected" : ""}>${BIOME_NAMES[b]}</option>`).join("")}
+      </select>
+    </label>
+    <label>Lighting
+      <select id="sel-light">
+        <option value="lantern" ${lightMode === "lantern" ? "selected" : ""}>Grazing Lantern</option>
+        <option value="fog" ${lightMode === "fog" ? "selected" : ""}>Lantern + r=1 Fog</option>
+        <option value="studio" ${lightMode === "studio" ? "selected" : ""}>Studio Neutral</option>
+        <option value="normal" ${lightMode === "normal" ? "selected" : ""}>Normal-Map Inspect</option>
+      </select>
+    </label>
+    <label>Tile
+      <select id="sel-tile">
+        ${[0.45, 0.5, 0.65, 0.8].map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)} cm</option>`).join("")}
+      </select>
+    </label>
+    <button id="btn-wire" class="${wireframe ? "active" : ""}">Wireframe</button>
+    <button id="btn-jitter" class="${jitter ? "active" : ""}" title="Micro-jitter camera to expose coplanar z-fighting">Z-Fight Jitter</button>
+    <button id="btn-sweep" class="${sweepLight ? "active" : ""}">Sweep Lantern</button>
+    <button id="btn-reset-cam">Reset View</button>
+    <button id="btn-export">Export PNG</button>
+    <span class="spacer"></span>
+    <a href="./">← Back to Game</a>
+  `;
+
+  function applyMaterialDiagnosticOverrides(root: THREE.Group): void {
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.material) return;
+      if (!obj.userData.origMaterial) obj.userData.origMaterial = obj.material;
+      const orig = obj.userData.origMaterial as THREE.Material;
+      const activeMat = lightMode === "normal" ? getNormalInspectMat(orig) : orig;
+      obj.material = activeMat;
+      if ("wireframe" in activeMat) {
+        (activeMat as THREE.MeshStandardMaterial).wireframe = wireframe;
+      }
+    });
+  }
+
+  function applyLightingToPanels(): void {
+    for (const p of panels) {
+      applyMaterialDiagnosticOverrides(p.worldRoot);
+      if (lightMode === "studio") {
+        p.scene.background = new THREE.Color(0x181c24);
+        p.scene.fog = null;
+        p.hemiLight.intensity = 1.35;
+        p.ambientLight.intensity = 0.45;
+        p.dirLight.intensity = 0.9;
+        p.lanternLight.intensity = 1.2;
+      } else if (lightMode === "normal") {
+        p.scene.background = new THREE.Color(0x14171d);
+        p.scene.fog = null;
+        p.hemiLight.intensity = 0.25;
+        p.ambientLight.intensity = 0.05;
+        p.dirLight.intensity = 0.35;
+        p.lanternLight.intensity = 4.6;
+      } else if (lightMode === "fog") {
+        p.scene.background = new THREE.Color(0x000000);
+        p.scene.fog = new THREE.Fog(0x000000, tileSize * FOG_NEAR_RATIO, tileSize * FOG_FAR_RATIO);
+        p.hemiLight.intensity = 0.0;
+        p.ambientLight.intensity = 0.1;
+        p.dirLight.intensity = 0.0;
+        p.lanternLight.intensity = 3.2 + tileSize * 1.4;
+      } else {
+        // Grazing Lantern (calibrated to match LanternRig without close-wall white-out)
+        p.scene.background = new THREE.Color(0x0e1015);
+        p.scene.fog = null;
+        p.hemiLight.intensity = 0.28;
+        p.ambientLight.intensity = 0.16;
+        p.dirLight.intensity = 0.22;
+        p.lanternLight.intensity = 2.85;
+      }
+    }
+  }
+
+  function rebuildAllPanels(): void {
+    for (const p of panels) {
+      disposeGroup(p.worldRoot);
+      const built = buildDioramaTiles(p.id, biome, tileSize, mats, assets);
+      p.worldRoot.add(built);
+    }
+    applyLightingToPanels();
+    renderBadges();
+  }
+
+  function visiblePanels(): StudioPanel[] {
+    if (panelFilter === "all") return panels;
+    return [panels[Number(panelFilter)]!];
+  }
+
+  function renderBadges(): void {
+    const active = visiblePanels();
+    labelsLayer.innerHTML = "";
+    const w = window.innerWidth;
+    const h = window.innerHeight - 42;
+    const cols = active.length === 1 ? 1 : 2;
+    const rows = active.length === 1 ? 1 : 2;
+    const pw = w / cols;
+    const ph = h / rows;
+
+    active.forEach((p, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const badge = document.createElement("div");
+      badge.className = "panel-badge";
+      badge.style.left = `${col * pw + 8}px`;
+      badge.style.top = `${row * ph + 8}px`;
+      badge.style.maxWidth = `${Math.max(120, Math.floor(pw - 16))}px`;
+      badge.innerHTML = `<strong>${p.title} · ${BIOME_NAMES[biome]}</strong><span>${p.subtitle}</span>`;
+      badge.addEventListener("click", () => {
+        panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
+        renderBadges();
+      });
+      labelsLayer.appendChild(badge);
+    });
+  }
+
+  toolbar.querySelector("#sel-biome")?.addEventListener("change", (e) => {
+    biome = (e.target as HTMLSelectElement).value as BiomeId;
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#sel-light")?.addEventListener("change", (e) => {
+    lightMode = (e.target as HTMLSelectElement).value as LightMode;
+    applyLightingToPanels();
+  });
+  toolbar.querySelector("#sel-tile")?.addEventListener("change", (e) => {
+    tileSize = Number((e.target as HTMLSelectElement).value);
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#btn-wire")?.addEventListener("click", (e) => {
+    wireframe = !wireframe;
+    (e.target as HTMLButtonElement).classList.toggle("active", wireframe);
+    applyLightingToPanels();
+  });
+  toolbar.querySelector("#btn-jitter")?.addEventListener("click", (e) => {
+    jitter = !jitter;
+    (e.target as HTMLButtonElement).classList.toggle("active", jitter);
+  });
+  toolbar.querySelector("#btn-sweep")?.addEventListener("click", (e) => {
+    sweepLight = !sweepLight;
+    (e.target as HTMLButtonElement).classList.toggle("active", sweepLight);
+  });
+  toolbar.querySelector("#btn-reset-cam")?.addEventListener("click", () => {
+    orbitYaw = 0;
+    orbitPitch = 0;
+    orbitZoom = 1.0;
+    panelFilter = "all";
+    renderBadges();
+  });
+  toolbar.querySelector("#btn-export")?.addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.download = `tile_studio_${biome}_${lightMode}.png`;
+    a.href = renderer.domElement.toDataURL("image/png");
+    a.click();
+  });
+
+  function resize(): void {
+    const w = window.innerWidth;
+    const h = Math.max(200, window.innerHeight - 42);
+    renderer.setSize(w, h);
+    renderer.domElement.style.position = "fixed";
+    renderer.domElement.style.top = "42px";
+    renderer.domElement.style.left = "0";
+    renderBadges();
+  }
+  window.addEventListener("resize", resize);
+
+  rebuildAllPanels();
+  resize();
+
+  let frame = 0;
+  renderer.setAnimationLoop((now) => {
+    frame++;
+    const t = now * 0.001;
+    const active = visiblePanels();
+    const w = window.innerWidth;
+    const h = Math.max(200, window.innerHeight - 42);
+    const cols = active.length === 1 ? 1 : 2;
+    const rows = active.length === 1 ? 1 : 2;
+    const pw = Math.floor(w / cols);
+    const ph = Math.floor(h / rows);
+
+    const jOff = jitter ? (frame % 2 === 0 ? 0.0012 : -0.0012) : 0;
+
+    active.forEach((p, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const vx = col * pw;
+      const vy = h - (row + 1) * ph;
+      const aspect = pw / Math.max(1, ph);
+
+      // Optional lantern sweep to inspect grazing normal maps dynamically
+      if (sweepLight) {
+        p.lanternLight.position.set(
+          p.lanternBasePos.x + Math.sin(t * 1.4) * tileSize * 0.45,
+          p.lanternBasePos.y + Math.cos(t * 1.1) * 0.18,
+          p.lanternBasePos.z + Math.cos(t * 0.9) * tileSize * 0.14
+        );
+      } else {
+        p.lanternLight.position.copy(p.lanternBasePos);
+      }
+      mats.setLanternFogPosition(p.lanternLight.position);
+
+      // Apply interactive orbit + optional z-fight depth jitter
+      const rel = p.baseCamPos.clone().sub(p.baseTarget);
+      rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
+      const rightAxis = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
+      rel.applyAxisAngle(rightAxis, orbitPitch);
+      if (!p.isOrtho) {
+        rel.multiplyScalar(orbitZoom);
+      }
+      p.camera.position.copy(p.baseTarget).add(rel);
+      p.camera.position.z += jOff;
+      p.camera.lookAt(p.baseTarget);
+
+      if (p.camera instanceof THREE.OrthographicCamera) {
+        const hh = p.orthoHalfH * orbitZoom;
+        p.camera.left = -hh * aspect;
+        p.camera.right = hh * aspect;
+        p.camera.top = hh;
+        p.camera.bottom = -hh;
+        p.camera.updateProjectionMatrix();
+      } else {
+        p.camera.aspect = aspect;
+        p.camera.updateProjectionMatrix();
+      }
+
+      renderer.setViewport(vx, vy, pw, ph);
+      renderer.setScissor(vx, vy, pw, ph);
+      renderer.render(p.scene, p.camera);
+    });
+  });
+}
+
+bootstrapStudio();

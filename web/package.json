@@ -8,11 +8,14 @@
   "scripts": {
     "dev": "npm --workspace @vision-spaces/explorer run dev",
     "dev:game": "npm --workspace @vision-spaces/vr-game run dev",
+    "dev:all": "node scripts/dev.mjs",
+    "dev:https": "node scripts/dev.mjs --https",
     "build": "npm --workspace @vision-spaces/engine run build && npm --workspace @vision-spaces/explorer run build && npm --workspace @vision-spaces/vr-game run build",
     "test": "npm --workspace @vision-spaces/engine run test && npm --workspace @vision-spaces/vr-game run test",
     "typecheck": "npm --workspace @vision-spaces/engine run typecheck && npm --workspace @vision-spaces/explorer run typecheck && npm --workspace @vision-spaces/vr-game run typecheck"
   },
   "devDependencies": {
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "typescript": "^5.8.2",
     "vitest": "^3.1.1"
   }

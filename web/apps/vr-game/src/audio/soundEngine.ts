@@ -99,44 +99,62 @@ export class SoundEngine {
     osc.stop(now + 0.05);
   }
 
-  /** Deep mechanical rumble + arrival chime for the elevator descent sequence. */
-  playElevatorDescent(durationSec = 3.2): void {
+  /** Deep mechanical winch rumble (slow start, steady middle, soft stop) + arrival brass chime. */
+  playElevatorDescent(durationSec = 5.4): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
 
-    // Low mechanical motor rumble
+    // Gate latch clack at t = 0.55s
+    const tLatch = now + Math.min(0.6, durationSec * 0.11);
+    const lOsc = this.ctx.createOscillator();
+    const lEnv = this.ctx.createGain();
+    lOsc.type = "triangle";
+    lOsc.frequency.setValueAtTime(240, tLatch);
+    lOsc.frequency.exponentialRampToValueAtTime(110, tLatch + 0.09);
+    lEnv.gain.setValueAtTime(0.001, tLatch);
+    lEnv.gain.linearRampToValueAtTime(0.18, tLatch + 0.01);
+    lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.11);
+    lOsc.connect(lEnv);
+    lEnv.connect(this.masterGain);
+    lOsc.start(tLatch);
+    lOsc.stop(tLatch + 0.13);
+
+    // Low mechanical winch rumble following the slow-in / slow-out shaft velocity curve
+    const tStart = now + durationSec * 0.1;
+    const tEnd = now + durationSec * 0.88;
     const osc = this.ctx.createOscillator();
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
     const env = this.ctx.createGain();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(52, now);
-    osc.frequency.linearRampToValueAtTime(38, now + durationSec);
+    osc.frequency.setValueAtTime(34, tStart);
+    osc.frequency.linearRampToValueAtTime(52, now + durationSec * 0.48);
+    osc.frequency.linearRampToValueAtTime(30, tEnd);
 
-    lfo.frequency.value = 7;
-    lfoGain.gain.value = 6;
+    lfo.frequency.value = 6.5;
+    lfoGain.gain.value = 5;
     lfo.connect(lfoGain);
     lfoGain.connect(osc.frequency);
 
     const lowpass = this.ctx.createBiquadFilter();
     lowpass.type = "lowpass";
-    lowpass.frequency.value = 150;
+    lowpass.frequency.value = 145;
 
-    env.gain.setValueAtTime(0.001, now);
-    env.gain.linearRampToValueAtTime(0.28, now + 0.4);
-    env.gain.setValueAtTime(0.24, now + durationSec - 0.5);
-    env.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+    env.gain.setValueAtTime(0.001, tStart);
+    env.gain.linearRampToValueAtTime(0.24, now + durationSec * 0.35);
+    env.gain.setValueAtTime(0.24, now + durationSec * 0.65);
+    env.gain.exponentialRampToValueAtTime(0.001, tEnd);
 
     osc.connect(lowpass);
     lowpass.connect(env);
     env.connect(this.masterGain);
-    osc.start(now);
-    lfo.start(now);
-    osc.stop(now + durationSec + 0.05);
-    lfo.stop(now + durationSec + 0.05);
+    osc.start(tStart);
+    lfo.start(tStart);
+    osc.stop(tEnd + 0.06);
+    lfo.stop(tEnd + 0.06);
 
-    // Arrival brass bell chime at the end of descent
-    const tBell = now + durationSec - 0.15;
+    // Warm arrival brass bell chime right as the iron gates open into the Start Chamber
+    const tBell = now + durationSec * 0.86;
     for (const freq of [330, 660, 995]) {
       const bOsc = this.ctx.createOscillator();
       const bEnv = this.ctx.createGain();
@@ -144,11 +162,11 @@ export class SoundEngine {
       bOsc.frequency.value = freq;
       bEnv.gain.setValueAtTime(0.0001, tBell);
       bEnv.gain.linearRampToValueAtTime(0.11, tBell + 0.015);
-      bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.1);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.15);
       bOsc.connect(bEnv);
       bEnv.connect(this.masterGain);
       bOsc.start(tBell);
-      bOsc.stop(tBell + 1.15);
+      bOsc.stop(tBell + 1.2);
     }
   }
 

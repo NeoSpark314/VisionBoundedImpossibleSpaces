@@ -9,10 +9,12 @@ Unified TypeScript/Vite workspace for GitHub Pages deployment:
 ## Commands
 ```powershell
 npm --prefix web install      # Install workspace dependencies
-npm --prefix web test         # Run Vitest conformance suite against data/conformance.json
+npm --prefix web test         # Run Vitest conformance & playtest suites
 npm --prefix web run typecheck # Typecheck engine, explorer, and vr-game
-npm --prefix web run dev      # Start local dev server for Landing Page & 2D Explorer
-npm --prefix web run dev:game # Start local dev server for Impossible Descent (port 5174)
+.\dev.bat                     # Start BOTH Explorer (:5173) & Impossible Descent (:5174) over HTTPS + LAN (WebXR-ready)
+.\dev.bat --http              # Same, over plain HTTP instead of HTTPS
+npm --prefix web run dev      # Start only Landing Page & 2D Explorer (port 5173)
+npm --prefix web run dev:game # Start only Impossible Descent (port 5174)
 npm --prefix web run build    # Production build into web/dist/ (/) and web/dist/game/ (/game/)
 ```
 
