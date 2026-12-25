@@ -7,7 +7,7 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 1. **Rigorous, readable mathematics** (`docs/`): Formalize the model, prove structural and extremal theorems (existence, minimal grid sizes, visibility equivalences, growth rates), and maintain a concise notation cheat sheet and learning workbook.
 2. **Machine-verified proofs** (`lean/`): Mirror every definition and theorem 1-to-1 in Lean 4 (`VisionSpaces`) with zero `sorry`s.
 3. **Executable verification & figures** (`src/`): Test conjectures computationally on small grids and auto-generate all data-driven TikZ/SVG figures directly from the verified model.
-4. **Future web workspace** (`web/`): A single Vite/TypeScript workspace deployed to GitHub Pages containing the shared zero-DOM engine (`web/packages/engine/`), the academic 2D paper companion & explorer (`web/apps/explorer/` at `/`, linking to the compiled PDFs), and the 3D WebXR VR game (`web/apps/vr-game/` at `/game/`).
+4. **Web workspace** (`web/`): A unified Vite/TypeScript workspace deployed to GitHub Pages (`.github/workflows/pages.yml`) containing the shared zero-DOM engine (`web/packages/engine/`), the minimalist academic landing page & 2D explorer (`web/apps/explorer/` at `/`, linking to the compiled PDFs), and the future 3D WebXR VR game (`web/apps/vr-game/` at `/game/`).
 
 ## Current Status (Papers 1, 2 & 3 Complete at $r = 1$)
 
@@ -39,13 +39,14 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 │   ├── core/                   # Shared r=1 model, automaton, search & canonical examples
 │   ├── metrics/                # Paper 2 observables, Parry/tilted/bounded Markov & experiments
 │   ├── floorplans/             # Paper 3 general floor-plan model, spurs/trees, rigid rooms
+│   ├── export/                 # Python oracle conformance exporter (data/conformance.json)
 │   ├── plotting/               # Modular pure-TikZ grid/floor-plan figures, charts & SVGs
 │   ├── build_figures.py        # Single entrypoint regenerating all generated figures & macros
 │   └── check_repo.py           # Cross-repo Lean/LaTeX sync & log hygiene checker
 ├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
-├── data/                       # (Planned) Python-exported policy tables & conformance vectors
-├── web/                        # (Planned) Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
+├── data/                       # Python-exported cross-language conformance vectors (conformance.json)
+├── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, future apps/vr-game)
 └── stuff/                      # Early prototype code (historical reference)
 ```
 
@@ -64,11 +65,18 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 
 # Individual targets
 .\build.bat figures      # Regenerate TikZ figures, tables, computed values & SVGs
+.\build.bat export       # Regenerate Python -> TypeScript conformance vectors (data/conformance.json)
 .\build.bat docs         # Compile all PDFs into out/
 .\build.bat lean         # Verify Lean 4 proofs (lake -d lean build)
 .\build.bat test         # Run Python verifier self-tests + repository sync checks
 .\build.bat check        # Run sync & hygiene checks (src/check_repo.py)
 .\build.bat clean        # Remove LaTeX auxiliary files and out/
+
+# Interactive Web Explorer & TypeScript Engine (requires Node.js 20+)
+npm --prefix web install # Install workspace dependencies once
+npm --prefix web test    # Verify @vision-spaces/engine against data/conformance.json
+npm --prefix web run dev # Launch local dev server for Landing Page & 2D Explorer
+npm --prefix web run build # Production build into web/dist/
 ```
 
 Compiled documents land in `out/`:

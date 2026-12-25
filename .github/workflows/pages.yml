@@ -1,0 +1,76 @@
+name: Deploy Web Companion & Papers to GitHub Pages
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web workspace dependencies
+        run: npm --prefix web ci
+
+      - name: Run TypeScript engine conformance tests
+        run: npm --prefix web test
+
+      - name: Build Explorer & Landing Page
+        run: npm --prefix web run build
+
+      - name: Compile LaTeX papers into dist/papers/
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: |
+            docs/01_foundations/foundations.tex
+            docs/02_interestingness/interestingness.tex
+            docs/03_floorplans/floorplans.tex
+            docs/cheatsheet/cheatsheet.tex
+            docs/workbook/exercises.tex
+            docs/workbook/exercise_hints.tex
+          latexmk_use_lualatex: false
+
+      - name: Copy compiled PDFs into web/dist/papers/
+        run: |
+          mkdir -p web/dist/papers
+          cp docs/01_foundations/foundations.pdf web/dist/papers/01_foundations.pdf
+          cp docs/02_interestingness/interestingness.pdf web/dist/papers/02_interestingness.pdf
+          cp docs/03_floorplans/floorplans.pdf web/dist/papers/03_floorplans.pdf
+          cp docs/cheatsheet/cheatsheet.pdf web/dist/papers/01_cheatsheet.pdf
+          cp docs/workbook/exercises.pdf web/dist/papers/01_exercises.pdf
+          cp docs/workbook/exercise_hints.pdf web/dist/papers/01_exercise_hints.pdf
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

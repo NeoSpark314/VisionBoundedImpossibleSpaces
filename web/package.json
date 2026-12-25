@@ -1,0 +1,18 @@
+{
+  "name": "vision-bounded-impossible-spaces-web",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace @vision-spaces/explorer run dev",
+    "build": "npm --workspace @vision-spaces/engine run build && npm --workspace @vision-spaces/explorer run build",
+    "test": "npm --workspace @vision-spaces/engine run test",
+    "typecheck": "npm --workspace @vision-spaces/engine run typecheck && npm --workspace @vision-spaces/explorer run typecheck"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
