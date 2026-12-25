@@ -26,6 +26,8 @@ interface StudioPanel {
   readonly isOrtho: boolean;
   readonly orthoHalfH: number;
   readonly worldRoot: THREE.Group;
+  drawCalls: number;
+  triangles: number;
 }
 
 const BIOMES: readonly BiomeId[] = [
@@ -197,6 +199,8 @@ function createPanel(
     isOrtho,
     orthoHalfH,
     worldRoot,
+    drawCalls: 0,
+    triangles: 0,
   };
 }
 
@@ -206,13 +210,17 @@ function buildDioramaTiles(
   tileSize: number,
   mats: MaterialLibrary,
   assets: AssetRegistry
-): THREE.Group {
+): { group: THREE.Group; drawCalls: number; triangles: number } {
   const group = new THREE.Group();
   const seed = 42;
+  let drawCalls = 0;
+  let triangles = 0;
 
   const addTile = (input: TileBuildInput, tf: GridTransform): void => {
     const built = buildTileAssembly(input, seed, tf, mats, assets);
     group.add(built.group);
+    drawCalls += built.stats.drawCalls;
+    triangles += built.stats.triangles;
   };
 
   if (panelIdx === 0) {
@@ -435,7 +443,7 @@ function buildDioramaTiles(
     );
   }
 
-  return group;
+  return { group, drawCalls, triangles };
 }
 
 function disposeGroup(g: THREE.Group): void {
@@ -482,7 +490,9 @@ function bootstrapStudio(): void {
   renderer.setScissorTest(true);
   document.body.appendChild(renderer.domElement);
 
-  const mats = new MaterialLibrary();
+  const mats = new MaterialLibrary(renderer, 1024);
+  mats.ensureFloorReady();
+  const warmupInfo = mats.getWarmupStatus();
   const assets = new AssetRegistry();
 
   // Normal-map inspection material cache (neutral matte gray + original normalMap)
@@ -497,6 +507,7 @@ function bootstrapStudio(): void {
       normalScale: std.normalScale ? std.normalScale.clone() : new THREE.Vector2(1, 1),
       roughness: 0.48,
       metalness: 0.0,
+      vertexColors: false,
     });
     normalMatCache.set(orig, m);
     return m;
@@ -605,6 +616,7 @@ function bootstrapStudio(): void {
     <button id="btn-reset-cam">Reset View</button>
     <button id="btn-export">Export PNG</button>
     <span class="spacer"></span>
+    <span style="color:#9db89a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;white-space:nowrap;">${warmupInfo.backend.toUpperCase()} ${warmupInfo.resolution}² · ${warmupInfo.totalBakeMs.toFixed(1)} ms</span>
     <a href="./">← Back to Game</a>
   `;
 
@@ -661,7 +673,9 @@ function bootstrapStudio(): void {
     for (const p of panels) {
       disposeGroup(p.worldRoot);
       const built = buildDioramaTiles(p.id, biome, tileSize, mats, assets);
-      p.worldRoot.add(built);
+      p.worldRoot.add(built.group);
+      p.drawCalls = built.drawCalls;
+      p.triangles = built.triangles;
     }
     applyLightingToPanels();
     renderBadges();
@@ -690,7 +704,7 @@ function bootstrapStudio(): void {
       badge.style.left = `${col * pw + 8}px`;
       badge.style.top = `${row * ph + 8}px`;
       badge.style.maxWidth = `${Math.max(120, Math.floor(pw - 16))}px`;
-      badge.innerHTML = `<strong>${p.title} · ${BIOME_NAMES[biome]}</strong><span>${p.subtitle}</span>`;
+      badge.innerHTML = `<strong>${p.title} · ${BIOME_NAMES[biome]}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris</span>`;
       badge.addEventListener("click", () => {
         panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
         renderBadges();

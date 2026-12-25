@@ -7,7 +7,7 @@ function inferGithubRepoUrl(): string {
       if (owner) return `https://github.com/${owner}/${repo}`;
     }
   }
-  return "https://github.com/VisionBoundedImpossibleSpaces/VisionBoundedImpossibleSpaces";
+  return "https://github.com/NeoSpark314/VisionBoundedImpossibleSpaces";
 }
 
 function resolveSiteBase(): string {

@@ -55,7 +55,7 @@ async function bootstrap(): Promise<void> {
 
   const physics = await PhysicsWorld.create();
   const sound = new SoundEngine();
-  const mats = new MaterialLibrary();
+  const mats = new MaterialLibrary(renderer, 1024);
   const assets = new AssetRegistry();
   const lighting = new LightingRig(scene, renderer);
 
@@ -300,9 +300,11 @@ async function bootstrap(): Promise<void> {
     mats.setLanternFogPosition(lantern.getWorldPosition());
 
     guard.reset(director.startNodeId, director.transform.tileSize);
+    mats.prepareFloor(1);
     reconciler.sync(director, director.startNodeId, decoOverrides());
 
     if (skipAnimation) {
+      mats.ensureFloorReady();
       elevator.stop();
       finishDescent();
       return;
@@ -567,9 +569,15 @@ async function bootstrap(): Promise<void> {
         );
       }
     } else if (phase === "descending") {
+      // Pre-bake 1 GPU 1024x1024 floor material (or depth plaque) per frame during the 5.4 s ride
+      // so 100% of floor textures are resident in VRAM well before the dungeon reveals (zero play jitter!).
+      mats.stepFloorWarmup(1);
       const res = elevator.update(dt);
       if (res.shaftEnclosed) lobby.root.visible = false;
-      if (res.revealDungeon) reconciler.root.visible = true;
+      if (res.revealDungeon) {
+        mats.ensureFloorReady();
+        reconciler.root.visible = true;
+      }
       lighting.applyDescentBlend(
         res.progress,
         director.transform.tileSize,

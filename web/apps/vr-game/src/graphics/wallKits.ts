@@ -1,17 +1,29 @@
 import * as THREE from "three";
 import type { Tile } from "@vision-spaces/engine";
-import type { BiomeId, WallKitId } from "../world/nodeMetadata.js";
+import type { BiomeId, Cardinal, WallKitId } from "../world/nodeMetadata.js";
+import { GeometryBatcher } from "./architecture/geometryBatcher.js";
+import {
+  emitMasonryRelief,
+  emitWallBaseShell,
+  stoneMaterialForBiome,
+} from "./architecture/masonryRelief.js";
+import {
+  slotKeepOutRect,
+  wallWorldUOrigin,
+  type MasonryReliefStyle,
+  type WallSlot,
+} from "./architecture/types.js";
 import type { AssetRegistry } from "./assetRegistry.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
 
 /**
  * Architectural Socket Contract Constants:
  * - WALL_THICKNESS: static Rapier physics collider thickness behind z = -tileSize/2
- *   (visual walls are pure zero-overlap FrontSide shells at z = -tileSize/2 -> mathematically zero corner z-fighting!)
- * - CORNER_POST_SIZE: vertical corner pilaster placed ONLY at true concave 90-degree corners
+ *   (visual walls are pure zero-overlap FrontSide shells + inward 3D relief at z >= -tileSize/2)
+ * - CORNER_POST_SIZE: vertical corner pilaster / quoin column placed ONLY at concave 90-degree corners
  * - PLINTH_HEIGHT / CORNICE_HEIGHT: trim bands cleanly trimmed by insetL/insetR to butt flush against pilasters
  * - MAX_CORNER_SAFE_RECESS_SUM: proven r = 1 bound `halfWidthRatio + recessDepthRatio <= 0.46`
- *   so two perpendicular niches around a 90-degree inner corner can NEVER intersect.
+ *   so two perpendicular niches around a 90-degree corner can NEVER intersect.
  */
 export const WALL_THICKNESS = 0.08;
 export const CORNER_POST_SIZE = 0.056;
@@ -23,14 +35,18 @@ export interface WallBuildContext {
   readonly tileSize: number;
   readonly wallHeight: number;
   readonly biome: BiomeId;
+  readonly cardinal: Cardinal;
   readonly virtualCoord: Tile;
   readonly nodeId: number;
+  readonly worldSeed: number;
   readonly faceSeed: number;
   readonly romanLabel: string | null;
   /** Width of any concave corner pilaster on the left (-X) edge of this face (0 if open/straight). */
   readonly insetL: number;
   /** Width of any concave corner pilaster on the right (+X) edge of this face (0 if open/straight). */
   readonly insetR: number;
+  /** Optional explicit gameplay/architectural wall slot (auto-derived for niche/plaque kits if omitted). */
+  readonly slot?: WallSlot;
   readonly mats: MaterialLibrary;
   readonly assets: AssetRegistry;
 }
@@ -43,7 +59,8 @@ export interface WallKitSpec {
   readonly recessDepthRatio: number;
   /** Maximum inward protrusion at chest height (0.8..1.8 m) as a fraction of tileSize. */
   readonly maxChestProtrusionRatio: number;
-  readonly build: (ctx: WallBuildContext) => THREE.Group;
+  /** Emit this wall face's composable layers into a shared GeometryBatcher. */
+  readonly emit: (ctx: WallBuildContext, batcher: GeometryBatcher, propHost: THREE.Group) => void;
 }
 
 function deterministicRand(seed: number, idx: number): number {
@@ -85,9 +102,6 @@ export function applyPlaneWorldUvs(
 /**
  * Apply true per-face world-metric UVs to any Three.js BoxGeometry so every face (+-X, +-Y, +-Z)
  * samples 1.0 m x 1.0 m textures at 1:1 physical aspect ratio with zero stretching.
- *
- * When `alignVToLongest` is true (for timber beams/bars), faces wider than tall rotate UVs 90°
- * so vertical wood grain always runs cleanly along the timber's length.
  */
 export function applyBoxWorldUvs(
   geo: THREE.BoxGeometry,
@@ -140,179 +154,234 @@ function clearSpan(ctx: WallBuildContext): { width: number; centerX: number } {
 }
 
 /**
- * Add floor plinth & ceiling cornice trimmed cleanly by `insetL`/`insetR` so they butt flush
- * against concave corner pilasters with ZERO interpenetration or coplanar z-fighting.
+ * Seed shared across all tiles along the same straight corridor/room wall line so bricks
+ * straddling a tile seam receive the EXACT same depth, split, and quarry tone on both sides!
  */
-function addSocketTrimBands(
-  group: THREE.Group,
+function wallLineSeed(ctx: WallBuildContext): number {
+  const lineCoord =
+    ctx.cardinal === "N" || ctx.cardinal === "S" ? ctx.virtualCoord[1] : ctx.virtualCoord[0];
+  const dirSalt =
+    ctx.cardinal === "N" ? 1 : ctx.cardinal === "E" ? 2 : ctx.cardinal === "S" ? 3 : 4;
+  return ctx.worldSeed * 31 + lineCoord * 131 + dirSalt * 19;
+}
+
+function defaultReliefForBiome(biome: BiomeId): MasonryReliefStyle {
+  switch (biome) {
+    case "ancient_sanctum":
+      return "dressed_ashlar";
+    case "mossy_cistern":
+      return "irregular_fieldstone";
+    case "timber_catacombs":
+      return "cracked_bond";
+    default:
+      return "running_bond";
+  }
+}
+
+/**
+ * Pass 3 — Floor plinth & ceiling cornice trimmed cleanly by `insetL`/`insetR` so they butt
+ * flush against concave corner pilasters with zero overlap and omitted hidden back-faces.
+ */
+function emitSocketTrimBands(
+  batcher: GeometryBatcher,
   ctx: WallBuildContext,
-  phase: number,
+  worldU0: number,
   useTimberCornice: boolean
 ): void {
   const s = ctx.tileSize;
   const h = ctx.wallHeight;
   const zFace = -s / 2;
   const { width, centerX } = clearSpan(ctx);
+  const uvX = worldU0 + ctx.insetL;
 
-  // Floor baseboard plinth (0 .. PLINTH_HEIGHT), proud of wall at +0.011 m
-  const plinthGeo = applyBoxWorldUvs(
-    new THREE.BoxGeometry(width, PLINTH_HEIGHT, 0.022),
-    width,
-    PLINTH_HEIGHT,
-    0.022,
-    1.0,
-    phase + ctx.insetL,
-    0
-  );
-  const plinth = new THREE.Mesh(plinthGeo, ctx.mats.trimStone);
-  plinth.position.set(centerX, PLINTH_HEIGHT / 2, zFace + 0.011);
-  group.add(plinth);
+  // Floor baseboard plinth (0 .. PLINTH_HEIGHT), proud of wall + 3D stone courses (+0.022 m)
+  batcher.addBox(ctx.mats.trimStone, {
+    cx: centerX,
+    cy: PLINTH_HEIGHT * 0.5,
+    cz: zFace + 0.011,
+    sx: width,
+    sy: PLINTH_HEIGHT,
+    sz: 0.022,
+    metersPerRepeat: 1.0,
+    uvPhaseX: uvX,
+    uvPhaseY: 0,
+    omitBack: true,
+    aoFront: 0.96,
+    aoSide: 0.88,
+    aoBack: 0.68,
+  });
 
-  // Ceiling cornice / timber header beam (h - CORNICE_HEIGHT .. h), proud at +0.015 m
-  const corniceGeo = applyBoxWorldUvs(
-    new THREE.BoxGeometry(width, CORNICE_HEIGHT, 0.03),
-    width,
-    CORNICE_HEIGHT,
-    0.03,
-    1.0,
-    phase + ctx.insetL,
-    0,
-    useTimberCornice
-  );
-  const cornice = new THREE.Mesh(corniceGeo, useTimberCornice ? ctx.mats.timberWood : ctx.mats.trimStone);
-  cornice.position.set(centerX, h - CORNICE_HEIGHT / 2, zFace + 0.015);
-  group.add(cornice);
+  // Ceiling cornice / timber header beam (h - CORNICE_HEIGHT .. h), proud at +0.030 m
+  batcher.addBox(useTimberCornice ? ctx.mats.timberWood : ctx.mats.trimStone, {
+    cx: centerX,
+    cy: h - CORNICE_HEIGHT * 0.5,
+    cz: zFace + 0.015,
+    sx: width,
+    sy: CORNICE_HEIGHT,
+    sz: 0.03,
+    metersPerRepeat: 1.0,
+    uvPhaseX: uvX,
+    uvPhaseY: 0,
+    alignVToLongest: useTimberCornice,
+    omitBack: true,
+    aoFront: 0.95,
+    aoSide: 0.86,
+    aoBack: 0.66,
+  });
 }
 
-/**
- * Pure FrontSide wall surface shell at `z = -s / 2` (exact width `s`, height `h`).
- * Zero side end-caps and zero backing volume inside adjacent solid tiles -> mathematically
- * impossible to z-fight at straight wall seams OR convex 90-degree turn corners!
- */
-function buildWallSurfacePlane(
-  ctx: WallBuildContext,
-  mat: THREE.Material
-): THREE.Mesh {
-  const s = ctx.tileSize;
-  const h = ctx.wallHeight;
-  const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
-  const geo = applyPlaneWorldUvs(new THREE.PlaneGeometry(s, h), s, h, 1.0, phase, 0);
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, h / 2, -s / 2);
-  return mesh;
-}
-
-function biomeBaseMaterial(ctx: WallBuildContext): THREE.Material {
-  switch (ctx.biome) {
-    case "ancient_sanctum":
-      return ctx.mats.wallSanctum;
-    case "mossy_cistern":
-      return ctx.mats.wallDamp;
-    case "timber_catacombs":
-      return ctx.mats.wallCrackedBricks;
-    default:
-      return ctx.mats.wallBricks;
-  }
-}
-
-// --- Kit Builders ---
+// --- Composable Kit Builders (Shell + 3D Macro Relief + Trim + Slot Insert) ---
 
 const brickPlainKit: WallKitSpec = {
   id: "brick_plain",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.03,
-  build: (ctx) => {
-    const g = new THREE.Group();
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * ctx.tileSize;
-    const mat = ctx.biome === "ancient_sanctum" ? ctx.mats.wallSanctum : ctx.mats.wallBricks;
-    g.add(buildWallSurfacePlane(ctx, mat));
-    addSocketTrimBands(g, ctx, phase, false);
-    return g;
+  maxChestProtrusionRatio: 0.035,
+  emit: (ctx, batcher) => {
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, ctx.tileSize);
+    const keepOut = ctx.slot ? slotKeepOutRect(ctx.slot, 0.01) : null;
+    const style: MasonryReliefStyle =
+      ctx.biome === "ancient_sanctum" ? "dressed_ashlar" : "running_bond";
+
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, ctx.tileSize, ctx.wallHeight, worldU0, null);
+    emitMasonryRelief(batcher, ctx.mats, {
+      style,
+      biome: ctx.biome,
+      tileSize: ctx.tileSize,
+      yMin: PLINTH_HEIGHT,
+      yMax: ctx.wallHeight - CORNICE_HEIGHT,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut,
+    });
+    emitSocketTrimBands(batcher, ctx, worldU0, false);
   },
 };
 
-/** Aged, fractured masonry with authentic angular per-block stone cracks and clean dado band. */
+/** Aged, fractured 3D masonry with physically split/weathered blocks and proud carved dado band. */
 const brickCrackedKit: WallKitSpec = {
   id: "brick_cracked",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.035,
-  build: (ctx) => {
-    const g = new THREE.Group();
+  maxChestProtrusionRatio: 0.04,
+  emit: (ctx, batcher) => {
     const s = ctx.tileSize;
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
     const { width, centerX } = clearSpan(ctx);
-    g.add(buildWallSurfacePlane(ctx, ctx.mats.wallCrackedBricks));
-    addSocketTrimBands(g, ctx, phase, false);
+    const dadoY = 0.95;
+    const dadoH = 0.044;
+    const keepOut = ctx.slot ? slotKeepOutRect(ctx.slot, 0.01) : null;
 
-    // Subtle chiseled dado string-course band trimmed cleanly to corner pilasters
-    const dadoGeo = applyBoxWorldUvs(
-      new THREE.BoxGeometry(width, 0.042, 0.014),
-      width,
-      0.042,
-      0.014,
-      1.0,
-      phase + ctx.insetL,
-      0.95
-    );
-    const dado = new THREE.Mesh(dadoGeo, ctx.mats.trimStone);
-    dado.position.set(centerX, 0.95, -s / 2 + 0.007);
-    g.add(dado);
-    return g;
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0, null);
+    // Split 3D masonry cleanly below & above dado band -> zero overlap between stones and dado!
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: "cracked_bond",
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: PLINTH_HEIGHT,
+      yMax: dadoY - dadoH * 0.5,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut,
+    });
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: "cracked_bond",
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: dadoY + dadoH * 0.5,
+      yMax: ctx.wallHeight - CORNICE_HEIGHT,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx) + 7,
+      keepOut,
+    });
+
+    // Chiseled dado string-course band proud of 3D masonry (+0.018 m)
+    batcher.addBox(ctx.mats.trimStone, {
+      cx: centerX,
+      cy: dadoY,
+      cz: -s / 2 + 0.009,
+      sx: width,
+      sy: dadoH,
+      sz: 0.018,
+      metersPerRepeat: 1.0,
+      uvPhaseX: worldU0 + ctx.insetL,
+      uvPhaseY: dadoY,
+      omitBack: true,
+      aoFront: 0.98,
+      aoSide: 0.88,
+      aoBack: 0.68,
+    });
+    emitSocketTrimBands(batcher, ctx, worldU0, false);
   },
 };
 
-/** Irregular rough-hewn quarry fieldstone with clean stepped stone foundation curb. */
+/** Irregular rough-hewn 3D quarry fieldstone with stepped stone foundation curb. */
 const irregularStonesKit: WallKitSpec = {
   id: "irregular_stones",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.04,
-  build: (ctx) => {
-    const g = new THREE.Group();
+  maxChestProtrusionRatio: 0.042,
+  emit: (ctx, batcher) => {
     const s = ctx.tileSize;
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
     const { width, centerX } = clearSpan(ctx);
-    g.add(buildWallSurfacePlane(ctx, ctx.mats.wallIrregularStone));
-    addSocketTrimBands(g, ctx, phase, false);
-
-    // Subtle stepped stone foundation curb strictly above plinth (zero overlap)
     const curbH = 0.055;
-    const curbGeo = applyBoxWorldUvs(
-      new THREE.BoxGeometry(width, curbH, 0.016),
-      width,
-      curbH,
-      0.016,
-      1.0,
-      phase + ctx.insetL,
-      PLINTH_HEIGHT
-    );
-    const curb = new THREE.Mesh(curbGeo, ctx.mats.trimStone);
-    curb.position.set(centerX, PLINTH_HEIGHT + curbH / 2, -s / 2 + 0.008);
-    g.add(curb);
-    return g;
+    const keepOut = ctx.slot ? slotKeepOutRect(ctx.slot, 0.01) : null;
+
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0, null);
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: "irregular_fieldstone",
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: PLINTH_HEIGHT + curbH,
+      yMax: ctx.wallHeight - CORNICE_HEIGHT,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut,
+    });
+
+    // Stepped stone foundation curb strictly between plinth and fieldstone courses
+    batcher.addBox(ctx.mats.trimStone, {
+      cx: centerX,
+      cy: PLINTH_HEIGHT + curbH * 0.5,
+      cz: -s / 2 + 0.009,
+      sx: width,
+      sy: curbH,
+      sz: 0.018,
+      metersPerRepeat: 1.0,
+      uvPhaseX: worldU0 + ctx.insetL,
+      uvPhaseY: PLINTH_HEIGHT,
+      omitBack: true,
+      aoFront: 0.95,
+      aoSide: 0.86,
+      aoBack: 0.68,
+    });
+    emitSocketTrimBands(batcher, ctx, worldU0, false);
   },
 };
 
-/** Timber-braced catacomb wall: non-overlapping post-and-rail frame trimmed to corner pilasters. */
+/** Timber-braced catacomb wall: real 3D cracked stone backing + strictly layered post-and-rail frame. */
 const timberBracedKit: WallKitSpec = {
   id: "timber_braced",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
   maxChestProtrusionRatio: 0.065,
-  build: (ctx) => {
-    const g = new THREE.Group();
+  emit: (ctx, batcher) => {
     const s = ctx.tileSize;
     const h = ctx.wallHeight;
     const zFace = -s / 2;
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
     const { width, centerX } = clearSpan(ctx);
 
-    g.add(buildWallSurfacePlane(ctx, ctx.mats.wallCrackedBricks));
-    addSocketTrimBands(g, ctx, phase, true);
-
-    const beamT = Math.min(0.028, s * 0.054);
+    const beamT = Math.min(0.03, s * 0.058);
     const stileW = 0.034;
     const needStileL = ctx.insetL === 0;
     const needStileR = ctx.insetR === 0;
@@ -322,248 +391,357 @@ const timberBracedKit: WallKitSpec = {
     const frameTop = h - CORNICE_HEIGHT;
     const stileH = frameTop - frameBot;
 
-    // Only emit bay side stiles where a corner pilaster isn't already framing that edge
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, null);
+    // 3D masonry neatly bounded INSIDE the timber stiles (zero brick/stile intersection!)
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: "cracked_bond",
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: frameBot,
+      yMax: frameTop,
+      insetL: ctx.insetL + (needStileL ? stileW : 0),
+      insetR: ctx.insetR + (needStileR ? stileW : 0),
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut: ctx.slot ? slotKeepOutRect(ctx.slot, 0.01) : null,
+    });
+    emitSocketTrimBands(batcher, ctx, worldU0, true);
+
     if (needStileL) {
-      const stileGeo = applyBoxWorldUvs(
-        new THREE.BoxGeometry(stileW, stileH, beamT),
-        stileW,
-        stileH,
-        beamT,
-        0.7,
-        0,
-        0,
-        true
-      );
-      const stile = new THREE.Mesh(stileGeo, ctx.mats.timberWood);
-      stile.position.set(centerX - width / 2 + stileW / 2, frameBot + stileH / 2, zFace + beamT / 2);
-      g.add(stile);
+      batcher.addBox(ctx.mats.timberWood, {
+        cx: centerX - width * 0.5 + stileW * 0.5,
+        cy: frameBot + stileH * 0.5,
+        cz: zFace + beamT * 0.5,
+        sx: stileW,
+        sy: stileH,
+        sz: beamT,
+        metersPerRepeat: 0.7,
+        alignVToLongest: true,
+        omitBack: true,
+        aoFront: 0.96,
+        aoSide: 0.86,
+        aoBack: 0.64,
+      });
     }
     if (needStileR) {
-      const stileGeo = applyBoxWorldUvs(
-        new THREE.BoxGeometry(stileW, stileH, beamT),
-        stileW,
-        stileH,
-        beamT,
-        0.7,
-        0,
-        0,
-        true
-      );
-      const stile = new THREE.Mesh(stileGeo, ctx.mats.timberWood);
-      stile.position.set(centerX + width / 2 - stileW / 2, frameBot + stileH / 2, zFace + beamT / 2);
-      g.add(stile);
+      batcher.addBox(ctx.mats.timberWood, {
+        cx: centerX + width * 0.5 - stileW * 0.5,
+        cy: frameBot + stileH * 0.5,
+        cz: zFace + beamT * 0.5,
+        sx: stileW,
+        sy: stileH,
+        sz: beamT,
+        metersPerRepeat: 0.7,
+        alignVToLongest: true,
+        omitBack: true,
+        aoFront: 0.96,
+        aoSide: 0.86,
+        aoBack: 0.64,
+      });
     }
 
-    // Horizontal dark wood rails neatly mortised between stiles/pilasters (zero coplanar intersections)
+    // Horizontal dark wood rails proud of the <= 1.35 cm 3D stonework, mortised between stiles
     const yMid = 1.15;
     const yTopRail = frameTop - 0.16;
+    const railD = beamT * 0.92;
     for (const yBar of [0.46, yMid, yTopRail]) {
-      const barGeo = applyBoxWorldUvs(
-        new THREE.BoxGeometry(innerW, 0.052, beamT * 0.92),
-        innerW,
-        0.052,
-        beamT * 0.92,
-        0.7,
-        0,
-        yBar,
-        true
-      );
-      const bar = new THREE.Mesh(barGeo, ctx.mats.timberWood);
-      bar.position.set(innerCenterX, yBar, zFace + (beamT * 0.92) / 2);
-      g.add(bar);
+      batcher.addBox(ctx.mats.timberWood, {
+        cx: innerCenterX,
+        cy: yBar,
+        cz: zFace + railD * 0.5,
+        sx: innerW,
+        sy: 0.052,
+        sz: railD,
+        metersPerRepeat: 0.7,
+        uvPhaseY: yBar,
+        alignVToLongest: true,
+        omitBack: true,
+        aoFront: 0.96,
+        aoSide: 0.86,
+        aoBack: 0.64,
+      });
 
       for (const sx of [-0.36, 0.36]) {
-        const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.008), ctx.mats.ironGrate);
-        bolt.position.set(innerCenterX + sx * innerW, yBar, zFace + beamT * 0.92 + 0.004);
-        g.add(bolt);
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx: innerCenterX + sx * innerW,
+          cy: yBar,
+          cz: zFace + railD + 0.004,
+          sx: 0.016,
+          sy: 0.016,
+          sz: 0.008,
+          omitBack: true,
+        });
       }
     }
 
-    // Diagonal timber strut recessed behind rail faces so joinery never z-fights
+    // Diagonal timber strut cleanly layered between bricks (<= 0.0135) and rails (0.0276)
     const spanY = yTopRail - yMid - 0.052;
     const spanX = Math.max(0.08, innerW - 0.05);
     const diagLen = Math.hypot(spanX, spanY) - 0.02;
-    const diagT = beamT * 0.72;
-    const diagGeo = applyBoxWorldUvs(
-      new THREE.BoxGeometry(0.036, diagLen, diagT),
-      0.036,
-      diagLen,
-      diagT,
-      0.7,
-      0,
-      0,
-      true
-    );
-    const diag = new THREE.Mesh(diagGeo, ctx.mats.timberWood);
-    diag.position.set(innerCenterX, (yMid + yTopRail) / 2, zFace + diagT / 2);
+    const diagBack = zFace + 0.0145;
+    const diagD = Math.max(0.008, railD - 0.0165);
     const sign = deterministicRand(ctx.faceSeed, 99) < 0.5 ? 1 : -1;
-    diag.rotation.z = sign * Math.atan2(spanX, spanY);
-    g.add(diag);
-
-    return g;
+    batcher.addBox(ctx.mats.timberWood, {
+      cx: innerCenterX,
+      cy: (yMid + yTopRail) * 0.5,
+      cz: diagBack + diagD * 0.5,
+      sx: 0.034,
+      sy: diagLen,
+      sz: diagD,
+      metersPerRepeat: 0.7,
+      alignVToLongest: true,
+      rotZ: sign * Math.atan2(spanX, spanY),
+      aoFront: 0.94,
+      aoSide: 0.84,
+      aoBack: 0.68,
+    });
   },
 };
 
 /**
  * Concave stone niche obeying the proven r = 1 corner-safe bound:
  *   recessHalfWidthRatio (0.22) + recessDepthRatio (0.22) = 0.44 <= 0.46
- * Constructed strictly from non-overlapping FrontSide planes (4 front surround + 5 inner cavity)
- * so zero coplanar faces exist even at convex 90-degree turns or adjacent perpendicular niches!
+ * Pass 1 cuts the mortar shell; Pass 2 frames 3D beveled stones neatly around the niche keep-out;
+ * Pass 4 emits 5 zero-overlap inward cavity planes (with corner AO) + carved surround jambs, sill, and lintel.
  */
 const concaveNicheKit: WallKitSpec = {
   id: "concave_niche",
   recessHalfWidthRatio: 0.22,
   recessDepthRatio: 0.22,
-  maxChestProtrusionRatio: 0.04,
-  build: (ctx) => {
-    const g = new THREE.Group();
+  maxChestProtrusionRatio: 0.05,
+  emit: (ctx, batcher, propHost) => {
     const s = ctx.tileSize;
     const h = ctx.wallHeight;
-    const wallMat = biomeBaseMaterial(ctx);
+    const zFace = -s / 2;
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
 
     const nicheBot = 1.02;
     const nicheTop = 1.54;
     const nicheH = nicheTop - nicheBot;
-    const midY = nicheBot + nicheH / 2;
+    const midY = nicheBot + nicheH * 0.5;
     const nicheW = s * (concaveNicheKit.recessHalfWidthRatio * 2); // 0.44 * s
     const recessDepth = s * concaveNicheKit.recessDepthRatio;       // 0.22 * s
-    const sideW = (s - nicheW) * 0.5;
-    const zFace = -s / 2;
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
 
-    // 1. Four non-overlapping FrontSide surround planes at z = zFace
-    const bot = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(s, nicheBot), s, nicheBot, 1.0, phase, 0),
-      wallMat
+    const slot: WallSlot = {
+      kind: "recess_niche",
+      width: nicheW,
+      height: nicheH,
+      centerY: midY,
+      depth: recessDepth,
+    };
+    const opening = slotKeepOutRect(slot, 0)!;
+    // Slightly expanded keep-out for 3D bricks so carved jamb/sill/lintel sit flush without intersecting bricks
+    const frameKeepOut = {
+      minX: opening.minX - 0.022,
+      maxX: opening.maxX + 0.022,
+      minY: opening.minY - 0.026,
+      maxY: opening.maxY + 0.036,
+    };
+
+    // Pass 1: Mortar shell with exact rectangular opening
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, opening);
+
+    // Pass 2: 3D beveled stonework framing cleanly around the niche surround
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: defaultReliefForBiome(ctx.biome),
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: PLINTH_HEIGHT,
+      yMax: h - CORNICE_HEIGHT,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut: frameKeepOut,
+    });
+
+    // Pass 3: Plinth & cornice
+    emitSocketTrimBands(batcher, ctx, worldU0, ctx.biome === "timber_catacombs");
+
+    // Pass 4: Five zero-overlap inward-facing cavity planes with baked recess depth AO
+    const stoneMat = stoneMaterialForBiome(ctx.biome, ctx.mats);
+    const hw = nicheW * 0.5;
+    const zBack = zFace - recessDepth;
+
+    // Back wall of cavity (+Z)
+    batcher.addFrontRect(ctx.mats.pitDarkStone, -hw, hw, nicheBot, nicheTop, zBack, 0, 0, 1.0, 0.72, 0.8);
+
+    // Inner left cavity wall (+X normal: e1=(0,0,-1) x e2=(0,+1,0) = (+1,0,0))
+    batcher.addQuad(
+      stoneMat,
+      [-hw, nicheBot, zFace],
+      [-hw, nicheBot, zBack],
+      [-hw, nicheTop, zBack],
+      [-hw, nicheTop, zFace],
+      [0, nicheBot],
+      [recessDepth, nicheBot],
+      [recessDepth, nicheTop],
+      [0, nicheTop],
+      [0.88, 0.88, 0.88],
+      [0.48, 0.48, 0.48],
+      [0.48, 0.48, 0.48],
+      [0.88, 0.88, 0.88]
     );
-    bot.position.set(0, nicheBot / 2, zFace);
-    g.add(bot);
 
-    const topH = h - nicheTop;
-    const top = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(s, topH), s, topH, 1.0, phase, nicheTop),
-      wallMat
+    // Inner right cavity wall (-X normal: e1=(0,0,+1) x e2=(0,+1,0) = (-1,0,0))
+    batcher.addQuad(
+      stoneMat,
+      [hw, nicheBot, zBack],
+      [hw, nicheBot, zFace],
+      [hw, nicheTop, zFace],
+      [hw, nicheTop, zBack],
+      [0, nicheBot],
+      [recessDepth, nicheBot],
+      [recessDepth, nicheTop],
+      [0, nicheTop],
+      [0.48, 0.48, 0.48],
+      [0.88, 0.88, 0.88],
+      [0.88, 0.88, 0.88],
+      [0.48, 0.48, 0.48]
     );
-    top.position.set(0, nicheTop + topH / 2, zFace);
-    g.add(top);
 
-    const jambL = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(sideW, nicheH), sideW, nicheH, 1.0, phase, nicheBot),
-      wallMat
+    // Inner ceiling of cavity (-Y normal)
+    batcher.addQuad(
+      ctx.mats.trimStone,
+      [-hw, nicheTop, zBack],
+      [hw, nicheTop, zBack],
+      [hw, nicheTop, zFace],
+      [-hw, nicheTop, zFace],
+      [0, 0],
+      [nicheW, 0],
+      [nicheW, recessDepth],
+      [0, recessDepth],
+      [0.42, 0.42, 0.42],
+      [0.42, 0.42, 0.42],
+      [0.82, 0.82, 0.82],
+      [0.82, 0.82, 0.82]
     );
-    jambL.position.set(-s / 2 + sideW / 2, midY, zFace);
-    g.add(jambL);
 
-    const jambR = new THREE.Mesh(
-      applyPlaneWorldUvs(
-        new THREE.PlaneGeometry(sideW, nicheH),
-        sideW,
-        nicheH,
-        1.0,
-        phase + s - sideW,
-        nicheBot
-      ),
-      wallMat
+    // Inner floor of cavity (+Y normal)
+    batcher.addQuad(
+      ctx.mats.trimStone,
+      [-hw, nicheBot, zFace],
+      [hw, nicheBot, zFace],
+      [hw, nicheBot, zBack],
+      [-hw, nicheBot, zBack],
+      [0, 0],
+      [nicheW, 0],
+      [nicheW, recessDepth],
+      [0, recessDepth],
+      [0.9, 0.9, 0.9],
+      [0.9, 0.9, 0.9],
+      [0.46, 0.46, 0.46],
+      [0.46, 0.46, 0.46]
     );
-    jambR.position.set(s / 2 - sideW / 2, midY, zFace);
-    g.add(jambR);
 
-    // 2. Five non-overlapping inward-facing cavity planes (zero exterior faces!)
-    const back = new THREE.Mesh(
-      new THREE.PlaneGeometry(nicheW, nicheH),
-      ctx.mats.pitDarkStone
-    );
-    back.position.set(0, midY, zFace - recessDepth);
-    g.add(back);
+    // Carved stone surround (side jambs, proud sill lip, and proud lintel header — zero overlap!)
+    const jambW = 0.022;
+    const jambD = 0.017;
+    for (const sx of [-1, 1]) {
+      batcher.addBox(ctx.mats.trimStone, {
+        cx: sx * (hw + jambW * 0.5),
+        cy: midY,
+        cz: zFace + jambD * 0.5,
+        sx: jambW,
+        sy: nicheH,
+        sz: jambD,
+        omitBack: true,
+        aoFront: 0.97,
+        aoSide: 0.86,
+        aoBack: 0.66,
+      });
+    }
 
-    const innerL = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(recessDepth, nicheH), recessDepth, nicheH, 1.0, 0, nicheBot),
-      wallMat
-    );
-    innerL.rotation.y = Math.PI / 2;
-    innerL.position.set(-nicheW / 2, midY, zFace - recessDepth / 2);
-    g.add(innerL);
+    const sillW = nicheW + jambW * 2 + 0.012;
+    const sillH = 0.026;
+    const sillD = 0.024;
+    batcher.addBox(ctx.mats.trimStone, {
+      cx: 0,
+      cy: nicheBot - sillH * 0.5,
+      cz: zFace + sillD * 0.5,
+      sx: sillW,
+      sy: sillH,
+      sz: sillD,
+      omitBack: true,
+      aoFront: 1.0,
+      aoSide: 0.9,
+      aoBack: 0.68,
+    });
 
-    const innerR = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(recessDepth, nicheH), recessDepth, nicheH, 1.0, 0, nicheBot),
-      wallMat
-    );
-    innerR.rotation.y = -Math.PI / 2;
-    innerR.position.set(nicheW / 2, midY, zFace - recessDepth / 2);
-    g.add(innerR);
-
-    const innerTop = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(nicheW, recessDepth), nicheW, recessDepth, 1.0, 0, 0),
-      ctx.mats.trimStone
-    );
-    innerTop.rotation.x = Math.PI / 2;
-    innerTop.position.set(0, nicheTop, zFace - recessDepth / 2);
-    g.add(innerTop);
-
-    const innerBot = new THREE.Mesh(
-      applyPlaneWorldUvs(new THREE.PlaneGeometry(nicheW, recessDepth), nicheW, recessDepth, 1.0, 0, 0),
-      ctx.mats.trimStone
-    );
-    innerBot.rotation.x = -Math.PI / 2;
-    innerBot.position.set(0, nicheBot, zFace - recessDepth / 2);
-    g.add(innerBot);
-
-    // 3. Carved stone sill lip (strictly proud of zFace, non-coplanar with innerBot/jambs)
-    const sillW = nicheW + 0.032;
-    const sillH = 0.028;
-    const sillD = 0.022;
-    const sill = new THREE.Mesh(
-      applyBoxWorldUvs(new THREE.BoxGeometry(sillW, sillH, sillD), sillW, sillH, sillD, 1.0),
-      ctx.mats.trimStone
-    );
-    sill.position.set(0, nicheBot - sillH / 2 + 0.004, zFace + sillD / 2);
-    g.add(sill);
-
-    // Carved lintel header strictly proud of zFace
-    const headW = nicheW + 0.036;
+    const headW = nicheW + jambW * 2 + 0.016;
     const headH = 0.036;
-    const headD = 0.022;
-    const header = new THREE.Mesh(
-      applyBoxWorldUvs(new THREE.BoxGeometry(headW, headH, headD), headW, headH, headD, 1.0),
-      ctx.mats.trimStone
-    );
-    header.position.set(0, nicheTop + headH / 2, zFace + headD / 2);
-    g.add(header);
-
-    addSocketTrimBands(g, ctx, phase, ctx.biome === "timber_catacombs");
+    const headD = 0.024;
+    batcher.addBox(ctx.mats.trimStone, {
+      cx: 0,
+      cy: nicheTop + headH * 0.5,
+      cz: zFace + headD * 0.5,
+      sx: headW,
+      sy: headH,
+      sz: headD,
+      omitBack: true,
+      aoFront: 1.0,
+      aoSide: 0.88,
+      aoBack: 0.66,
+    });
 
     const prop = ctx.assets.instantiateOverride("wall_niche_prop");
     if (prop) {
       ctx.mats.applyDungeonFog(prop);
       prop.position.set(0, nicheBot + 0.005, zFace - recessDepth * 0.55);
-      g.add(prop);
+      propHost.add(prop);
     }
-
-    return g;
   },
 };
 
+/** Carved Roman-numeral depth marker neatly framed inside a 3D masonry pocket. */
 const romanPlaqueKit: WallKitSpec = {
   id: "roman_plaque",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.045,
-  build: (ctx) => {
-    const g = new THREE.Group();
+  maxChestProtrusionRatio: 0.05,
+  emit: (ctx, batcher) => {
     const s = ctx.tileSize;
-    const phase = (ctx.virtualCoord[0] + ctx.virtualCoord[1]) * s;
-    g.add(buildWallSurfacePlane(ctx, biomeBaseMaterial(ctx)));
-    addSocketTrimBands(g, ctx, phase, ctx.biome === "timber_catacombs");
-
-    const plaqueW = Math.min(0.32, s * 0.58);
+    const zFace = -s / 2;
+    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
+    const plaqueW = Math.min(0.3, s * 0.56);
+    const plaqueY = 1.38;
     const label = ctx.romanLabel ?? "I";
-    const plaque = new THREE.Mesh(
-      new THREE.BoxGeometry(plaqueW, plaqueW, 0.02),
-      ctx.mats.getRomanPlaqueMaterial(label)
-    );
-    plaque.position.set(0, 1.38, -s / 2 + 0.01);
-    g.add(plaque);
-    return g;
+
+    const slot: WallSlot = {
+      kind: "plaque",
+      label,
+      width: plaqueW,
+      height: plaqueW,
+      centerY: plaqueY,
+    };
+
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0, null);
+    // 3D stonework cleanly frames a recessed pocket around the tablet
+    emitMasonryRelief(batcher, ctx.mats, {
+      style: defaultReliefForBiome(ctx.biome),
+      biome: ctx.biome,
+      tileSize: s,
+      yMin: PLINTH_HEIGHT,
+      yMax: ctx.wallHeight - CORNICE_HEIGHT,
+      insetL: ctx.insetL,
+      insetR: ctx.insetR,
+      worldU0,
+      seed: wallLineSeed(ctx),
+      keepOut: slotKeepOutRect(slot, 0.012),
+    });
+    emitSocketTrimBands(batcher, ctx, worldU0, ctx.biome === "timber_catacombs");
+
+    // Carved Roman tablet seated proud inside the masonry pocket (+0.022 m)
+    batcher.addBox(ctx.mats.getRomanPlaqueMaterial(label), {
+      cx: 0,
+      cy: plaqueY,
+      cz: zFace + 0.011,
+      sx: plaqueW,
+      sy: plaqueW,
+      sz: 0.022,
+      metersPerRepeat: plaqueW,
+      omitBack: true,
+    });
   },
 };
 
@@ -577,12 +755,30 @@ export const WALL_KIT_REGISTRY: Readonly<Record<WallKitId, WallKitSpec>> = {
   roman_plaque: romanPlaqueKit,
 };
 
-/** Build a wall face using either an AssetRegistry `.glb` override or the registered procedural kit. */
-export function buildWallKit(kitId: WallKitId, ctx: WallBuildContext): THREE.Object3D {
+/**
+ * Emit a wall face into a tile's shared `GeometryBatcher` (or attach an `AssetRegistry` `.glb`
+ * override directly to `overrideHost` when registered).
+ */
+export function emitWallKit(
+  kitId: WallKitId,
+  ctx: WallBuildContext,
+  batcher: GeometryBatcher,
+  overrideHost: THREE.Group
+): void {
   const override = ctx.assets.instantiateOverride(`wall_kit:${kitId}`);
   if (override) {
     ctx.mats.applyDungeonFog(override);
-    return override;
+    overrideHost.add(override);
+    return;
   }
-  return WALL_KIT_REGISTRY[kitId].build(ctx);
+  WALL_KIT_REGISTRY[kitId].emit(ctx, batcher, overrideHost);
+}
+
+/** Standalone helper returning a self-contained THREE.Group for a single wall face. */
+export function buildWallKit(kitId: WallKitId, ctx: WallBuildContext): THREE.Object3D {
+  const g = new THREE.Group();
+  const batcher = new GeometryBatcher();
+  emitWallKit(kitId, ctx, batcher, g);
+  batcher.flushToGroup(g);
+  return g;
 }

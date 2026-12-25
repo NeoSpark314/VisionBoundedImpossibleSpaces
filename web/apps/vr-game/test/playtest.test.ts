@@ -12,7 +12,7 @@ import {
 import { gridToWorld, worldToTile } from "../src/core/types.js";
 import { AssetRegistry } from "../src/graphics/assetRegistry.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
-import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { applyBoxWorldUvs, MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
@@ -43,14 +43,11 @@ function createMockSound() {
 function createMockMaterials(): MaterialLibrary {
   const mat = new THREE.MeshStandardMaterial();
   return {
-    wallBricks: mat,
-    wallCrackedBricks: mat,
-    wallIrregularStone: mat,
     wallDamp: mat,
-    wallSanctum: mat,
-    wallMossy: mat,
-    wallDry: mat,
-    wallRoom: mat,
+    stoneBlockCrypt: mat,
+    stoneBlockDamp: mat,
+    stoneBlockSanctum: mat,
+    stoneMortarBed: mat,
     timberWood: mat,
     floorFlagstone: mat,
     floorCobble: mat,
@@ -553,7 +550,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const assets = new AssetRegistry();
     const tplGeo = new THREE.BoxGeometry(0.5, 2.35, 0.08);
     const disposeSpy = vi.spyOn(tplGeo, "dispose");
-    const tplMesh = new THREE.Mesh(tplGeo, mats.wallBricks);
+    const tplMesh = new THREE.Mesh(tplGeo, mats.stoneBlockCrypt);
     assets.registerOverride("wall_kit:brick_plain", tplMesh);
 
     const reconciler = new TileReconciler(physics, mats, assets);
@@ -665,6 +662,17 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       expect(box.max.x, `${kitId} max.x protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
       expect(box.min.z, `${kitId} min.z protrudes past -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
       expect(box.max.z, `${kitId} max.z protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
+
+      // Verify Quest draw-call batching & real 3D masonry geometry + vertex AO attributes
+      expect(built.stats.drawCalls, `${kitId} batched draw calls`).toBeGreaterThan(0);
+      expect(built.stats.drawCalls, `${kitId} batched draw calls <= 8`).toBeLessThanOrEqual(8);
+      expect(built.stats.triangles, `${kitId} real 3D masonry triangles`).toBeGreaterThan(300);
+      expect(built.stats.triangles, `${kitId} triangle budget <= 6000`).toBeLessThanOrEqual(6000);
+      built.group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.geometry.getAttribute("color"), `${kitId} vertex AO color attribute`).toBeDefined();
+        }
+      });
     }
 
     // Dual perpendicular concave_niche test around solid tile W=(1,0):
@@ -762,5 +770,62 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(nicheABox.intersectsBox(nicheCBox)).toBe(false);
     expect(nicheCBox.min.x - nicheABox.max.x).toBeGreaterThan(0.02);
     expect(nicheABox.min.z - nicheCBox.max.z).toBeGreaterThan(0.02);
+
+    // Verify every recessed niche cavity wall has strictly INWARD-facing normals (no back-face culling holes!)
+    const nicheCenterA = new THREE.Vector3();
+    nicheABox.getCenter(nicheCenterA);
+    // Cavity spans from front wall plane (wCenter.x - halfS) to back plane (nicheABox.max.x)
+    nicheCenterA.x = ((wCenter.x - halfS) + nicheABox.max.x) * 0.5;
+    let checkedCavityVerts = 0;
+    const vPos = new THREE.Vector3();
+    const vNorm = new THREE.Vector3();
+    const normalMat = new THREE.Matrix3();
+    tileA.group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const pos = obj.geometry.getAttribute("position") as THREE.BufferAttribute;
+      const nrm = obj.geometry.getAttribute("normal") as THREE.BufferAttribute;
+      normalMat.getNormalMatrix(obj.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        vPos.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+        if (vPos.x > wCenter.x - halfS + 1e-4) {
+          vNorm.fromBufferAttribute(nrm, i).applyMatrix3(normalMat).normalize();
+          const toCenter = nicheCenterA.clone().sub(vPos);
+          // Every cavity wall vertex normal must point toward the cavity interior (positive dot product)
+          expect(vNorm.dot(toCenter), "concave_niche cavity normal faces outward!").toBeGreaterThan(0);
+          checkedCavityVerts++;
+        }
+      }
+    });
+    expect(checkedCavityVerts).toBeGreaterThanOrEqual(12);
+  });
+
+  it("stages MaterialLibrary floor warm-up cleanly for zero-jitter elevator pre-baking", () => {
+    const lib = new MaterialLibrary(undefined, 1024);
+    const initial = lib.getWarmupStatus();
+    expect(initial.resolution).toBe(1024);
+    expect(initial.backend).toBe("cpu");
+    expect(initial.ready).toBe(false);
+    expect(initial.completed).toBe(0);
+    expect(initial.total).toBeGreaterThanOrEqual(10);
+
+    // Step 1 task per elevator frame
+    expect(lib.stepFloorWarmup(1)).toBe(false);
+    expect(lib.getWarmupStatus().completed).toBe(1);
+
+    // Barrier flush completes all remaining floor materials synchronously
+    lib.ensureFloorReady();
+    const afterReady = lib.getWarmupStatus();
+    expect(afterReady.ready).toBe(true);
+    expect(afterReady.completed).toBe(afterReady.total);
+
+    // Re-calling prepareFloor(1) is a no-op; prepareFloor(2) queues Floor 2 assets cleanly
+    lib.prepareFloor(1);
+    expect(lib.getWarmupStatus().ready).toBe(true);
+    lib.prepareFloor(2);
+    expect(lib.getWarmupStatus().ready).toBe(false);
+    expect(lib.getWarmupStatus().floorIndex).toBe(2);
+    lib.ensureFloorReady();
+    expect(lib.getWarmupStatus().ready).toBe(true);
+    lib.dispose();
   });
 });

@@ -199,8 +199,15 @@ a:hover {
   font-family: var(--font-serif);
   font-size: 17px;
   color: var(--ink-secondary);
-  max-width: 660px;
-  margin: 0 auto 22px;
+  max-width: 640px;
+  margin: 0 auto 10px;
+}
+
+.paper-meta {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin: 0 0 22px;
+  letter-spacing: 0.01em;
 }
 
 .action-row {
@@ -208,17 +215,6 @@ a:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-bottom: 10px;
-}
-
-.action-row-secondary {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-  font-size: 13px;
-  color: var(--ink-secondary);
-  margin-top: 12px;
 }
 
 .section {
@@ -247,14 +243,36 @@ a:hover {
 
 .teaser-box {
   border: 1px solid var(--rule);
-  padding: 18px 20px 14px;
+  padding: 16px 18px 14px;
   background: var(--bg);
+}
+
+.teaser-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.teaser-heading {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.teaser-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .teaser-grids {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+  max-width: 580px;
+  margin: 0 auto;
   align-items: start;
 }
 
@@ -278,8 +296,42 @@ a:hover {
 .figure-caption {
   font-size: 13px;
   color: var(--ink-secondary);
-  margin-top: 10px;
+  margin: 10px 0 0;
   line-height: 1.5;
+}
+
+/* Interactive Companions Cards */
+
+.companion-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.companion-card {
+  border: 1px solid var(--rule);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.companion-card h3 {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 500;
+  margin: 2px 0 8px;
+}
+
+.companion-card p {
+  font-size: 13.5px;
+  margin: 0 0 14px;
+  flex: 1;
+}
+
+.companion-actions {
+  display: flex;
+  gap: 8px;
 }
 
 /* Three-Paper List */
@@ -379,6 +431,36 @@ a:hover {
   line-height: 1.55;
   overflow-x: auto;
   white-space: pre;
+}
+
+.material-block {
+  margin-top: 18px;
+}
+
+.material-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.material-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  line-height: 1.65;
+}
+
+.material-list li {
+  margin-bottom: 4px;
+}
+
+.disclosure-note {
+  margin-top: 14px !important;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink-secondary);
 }
 
 /* --- 2D Explorer Layout --- */
@@ -685,6 +767,7 @@ a:hover {
 
 @media (max-width: 680px) {
   .teaser-grids,
+  .companion-grid,
   .canvas-grid {
     grid-template-columns: 1fr;
   }

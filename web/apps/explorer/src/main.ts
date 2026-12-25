@@ -42,16 +42,15 @@ function renderShell(): void {
         <nav class="nav-links">
           <button id="nav-overview" class="${route.view === "landing" ? "active" : ""}">Overview</button>
           <button id="nav-explorer" class="${route.view === "explorer" ? "active" : ""}">2D Explorer</button>
-          <a href="${PROJECT_LINKS.papers.p1}" target="_blank" rel="noopener">Papers</a>
-          <a href="${PROJECT_LINKS.game}" title="Play WebXR VR Game (VR & Desktop)">VR Game</a>
+          <a href="${PROJECT_LINKS.game}" title="Play Impossible Descent (WebXR VR & Desktop)">Impossible Descent</a>
           <a href="${PROJECT_LINKS.github}" target="_blank" rel="noopener">GitHub</a>
         </nav>
       </div>
     </header>
     <div id="view-root"></div>
     <footer class="footer">
-      <span>Vision-Bounded Impossible Spaces — Mathematical Formalization &amp; Interactive Companion</span>
-      <span>Code &amp; Lean 4: MIT · Papers &amp; Diagrams: CC BY 4.0</span>
+      <span>Vision-Bounded Impossible Spaces — Mathematical Notes &amp; Interactive Companion</span>
+      <span>Code &amp; Lean 4: MIT · Notes &amp; Diagrams: CC BY 4.0</span>
     </footer>
   `;
 

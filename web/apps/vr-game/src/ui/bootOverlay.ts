@@ -32,7 +32,7 @@ export async function mountCornerControls(
       : "../";
 
   container.innerHTML = `
-    <a class="corner-back-link" id="corner-back-link" href="${explorerHref}">← Paper &amp; 2D Explorer</a>
+    <a class="corner-back-link" id="corner-back-link" href="${explorerHref}">← Overview &amp; 2D Explorer</a>
     ${hasAnyXr ? `<button class="corner-vr-btn" id="btn-enter-vr">${xrLabel}</button>` : ""}
   `;
 

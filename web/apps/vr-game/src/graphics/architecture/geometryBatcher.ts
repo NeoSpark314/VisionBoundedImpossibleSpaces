@@ -1,0 +1,610 @@
+import * as THREE from "three";
+
+export type RgbColor = readonly [number, number, number];
+
+const WHITE: RgbColor = [1, 1, 1];
+
+interface MaterialBucket {
+  readonly positions: number[];
+  readonly normals: number[];
+  readonly uvs: number[];
+  readonly colors: number[];
+  readonly indices: number[];
+}
+
+interface BatchTransform {
+  readonly cosY: number;
+  readonly sinY: number;
+  readonly tx: number;
+  readonly ty: number;
+  readonly tz: number;
+}
+
+export interface BeveledStoneOptions {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+  readonly zBase: number;
+  readonly depth: number;
+  readonly bevel: number;
+  readonly uvPhaseX: number;
+  readonly uvPhaseY: number;
+  readonly metersPerRepeat?: number;
+  readonly tone?: RgbColor;
+  /** Ambient occlusion multiplier along the recessed mortar base ring (e.g. 0.56). */
+  readonly aoBase?: number;
+  /** Ambient occlusion multiplier on the proud front face (e.g. 1.0). */
+  readonly aoFace?: number;
+  /** Keep left side vertical (no inward bevel slope) when brick straddles a straight tile seam. */
+  readonly flushLeft?: boolean;
+  /** Keep right side vertical (no inward bevel slope) when brick straddles a straight tile seam. */
+  readonly flushRight?: boolean;
+}
+
+export interface BatchedBoxOptions {
+  readonly cx: number;
+  readonly cy: number;
+  readonly cz: number;
+  readonly sx: number;
+  readonly sy: number;
+  readonly sz: number;
+  readonly metersPerRepeat?: number;
+  readonly uvPhaseX?: number;
+  readonly uvPhaseY?: number;
+  readonly alignVToLongest?: boolean;
+  /** Omit the -Z back face (when flush against a wall shell at z = -s/2). */
+  readonly omitBack?: boolean;
+  /** Optional rotation around local Z axis (radians), e.g. for diagonal timber struts. */
+  readonly rotZ?: number;
+  readonly tone?: RgbColor;
+  readonly aoFront?: number;
+  readonly aoSide?: number;
+  readonly aoBack?: number;
+}
+
+export interface BatchBuildStats {
+  readonly drawCalls: number;
+  readonly triangles: number;
+}
+
+/**
+ * Per-material indexed BufferGeometry merger with baked per-vertex color/AO.
+ *
+ * Collapses dozens of modular wall stones, plinths, cornices, timber rails, pilasters,
+ * floors, and ceilings into ~3–5 draw calls per tile — keeping Meta Quest GPU overhead
+ * tiny while supporting rich real-3D beveled stonework with zero coplanar back-faces.
+ */
+export class GeometryBatcher {
+  private readonly buckets = new Map<THREE.Material, MaterialBucket>();
+  private transform: BatchTransform = { cosY: 1, sinY: 0, tx: 0, ty: 0, tz: 0 };
+
+  private getBucket(mat: THREE.Material): MaterialBucket {
+    let b = this.buckets.get(mat);
+    if (!b) {
+      b = { positions: [], normals: [], uvs: [], colors: [], indices: [] };
+      this.buckets.set(mat, b);
+    }
+    return b;
+  }
+
+  /** Execute `fn` under a local Y-rotation + translation relative to the tile root. */
+  withTransform(rotY: number, tx: number, ty: number, tz: number, fn: () => void): void {
+    const prev = this.transform;
+    const c = Math.cos(rotY);
+    const s = Math.sin(rotY);
+    // Compose onto prev (for simple tile -> wallHolder nesting)
+    const nCos = prev.cosY * c - prev.sinY * s;
+    const nSin = prev.sinY * c + prev.cosY * s;
+    const nTx = prev.tx + tx * prev.cosY + tz * prev.sinY;
+    const nTy = prev.ty + ty;
+    const nTz = prev.tz - tx * prev.sinY + tz * prev.cosY;
+    this.transform = { cosY: nCos, sinY: nSin, tx: nTx, ty: nTy, tz: nTz };
+    try {
+      fn();
+    } finally {
+      this.transform = prev;
+    }
+  }
+
+  /**
+   * Append a FrontSide quad with CCW vertex order (p0 -> p1 -> p2 -> p3) and flat face normal.
+   */
+  addQuad(
+    mat: THREE.Material,
+    p0: readonly [number, number, number],
+    p1: readonly [number, number, number],
+    p2: readonly [number, number, number],
+    p3: readonly [number, number, number],
+    uv0: readonly [number, number],
+    uv1: readonly [number, number],
+    uv2: readonly [number, number],
+    uv3: readonly [number, number],
+    c0: RgbColor = WHITE,
+    c1: RgbColor = WHITE,
+    c2: RgbColor = WHITE,
+    c3: RgbColor = WHITE
+  ): void {
+    // Compute local flat outward normal: (p1 - p0) x (p3 - p0)
+    const e1x = p1[0] - p0[0];
+    const e1y = p1[1] - p0[1];
+    const e1z = p1[2] - p0[2];
+    const e2x = p3[0] - p0[0];
+    const e2y = p3[1] - p0[1];
+    const e2z = p3[2] - p0[2];
+    let nx = e1y * e2z - e1z * e2y;
+    let ny = e1z * e2x - e1x * e2z;
+    let nz = e1x * e2y - e1y * e2x;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-9) return;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+
+    const tf = this.transform;
+    const wnx = nx * tf.cosY + nz * tf.sinY;
+    const wny = ny;
+    const wnz = -nx * tf.sinY + nz * tf.cosY;
+
+    const b = this.getBucket(mat);
+    const base = b.positions.length / 3;
+    const pts = [p0, p1, p2, p3] as const;
+    const uvs = [uv0, uv1, uv2, uv3] as const;
+    const cols = [c0, c1, c2, c3] as const;
+
+    for (let i = 0; i < 4; i++) {
+      const p = pts[i]!;
+      b.positions.push(
+        p[0] * tf.cosY + p[2] * tf.sinY + tf.tx,
+        p[1] + tf.ty,
+        -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz
+      );
+      b.normals.push(wnx, wny, wnz);
+      const uv = uvs[i]!;
+      b.uvs.push(uv[0], uv[1]);
+      const col = cols[i]!;
+      b.colors.push(col[0], col[1], col[2]);
+    }
+    b.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+
+  /**
+   * Append a FrontSide +Z-facing wall shell rectangle with world-metric UVs and optional vertical AO gradient.
+   */
+  addFrontRect(
+    mat: THREE.Material,
+    x0: number,
+    x1: number,
+    y0: number,
+    y1: number,
+    z: number,
+    uvPhaseX: number,
+    uvPhaseY: number,
+    metersPerRepeat = 1.0,
+    aoBottom = 1.0,
+    aoTop = 1.0,
+    tone: RgbColor = WHITE
+  ): void {
+    if (x1 - x0 <= 1e-5 || y1 - y0 <= 1e-5) return;
+    const inv = 1 / metersPerRepeat;
+    const u0 = (x0 + uvPhaseX) * inv;
+    const u1 = (x1 + uvPhaseX) * inv;
+    const v0 = (y0 + uvPhaseY) * inv;
+    const v1 = (y1 + uvPhaseY) * inv;
+    const cBot: RgbColor = [tone[0] * aoBottom, tone[1] * aoBottom, tone[2] * aoBottom];
+    const cTop: RgbColor = [tone[0] * aoTop, tone[1] * aoTop, tone[2] * aoTop];
+    this.addQuad(
+      mat,
+      [x0, y0, z],
+      [x1, y0, z],
+      [x1, y1, z],
+      [x0, y1, z],
+      [u0, v0],
+      [u1, v0],
+      [u1, v1],
+      [u0, v1],
+      cBot,
+      cBot,
+      cTop,
+      cTop
+    );
+  }
+
+  /**
+   * Append a horizontal FrontSide quad (normal +Y for floor, -Y for ceiling) with world-metric UVs.
+   */
+  addHorizontalRect(
+    mat: THREE.Material,
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    y: number,
+    facingUp: boolean,
+    uvPhaseX: number,
+    uvPhaseZ: number,
+    metersPerRepeat = 1.0,
+    ao = 1.0
+  ): void {
+    if (x1 - x0 <= 1e-5 || z1 - z0 <= 1e-5) return;
+    const inv = 1 / metersPerRepeat;
+    const u0 = (x0 + uvPhaseX) * inv;
+    const u1 = (x1 + uvPhaseX) * inv;
+    const v0 = (z0 + uvPhaseZ) * inv;
+    const v1 = (z1 + uvPhaseZ) * inv;
+    const c: RgbColor = [ao, ao, ao];
+    if (facingUp) {
+      // +Y normal: CCW viewed from above (+Y looking down)
+      this.addQuad(
+        mat,
+        [x0, y, z1],
+        [x1, y, z1],
+        [x1, y, z0],
+        [x0, y, z0],
+        [u0, v1],
+        [u1, v1],
+        [u1, v0],
+        [u0, v0],
+        c,
+        c,
+        c,
+        c
+      );
+    } else {
+      // -Y normal: CCW viewed from below (-Y looking up)
+      this.addQuad(
+        mat,
+        [x0, y, z0],
+        [x1, y, z0],
+        [x1, y, z1],
+        [x0, y, z1],
+        [u0, v0],
+        [u1, v0],
+        [u1, v1],
+        [u0, v1],
+        c,
+        c,
+        c,
+        c
+      );
+    }
+  }
+
+  /**
+   * Append a 5-sided chamfered/beveled 3D stone protruding from `zBase` to `zBase + depth`.
+   * Emits ZERO back face at `zBase` (saving vertices & guaranteeing zero coplanar overlap
+   * with the mortar shell) and bakes mortar-crevice vertex AO from `aoBase` to `aoFace`.
+   */
+  addBeveledStone(mat: THREE.Material, opts: BeveledStoneOptions): void {
+    const w = opts.x1 - opts.x0;
+    const h = opts.y1 - opts.y0;
+    if (w <= 0.004 || h <= 0.004 || opts.depth <= 1e-4) return;
+
+    const bxL = opts.flushLeft ? 0 : Math.min(opts.bevel, w * 0.24);
+    const bxR = opts.flushRight ? 0 : Math.min(opts.bevel, w * 0.24);
+    const by = Math.min(opts.bevel, h * 0.24);
+
+    const z0 = opts.zBase;
+    const z1 = opts.zBase + opts.depth;
+
+    const fx0 = opts.x0 + bxL;
+    const fx1 = opts.x1 - bxR;
+    const fy0 = opts.y0 + by;
+    const fy1 = opts.y1 - by;
+
+    const inv = 1 / (opts.metersPerRepeat ?? 1.0);
+    const px = opts.uvPhaseX;
+    const py = opts.uvPhaseY;
+    const u = (x: number) => (x + px) * inv;
+    const v = (y: number) => (y + py) * inv;
+    const dUv = opts.depth * inv;
+
+    const tone = opts.tone ?? WHITE;
+    const aoB = opts.aoBase ?? 0.58;
+    const aoF = opts.aoFace ?? 1.0;
+    const cB: RgbColor = [tone[0] * aoB, tone[1] * aoB, tone[2] * aoB];
+    const cF: RgbColor = [tone[0] * aoF, tone[1] * aoF, tone[2] * aoF];
+    // Slightly darker face-edge shade on bevel lip so grazing highlights pop naturally
+    const aoEdge = aoB * 0.25 + aoF * 0.75;
+    const cE: RgbColor = [tone[0] * aoEdge, tone[1] * aoEdge, tone[2] * aoEdge];
+
+    // 1. Front proud face (+Z)
+    this.addQuad(
+      mat,
+      [fx0, fy0, z1],
+      [fx1, fy0, z1],
+      [fx1, fy1, z1],
+      [fx0, fy1, z1],
+      [u(fx0), v(fy0)],
+      [u(fx1), v(fy0)],
+      [u(fx1), v(fy1)],
+      [u(fx0), v(fy1)],
+      cF,
+      cF,
+      cF,
+      cF
+    );
+
+    // 2. Top bevel (+Y / +Z)
+    this.addQuad(
+      mat,
+      [fx0, fy1, z1],
+      [fx1, fy1, z1],
+      [opts.x1, opts.y1, z0],
+      [opts.x0, opts.y1, z0],
+      [u(fx0), v(fy1)],
+      [u(fx1), v(fy1)],
+      [u(opts.x1), v(opts.y1) + dUv],
+      [u(opts.x0), v(opts.y1) + dUv],
+      cE,
+      cE,
+      cB,
+      cB
+    );
+
+    // 3. Bottom bevel (-Y / +Z)
+    this.addQuad(
+      mat,
+      [opts.x0, opts.y0, z0],
+      [opts.x1, opts.y0, z0],
+      [fx1, fy0, z1],
+      [fx0, fy0, z1],
+      [u(opts.x0), v(opts.y0) - dUv],
+      [u(opts.x1), v(opts.y0) - dUv],
+      [u(fx1), v(fy0)],
+      [u(fx0), v(fy0)],
+      cB,
+      cB,
+      cE,
+      cE
+    );
+
+    // 4. Left bevel / cap (-X / +Z)
+    this.addQuad(
+      mat,
+      [opts.x0, opts.y0, z0],
+      [fx0, fy0, z1],
+      [fx0, fy1, z1],
+      [opts.x0, opts.y1, z0],
+      [u(opts.x0) - dUv, v(opts.y0)],
+      [u(fx0), v(fy0)],
+      [u(fx0), v(fy1)],
+      [u(opts.x0) - dUv, v(opts.y1)],
+      cB,
+      cE,
+      cE,
+      cB
+    );
+
+    // 5. Right bevel / cap (+X / +Z)
+    this.addQuad(
+      mat,
+      [fx1, fy0, z1],
+      [opts.x1, opts.y0, z0],
+      [opts.x1, opts.y1, z0],
+      [fx1, fy1, z1],
+      [u(fx1), v(fy0)],
+      [u(opts.x1) + dUv, v(opts.y0)],
+      [u(opts.x1) + dUv, v(opts.y1)],
+      [u(fx1), v(fy1)],
+      cE,
+      cB,
+      cB,
+      cE
+    );
+  }
+
+  /**
+   * Append a world-metric UV-mapped box (optionally omitting `-Z` back face and rotating around Z).
+   */
+  addBox(mat: THREE.Material, opts: BatchedBoxOptions): void {
+    const hx = opts.sx * 0.5;
+    const hy = opts.sy * 0.5;
+    const hz = opts.sz * 0.5;
+    const rotZ = opts.rotZ ?? 0;
+    const czRot = Math.cos(rotZ);
+    const szRot = Math.sin(rotZ);
+
+    const pt = (lx: number, ly: number, lz: number): readonly [number, number, number] => [
+      opts.cx + lx * czRot - ly * szRot,
+      opts.cy + lx * szRot + ly * czRot,
+      opts.cz + lz,
+    ];
+
+    const inv = 1 / (opts.metersPerRepeat ?? 1.0);
+    const phX = (opts.uvPhaseX ?? 0) * inv;
+    const phY = (opts.uvPhaseY ?? 0) * inv;
+    const align = opts.alignVToLongest ?? false;
+
+    const makeUvs = (
+      fw: number,
+      fh: number
+    ): readonly [
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+      readonly [number, number],
+    ] => {
+      const rot = align && fw > fh;
+      const ru = (rot ? fh : fw) * inv;
+      const rv = (rot ? fw : fh) * inv;
+      if (rot) {
+        return [
+          [phX, phY],
+          [phX, rv + phY],
+          [ru + phX, rv + phY],
+          [ru + phX, phY],
+        ];
+      }
+      return [
+        [phX, phY],
+        [ru + phX, phY],
+        [ru + phX, rv + phY],
+        [phX, rv + phY],
+      ];
+    };
+
+    const tone = opts.tone ?? WHITE;
+    const cF: RgbColor = [
+      tone[0] * (opts.aoFront ?? 1.0),
+      tone[1] * (opts.aoFront ?? 1.0),
+      tone[2] * (opts.aoFront ?? 1.0),
+    ];
+    const cS: RgbColor = [
+      tone[0] * (opts.aoSide ?? 0.92),
+      tone[1] * (opts.aoSide ?? 0.92),
+      tone[2] * (opts.aoSide ?? 0.92),
+    ];
+    const cB: RgbColor = [
+      tone[0] * (opts.aoBack ?? 0.72),
+      tone[1] * (opts.aoBack ?? 0.72),
+      tone[2] * (opts.aoBack ?? 0.72),
+    ];
+
+    // +Z (Front)
+    {
+      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sy);
+      this.addQuad(
+        mat,
+        pt(-hx, -hy, hz),
+        pt(hx, -hy, hz),
+        pt(hx, hy, hz),
+        pt(-hx, hy, hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cF,
+        cF,
+        cF,
+        cF
+      );
+    }
+
+    // -Z (Back, optional)
+    if (!opts.omitBack) {
+      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sy);
+      this.addQuad(
+        mat,
+        pt(hx, -hy, -hz),
+        pt(-hx, -hy, -hz),
+        pt(-hx, hy, -hz),
+        pt(hx, hy, -hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cB,
+        cB,
+        cB,
+        cB
+      );
+    }
+
+    // +X (Right)
+    {
+      const [u0, u1, u2, u3] = makeUvs(opts.sz, opts.sy);
+      this.addQuad(
+        mat,
+        pt(hx, -hy, hz),
+        pt(hx, -hy, -hz),
+        pt(hx, hy, -hz),
+        pt(hx, hy, hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cS,
+        cB,
+        cB,
+        cS
+      );
+    }
+
+    // -X (Left)
+    {
+      const [u0, u1, u2, u3] = makeUvs(opts.sz, opts.sy);
+      this.addQuad(
+        mat,
+        pt(-hx, -hy, -hz),
+        pt(-hx, -hy, hz),
+        pt(-hx, hy, hz),
+        pt(-hx, hy, -hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cB,
+        cS,
+        cS,
+        cB
+      );
+    }
+
+    // +Y (Top)
+    {
+      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sz);
+      this.addQuad(
+        mat,
+        pt(-hx, hy, hz),
+        pt(hx, hy, hz),
+        pt(hx, hy, -hz),
+        pt(-hx, hy, -hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cS,
+        cS,
+        cB,
+        cB
+      );
+    }
+
+    // -Y (Bottom)
+    {
+      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sz);
+      this.addQuad(
+        mat,
+        pt(-hx, -hy, -hz),
+        pt(hx, -hy, -hz),
+        pt(hx, -hy, hz),
+        pt(-hx, -hy, hz),
+        u0,
+        u1,
+        u2,
+        u3,
+        cB,
+        cB,
+        cS,
+        cS
+      );
+    }
+  }
+
+  /**
+   * Build one merged THREE.Mesh per material bucket and attach them to `parent`.
+   */
+  flushToGroup(parent: THREE.Group): BatchBuildStats {
+    let drawCalls = 0;
+    let triangles = 0;
+
+    for (const [mat, b] of this.buckets) {
+      if (b.indices.length === 0) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(b.positions, 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.normals, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(b.uvs, 2));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(b.colors, 3));
+      geo.setIndex(b.indices);
+      geo.computeBoundingSphere();
+
+      const mesh = new THREE.Mesh(geo, mat);
+      parent.add(mesh);
+      drawCalls++;
+      triangles += b.indices.length / 3;
+    }
+
+    return { drawCalls, triangles };
+  }
+}

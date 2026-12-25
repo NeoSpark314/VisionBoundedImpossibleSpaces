@@ -46,8 +46,7 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 ├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
 ├── data/                       # Python-exported cross-language conformance vectors (conformance.json)
-├── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
-└── stuff/                      # Early prototype code (historical reference)
+└── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
 ```
 
 ## Quick Start
