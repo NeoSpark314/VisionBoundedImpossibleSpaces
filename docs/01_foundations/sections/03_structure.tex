@@ -193,13 +193,14 @@ For an integer $N \ge 2$, the \emph{transition graph} $\TransGraph{N} = (V(\Tran
   \item \textbf{Directed edges} connect $(u, v, w) \to (v, w, z)$ whenever $z \in \SqGrid{N}$ satisfies $\done{w}{z} = 1$, $z \neq v$, and $\done{u}{z} > 1$ (so $(u, v, w, z)$ is a $\Vbox$-realizable walk of length $3$).
 \end{enumerate}
 Let $\mathcal{S}_0 \coloneqq \{(u, v, w) \in V(\TransGraph{N}) : u = (0,0)\}$ denote the set of anchored initial states, with indicator column vector $\mathbf{e}_0 \in \{0,1\}^{|V(\TransGraph{N})|}$, and let $\TransMat{N} \in \{0,1\}^{|V(\TransGraph{N})| \times |V(\TransGraph{N})|}$ be the adjacency (\emph{transfer}) matrix of $\TransGraph{N}$ with $(\TransMat{N})_{q, q'} = 1$ iff $q \to q'$ in $E(\TransGraph{N})$.
+For a general rectangular grid $\Grid{N}{M}$ ($N, M \ge 2$), the rectangular transition graph $\TransGraph{N,M}$ is defined identically with vertices in $\Grid{N}{M}^3$, so $\TransGraph{N} = \TransGraph{N,N}$.
 \end{definition}
 
 By Corollary~\ref{cor:no-uturn}, for every $L \ge 2$, the map
 \[
   (v_0, v_1, \dots, v_L) \longmapsto \bigl((v_0, v_1, v_2),\, (v_1, v_2, v_3),\, \dots,\, (v_{L-2}, v_{L-1}, v_L)\bigr)
 \]
-is a bijection between $\ValidWalks{\Vbox}{N}{L}$ and directed walks of length $L - 2$ in $\TransGraph{N}$ starting in $\mathcal{S}_0$.
+is a bijection between $\ValidWalks{\Vbox}{N}{L}$ and directed walks of length $L - 2$ in $\TransGraph{N}$ starting in $\mathcal{S}_0$ (Figure~\ref{fig:no-uturn-automaton}).
 Consequently, exact walk enumeration reduces to integer matrix-vector multiplication:
 \begin{equation}\label{eq:transfer-count}
   |\ValidWalks{\Vbox}{N}{L}| = \mathbf{e}_0^\top \TransMat{N}^{L-2} \mathbf{1}
@@ -207,10 +208,17 @@ Consequently, exact walk enumeration reduces to integer matrix-vector multiplica
 \end{equation}
 where $\mathbf{1}$ is the all-ones column vector.
 
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/01_foundations/no_uturn_and_automaton}
+\caption{Geometric mechanism behind Lemma~\ref{lem:finite-memory}, Corollary~\ref{cor:no-uturn}, and Definition~\ref{def:transition-graph}. In~(a), any $3$-step U-turn stays inside $\Vbox(v_t)$ and creates a visible shortcut $\done{v_t}{v_{t+3}} = 1$, violating~(C2). In~(b), from a valid $3$-tile state $q = (u, v, w)$, only next tiles $z$ with $\done{u}{z} = 3$ avoid a U-turn. In~(c), shifting the $3$-tile window by one tile yields the directed edges $q \to q'$ of the order-$3$ transition graph $\TransGraph{N}$.}
+\label{fig:no-uturn-automaton}
+\end{figure}
+
 \begin{remark}[Connection to Fixed-Horizon Separation Rules]
-Procedural generators for dynamically reconfiguring VR corridors often enforce perceptual safety via a fixed chronological separation window—forbidding physical overlap or orthogonal adjacency ($\done{v_i}{v_j} \le 1$) between corridor tiles separated by at most $W$ logical steps ($2 \le |i - j| \le W$).
+Procedural generators for dynamically reconfiguring VR corridors often enforce perceptual safety via a fixed chronological separation window—forbidding physical overlap or orthogonal adjacency ($\done{v_i}{v_j} \le 1$) between corridor tiles separated by at most $K$ logical steps ($2 \le |i - j| \le K$).
 Lemma~\ref{lem:finite-memory} and Corollary~\ref{cor:no-uturn} give such rules a precise mathematical explanation: a constant-width chronological horizon is indeed \emph{sufficient} because perceptual memory at $r = 1$ is strictly bounded ($I_t \subseteq [t-2, t+2]$).
-Moreover, at $r = 1$ the exact necessary and sufficient horizon is $W = 3$ ($\done{v_k}{v_{k+3}} > 1$), which in fact automatically implies $\done{v_i}{v_j} > 1$ for all $2 \le |i - j| \le 6$ (no close approach is geometrically possible before step gap $7$, achieved by an $8$-cycle); thus every separation horizon $W \in \{3, 4, 5, 6\}$ is exact at $r = 1$, whereas $W \ge 7$ becomes strictly conservative and excludes valid tight reconfigurations.
+Moreover, at $r = 1$ the exact necessary and sufficient horizon is $K = 3$ ($\done{v_k}{v_{k+3}} > 1$), which in fact automatically implies $\done{v_i}{v_j} > 1$ for all $2 \le |i - j| \le 6$ (no close approach is geometrically possible before step gap $7$, achieved by an $8$-cycle); thus every separation horizon $K \in \{3, 4, 5, 6\}$ is exact at $r = 1$, whereas $K \ge 7$ becomes strictly conservative and excludes valid tight reconfigurations.
 \end{remark}
 
 \subsection{Periodic vs.\ Non-Periodic Infinite Walks}\label{sec:infinite}
@@ -250,12 +258,12 @@ For every infinite binary sequence $b = (b_0, b_1, b_2, \dots) \in \{0,1\}^\N$, 
 
 Because neither $\alpha$ nor $\beta$ visits $q$ strictly between its endpoints, the visit times to $q$ uniquely parse $\Phi(b)$ back into its factor sequence $(c_0, c_1, \dots)$.
 Since $\alpha \neq \beta$, the map $\Phi : \{0,1\}^\N \to \{\text{infinite walks in } \TransGraph{N}\}$ is injective.
-(If $q$ is reachable from $\mathcal{S}_0$ by a finite prefix $\pi$, prepending $\pi$ yields an injection into \emph{anchored} infinite walks.)
+(If $q$ is reachable from $\mathcal{S}_0$ by a finite prefix $\eta$, prepending $\eta$ yields an injection into \emph{anchored} infinite walks.)
 Because $\{0,1\}^\N$ has cardinality $2^{\aleph_0}$ while the set of eventually periodic sequences in $\SqGrid{N}^\N$ is countable (Appendix~\ref{app:cardinality}), $2^{\aleph_0}$ of the walks $\Phi(b)$ are aperiodic.
 
-Moreover, setting $m \coloneqq \max(|\alpha|, |\beta|)$, choosing $b_0, \dots, b_{k-1} \in \{0,1\}$ freely produces at least $2^k$ distinct anchored walks of length at most $|\pi| + km$ (each extending to length $L \ge |\pi| + km$), so
+Moreover, setting $m \coloneqq \max(|\alpha|, |\beta|)$, choosing $b_0, \dots, b_{k-1} \in \{0,1\}$ freely produces at least $2^k$ distinct anchored walks of length at most $|\eta| + km$ (each extending to length $L \ge |\eta| + km$), so
 \[
-  |\ValidWalks{\Vbox}{N}{L}| \ge 2^{\lfloor (L - |\pi|)/m \rfloor}
+  |\ValidWalks{\Vbox}{N}{L}| \ge 2^{\lfloor (L - |\eta|)/m \rfloor}
   \implies \limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L} \ge 2^{1/m} > 1.
 \]
 By Perron--Frobenius theory~\cite{lind2021symbolic} (Appendix~\ref{app:pf}), the exponential growth rate of walks in $\TransGraph{N}$ is bounded above by $\lambda_N = \rho(\TransMat{N})$ and achieved on any SCC reachable from $\mathcal{S}_0$.
@@ -342,7 +350,14 @@ Finally, quotienting either $\valGFourSCC$-state SCC of $\TransGraph{4}$ by the 
 Because $90^\circ$ rotation reverses bipartite parity on $\SqGrid{4}$ (Appendix~\ref{app:pf}), the uniform vector $\mathbf{1}$ is orthogonal to the $-\lambda_4$ eigenvector, giving $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ ($c_4 \approx 4.5233$, $\lambda_4 \approx \valLambdaFour$), hence $\Theta(\lambda_4^L)$.
 \end{proof}
 
-Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $(\alpha, \beta)$ on $\SqGrid{4}$, and Figure~\ref{fig:growth-comparison} together with Table~\ref{tab:automaton-summary} summarizes the exact transition-graph invariants and transfer-matrix counts across $\SqGrid{2}$ through $\SqGrid{5}$ (computed and cross-checked against brute-force enumeration in \texttt{src/core/automaton.py}).
+Figure~\ref{fig:small-grids-g2-g3} illustrates the extinction and static-periodicity regimes on $\SqGrid{2}$ and $\SqGrid{3}$, Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $(\alpha, \beta)$ on $\SqGrid{4}$, and Figure~\ref{fig:growth-comparison} together with Table~\ref{tab:automaton-summary} summarizes the exact transition-graph invariants and transfer-matrix counts across $\SqGrid{2}$ through $\SqGrid{5}$ (computed and cross-checked against brute-force enumeration in \texttt{src/core/automaton.py}).
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/01_foundations/small_grids_g2_g3}
+\caption{Visual summary of the first two regimes of Theorem~\ref{thm:trichotomy}. In~(a), every length-$3$ walk in $\SqGrid{2}$ is forced into a $3$-step U-turn ($\done{v_0}{v_3} = 1$), giving $L_{\max}(2) = 2$. In~(b), turning inward to $(1,1)$ on $\SqGrid{3}$ traps the walk at length $4$ ($\done{v_2}{v_5} = 1$). In~(c), the unique anchored infinite walks on $\SqGrid{3}$ are the static CCW and CW perimeter $8$-cycles around the permanently solid center tile $(1,1)$.}
+\label{fig:small-grids-g2-g3}
+\end{figure}
 
 \begin{figure}[ht]
 \centering

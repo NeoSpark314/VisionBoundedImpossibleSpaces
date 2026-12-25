@@ -311,8 +311,8 @@ def find_shortest_zero_winding_cycle(
 
 
 def window_heuristic_spectral_radius(n: int, window: int = 6, m: int | None = None) -> tuple[int, float]:
-    """Compute exact (num_states, spectral_radius) of the W-step non-adjacency automaton:
-    forbids d_1(v_i, v_j) <= 1 for all 2 <= |i - j| <= window.
+    """Compute exact (num_states, spectral_radius) of the K-step non-adjacency automaton:
+    forbids d_1(v_i, v_j) <= 1 for all 2 <= |i - j| <= window (K = window).
     """
     if m is None:
         m = n

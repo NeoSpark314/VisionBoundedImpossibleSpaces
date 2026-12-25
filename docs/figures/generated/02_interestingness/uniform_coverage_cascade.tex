@@ -30,7 +30,7 @@
     \draw[red!75!black, line width=1.15pt] (1.90,2.40) -- (2.10,2.60) (1.90,2.60) -- (2.10,2.40);
     \filldraw[fill=orange!25, draw=red!80!black, line width=1.1pt] (2.50,2.00) circle (0.22);
     \draw[red!80!black, line width=1.15pt] (2.40,1.90) -- (2.60,2.10) (2.40,2.10) -- (2.60,1.90);
-    \draw[red!80!black, ->, >=Stealth, thin] (2.50,4.28) node[above, font=\scriptsize] {$T=0$ vs.\ $T=u$} -- (2.50,2.26);
+    \draw[red!80!black, ->, >=Stealth, thin] (2.50,4.28) node[above, font=\scriptsize] {$T=0$ vs.\ $T=\bar{\pi}$} -- (2.50,2.26);
     \node[below] at (2.00,-0.32) {(a) Even $\SqGrid{4}$: collision on $(2,1)\text{--}(2,2)$};
   \end{scope}
   \begin{scope}[xshift=6.8cm, yshift=0cm]
@@ -75,8 +75,8 @@
     \node[below] at (2.50,-0.32) {(b) Odd $\SqGrid{5}$: $(2,2)$ blocked on 3 sides};
   \end{scope}
 \matrix[scale=1, anchor=north, column sep=12pt, yshift=-8pt] at (current bounding box.south) {
-    \path (0,0) (0.36,0.36); \draw[blue!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {Left cascade $L(k)$ ($T=u$)}; &
-    \path (0,0) (0.36,0.36); \draw[teal!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {Right cascade $R(k)$ ($T=u$)}; &
+    \path (0,0) (0.36,0.36); \draw[blue!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {Left cascade $\mathcal{L}(k)$ ($T=\bar{\pi}$)}; &
+    \path (0,0) (0.36,0.36); \draw[teal!75!black, line width=1.4pt] (0,0.18) -- (0.36,0.18); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {Right cascade $\mathcal{R}(k)$ ($T=\bar{\pi}$)}; &
     \path (0,0) (0.36,0.36); \draw[red!75!black, line width=1.15pt] (0.07,0.07) -- (0.29,0.29) (0.07,0.29) -- (0.29,0.07); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {Blocked edge ($T=0$, U-turn)}; \\
 };
 \end{tikzpicture}

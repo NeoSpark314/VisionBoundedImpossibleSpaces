@@ -8,10 +8,10 @@ Because $\TransGraph{N}$ is an explicit finite Subshift of Finite Type, symbolic
 Before examining finite room boundaries, we solve the $r = 1$ no-U-turn chain on the unbounded lattice $\Z^2$ completely in closed form.
 
 \begin{proposition}[Exact $\Z^2$ Silver-Ratio Parry Chain]\label{prop:z2-parry}
-On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $r = 1$ $\Vbox$-realizable walks has topological entropy $h_\infty = \log_2(1 + \sqrt{2}) \approx \pTwoHInf$ bits/step and reduces to a $2$-state chain on $\{\text{Straight } (S),\, \text{Turn } (T)\}$ (or symmetrically $3$ states $\{S, L, R\}$) with:
+On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $r = 1$ $\Vbox$-realizable walks has topological entropy $h_\infty = \log_2(1 + \sqrt{2}) \approx \pTwoHInf$ bits/step and reduces to a $2$-state chain on $\{\text{Straight } (\mathsf{S}),\, \text{Turn } (\mathsf{T})\}$ (or symmetrically $3$ states $\{\mathsf{S}, \mathsf{L}, \mathsf{R}\}$) with:
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
-  \item \textbf{Transition probabilities:} $P_{S \to S} = P_{T \to T} = \sqrt{2} - 1 \approx 0.4142$ and $P_{S \to T} = P_{T \to S} = 2 - \sqrt{2} \approx 0.5858$ (with $S \to L$ and $S \to R$ each having probability $(2 - \sqrt{2})/2$, and $L \to R$, $R \to L$ each having probability $\sqrt{2} - 1$).
-  \item \textbf{Exact stationary statistics:} $p_{\mathsf{S}} = \pi_S = \frac{1}{2}$, $p_{\mathsf{L}} = p_{\mathsf{R}} = \frac{1}{4}$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 2$, and zero winding drift $\mathbb{E}[\tau] = 0$.
+  \item \textbf{Transition probabilities:} $P_{\mathsf{S} \to \mathsf{S}} = P_{\mathsf{T} \to \mathsf{T}} = \sqrt{2} - 1 \approx 0.4142$ and $P_{\mathsf{S} \to \mathsf{T}} = P_{\mathsf{T} \to \mathsf{S}} = 2 - \sqrt{2} \approx 0.5858$ (with $\mathsf{S} \to \mathsf{L}$ and $\mathsf{S} \to \mathsf{R}$ each having probability $(2 - \sqrt{2})/2$, and $\mathsf{L} \to \mathsf{R}$, $\mathsf{R} \to \mathsf{L}$ each having probability $\sqrt{2} - 1$).
+  \item \textbf{Exact stationary statistics:} $p_{\mathsf{S}} = \pi_{\mathsf{S}} = \frac{1}{2}$, $p_{\mathsf{L}} = p_{\mathsf{R}} = \frac{1}{4}$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 2$, and zero winding drift $\mathbb{E}[\tau] = 0$.
   \item \textbf{Suppressed winding variance:} Turn autocorrelations decay alternatingly as $\mathrm{Cov}(\tau_0, \tau_k) = \frac{1}{2}\bigl(-(\sqrt{2}-1)\bigr)^k$, yielding the exact asymptotic winding variance rate
   \[
     \sigma_W^2(\Z^2) \coloneqq \lim_{L\to\infty} \frac{\mathrm{Var}(W(L))}{L}
@@ -21,17 +21,17 @@ On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $
 \end{proposition}
 
 \begin{proof}
-By Lemma~\ref{lem:egocentric-uturn}, the $2$-state transfer matrix on $(S, T)$ is $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$ with Perron eigenvalue $\lambda_\infty = 1 + \sqrt{2}$, positive right eigenvector $\mathbf{w} = (\sqrt{2}, 1)^\top$, and left eigenvector $\mathbf{v}^\top = (1, \sqrt{2}) / (2\sqrt{2})$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
+By Lemma~\ref{lem:egocentric-uturn}, the $2$-state transfer matrix on $(\mathsf{S}, \mathsf{T})$ is $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$ with Perron eigenvalue $\lambda_\infty = 1 + \sqrt{2}$, positive right eigenvector $\mathbf{w} = (\sqrt{2}, 1)^\top$, and left eigenvector $\mathbf{v}^\top = (1, \sqrt{2}) / (2\sqrt{2})$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
 Applying the Parry formula $P_{ij} = M_{ij} w_j / (\lambda_\infty w_i)$ yields
 \[
-  P_{S\to S} = P_{T\to T} = \frac{1}{1 + \sqrt{2}} = \sqrt{2} - 1, \qquad
-  P_{S\to T} = \frac{2}{(1 + \sqrt{2})\sqrt{2}} = 2 - \sqrt{2} = P_{T\to S}.
+  P_{\mathsf{S}\to \mathsf{S}} = P_{\mathsf{T}\to \mathsf{T}} = \frac{1}{1 + \sqrt{2}} = \sqrt{2} - 1, \qquad
+  P_{\mathsf{S}\to \mathsf{T}} = \frac{2}{(1 + \sqrt{2})\sqrt{2}} = 2 - \sqrt{2} = P_{\mathsf{T}\to \mathsf{S}}.
 \]
-The stationary distribution is $\pi_S = v_S w_S = \frac{1}{2}$ and $\pi_T = v_T w_T = \frac{1}{2}$ (splitting symmetrically into $\pi_L = \pi_R = \frac{1}{4}$), immediately giving $\mathbb{E}[\ell_{\mathrm{seg}}] = 1 / \pi_T = 2$ and $\mathbb{E}[\tau] = 0$.
+The stationary distribution is $\pi_{\mathsf{S}} = v_{\mathsf{S}} w_{\mathsf{S}} = \frac{1}{2}$ and $\pi_{\mathsf{T}} = v_{\mathsf{T}} w_{\mathsf{T}} = \frac{1}{2}$ (splitting symmetrically into $\pi_{\mathsf{L}} = \pi_{\mathsf{R}} = \frac{1}{4}$), immediately giving $\mathbb{E}[\ell_{\mathrm{seg}}] = 1 / \pi_{\mathsf{T}} = 2$ and $\mathbb{E}[\tau] = 0$.
 
 For part~(3), write $a \coloneqq \sqrt{2} - 1$.
-Conditioned on starting in $L$ ($\tau_0 = +1$), the chain steps to $S$ ($\tau = 0$) with probability $2 - \sqrt{2}$ and to $R$ ($\tau = -1$) with probability $a$, never to $L$.
-Because $\mathbb{E}[\tau_k \mid S] = 0$ for all $k \ge 1$ by left--right symmetry and $\mathbb{E}[\tau_1 \mid R] = +a$, induction gives $\mathbb{E}[\tau_k \mid L] = (-a)^k$ and $\mathbb{E}[\tau_k \mid R] = -(-a)^k$.
+Conditioned on starting in $\mathsf{L}$ ($\tau_0 = +1$), the chain steps to $\mathsf{S}$ ($\tau = 0$) with probability $2 - \sqrt{2}$ and to $\mathsf{R}$ ($\tau = -1$) with probability $a$, never to $\mathsf{L}$.
+Because $\mathbb{E}[\tau_k \mid \mathsf{S}] = 0$ for all $k \ge 1$ by left--right symmetry and $\mathbb{E}[\tau_1 \mid \mathsf{R}] = +a$, induction gives $\mathbb{E}[\tau_k \mid \mathsf{L}] = (-a)^k$ and $\mathbb{E}[\tau_k \mid \mathsf{R}] = -(-a)^k$.
 Hence $\mathbb{E}[\tau_0 \tau_k] = \frac{1}{4}(-a)^k + \frac{1}{4}(-a)^k = \frac{1}{2}(-a)^k$, and summing the geometric series gives
 \[
   \sigma_W^2(\Z^2)
@@ -47,7 +47,7 @@ Notice how Lemma~\ref{lem:egocentric-uturn} creates \emph{anti-persistence} in t
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/02_interestingness/z2_parry_chain}
-\caption{Exact $2$-state Parry Markov chain on $\Z^2$ (Proposition~\ref{prop:z2-parry}). Both states share stationary weight $1/2$, while transitions from $T$ to $T$ must reverse turn direction ($\mathsf{L} \leftrightarrow \mathsf{R}$), suppressing winding variance to $(\sqrt{2}-1)/2 \approx 0.207$.}
+\caption{Exact $2$-state Parry Markov chain on $\Z^2$ (Proposition~\ref{prop:z2-parry}). Both states share stationary weight $1/2$, while transitions from $\mathsf{T}$ to $\mathsf{T}$ must reverse turn direction ($\mathsf{L} \leftrightarrow \mathsf{R}$), suppressing winding variance to $(\sqrt{2}-1)/2 \approx 0.207$.}
 \label{fig:z2-parry}
 \end{figure}
 
@@ -66,7 +66,7 @@ It achieves the unique maximum Shannon entropy rate $H(P) = -\sum_{i,j} \pi_i P_
 From $\pi$ and $P$ we obtain exact closed-form stationary observables:
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
   \item \textbf{Tile utilization:} $\pi_{\mathrm{tile}}(p) \coloneqq \sum_{q=(u,v,w) \in \mathcal{C} : v = p} \pi_q$, with normalized spatial entropy $\widehat{H}_{\mathrm{tile}} \coloneqq -\frac{1}{\log_2(N^2)} \sum_{p \in \SqGrid{N}} \pi_{\mathrm{tile}}(p) \log_2 \pi_{\mathrm{tile}}(p) \in [0, 1]$.
-  \item \textbf{Turn frequencies and drift:} $p_{\mathsf{S}}, p_{\mathsf{L}}, p_{\mathsf{R}}$ from $\tau(q)$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 1/(p_{\mathsf{L}} + p_{\mathsf{R}})$, and winding drift $\mathbb{E}[\tau] = p_{\mathsf{L}} - p_{\mathsf{R}}$.
+  \item \textbf{Turn frequencies, segment length, and drift:} $p_{\mathsf{S}}, p_{\mathsf{L}}, p_{\mathsf{R}}$ from $\tau(q)$, winding drift $\mathbb{E}[\tau] = p_{\mathsf{L}} - p_{\mathsf{R}}$, and mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}]$—defined as the average number of unit steps between consecutive $90^\circ$ turns, which equals $1/(p_{\mathsf{L}} + p_{\mathsf{R}})$ on every irreducible chain by Kac's return-time lemma.
   \item \textbf{Asymptotic winding variance:} Writing $f_i \coloneqq \tau(q_i) - \mathbb{E}[\tau]$ and letting $Z \coloneqq (I - P + \mathbf{1}\pi^\top)^{-1}$ be the Kemeny--Snell fundamental matrix~\cite{kemeny1976finite} (Appendix~\ref{app:p2-markov}),
   \[
     \sigma_W^2 = \sum_{i \in \mathcal{C}} \pi_i f_i^2 + 2 \sum_{i,j \in \mathcal{C}} \pi_i f_i (Z_{ij} - \delta_{ij}) f_j.
@@ -74,7 +74,8 @@ From $\pi$ and $P$ we obtain exact closed-form stationary observables:
 \end{itemize}
 \end{definition}
 
-Table~\ref{tab:parry-summary} combines these exact linear-algebraic invariants with seeded non-local observables (averaged over $10$ independent $1{,}500$-step walks in \texttt{src/build\_figures.py}): visible tile-flip rate ($\Wall \leftrightarrow \Floor$ transitions across unseen gaps) and mean physical revisit gap.
+Table~\ref{tab:parry-summary} combines these exact linear-algebraic invariants with two seeded non-local observables (averaged over $10$ independent $1{,}500$-step walks in \texttt{src/build\_figures.py}):
+the \emph{visible tile-flip rate} (the mean number of tiles per step whose visible state $C_t(p) \in \States$ differs from the state last observed when $p$ was previously inside $\Vbox$) and the \emph{mean physical revisit gap} (the average step separation $j - i$ over all consecutive visits $v_i = v_j$ to the same physical tile, with $v_k \neq v_i$ for $i < k < j$).
 
 \begin{table}[ht]
 \centering
@@ -114,49 +115,49 @@ Surprisingly, the no-U-turn rule forces a global obstruction on every finite gri
 
 \begin{theorem}[Impossibility of Exact Uniform Tile Coverage]\label{thm:no-uniform-coverage}
 Let $N, M \ge 2$ be integers.
-No stationary circulation (in particular, no stationary Markov chain and no periodic $\Vbox$-realizable walk) on the order-$3$ transition graph $\mathcal{G}_{N,M}$ can visit every tile of $\Grid{N}{M}$ with equal limiting frequency $\pi_{\mathrm{tile}}(p) = u \coloneqq 1/(NM)$.
+No stationary circulation (in particular, no stationary Markov chain and no periodic $\Vbox$-realizable walk) on the order-$3$ transition graph $\TransGraph{N,M}$ can visit every tile of $\Grid{N}{M}$ with equal limiting frequency $\pi_{\mathrm{tile}}(p) = \bar{\pi} \coloneqq 1/(NM)$.
 \end{theorem}
 
 \begin{proof}
-By symmetry, assume without loss of generality that $2 \le N \le M$, and suppose for contradiction that a stationary distribution $\pi$ on $V(\mathcal{G}_{N,M})$ satisfies $\pi_{\mathrm{tile}}(p) = u > 0$ for every tile $p \in \Grid{N}{M}$.
+By symmetry, assume without loss of generality that $2 \le N \le M$, and suppose for contradiction that a stationary distribution $\pi$ on $V(\TransGraph{N,M})$ satisfies $\pi_{\mathrm{tile}}(p) = \bar{\pi} > 0$ for every tile $p \in \Grid{N}{M}$.
 
-For any two orthogonally adjacent tiles $a, b \in \Grid{N}{M}$ ($\done{a}{b} = 1$), define the directed step traffic $F(a \to b) \coloneqq \sum_{w} \pi(a, b, w)$ and the undirected edge traffic
+For any two orthogonally adjacent tiles $a, b \in \Grid{N}{M}$ ($\done{a}{b} = 1$), define the directed step flow $f(a \to b) \coloneqq \sum_{w} \pi(a, b, w)$ and the undirected edge traffic
 \[
-  T(a, b) \coloneqq F(a \to b) + F(b \to a) \ge 0.
+  T(a, b) \coloneqq f(a \to b) + f(b \to a) \ge 0.
 \]
-By stationarity of $\pi$, $\sum_{a \sim p} F(a \to p) = \sum_{a \sim p} F(p \to a) = \pi_{\mathrm{tile}}(p) = u$, where the sums range over all orthogonal neighbors $a$ of $p$ in $\Grid{N}{M}$.
+By stationarity of $\pi$, $\sum_{a \sim p} f(a \to p) = \sum_{a \sim p} f(p \to a) = \pi_{\mathrm{tile}}(p) = \bar{\pi}$, where the sums range over all orthogonal neighbors $a$ of $p$ in $\Grid{N}{M}$.
 Moreover, every visit $(x, p, y)$ to $p$ obeys non-backtracking~(W2) ($x \neq y$), so any single neighbor $a$ can appear as at most one of $\{x, y\}$.
 Hence every tile $p$ and incident edge $\{p, a\}$ satisfy the two fundamental flow laws
 \begin{equation}\label{eq:edge-traffic-laws}
-  0 \;\le\; T(p, a) \;\le\; u
+  0 \;\le\; T(p, a) \;\le\; \bar{\pi}
   \qquad\text{and}\qquad
-  \sum_{a \sim p} T(p, a) = 2u.
+  \sum_{a \sim p} T(p, a) = 2\bar{\pi}.
 \end{equation}
 
-We now prove by induction on $k \in \{0, 1, \dots, \lfloor N/2 \rfloor - 1\}$ the \emph{left-corner cascade} $L(k)$:
+We now prove by induction on $k \in \{0, 1, \dots, \lfloor N/2 \rfloor - 1\}$ the \emph{left-corner cascade} $\mathcal{L}(k)$:
 \begin{quote}
-\emph{At diagonal tile $(k, k)$, the two inner-facing edges are saturated: $T\bigl((k,k),(k+1,k)\bigr) = T\bigl((k,k),(k,k+1)\bigr) = u$, while all other edges incident to $(k, k)$ have zero traffic.}
+\emph{At diagonal tile $(k, k)$, the two inner-facing edges are saturated: $T\bigl((k,k),(k+1,k)\bigr) = T\bigl((k,k),(k,k+1)\bigr) = \bar{\pi}$, while all other edges incident to $(k, k)$ have zero traffic.}
 \end{quote}
 \begin{itemize}[leftmargin=1.6em, itemsep=3pt]
-  \item \textbf{Base case ($k = 0$):} The corner $(0,0)$ has only two neighbors $(1,0)$ and $(0,1)$ in $\Grid{N}{M}$, so~\eqref{eq:edge-traffic-laws} forces $T((0,0),(1,0)) = T((0,0),(0,1)) = u$.
+  \item \textbf{Base case ($k = 0$):} The corner $(0,0)$ has only two neighbors $(1,0)$ and $(0,1)$ in $\Grid{N}{M}$, so~\eqref{eq:edge-traffic-laws} forces $T((0,0),(1,0)) = T((0,0),(0,1)) = \bar{\pi}$.
 
-  \item \textbf{Propagation of blocked edges from $L(k)$:} Assume $L(k)$ holds.
-  Because $T((k,k),(k+1,k)) = u = \pi_{\mathrm{tile}}(k+1,k)$, every positive-probability visit to $(k+1,k)$ must either arrive directly from $(k,k)$ or exit directly to $(k,k)$.
-  By $L(k)$, every positive-probability visit to $(k,k)$ uses the corner turn $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)$.
+  \item \textbf{Propagation of blocked edges from $\mathcal{L}(k)$:} Assume $\mathcal{L}(k)$ holds.
+  Because $T((k,k),(k+1,k)) = \bar{\pi} = \pi_{\mathrm{tile}}(k+1,k)$, every positive-probability visit to $(k+1,k)$ must either arrive directly from $(k,k)$ or exit directly to $(k,k)$.
+  By $\mathcal{L}(k)$, every positive-probability visit to $(k,k)$ uses the corner turn $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)$.
   Therefore, any positive-probability path traversing the edge $(k+1,k)\text{--}(k+1,k+1)$ would form the $4$-tile segment $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)\text{--}(k+1,k+1)$ with $\done{(k,k+1)}{(k+1,k+1)} = 1$, violating Corollary~\ref{P1-cor:no-uturn}.
   Hence $T\bigl((k+1,k),(k+1,k+1)\bigr) = 0$, and symmetrically $T\bigl((k,k+1),(k+1,k+1)\bigr) = 0$.
 
-  \item \textbf{Inductive step ($k \to k + 1$):} Whenever $k + 1 \le \lfloor N/2 \rfloor - 1$ (so $k + 2 \le N - 1 \le M - 1$), tile $(k+1, k+1)$ has two of its four incident edges blocked ($T = 0$) by the previous step; thus~\eqref{eq:edge-traffic-laws} forces the remaining two edges to saturate at $u$, establishing $L(k+1)$.
+  \item \textbf{Inductive step ($k \to k + 1$):} Whenever $k + 1 \le \lfloor N/2 \rfloor - 1$ (so $k + 2 \le N - 1 \le M - 1$), tile $(k+1, k+1)$ has two of its four incident edges blocked ($T = 0$) by the previous step; thus~\eqref{eq:edge-traffic-laws} forces the remaining two edges to saturate at $\bar{\pi}$, establishing $\mathcal{L}(k+1)$.
 \end{itemize}
 
-By horizontal reflection $(x, y) \mapsto (N - 1 - x, y)$, the symmetric \emph{right-corner cascade} $R(k)$ holds simultaneously from $(N - 1, 0)$ for $0 \le k \le \lfloor N/2 \rfloor - 1$, saturating the edges of $(N - 1 - k, k)$ toward $(N - 2 - k, k)$ and $(N - 1 - k, k + 1)$.
+By horizontal reflection $(x, y) \mapsto (N - 1 - x, y)$, the symmetric \emph{right-corner cascade} $\mathcal{R}(k)$ holds simultaneously from $(N - 1, 0)$ for $0 \le k \le \lfloor N/2 \rfloor - 1$, saturating the edges of $(N - 1 - k, k)$ toward $(N - 2 - k, k)$ and $(N - 1 - k, k + 1)$.
 The two cascades collide at the vertical midline (Figure~\ref{fig:uniform-cascade}):
 \begin{itemize}[leftmargin=1.6em, itemsep=3pt]
-  \item \textbf{Even $N = 2m$ ($m \ge 1$):} Applying $L(m-1)$ at $(m-1, m-1)$ blocks the edge $(m, m-1)\text{--}(m, m)$, giving $T\bigl((m, m-1),(m, m)\bigr) = 0$.
-  Simultaneously, $R(m-1)$ at $(m, m-1)$ forces $T\bigl((m, m-1),(m, m)\bigr) = u > 0$, a contradiction.
+  \item \textbf{Even $N = 2m$ ($m \ge 1$):} Applying $\mathcal{L}(m-1)$ at $(m-1, m-1)$ blocks the edge $(m, m-1)\text{--}(m, m)$, giving $T\bigl((m, m-1),(m, m)\bigr) = 0$.
+  Simultaneously, $\mathcal{R}(m-1)$ at $(m, m-1)$ forces $T\bigl((m, m-1),(m, m)\bigr) = \bar{\pi} > 0$, a contradiction.
 
-  \item \textbf{Odd $N = 2m + 1$ ($m \ge 1$):} Applying $L(m-1)$ at $(m-1, m-1)$ blocks both $(m-1, m)\text{--}(m, m)$ and $(m, m-1)\text{--}(m, m)$, while $R(m-1)$ at $(m+1, m-1)$ blocks $(m+1, m)\text{--}(m, m)$.
-  Thus three of the four edges incident to $(m, m)$ have traffic $0$, leaving only $T\bigl((m,m),(m,m+1)\bigr) \le u$—contradicting $\sum_{a \sim (m,m)} T((m,m), a) = 2u$. \qedhere
+  \item \textbf{Odd $N = 2m + 1$ ($m \ge 1$):} Applying $\mathcal{L}(m-1)$ at $(m-1, m-1)$ blocks both $(m-1, m)\text{--}(m, m)$ and $(m, m-1)\text{--}(m, m)$, while $\mathcal{R}(m-1)$ at $(m+1, m-1)$ blocks $(m+1, m)\text{--}(m, m)$.
+  Thus three of the four edges incident to $(m, m)$ have traffic $0$, leaving only $T\bigl((m,m),(m,m+1)\bigr) \le \bar{\pi}$—contradicting $\sum_{a \sim (m,m)} T((m,m), a) = 2\bar{\pi}$. \qedhere
 \end{itemize}
 \end{proof}
 
@@ -165,13 +166,13 @@ For all integers $N, M \ge 2$, the grid $\Grid{N}{M}$ admits no $\Vbox$-realizab
 \end{corollary}
 
 \begin{proof}
-A $\Vbox$-realizable periodic Hamiltonian cycle of length $NM$ induces a uniform stationary distribution on its $NM$ cycle states in $\mathcal{G}_{N,M}$ with exact tile frequencies $\pi_{\mathrm{tile}}(p) = 1/(NM)$, contradicting Theorem~\ref{thm:no-uniform-coverage}.
+A $\Vbox$-realizable periodic Hamiltonian cycle of length $NM$ induces a uniform stationary distribution on its $NM$ cycle states in $\TransGraph{N,M}$ with exact tile frequencies $\pi_{\mathrm{tile}}(p) = 1/(NM)$, contradicting Theorem~\ref{thm:no-uniform-coverage}.
 \end{proof}
 
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/02_interestingness/uniform_coverage_cascade}
-\caption{Visual proof of the Corner Domino Cascade (Theorem~\ref{thm:no-uniform-coverage}). Assuming exact uniform visits $u = 1/(NM)$, saturated corner turns ($T = u$) propagate diagonally inward from $(0,0)$ (blue) and $(N-1,0)$ (teal), blocking inner edges ($T = 0$, red $\times$) by the no-U-turn rule. In~(a), even $\SqGrid{4}$ forces a direct contradiction on edge $(2,1)\text{--}(2,2)$. In~(b), odd $\SqGrid{5}$ traps $(2,2)$ behind three blocked edges, leaving only a single North exit.}
+\caption{Visual proof of the Corner Domino Cascade (Theorem~\ref{thm:no-uniform-coverage}). Assuming exact uniform visits $\bar{\pi} = 1/(NM)$, saturated corner turns ($T = \bar{\pi}$) propagate diagonally inward from $(0,0)$ (blue) and $(N-1,0)$ (teal), blocking inner edges ($T = 0$, red $\times$) by the no-U-turn rule. In~(a), even $\SqGrid{4}$ forces a direct contradiction on edge $(2,1)\text{--}(2,2)$. In~(b), odd $\SqGrid{5}$ traps $(2,2)$ behind three blocked edges, leaving only a single North exit.}
 \label{fig:uniform-cascade}
 \end{figure}
 
@@ -181,7 +182,7 @@ Although $100\%$ exact uniformity is unattainable on any finite grid, solving th
   \item The \textbf{theoretical LP ceiling} approaches $100\%$ steadily—rising from $\pTwoUnifCapFour\%$ on $\SqGrid{4}$ (attained exactly at $\frac{3}{56}$ on the $8$ corner/interior tiles versus $\frac{4}{56}$ on the $8$ edge-adjacent tiles) to $\pTwoUnifCapFive\%$ on $\SqGrid{5}$, $\pTwoUnifCapSix\%$ on $\SqGrid{6}$ (exact $\frac{3}{116}$ vs.\ $\frac{4}{116}$), and $\pTwoUnifCapEight\%$ on $\SqGrid{8}$.
   \item By contrast, under the \textbf{unbiased Parry measure}, the minimum corner share drops monotonically from $\pTwoParryMinFour\%$ of uniform on $\SqGrid{4}$ down to $\pTwoParryMinFive\%$ ($\SqGrid{5}$), $\pTwoParryMinSix\%$ ($\SqGrid{6}$), and just $\pTwoParryMinEight\%$ on $\SqGrid{8}$, because corners restrict local branching while the Parry measure concentrates weight in the high-branching interior.
 \end{itemize}
-Thus, if an application values uniform wear across the physical play area (or avoiding neglected corners), mild positive tile-potential tilting toward perimeter tiles can recover most of the gap toward the LP ceiling without sacrificing much entropy.
+Thus, if an application values uniform wear across the physical play area (or avoiding neglected corners), mild positive tile-potential tilting toward perimeter tiles (Section~\ref{sec:p2-tilting}) can recover most of the gap toward the LP ceiling without sacrificing much entropy.
 
 \begin{figure}[ht]
 \centering

@@ -45,9 +45,13 @@ from src.plotting.charts import (
     render_xy_chart,
 )
 from src.plotting.grid_figures import (
+    render_bounded_winding_product,
+    render_egocentric_turns_and_horizon,
     render_figure_eight,
     render_filmstrip,
+    render_no_uturn_and_automaton,
     render_overlap_comparison,
+    render_small_grids_g2_g3,
     render_tile_heatmap_panels,
     render_uniform_cascade_diagram,
     render_visibility_comparison,
@@ -155,6 +159,13 @@ def build_paper1_figures() -> None:
     fig3 = render_overlap_comparison(walk=OVERLAP_WALK, t=1, n=4, m=3)
     (P1_OUT_DIR / "overlap_consistency.tex").write_text(fig3, encoding="utf-8")
 
+    (P1_OUT_DIR / "no_uturn_and_automaton.tex").write_text(
+        render_no_uturn_and_automaton(), encoding="utf-8"
+    )
+    (P1_OUT_DIR / "small_grids_g2_g3.tex").write_text(
+        render_small_grids_g2_g3(), encoding="utf-8"
+    )
+
     g4 = build_transition_graph(4)
     fig8 = find_minimal_figure_eight(g4, preferred_start=G4_FIG8_SHARED_STATE)
     assert fig8 is not None
@@ -220,6 +231,16 @@ def build_paper2_figures() -> None:
     # 1. Exact Z^2 2-state Parry diagram
     (P2_OUT_DIR / "z2_parry_chain.tex").write_text(render_z2_parry_diagram(), encoding="utf-8")
 
+    # 1b. Egocentric turn rule + sharp revisit horizon diagram (Sections 2.1-2.2)
+    (P2_OUT_DIR / "egocentric_turns_and_horizon.tex").write_text(
+        render_egocentric_turns_and_horizon(), encoding="utf-8"
+    )
+
+    # 1c. Layered bounded-winding product automaton schematic (Section 4.2)
+    (P2_OUT_DIR / "bounded_winding_product.tex").write_text(
+        render_bounded_winding_product(), encoding="utf-8"
+    )
+
     # 2. Verified G_{5,3} 16-step zero-winding cycle + winding profile
     (P2_OUT_DIR / "g5_zero_winding_cycle.tex").write_text(
         render_zero_winding_cycle(G5_ZERO_WINDING_CYCLE, n=5, m=3),
@@ -237,7 +258,7 @@ def build_paper2_figures() -> None:
         value_fmt="{:.1f}",
         scale_percent=True,
         scale=0.68,
-        legend_label=r"Stationary visit probability $\pi(p)$ (\% per tile)",
+        legend_label=r"Stationary visit probability $\pi_{\mathrm{tile}}(p)$ (\% per tile)",
     )
     (P2_OUT_DIR / "tile_heatmaps.tex").write_text(fig_heat, encoding="utf-8")
 
@@ -353,24 +374,24 @@ def build_paper2_figures() -> None:
     )
     (P2_OUT_DIR / "winding_trajectories.tex").write_text(fig_traj, encoding="utf-8")
 
-    # 5. Fixed-window heuristic entropy plateau (W = 3..6 exact, cliff at W = 7)
-    ws = [3, 4, 5, 6, 7, 8, 9]
+    # 5. Fixed-window heuristic entropy plateau (K = 3..6 exact, cliff at K = 7)
+    ks = [3, 4, 5, 6, 7, 8, 9]
     h_w4: list[float] = []
     h_w5: list[float] = []
-    for W in ws:
-        _, l4 = window_heuristic_spectral_radius(4, window=W)
-        _, l5 = window_heuristic_spectral_radius(5, window=W)
+    for K in ks:
+        _, l4 = window_heuristic_spectral_radius(4, window=K)
+        _, l5 = window_heuristic_spectral_radius(5, window=K)
         h_w4.append(math.log2(l4) if l4 > 0 else 0.0)
         h_w5.append(math.log2(l5) if l5 > 0 else 0.0)
 
     fig_win = render_grouped_bars(
-        categories=[f"$W={W}$" for W in ws],
+        categories=[f"$K={K}$" for K in ks],
         groups=[
             (r"$\SqGrid{4}$ ($h_{\mathrm{exact}} = 0.362$ bits)", h_w4, "plot/bar1"),
             (r"$\SqGrid{5}$ ($h_{\mathrm{exact}} = 0.625$ bits)", h_w5, "plot/bar2"),
         ],
-        xlabel=r"Non-adjacency horizon $W$ ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le W$)",
-        ylabel=r"Topological entropy $h_N^{(W)}$ (bits/step)",
+        xlabel=r"Non-adjacency horizon $K$ ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le K$)",
+        ylabel=r"Topological entropy $h_N^{(K)}$ (bits/step)",
         width=10.6,
         height=4.7,
         ymax=0.72,

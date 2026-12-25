@@ -57,8 +57,8 @@ Multiplying on the left by an initial indicator vector $\mathbf{e}_0^\top$ and o
 \]
 
 \paragraph{Worked micro-example (the $\Z^2$ silver ratio).}
-On the unbounded lattice $\Z^2$, we only need two states: $S$ (the last two steps went straight) and $T$ (the last two steps made a $90^\circ$ turn).
-From $S$, continuing straight stays in $S$ ($1$ way) while turning left or right enters $T$ ($2$ ways); from $T$, going straight enters $S$ ($1$ way) and turning opposite stays in $T$ ($1$ way), while turning the same way is a forbidden $3$-step U-turn.
+On the unbounded lattice $\Z^2$, we only need two states: $\mathsf{S}$ (the last two steps went straight) and $\mathsf{T}$ (the last two steps made a $90^\circ$ turn).
+From $\mathsf{S}$, continuing straight stays in $\mathsf{S}$ ($1$ way) while turning left or right enters $\mathsf{T}$ ($2$ ways); from $\mathsf{T}$, going straight enters $\mathsf{S}$ ($1$ way) and turning opposite stays in $\mathsf{T}$ ($1$ way), while turning the same way is a forbidden $3$-step U-turn.
 This gives the $2\times 2$ transfer matrix $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$, whose dominant eigenvalue $\lambda_\infty = 1 + \sqrt{2} \approx \valSilverRatio$ governs walk growth on $\Z^2$.
 
 \subsection{Strongly Connected Components and Perron--Frobenius Theory}\label{app:pf}

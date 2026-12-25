@@ -8,7 +8,7 @@ Because $\Vbox$ and $\Vocc$ coincide at $r = 1$ (Theorem~\ref{P1-thm:box-occ-equ
 A player walking along $\Walk$ perceives the corridor egocentrically as a sequence of straight steps and $90^\circ$ turns rather than global grid coordinates.
 
 \begin{definition}[Egocentric Turn Sequence and Cumulative Winding]\label{def:turn-winding}
-For any three consecutive corridor tiles $u, v, w \in \Z^2$ with $\done{u}{v} = \done{v}{w} = 1$ and $w \neq u$, define the \emph{signed quarter-turn} at $v$ via the two-dimensional cross product of step vectors $d_1 \coloneqq v - u$ and $d_2 \coloneqq w - v$:
+For any three consecutive corridor tiles $u, v, w \in \Z^2$ with $\done{u}{v} = \done{v}{w} = 1$ and $w \neq u$, define the \emph{signed quarter-turn} at $v$ via the two-dimensional cross product of the consecutive step vectors $\mathbf{h}_1 \coloneqq v - u$ and $\mathbf{h}_2 \coloneqq w - v$:
 \[
   \tau(u, v, w) \coloneqq (v_x - u_x)(w_y - v_y) - (v_y - u_y)(w_x - v_x) \in \{-1, 0, +1\}.
 \]
@@ -64,7 +64,7 @@ If $\tau_{k+1} \le 0$, then $2\,W(k+1) \le 2\,W(k) \le k + 1$.
 The lower bound is symmetric.
 \end{proof}
 
-\subsection{Exact Revisit Horizon and $W$-Step Non-Adjacency Thresholds}\label{sec:p2-revisit-horizon}
+\subsection{Exact Revisit Horizon and $K$-Step Non-Adjacency Thresholds}\label{sec:p2-revisit-horizon}
 
 A natural measure of spatial believability in 1:1 tracked VR is the \emph{physical revisit gap} $|j - i|$ whenever $v_i = v_j$ ($i < j$).
 Surprisingly, unit-radius perceptual consistency already guarantees a hard lower bound on both close approaches and physical revisits—without adding any extra window constraints.
@@ -88,9 +88,9 @@ Let $\Walk = (v_0, \dots, v_L)$ be any $\Vbox$-realizable walk in $\Grid{N}{M}$ 
   \item \emph{$\Delta = 2$ and $\Delta = 3$:} Immediate from non-backtracking~(W2) ($\done{v_i}{v_{i+2}} = 2$) and Corollary~\ref{P1-cor:no-uturn} ($\done{v_i}{v_{i+3}} > 1$).
   \item \emph{$\Delta = 4$:} By bipartite parity on $\Z^2$, $\done{v_i}{v_{i+4}}$ is even, so $\done{v_i}{v_{i+4}} \le 1$ would force $v_{i+4} = v_i$.
   Then $\done{v_i}{v_{i+3}} = \done{v_{i+4}}{v_{i+3}} = 1$, contradicting Corollary~\ref{P1-cor:no-uturn}.
-  \item \emph{$\Delta = 5$:} Write the five consecutive step vectors as $d_0, d_1, d_2, d_3, d_4 \in \{\pm e_1, \pm e_2\}$.
-  By Lemma~\ref{lem:egocentric-uturn}, reversing along any axis ($+e_1$ followed later by $-e_1$) without a fold-back or $\mathsf{LL}$/$\mathsf{RR}$ requires at least two identical perpendicular steps in between (e.g., $E, N, N, W$), and a subsequent turn back to $S$ immediately creates the forbidden $\mathsf{LL}$ pair $(N, W, S)$.
-  Exhaustive finite verification over all $4^5$ direction $5$-tuples (discharged by \texttt{decide} in \texttt{Winding.lean}) confirms that every valid $5$-step snippet satisfies $|d_0 + \dots + d_4|_1 \ge 3 > 1$.
+  \item \emph{$\Delta = 5$:} Write the five consecutive unit step vectors as $\mathbf{h}_0, \mathbf{h}_1, \mathbf{h}_2, \mathbf{h}_3, \mathbf{h}_4 \in \{\pm \mathbf{e}_1, \pm \mathbf{e}_2\}$ (where $\mathbf{h}_m \coloneqq v_{i+m+1} - v_{i+m}$).
+  By Lemma~\ref{lem:egocentric-uturn}, reversing along any axis ($+\mathbf{e}_1$ followed later by $-\mathbf{e}_1$) without a fold-back or $\mathsf{LL}$/$\mathsf{RR}$ requires at least two identical perpendicular steps in between (e.g., $\text{E}, \text{N}, \text{N}, \text{W}$), and a subsequent turn back to $\text{S}$ immediately creates the forbidden $\mathsf{LL}$ pair $(\text{N}, \text{W}, \text{S})$.
+  Exhaustive finite verification over all $4^5$ direction $5$-tuples (discharged by \texttt{decide} in \texttt{Winding.lean}) confirms that every valid $5$-step snippet satisfies $\|\mathbf{h}_0 + \dots + \mathbf{h}_4\|_1 \ge 3 > 1$.
   \item \emph{$\Delta = 6$:} By parity, $\done{v_i}{v_{i+6}} \le 1$ forces $v_{i+6} = v_i$, whence $\done{v_i}{v_{i+5}} = \done{v_{i+6}}{v_{i+5}} = 1$, contradicting the $\Delta = 5$ case.
 \end{itemize}
 
@@ -101,22 +101,32 @@ Hence $j - i \ge 8$.
 Part~(3) follows directly from the $8$-cycle in Theorem~\ref{P1-thm:trichotomy}(2).
 \end{proof}
 
-\begin{corollary}[Threshold for $W$-Step Non-Adjacency Constraints]\label{cor:window-exact}
-For an integer $W \ge 3$, consider the $W$-step non-adjacency constraint forbidding $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le W$.
-At $r = 1$, this constraint defines the \emph{exact same} set of valid walks as $\Vbox$-realizability for every $W \in \{3, 4, 5, 6\}$ (zero entropy loss).
-Strict entropy loss begins at $W = 7$, which forbids $8$-cycles and reduces topological entropy by $\pTwoLossSevenFour\%$ on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$ (Figure~\ref{fig:window-entropy-loss}).
+Figure~\ref{fig:egocentric-horizon} illustrates both the egocentric no-same-turn rule (Lemma~\ref{lem:egocentric-uturn}) and the sharp $7$-step close-approach / $8$-step revisit threshold (Theorem~\ref{thm:revisit-horizon}).
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/02_interestingness/egocentric_turns_and_horizon}
+\caption{Local geometry of turns and revisits at $r = 1$. In~(a), after a $90^\circ$ left turn ($\mathsf{L}$), continuing straight ($\mathsf{S}$) or turning opposite ($\mathsf{R}$) keeps $\done{a}{d} = 3$, whereas repeating $\mathsf{L}$ closes a forbidden $3$-step U-turn ($\done{a}{d} = 1$; Lemma~\ref{lem:egocentric-uturn}). In~(b), the perimeter $8$-cycle attains both sharp bounds of Theorem~\ref{thm:revisit-horizon}: every step gap $2 \le j \le 6$ stays at $\done{v_0}{v_j} \ge 2$, the first close approach occurs at gap $7$ ($\done{v_0}{v_7} = 1$), and the first physical revisit occurs at gap $8$ ($v_8 = v_0$).}
+\label{fig:egocentric-horizon}
+\end{figure}
+
+\begin{corollary}[Threshold for $K$-Step Non-Adjacency Constraints]\label{cor:window-exact}
+For an integer $K \ge 3$, consider the $K$-step non-adjacency constraint forbidding $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le K$.
+At $r = 1$, this constraint defines the \emph{exact same} set of valid walks as $\Vbox$-realizability for every $K \in \{3, 4, 5, 6\}$ (zero entropy loss).
+Strict entropy loss begins at $K = 7$, which forbids $8$-cycles and reduces topological entropy by $\pTwoLossSevenFour\%$ on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$ (Figure~\ref{fig:window-entropy-loss}).
 \end{corollary}
 
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/02_interestingness/window_entropy_loss}
-\caption{Exact topological entropy $h_N^{(W)} = \log_2 \lambda_N^{(W)}$ under the $W$-step non-adjacency constraint ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le W$) as a function of horizon $W \in \{3, \dots, 9\}$ on $\SqGrid{4}$ and $\SqGrid{5}$ (computed by \texttt{src/metrics/markov.py}). By Theorem~\ref{thm:revisit-horizon}, $W = 3, 4, 5, 6$ form a completely flat plateau with $0\%$ entropy loss; the first drop occurs at $W = 7$ ($\pTwoLossSevenFour\%$ on $\SqGrid{4}$, $\pTwoLossSevenFive\%$ on $\SqGrid{5}$), with $W = 7$ and $W = 8$ identical because any $8$-step revisit already creates a $7$-step close approach.}
+\caption{Exact topological entropy $h_N^{(K)} = \log_2 \lambda_N^{(K)}$ under the $K$-step non-adjacency constraint ($\done{v_i}{v_j} > 1$ for $2 \le |j-i| \le K$) as a function of horizon $K \in \{3, \dots, 9\}$ on $\SqGrid{4}$ and $\SqGrid{5}$ (computed by \texttt{src/metrics/markov.py}). By Theorem~\ref{thm:revisit-horizon}, $K = 3, 4, 5, 6$ form a completely flat plateau with $0\%$ entropy loss; the first drop occurs at $K = 7$ ($\pTwoLossSevenFour\%$ on $\SqGrid{4}$, $\pTwoLossSevenFive\%$ on $\SqGrid{5}$), with $K = 7$ and $K = 8$ identical because any $8$-step revisit already creates a $7$-step close approach.}
 \label{fig:window-entropy-loss}
 \end{figure}
 
 \subsection{The Winding Dichotomy: Forced Spin on $\SqGrid{4}$ vs.\ Balance on $\SqGrid{5}$}\label{sec:p2-winding}
 
-Paper~1 showed that $\TransGraph{4}$ splits into two symmetric $\valGFourSCC$-state SCCs (CCW and CW), whereas $\TransGraph{5}$ merges into a single $\valGFiveSCC$-state SCC.
+Paper~1 showed that $\TransGraph{4}$ splits into two symmetric $\valGFourSCC$-state nontrivial SCCs, whereas $\TransGraph{5}$ merges into a single $\valGFiveSCC$-state SCC (Theorem~\ref{P1-thm:trichotomy}(3)).
+Denote the two nontrivial SCCs of $\TransGraph{4}$ by $\TransGraph{4}^{\mathrm{CCW}}$ (containing the counterclockwise $8$-cycle $\alpha$) and $\TransGraph{4}^{\mathrm{CW}}$ (its reflected clockwise twin), and for any directed cycle $C$ in $\TransGraph{N}$ write $W(C) \coloneqq \sum_{q \in C} \tau(q)$ for its net winding over $|C|$ steps.
 We now quantify the exact physical consequence for a walking player: on $\SqGrid{4}$, the player is mathematically forced to spin continuously at a strictly linear rate, whereas $\SqGrid{5}$ is the smallest square play area allowing zero-drift and bounded-winding corridors.
 
 \begin{theorem}[Winding Dichotomy across Finite Grids]\label{thm:winding-dichotomy}
@@ -151,7 +161,7 @@ Under $\Vbox$ (equivalently $\Vocc$):
 
 \begin{proof}
 \textbf{(1)} Suppose an infinite corridor walk $\Walk$ in $\Grid{N}{M}$ had winding span at most $2$, so $W(k) \in \{w_0 - 1, w_0, w_0 + 1\}$ for all $k$.
-Then the walk's cardinal heading $h_k \equiv h_0 + W(k) \pmod{4}$ visits at most three of the four cardinal directions; without loss of generality by $D_4$ symmetry, $\Walk$ never steps West ($d_t \neq (-1, 0)$).
+Then the walk's cardinal heading $h_k \equiv h_0 + W(k) \pmod{4}$ visits at most three of the four cardinal directions; without loss of generality by $D_4$ symmetry, the unit step vector $\mathbf{h}_t \coloneqq v_{t+1} - v_t$ never points West ($\mathbf{h}_t \neq (-1, 0)$).
 Thus the $x$-coordinate is non-decreasing: $(v_{t+1})_x \ge (v_t)_x$ for all $t$.
 Because $0 \le (v_t)_x < N$, there can be at most $N - 1$ East steps, so beyond some step $t_0$ every step is North or South.
 Non-backtracking~(W2) then forces all steps after $t_0$ to have the same vertical direction, exiting $\{0, \dots, M-1\}$ in at most $M$ steps—contradicting that $\Walk$ is infinite.

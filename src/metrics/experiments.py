@@ -72,17 +72,17 @@ def main() -> None:
         )
 
     print("\n" + "=" * 88)
-    print("3. EXACT ENTROPY LOSS OF W-STEP NON-ADJACENCY CONSTRAINT (W = 3, 4, 5, 6)")
+    print("3. EXACT ENTROPY LOSS OF K-STEP NON-ADJACENCY CONSTRAINT (K = 3, 4, 5, 6)")
     print("=" * 88)
     for n in (4, 5):
         g = build_transition_graph(n)
         h_exact = math.log2(parry_policy(g).lam)
         print(f"\nGrid G_{n} (exact r=1 entropy = {h_exact:.4f} bits/step):")
-        for W in (3, 4, 5, 6):
-            ns, lam_w = window_heuristic_spectral_radius(n, window=W)
+        for K in (3, 4, 5, 6):
+            ns, lam_w = window_heuristic_spectral_radius(n, window=K)
             h_w = math.log2(lam_w) if lam_w > 0 else 0.0
             loss_pct = (1.0 - h_w / h_exact) * 100.0 if h_exact > 0 else 0.0
-            print(f"  W={W}: states={ns:>5}, lambda={lam_w:.6f}, h={h_w:.4f} bits/step, entropy lost={loss_pct:5.1f}%")
+            print(f"  K={K}: states={ns:>5}, lambda={lam_w:.6f}, h={h_w:.4f} bits/step, entropy lost={loss_pct:5.1f}%")
 
     print("\n" + "=" * 88)
     print("4. SEEDED MONTE CARLO NON-LOCAL OBSERVABLES (PARRY, L=2000, 10 TRIALS)")

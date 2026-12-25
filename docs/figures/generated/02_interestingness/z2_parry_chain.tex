@@ -2,10 +2,10 @@
 % Pure graphic only; captions/labels live in the manuscript, styles in docs/shared/tikz_styles.tex.
 
 \begin{tikzpicture}[every node/.style={font=\footnotesize}]
-  \node[grid/state, minimum width=2.2cm, align=center] (S) at (0, 0) {\textbf{Straight ($S$)}\\{\scriptsize $\pi_S = \frac{1}{2}$}};
-  \node[grid/state, draw=teal!75!black, fill=teal!8, minimum width=2.2cm, align=center] (T) at (6.0, 0) {\textbf{Turn ($T$)}\\{\scriptsize $\pi_T = \frac{1}{2}$}};
+  \node[grid/state, minimum width=2.2cm, align=center] (S) at (0, 0) {\textbf{Straight ($\mathsf{S}$)}\\{\scriptsize $\pi_{\mathsf{S}} = \frac{1}{2}$}};
+  \node[grid/state, draw=teal!75!black, fill=teal!8, minimum width=2.2cm, align=center] (T) at (6.0, 0) {\textbf{Turn ($\mathsf{T}$)}\\{\scriptsize $\pi_{\mathsf{T}} = \frac{1}{2}$}};
   \draw[->, >=Stealth, plot/c1] (S) edge[loop left, looseness=6, out=150, in=210] node[left, align=right] {$\sqrt{2}-1$\\($\approx 0.414$)} (S);
   \draw[->, >=Stealth, plot/c2] (T) edge[loop right, looseness=6, out=30, in=330] node[right, align=left] {$\sqrt{2}-1$\\($\approx 0.414$)\\{\scriptsize opposite turn}} (T);
-  \draw[->, >=Stealth, plot/c1] (S.north east) to[bend left=22] node[above] {$2 - \sqrt{2} \approx 0.586$ (L or R equally, $\frac{2-\sqrt{2}}{2}$ each)} (T.north west);
+  \draw[->, >=Stealth, plot/c1] (S.north east) to[bend left=22] node[above] {$2 - \sqrt{2} \approx 0.586$ ($\mathsf{L}$ or $\mathsf{R}$ equally, $\frac{2-\sqrt{2}}{2}$ each)} (T.north west);
   \draw[->, >=Stealth, plot/c2] (T.south west) to[bend left=22] node[below] {$2 - \sqrt{2} \approx 0.586$ (straighten out)} (S.south east);
 \end{tikzpicture}
