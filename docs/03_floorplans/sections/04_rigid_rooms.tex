@@ -9,9 +9,9 @@ For integers $a, b \ge 2$ and an anchor tile $(x_0, y_0) \in \Grid{N}{M}$ with $
 \[
   R \coloneqq \{x_0, \dots, x_0 + a - 1\} \times \{y_0, \dots, y_0 + b - 1\} \subseteq \Grid{N}{M},
 \]
-whose virtual vertices in $H$ map bijectively onto $R$ with an edge $rr' \in E_H$ for every orthogonally adjacent pair $\done{r}{r'} = 1$ in $R$.
+whose virtual vertices in $H$ map bijectively onto $R$ with an edge $pp' \in E_H$ for every orthogonally adjacent pair $\done{p}{p'} = 1$ in $R$.
 A \emph{doorway} of $R$ is an edge $d c_1 \in E_H$ joining a boundary room tile $d \in R$ to an exterior corridor tile $c_1 \in \Grid{N}{M} \setminus R$ with $\done{d}{c_1} = 1$.
-We call $R$ a \emph{$1$-exit (terminal) room} if it has a single doorway (serving as a start chamber, final destination chamber, or grafted leaf room) and a \emph{$2$-exit (pass-through) room} if it has two distinct doorways $d_{\mathrm{in}} \neq d_{\mathrm{out}}$.
+We call $R$ a \emph{$1$-exit (terminal) room} if it has a single doorway (serving as a start chamber, final destination chamber, or grafted leaf room) and a \emph{$2$-exit (pass-through) room} if it has two doorways at distinct boundary tiles $d_{\mathrm{in}} \neq d_{\mathrm{out}}$.
 \end{definition}
 
 Because every adjacent pair inside $R$ belongs to $E_H$, a rigid room never reconfigures internally as the player walks across or backtracks through it.
@@ -21,24 +21,36 @@ Connecting a valid corridor $(d, c_1, c_2, \dots)$ to a rigid room $R$ obeys a r
 
 \begin{lemma}[Exact Local Doorway Clearance Law]\label{lem:doorway-clearance}
 \leanref{doorway\_no\_wall\_hug}
-Let $R \subseteq \Grid{N}{M}$ be a rigid $a \times b$ room ($a, b \ge 2$) and let $\Walk = (d, c_1, c_2, \dots, c_L)$ ($L \ge 2$) be a $\Vbox$-realizable corridor walk with $d \in R$, $c_1 \notin R$, and $(c_1, \dots, c_L)$ remaining outside $\Vbox$-collision with $R$ beyond step $2$ (i.e., $\done{c_k}{r} > 1$ whenever $c_k \in I_r$ for $k \ge 3$).
-Then the $1$-exit floor plan $R \cup \Walk$ is $\Vbox$-realizable if and only if
+Let $R \subseteq \Grid{N}{M}$ be a rigid $a \times b$ room ($a, b \ge 2$) and let $\Walk = (d, c_1, c_2, \dots, c_L)$ ($L \ge 2$) be a $\Vbox$-realizable corridor walk with $d \in R$ and $c_1 \notin R$.
+Let $R \cup \Walk$ denote the $1$-exit floor-plan immersion obtained by joining the disjoint virtual path $(c_1, \dots, c_L)$ to $R$ via the single doorway edge $dc_1$.
+Then $R \cup \Walk$ is $\Vbox$-realizable if and only if
 \begin{equation}\label{eq:doorway-clearance}
-  \done{c_2}{r} > 1 \qquad \text{for every } r \in R.
+  \done{c_2}{p} > 1 \qquad \text{for every } p \in R.
 \end{equation}
 Geometrically, after stepping out of doorway $d$ to $c_1$, the next tile $c_2$ must either continue straight away from the room wall or step past a room corner—it may never turn parallel to hug the exterior wall of $R$ (Figure~\ref{fig:room-doorway-chirality}(a)).
 \end{lemma}
 
 \begin{proof}
-\textbf{($\Rightarrow$)} Suppose $R \cup \Walk$ is $\Vbox$-realizable and some $r \in R$ satisfies $\done{c_2}{r} \le 1$.
-Because $c_1 \notin R$ and $R$ is an axis-aligned rectangle, $d$ is the unique tile of $R$ orthogonally adjacent to $c_1$, and any tile $r \in R$ with $\done{c_2}{r} \le 1$ must lie orthogonally adjacent to $d$ inside $R$ (so $dr \in E_H$, $r \neq c_1$, and $rc_2 \notin E_H$).
-Directly applying \texttt{doorway\_no\_wall\_hug} (which checks that $r, c_1, c_2 \in I_d$ under $\Vbox$ and contradicts Local Inducedness~(C2) at $d$) yields a contradiction.
+\textbf{($\Rightarrow$)} Suppose $R \cup \Walk$ is $\Vbox$-realizable and some $p \in R$ satisfies $\done{c_2}{p} \le 1$.
+Because $c_1 \notin R$ and $R$ is an axis-aligned rectangle, $d$ is the unique tile of $R$ orthogonally adjacent to $c_1$.
+Since $c_2 \neq d$ by~(W2) and $\done{c_1}{c_2} = 1$, any $p \in R$ with $\done{c_2}{p} \le 1$ cannot equal $c_2$ (otherwise $c_2 \in R$ would be a second neighbor of $c_1$ in $R$), so $\done{c_2}{p} = 1$ and $p$ must be orthogonally adjacent to $d$ inside $R$ (giving $dp \in E_H$ and $pc_2 \notin E_H$).
+Then $p, c_1, c_2$ all lie in $V_d^{\square} = \Binf{d}{1}$ along the paths $d\text{--}p$ and $d\text{--}c_1\text{--}c_2$, so $p, c_2 \in I_d$ with $\done{p}{c_2} = 1$ and $pc_2 \notin E_H$, contradicting Local Inducedness~(C2) at $d$.
 
 \smallskip
 \noindent\textbf{($\Leftarrow$)} Conversely, assume~\eqref{eq:doorway-clearance} holds alongside no-U-turn on $\Walk$.
-Every tile inside $R$ satisfies~(F1) and~(C2) among room tiles by rigidity, and since $\done{c_1}{r} > 1$ for all $r \in R \setminus \{d\}$ and $\done{c_2}{r} > 1$ for all $r \in R$, no room tile $r \in R$ can be orthogonally adjacent to $c_1$ (except $d$, which has the doorway edge $dc_1 \in E_H$) or to $c_2$.
-For steps $k \ge 2$, Paper~1 Corollary~\ref{P1-cor:no-uturn} guarantees no shortcuts along $\Walk$, and because $\done{c_2}{R} > 1$, the corridor exits $\Binf{d}{1}$ cleanly at step $2$.
-Theorem~\ref{thm:fp-c2-implies-c3} then supplies edge-wise consistency~(C3) automatically across the doorway and throughout $R \cup \Walk$.
+By $D_4$ symmetry and translation, assume $d = (0,0)$, $R \subseteq \{x \le 0\}$, and $c_1 = (1,0)$.
+By~(W2) and~\eqref{eq:doorway-clearance}, two placements of $c_2$ are possible:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \emph{Straight exit ($c_2 = (2,0)$):} Here $c_2 \notin \bigcup_{p \in R} V_p^{\square}$, so no $c_k$ ($k \ge 2$) enters $I_p$ for any $p \in R$, and no $p \in R$ enters $I_{c_k}$ for any $k \ge 2$.
+  Inside $V_{c_1}^{\square} = \Binf{(1,0)}{1}$, the only room tiles are $R \cap \{(0,0),(0,\pm 1)\}$, while the only possible $c_3 \in V_{c_1}^{\square}$ is $(2, \pm 1)$ (distance $\ge 2$ from every $p \in R \cap V_{c_1}^{\square}$); moreover $c_4$ cannot re-enter $V_{c_1}^{\square}$ without forming a forbidden $3$-step U-turn $(c_1, c_2, c_3, c_4)$ on $\Walk$.
+
+  \item \emph{Corner-bypass exit ($c_2 = (1, \pm 1)$, say $(1,1)$):} Since $\done{c_2}{p} > 1$ for all $p \in R$, we have $(0,1) \notin R$, so $R \subseteq \{x \le 0, y \le 0\}$.
+  Thus $c_2 = (1,1)$ lies inside $V_d^{\square}$ only (with $\done{c_2}{d} = 2$ and $c_2 \notin V_p^{\square}$ for all $p \in R \setminus \{d\}$), and $d$ is the sole tile of $R$ inside $V_{c_2}^{\square}$.
+  Avoiding fold-back and the $3$-step U-turn $(d, c_1, c_2, c_3)$ forces $c_3 \in \{(2,1), (1,2)\}$, which exits $\bigcup_{p \in R} V_p^{\square}$ completely; hence no $c_k$ ($k \ge 3$) belongs to any $I_p$ ($p \in R$) and no $p \in R$ belongs to any $I_{c_k}$ ($k \ge 3$).
+  Inside $V_{c_1}^{\square}$, the room tiles are $\{(0,0), (0,-1)\}$ and at most $c_3 = (2,1)$ enters (at distance $\ge 3$ from both), while $c_4$ cannot re-enter $V_{c_1}^{\square}$ without a U-turn $(c_1, c_2, c_3, c_4)$.
+\end{itemize}
+In both cases, combining rigidity of $R$ with Paper~1 Corollary~\ref{P1-cor:no-uturn} on $\Walk$ confirms Local Injectivity~(C0) and Local Inducedness~(C2) at every vertex of $R \cup \Walk$ (note that if $\Walk$ later revisits physical tiles of $R$ after leaving $\bigcup_{p\in R} V_p^{\square}$, those vertices lie outside $I_p$ and $I_{c_k}$ by connectivity).
+Theorem~\ref{thm:fp-c2-implies-c3} supplies Edge-Wise Consistency~(C3) automatically.
 \end{proof}
 
 Lemma~\ref{lem:doorway-clearance} immediately yields a sharp universal clearance bound for rigid rooms of \emph{arbitrary} rectangular size $a \times b$ on any physical grid $\Grid{N}{M}$, with no case-by-case explosion as rooms grow larger:
@@ -56,14 +68,14 @@ Suppose for contradiction that $N - a \le 1$ and $M - b \le 1$.
 Any exterior doorway tile $c_1 \in \Grid{N}{M} \setminus R$ lies in a $1$-tile-wide boundary strip pinned against the outer edge of $\Grid{N}{M}$, so stepping straight away from $R$ exits $\Grid{N}{M}$.
 Hence $c_2$ must turn parallel to the wall of $R$.
 If $c_2$ stays adjacent to $R$, it violates Lemma~\ref{lem:doorway-clearance}.
-The only remaining possibility is that $c_2$ steps into an outer corner of $\Grid{N}{M}$ diagonally opposite the doorway $d \in R$—from which the unique non-backtracking next tile $c_3 \in \Grid{N}{M}$ satisfies $\done{d}{c_3} = 1$, creating a forbidden $3$-step U-turn $(d, c_1, c_2, c_3)$ and blocking length $L \ge 3$.
+The only remaining possibility is that $c_2$ steps into an outer corner of $\Grid{N}{M}$ diagonally adjacent to the doorway $d \in R$—from which the unique fold-back-free next tile $c_3 \in \Grid{N}{M}$ satisfies $\done{d}{c_3} = 1$, creating a forbidden $3$-step U-turn $(d, c_1, c_2, c_3)$ and blocking length $L \ge 3$.
 \end{proof}
 
-Corollary~\ref{cor:room-margin-bound} explains all observed size cutoffs at once: $2{\times}2$ fails on $\SqGrid{3}$, $3{\times}3$ fails on $\SqGrid{4}$, and $4{\times}4$ fails on $\SqGrid{5}$ (each has margin $1$ on both axes), whereas $\Grid{4}{3}$ hosts $2{\times}2$, $\Grid{5}{3}$ hosts $3{\times}3$, and $\SqGrid{6}$ hosts $4{\times}4$ ($64$ $1$-exit starts and $328$ pass-through gadgets).
+Corollary~\ref{cor:room-margin-bound} explains all observed size cutoffs at once: $2\times 2$ fails on $\SqGrid{3}$, $3\times 3$ fails on $\SqGrid{4}$, and $4\times 4$ fails on $\SqGrid{5}$ (each has margin $1$ on both axes), whereas $\Grid{4}{3}$ hosts $2\times 2$, $\Grid{5}{3}$ hosts $3\times 3$, and $\SqGrid{6}$ hosts $4\times 4$ ($\pThreeRoomSixFourOne$ $1$-exit starts and $\pThreeRoomSixFourTwo$ pass-through gadgets).
 
 \begin{remark}[Irregular / Non-Convex Polyomino Rooms]
 Theorems~\ref{thm:fp-c2-implies-c3} and~\ref{thm:fp-vbox-iff-vocc} already cover arbitrary rigid polyomino rooms (e.g., L-shaped or notched chambers modeled as induced subsets $R \subseteq \Grid{N}{M}$).
-The only extra doorway restriction for a non-convex room is that $c_1$ cannot be placed inside an inner reflex notch (where $c_1$ would touch two room tiles simultaneously without edges to both, violating~(C2)); outside reflex notches, the exact same clearance rule $\done{c_1}{r} > 1$ ($r \in R \setminus \{d\}$) and $\done{c_2}{r} > 1$ ($r \in R$) applies verbatim.
+The only extra doorway restriction for a non-convex room is that $c_1$ cannot be placed inside an inner reflex notch (where $c_1$ would touch two room tiles simultaneously without edges to both, violating~(C2)); outside reflex notches, the exact same clearance rule $\done{c_1}{p} > 1$ ($p \in R \setminus \{d\}$) and $\done{c_2}{p} > 1$ ($p \in R$) applies verbatim.
 \end{remark}
 
 \subsection{Minimal Grids and $\SqGrid{4}$ Room Chirality Persistence}\label{sec:p3-room-thresholds}
@@ -72,10 +84,10 @@ Because Lemma~\ref{lem:doorway-clearance} depends only on the $3$-tile doorway s
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
   \item a set of valid \emph{$1$-exit start states} $q_{\mathrm{out}} = (d, c_1, c_2)$ capable of reaching a recurrent SCC of $\TransGraph{N,M}$;
   \item a set of valid \emph{$1$-exit final (terminal) states} $q_{\mathrm{in}} = (c_2, c_1, d)$ lying inside a recurrent SCC of $\TransGraph{N,M}$; and
-  \item a set of valid \emph{$2$-exit pass-through macro-edges} $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ where $d_{\mathrm{in}} \neq d_{\mathrm{out}}$, both doorways individually obey~\eqref{eq:doorway-clearance}, and the two exterior corridor stubs $(c_1^{\mathrm{in}}, c_2^{\mathrm{in}})$ and $(c_1^{\mathrm{out}}, c_2^{\mathrm{out}})$ are mutually disjoint and non-adjacent ($\done{p}{q} > 1$) whenever both lie inside a shared visible component $I_x$ (verified exactly by \texttt{check\_floorplan} in \texttt{src/floorplans/rooms.py}).
+  \item a set of valid \emph{$2$-exit pass-through macro-edges} $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ where $d_{\mathrm{in}} \neq d_{\mathrm{out}}$, both doorways individually obey~\eqref{eq:doorway-clearance}, and the two exterior corridor stubs $(c_1^{\mathrm{in}}, c_2^{\mathrm{in}})$ and $(c_1^{\mathrm{out}}, c_2^{\mathrm{out}})$ are mutually disjoint and non-adjacent ($\done{p}{p'} > 1$) whenever both lie inside a shared visible component $I_x$ (verified exactly by \texttt{check\_floorplan} in \texttt{src/floorplans/rooms.py}).
 \end{itemize}
 
-Table~\ref{tab:p3-rooms} summarizes the exact counts across $\SqGrid{3}$ through $\SqGrid{6}$ for rigid $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms.
+Table~\ref{tab:p3-rooms} summarizes the exact counts across $\SqGrid{3}$ through $\SqGrid{6}$ for rigid $2\times 2$, $2\times 3$, and $3\times 3$ rooms.
 Two sharp structural results emerge immediately.
 
 \begin{theorem}[Rigid Room Thresholds and $\SqGrid{4}$ Chirality Persistence]\label{thm:g4-room-chirality}
@@ -83,11 +95,11 @@ Under $\Vbox$ (equivalently $\Vocc$), as exhaustively certified in \texttt{src/f
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
   \item \textbf{Minimal grids by room size:}
   $\SqGrid{3}$ admits zero multi-tile rooms connected to an infinite corridor.
-  $\Grid{4}{3}$ and $\SqGrid{4}$ are the exact minimal rectangular and square grids supporting rigid $2{\times}2$ and $2{\times}3$ rooms (on $\SqGrid{4}$: $\pThreeRoomFourOne$ valid $1$-exit starts and $\pThreeRoomFourTwo$ pass-through $2{\times}2$ macro-edges), while $3{\times}3$ rooms are impossible on $\SqGrid{4}$.
-  $\Grid{5}{3}$ and $\SqGrid{5}$ are the exact minimal grids supporting rigid $3{\times}3$ rooms (on $\SqGrid{5}$: $\pThreeRoomFiveThreeOne$ valid $1$-exit starts and $\pThreeRoomFiveThreeTwo$ pass-through $3{\times}3$ macro-edges; Figure~\ref{fig:room-macro-gadgets}).
+  $\Grid{4}{3}$ and $\SqGrid{4}$ are the exact minimal rectangular and square grids supporting rigid $2\times 2$ and $2\times 3$ rooms (on $\SqGrid{4}$: $\pThreeRoomFourOne$ valid $1$-exit starts and $\pThreeRoomFourTwo$ pass-through $2\times 2$ macro-edges), while $3\times 3$ rooms are impossible on $\SqGrid{4}$.
+  $\Grid{5}{3}$ and $\SqGrid{5}$ are the exact minimal grids supporting rigid $3\times 3$ rooms (on $\SqGrid{5}$: $\pThreeRoomFiveThreeOne$ valid $1$-exit starts and $\pThreeRoomFiveThreeTwo$ pass-through $3\times 3$ macro-edges; Figure~\ref{fig:room-macro-gadgets}).
 
   \item \textbf{Chirality persistence on $\SqGrid{4}$ even with rooms:}
-  Across \emph{all} rigid $2{\times}2$, $2{\times}3$, $3{\times}2$, $2{\times}4$, and $4{\times}2$ room placements on $\SqGrid{4}$ (and $\Grid{4}{3}$)—even allowing arbitrary transient entry corridors reachable from $\TransGraph{4}^{\mathrm{CCW}}$ and arbitrary transient exit corridors reaching $\TransGraph{4}^{\mathrm{CW}}$—\textbf{zero} pass-through room gadgets can bridge $\TransGraph{4}^{\mathrm{CCW}} \leftrightarrow \TransGraph{4}^{\mathrm{CW}}$.
+  Across \emph{all} rigid $2\times 2$, $2\times 3$, $3\times 2$, $2\times 4$, and $4\times 2$ room placements on $\SqGrid{4}$ (and $\Grid{4}{3}$)—even allowing arbitrary transient entry corridors reachable from $\TransGraph{4}^{\mathrm{CCW}}$ and arbitrary transient exit corridors reaching $\TransGraph{4}^{\mathrm{CW}}$—\textbf{zero} pass-through room gadgets can bridge $\TransGraph{4}^{\mathrm{CCW}} \leftrightarrow \TransGraph{4}^{\mathrm{CW}}$.
 \end{enumerate}
 \end{theorem}
 
@@ -95,21 +107,21 @@ Under $\Vbox$ (equivalently $\Vocc$), as exhaustively certified in \texttt{src/f
 Consider a $2\times 2$ room $R$ anchored at the bottom-left corner $(0,0)$ of $\SqGrid{4}$ (Figure~\ref{fig:room-doorway-chirality}(b)).
 Because CCW walks traverse $\SqGrid{4}$ counterclockwise, every valid CCW entry into $R$ arrives downward across the \emph{North} wall of $R$ via $(0,2)\to(0,1)$ or $(1,2)\to(1,1)$, whereas every valid CCW exit departs rightward across the \emph{East} wall via $(1,0)\to(2,0)$ or $(1,1)\to(2,1)$.
 By reflection, every valid CW exit departs upward across the \emph{same North wall} via $(0,1)\to(0,2)$ or $(1,1)\to(1,2)$.
-Pairing any CCW entry with any CW exit on distinct doorways therefore forces both exterior corridor tiles $(0,2)$ and $(1,2)$ to be $\Floor$ simultaneously inside $\Vbox(0,1)$ without an edge between them ($\done{(0,2)}{(1,2)} = 1$), directly violating Local Inducedness~(C2).
+Pairing any CCW entry with any CW exit on distinct doorways therefore forces both exterior corridor tiles $(0,2)$ and $(1,2)$ to be $\Floor$ simultaneously inside $V_{(0,1)}^{\square}$ without an edge between them ($\done{(0,2)}{(1,2)} = 1$), directly violating Local Inducedness~(C2).
 The identical same-wall collision occurs for edge-anchored $2\times 2$, $2\times 3$, and $2\times 4$ placements (while centered $(1,1)$ admits zero valid doorways because every exit leaves only $1$ tile to the grid boundary, violating Lemma~\ref{lem:doorway-clearance}).
 Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-dichotomy}(2)) \emph{cannot} be circumvented by inserting rigid rooms—confirming $\SqGrid{5}$ as the universal practical threshold across Papers~2 and~3.
 
 \begin{table}[ht]
 \centering
 \input{../figures/generated/03_floorplans/room_thresholds_table}
-\caption{Exact counts of valid $1$-exit terminal starts, $2$-exit pass-through room macro-edges, and worst-case steering steps (from any recurrent corridor state into a $1$-exit final room) for rigid $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms across $\SqGrid{3}$--$\SqGrid{6}$ (computed by \texttt{src/floorplans/rooms.py}). The $2{\times}3$ column counts a fixed vertical orientation; on square grids $\SqGrid{N}$, the rotated $3{\times}2$ orientation yields identical counts by $90^\circ$ symmetry.}
+\caption{Exact counts of valid $1$-exit terminal starts, $2$-exit pass-through room macro-edges, and worst-case steering steps (from any recurrent corridor state into a $1$-exit final room) for rigid $2\times 2$, $2\times 3$, and $3\times 3$ rooms across $\SqGrid{3}$--$\SqGrid{6}$ (computed by \texttt{src/floorplans/rooms.py}). The $2\times 3$ column counts a fixed vertical orientation; on square grids $\SqGrid{N}$, the rotated $3\times 2$ orientation yields identical counts by $90^\circ$ symmetry.}
 \label{tab:p3-rooms}
 \end{table}
 
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/03_floorplans/room_doorway_and_chirality}
-\caption{Local doorway geometry and $\SqGrid{4}$ chirality obstruction. In~(a), Lemma~\ref{lem:doorway-clearance} permits exiting a $2\times 2$ room straight or away from the wall (teal, $\done{c_2}{R} > 1$) while forbidding a wall-hugging turn (red dashed, violating~(C2) against $r$). In~(b), attempting to bridge $\TransGraph{4}^{\mathrm{CCW}}$ to $\TransGraph{4}^{\mathrm{CW}}$ across a $2\times 2$ room on $\SqGrid{4}$ forces both exterior corridors onto the North wall, colliding at $(0,2)\text{--}(1,2)$ (Theorem~\ref{thm:g4-room-chirality}(2)).}
+\caption{Local doorway geometry and $\SqGrid{4}$ chirality obstruction. In~(a), Lemma~\ref{lem:doorway-clearance} permits exiting a $2\times 2$ room straight or away from the wall (teal, $\done{c_2}{p} > 1$ for all $p \in R$) while forbidding a wall-hugging turn (red dashed, violating~(C2) against $p$). In~(b), attempting to bridge $\TransGraph{4}^{\mathrm{CCW}}$ to $\TransGraph{4}^{\mathrm{CW}}$ across a $2\times 2$ room on $\SqGrid{4}$ forces both exterior corridors onto the North wall, colliding at $(0,2)\text{--}(1,2)$ (Theorem~\ref{thm:g4-room-chirality}(2)).}
 \label{fig:room-doorway-chirality}
 \end{figure}
 
@@ -118,8 +130,8 @@ Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-d
 From a generation perspective, Definition~\ref{def:rigid-room} and Lemma~\ref{lem:doorway-clearance} compose cleanly with the single-corridor automata of Papers~1 and~2 (Appendix~\ref{app:p3-macro}):
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Pass-through rooms as winding-tracked macro-edges:} Each valid $2$-exit room gadget $R$ defines a directed macro-edge $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{N}$ (Figure~\ref{fig:room-macro-gadgets}(b)--(c)).
-  Because a rigid rectangle $R$ is simply connected, the minimal signed heading change $\Delta W(R) \in \{-1, 0, +1, \pm 2\}$ between the incoming doorway heading and outgoing doorway heading is well-defined and path-independent; hence every pass-through gadget also lifts directly to the winding-bounded automaton $\TransGraph{N}^{(W_{\max})}$ via $(q_{\mathrm{in}}, w) \xrightarrow{R} (q_{\mathrm{out}}, w + \Delta W(R))$ whenever $|w + \Delta W(R)| \le W_{\max}$.
-  Whenever a generator enters $q_{\mathrm{in}}$, it may transition through $R$ and resume normal $O(1)$-per-step Parry or tilted corridor generation from $q_{\mathrm{out}}$—with zero dead ends and full backtracking persistence guaranteed by Theorem~\ref{thm:fp-c2-implies-c3}.
+  Because a rigid rectangle $R$ is simply connected, the minimal signed heading change $\Delta W(R) \in \{-1, 0, +1, \pm 2\}$ between the incoming doorway heading and outgoing doorway heading is path-independent (for a $180^\circ$ reversal, both $+2$ and $-2$ are minimal and realizable inside $R$, so the generator selects whichever sign moves $w$ toward $0$); hence every pass-through gadget lifts directly to the winding-bounded automaton $\TransGraph{N}^{(W_{\max})}$ via $(q_{\mathrm{in}}, w) \xrightarrow{R} (q_{\mathrm{out}}, w + \Delta W(R))$ whenever $|w + \Delta W(R)| \le W_{\max}$.
+  Whenever a generator enters $q_{\mathrm{in}}$, it may transition through $R$ and resume normal $O(1)$-per-step Parry~\cite{parry1964intrinsic} or tilted corridor generation from $q_{\mathrm{out}}$—with zero dead ends and full backtracking persistence guaranteed by Theorem~\ref{thm:fp-c2-implies-c3}.
   \item \textbf{Start rooms, grafted side chambers, and guaranteed termination:} A finite run can begin cleanly inside any $1$-exit start room ($R_{\mathrm{start}} \to q_{\mathrm{out}}$), attach $1$-exit side chambers at the ends of valid deep spurs on $\SqGrid{5}$ (composing Section~\ref{sec:p3-trees} with Definition~\ref{def:rigid-room}), and terminate on demand in a $1$-exit final room ($q_{\mathrm{in}} \to R_{\mathrm{end}}$) by following a precomputed shortest-path BFS table to the target set of final-room entry states (Figure~\ref{fig:macro-pipeline}).
 \end{enumerate}
 
@@ -128,15 +140,15 @@ Remarkably, this bounded-step termination guarantee survives \emph{even inside P
 \begin{proposition}[Guaranteed Final-Room Steering Under Winding Caps]\label{prop:bounded-final-steer}
 Computed exactly via backward BFS on the dominant SCC of $\TransGraph{N}^{(W_{\max})}$ (\texttt{max\_steer\_bounded\_winding} in \texttt{src/floorplans/rooms.py}):
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
-  \item On $\SqGrid{5}$, from \emph{every} state in the cable-safe automaton $\TransGraph{5}^{(4)}$ ($211$ states, $|W(k)| \le 4$, $\pm 360^\circ$)—and even at the theoretical minimum cap $\TransGraph{5}^{(2)}$ ($50$ states, $\pm 180^\circ$)—there exists a valid steering corridor staying strictly inside $|W(k)| \le W_{\max}$ that enters a $1$-exit final $2{\times}2$ room in at most \textbf{$\pThreeBWFiveSteerTwo$ steps} or a $1$-exit final $3{\times}3$ room in at most \textbf{$\pThreeBWFiveSteerThree$ steps}.
-  \item On $\SqGrid{6}$, the same exact worst-case bounds hold across $\TransGraph{6}^{(2)}$, $\TransGraph{6}^{(4)}$, and $\TransGraph{6}^{(8)}$: at most \textbf{$\pThreeBWSixSteerTwo$ steps} to a final $2{\times}2$ room and \textbf{$\pThreeBWSixSteerThree$ steps} to a final $3{\times}3$ room.
+  \item On $\SqGrid{5}$, from \emph{every} state in the cable-safe automaton $\TransGraph{5}^{(4)}$ ($\pThreeBWFiveFourStates$ states, $|W(k)| \le 4$, $\pm 360^\circ$)—and even at the theoretical minimum cap $\TransGraph{5}^{(2)}$ ($\pThreeBWFiveTwoStates$ states, $\pm 180^\circ$)—there exists a valid steering corridor staying strictly inside $|W(k)| \le W_{\max}$ that enters a $1$-exit final $2\times 2$ room in at most \textbf{$\pThreeBWFiveSteerTwo$ steps} or a $1$-exit final $3\times 3$ room in at most \textbf{$\pThreeBWFiveSteerThree$ steps}.
+  \item On $\SqGrid{6}$, the same exact worst-case bounds hold across $\TransGraph{6}^{(2)}$, $\TransGraph{6}^{(4)}$, and $\TransGraph{6}^{(8)}$: at most \textbf{$\pThreeBWSixSteerTwo$ steps} to a final $2\times 2$ room and \textbf{$\pThreeBWSixSteerThree$ steps} to a final $3\times 3$ room.
 \end{itemize}
 \end{proposition}
 
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/03_floorplans/room_macro_gadgets}
-\caption{Verified rigid room floor plans on $\SqGrid{5}$ (all checked under $\Vbox$ and $\Vocc$ by \texttt{src/floorplans/model.py}). In~(a), a $1$-exit terminal $3{\times}3$ room serves as a start or final chamber (reachable in $\le \pThreeBWFiveSteerThree$ steps from any state of $\TransGraph{5}^{(4)}$). In~(b) and~(c), $2$-exit pass-through $2{\times}2$ and $3{\times}3$ rooms act as drop-in macro-edges $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{5}$.}
+\caption{Verified rigid room floor plans on $\SqGrid{5}$ (all checked under $\Vbox$ and $\Vocc$ by \texttt{src/floorplans/model.py}). In~(a), a $1$-exit terminal $3\times 3$ room serves as a start or final chamber (reachable in $\le \pThreeBWFiveSteerThree$ steps from any state of $\TransGraph{5}^{(4)}$). In~(b) and~(c), $2$-exit pass-through $2\times 2$ and $3\times 3$ rooms act as drop-in macro-edges $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{5}$.}
 \label{fig:room-macro-gadgets}
 \end{figure}
 

@@ -1,13 +1,13 @@
 \section{Introduction}\label{sec:p2-intro}
 
-In Paper~1 (\texttt{01\_foundations.pdf}), we formalized \emph{vision-bounded impossible spaces}~\cite{suma2012impossible,vasylevska2013flexible} for a single non-branching corridor at unit vision radius ($r = 1$) with full backtracking persistence.
+In Paper~1, we formalized \emph{vision-bounded impossible spaces}~\cite{suma2012impossible,vasylevska2013flexible} for a single non-branching corridor at unit vision radius ($r = 1$) with full backtracking persistence.
 We proved that the full $3\times 3$ box $\Vbox$ and the corner-occluded box $\Vocc$ define the exact same set of realizable walks (Theorem~\ref{P1-thm:box-occ-equiv}), that realizability collapses to avoiding $3$-step U-turns (Corollary~\ref{P1-cor:no-uturn}), and that $\SqGrid{4}$ is the smallest square play area admitting dynamic tile reconfiguration, uncountably many aperiodic corridors, and exponential walk growth $\Theta(\lambda_4^L)$ (Theorem~\ref{P1-thm:trichotomy}).
 
 For practical room-scale virtual reality—where tracking spaces are often small and unit vision radius ($r = 1$) is the primary operating regime—\emph{existence} is only half the problem.
 Knowing that $\SqGrid{4}$ or $\SqGrid{5}$ admits exponentially many valid corridors does not tell a procedural generator which corridors feel unpredictable, spatially rich, and physically comfortable to walk.
 Indeed, a perfectly valid walk in $\TransGraph{N}$ can fail experientially in several distinct ways:
 \begin{itemize}[leftmargin=1.6em, itemsep=3pt]
-  \item \textbf{Predictability:} Repeating a short loop (such as $\alpha$ or $\beta$ on $\SqGrid{4}$) yields zero asymptotic entropy and feels static.
+  \item \textbf{Predictability:} Repeating a short loop (such as an $8$- or $10$-cycle on $\SqGrid{4}$) yields zero asymptotic entropy and feels static.
   \item \textbf{Monotone spin and VR cable twist:} Walking continuously counterclockwise or clockwise creates dizziness and twists a tethered headset—a structural pathology we prove is \emph{unavoidable} on $\SqGrid{4}$ yet fully removable starting on $\SqGrid{5}$.
   \item \textbf{Cramped or repetitive geometry:} Too many rapid turns feel claustrophobic, while frequent short revisits to the same physical tile challenge human path integration.
   \item \textbf{Dead ends in naive heuristics:} Myopic random walks or backtracking searches with conservative collision windows can lose substantial walk diversity or stall.
@@ -17,19 +17,19 @@ Indeed, a perfectly valid walk in $\TransGraph{N}$ can fail experientially in se
 Keeping $r = 1$ and the single-corridor setting fixed so we can reuse the exact transition graph $\TransGraph{N}$ from Paper~1, we develop a rigorous mathematical framework for corridor \emph{interestingness} and controlled Markov generation:
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Egocentric turn encoding and exact revisit horizon (Section~\ref{sec:p2-observables}):}
-  We show that avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$; Lemma~\ref{lem:egocentric-uturn}) and automatically forbids close approaches $d_1(v_i, v_j) \le 1$ for all $2 \le |j - i| \le 6$ and tile revisits for $|j - i| \le 7$ (Theorem~\ref{thm:revisit-horizon}).
+  We show that avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$; Lemma~\ref{lem:egocentric-uturn}) and automatically forbids close approaches $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le 6$ and tile revisits for $|j - i| \le 7$ (Theorem~\ref{thm:revisit-horizon}).
   This proves that imposing a $K$-step non-adjacency constraint ($\done{v_i}{v_j} > 1$ for $2 \le |j - i| \le K$) incurs \emph{zero} entropy loss for all $K \in \{3, 4, 5, 6\}$ at $r = 1$, whereas $K = 7$ immediately discards $\pTwoLossSevenFour\%$ of entropy on $\SqGrid{4}$ and $\pTwoLossSevenFive\%$ on $\SqGrid{5}$.
 
   \item \textbf{Sharp winding dichotomy between $\SqGrid{4}$ and $\SqGrid{5}$ (Section~\ref{sec:p2-winding}):}
   Using Karp's cycle-mean theorem~\cite{karp1978characterization} and an explicit $9$-orbit rotation-invariant integer potential verified in Lean~4~\cite{moura2021lean4}, we prove that every walk in $\SqGrid{4}$'s nontrivial SCCs rotates at asymptotic rate at least $1/3$ quarter-turn per step ($3\,W(k) \ge k - 4$, i.e., at least one full $360^\circ$ spin every $12$ steps).
-  By contrast, $\SqGrid{5}$ (and even the $15$-tile rectangle $\Grid{5}{3}$) admits an explicit $16$-step zero-winding periodic cycle staying strictly within $|W(t)| \le 2$ ($\pm 180^\circ$; Theorem~\ref{thm:winding-dichotomy}).
+  By contrast, $\SqGrid{5}$ (and even the $15$-tile rectangle $\Grid{5}{3}$) admits an explicit $16$-step zero-winding periodic cycle staying strictly within $|W(k)| \le 2$ ($\pm 180^\circ$; Theorem~\ref{thm:winding-dichotomy}).
 
   \item \textbf{Exact Parry measure, spatial diagnostics, and uniformity limits (Section~\ref{sec:p2-parry}):}
   We solve the unbounded $\Z^2$ Parry chain~\cite{parry1964intrinsic,lind2021symbolic} in closed form (obtaining exact straight rate $p_{\mathsf{S}} = 1/2$, mean segment length $2$, and asymptotic winding variance $\sigma_W^2 = (\sqrt{2}-1)/2 \approx 0.207$) and compare exact stationary tile distributions, winding variances, and seeded non-local observables (tile flips, cover times, revisit gaps) across $\SqGrid{4}$, $\SqGrid{5}$, and $\SqGrid{6}$.
   We further prove that \emph{exact uniform tile coverage} ($\pi_{\mathrm{tile}}(p) = 1/(NM)$) and $\Vbox$-realizable Hamiltonian cycles are mathematically impossible on every finite grid $\Grid{N}{M}$ ($N, M \ge 2$; Theorem~\ref{thm:no-uniform-coverage}) and compute the exact max-min uniformity ceiling via linear programming.
 
   \item \textbf{Tilted Perron--Frobenius chains and winding-bounded automata (Section~\ref{sec:p2-generation}):}
-  We apply exponential tilting (Gibbs variational optimality) to trace exact Pareto frontiers between entropy and straight-run length, and introduce the \emph{winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$—yielding $O(1)$-per-step, zero-dead-end generators that keep $|W(t)| \le 4$ ($\pm 360^\circ$) forever while retaining $\pTwoBWFourFivePct\%$ ($\SqGrid{5}$) and $\pTwoBWFourSixPct\%$ ($\SqGrid{6}$) of maximum topological entropy.
+  We apply exponential tilting (Gibbs variational optimality) to trace exact Pareto frontiers between entropy and straight-run length, and introduce the \emph{winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$—yielding $O(1)$-per-step, zero-dead-end generators that keep $|W(k)| \le 4$ ($\pm 360^\circ$) forever while retaining $\pTwoBWFourFivePct\%$ ($\SqGrid{5}$) and $\pTwoBWFourSixPct\%$ ($\SqGrid{6}$) of maximum topological entropy.
 \end{enumerate}
 
 \paragraph{Paper Organization.}

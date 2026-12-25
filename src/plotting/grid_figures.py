@@ -31,9 +31,9 @@ def render_visibility_comparison(
 
     v_box = visible_set(walk, t, n, m, "box")
     panels: list[tuple[VisibilityMode, str]] = [
-        ("plus", r"(a) $\Vplus(v_t) = \Bone{v_t}{1}$"),
-        ("box", r"(b) $\Vbox(v_t) = \Binf{v_t}{1}$"),
-        ("occ", r"(c) $\Vocc(v_t)$ (corner occluded)"),
+        ("plus", r"(a) $V_t^{+} = \Bone{v_t}{1}$"),
+        ("box", r"(b) $V_t^{\square} = \Binf{v_t}{1}$"),
+        ("occ", r"(c) $V_t^{\mathrm{occ}}$ (corner occluded)"),
     ]
 
     lines = [

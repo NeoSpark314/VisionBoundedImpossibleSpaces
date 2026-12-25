@@ -1,6 +1,6 @@
 \section{Branches, Dead-End Spurs, and Branching Trees}\label{sec:p3-trees}
 
-Having reduced floor-plan realizability at $r = 1$ to Local Injectivity~(F1) and Local Inducedness~(C2) under $\Vbox$, we first study \emph{acyclic} floor plans—corridor backbones with grafted dead-end spurs (caterpillar and spined-tree corridors) and full branching corridor trees.
+Having reduced floor-plan realizability at $r = 1$ to Local Injectivity~(C0) and Local Inducedness~(C2) under $\Vbox$, we first study \emph{acyclic} floor plans—corridor backbones with grafted dead-end spurs (caterpillar and spined-tree corridors) and full branching corridor trees.
 
 \subsection{Local Characterization of Realizable Trees and $O(L)$ Alcove Grafting}\label{sec:p3-tree-rule}
 
@@ -18,20 +18,20 @@ Then $(T, \phi)$ is $\Vbox$-realizable (equivalently $\Vocc$-realizable) if and 
 \begin{proof}
 \textbf{($\Rightarrow$)} Suppose $(T, \phi)$ is $\Vbox$-realizable and $(a, b, c, d)$ is a simple $3$-edge path in $T$.
 If $\done{\phi(a)}{\phi(d)} \le 1$, then by bipartite parity on $\Z^2$, $\done{\phi(a)}{\phi(d)} = 1$.
-As in Corollary~\ref{P1-cor:no-uturn}, this forces all four tiles $\phi(a), \phi(b), \phi(c), \phi(d)$ to lie inside $\Vbox(\phi(a))$, so $a, d \in I_a$ with $\done{\phi(a)}{\phi(d)} = 1$.
+As in Corollary~\ref{P1-cor:no-uturn}, this forces all four tiles $\phi(a), \phi(b), \phi(c), \phi(d)$ to lie inside $V_a^{\square}$, so $a, d \in I_a$ with $\done{\phi(a)}{\phi(d)} = 1$.
 Since $T$ is a tree, $a$ and $d$ are not adjacent in $T$, contradicting Local Inducedness~(C2) at $a$.
 
 \smallskip
 \noindent\textbf{($\Leftarrow$)} Conversely, assume~\eqref{eq:tree-no-uturn} holds.
-By Paper~1 Lemma~\ref{P1-lem:finite-memory} applied to every simple path starting at $x$ inside $I_x$, no vertex in $I_x$ can lie at tree distance $\ge 3$ from $x$ (any $3$-edge simple path staying inside $\Binf{\phi(x)}{1}$ creates a $3$-edge U-turn).
+By the proof of Paper~1 Lemma~\ref{P1-lem:finite-memory} applied to every simple path starting at $x$ inside $I_x$, no vertex in $I_x$ can lie at tree distance $\ge 3$ from $x$ (any $3$-edge simple path staying inside $\Binf{\phi(x)}{1}$ creates a $3$-edge U-turn, ruled out by~\eqref{eq:tree-no-uturn}).
 Hence every vertex in $I_x$ lies at tree distance $0$, $1$, or $2$ from $x$, so any two distinct vertices $y, z \in I_x$ are joined by a unique simple path in $T$ of length $\ell \in \{1, 2, 3, 4\}$:
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
   \item $\ell = 1$: $yz \in E_T$ and $\done{\phi(y)}{\phi(z)} = 1$.
-  \item $\ell = 2$: (F0b) gives $\phi(y) \neq \phi(z)$, so by parity $\done{\phi(y)}{\phi(z)} = 2 > 1$.
+  \item $\ell = 2$: Condition~(I2) gives $\phi(y) \neq \phi(z)$, so by parity $\done{\phi(y)}{\phi(z)} = 2 > 1$.
   \item $\ell = 3$:~\eqref{eq:tree-no-uturn} directly gives $\done{\phi(y)}{\phi(z)} > 1$.
   \item $\ell = 4$: Both $y$ and $z$ lie at distance $2$ from $x$ along distinct branches $y\text{--}b\text{--}x\text{--}c\text{--}z$ inside $\Binf{\phi(x)}{1}$. By parity $\done{\phi(y)}{\phi(z)}$ is even (never $1$), and the exact same $D_4$ case check as in Corollary~\ref{P1-cor:no-uturn} shows $\phi(y) \neq \phi(z)$ (otherwise $(y, b, x, c)$ would form a $3$-edge U-turn with $\done{\phi(y)}{\phi(c)} = \done{\phi(z)}{\phi(c)} = 1$, contradicting~\eqref{eq:tree-no-uturn}).
 \end{itemize}
-Thus both~(F1) and~(C2) hold at every $x \in X$.
+Thus both~(C0) and~(C2) hold at every $x \in X$.
 Theorem~\ref{thm:fp-c2-implies-c3} concludes that $(T, \phi)$ is $\Vbox$-realizable.
 \end{proof}
 
@@ -61,28 +61,36 @@ First, we prove a universal geometric bottleneck on \emph{all} of $\Z^2$: no cor
 \begin{theorem}[Impossibility of Every-Step Binary Branching on $\Z^2$]\label{thm:no-every-step-branching}
 \leanref{t\_junction\_stem\_unique\_next}
 Let $v \in \Z^2$ be any T-junction with three distinct orthogonal neighbors $a, b, c \in \Z^2$ ($\done{v}{a} = \done{v}{b} = \done{v}{c} = 1$).
-At least one of $\{a, b, c\}$—namely the perpendicular stem of the T—admits \emph{at most one} non-backtracking continuation $d \neq v$ in $\Z^2$ avoiding $3$-edge U-turns with the other two neighbors of $v$.
+At least one of $\{a, b, c\}$—namely the perpendicular stem of the T—admits \emph{at most one} fold-back-free continuation $d \neq v$ in $\Z^2$ avoiding $3$-edge U-turns with the other two neighbors of $v$.
 Consequently, strict every-step binary branching is impossible on every finite grid $\Grid{N}{M}$ and on $\Z^2$.
 \end{theorem}
 
 \begin{proof}
 Because $v$ has only four orthogonal neighbors in $\Z^2$ forming two opposite pairs, among any three distinct neighbors $\{a, b, c\}$ of $v$ exactly two form an opposite pair (say $b$ and $c$, with $b + c = 2v$) and the third ($a$) is perpendicular to both (Figure~\ref{fig:binary-tree}(a)).
-Translating $v = (0,0)$, $b = (-1,0)$, $c = (1,0)$, and $a = (0,1)$, the three non-backtracking neighbors of $a$ are $(-1,1)$ (which violates $\done{b}{(-1,1)} = 1$), $(1,1)$ (which violates $\done{c}{(1,1)} = 1$), and $(0,2)$—leaving $(0,2) = 2a - v$ as the unique valid continuation (\texttt{t\_junction\_stem\_unique\_next}).
+Translating $v = (0,0)$, $b = (-1,0)$, $c = (1,0)$, and $a = (0,1)$, the three fold-back-free neighbors of $a$ are $(-1,1)$ (which violates $\done{b}{(-1,1)} = 1$), $(1,1)$ (which violates $\done{c}{(1,1)} = 1$), and $(0,2)$—leaving $(0,2) = 2a - v$ as the unique valid continuation (\texttt{t\_junction\_stem\_unique\_next}).
 \end{proof}
 
-Across small finite grids $\Grid{N}{M}$, exact enumeration of all recurrent $2$-edge backbones and exact greatest-fixed-point computation of binary-tree winning states (Appendix~\ref{app:p3-gfp}; implemented in \texttt{src/floorplans/trees.py}) reveal a sharp four-step staircase (Table~\ref{tab:p3-spurs-trees} and Figures~\ref{fig:spurs-trees}--\ref{fig:binary-tree}):
+To analyze infinite branching trees on finite grids $\Grid{N}{M}$, we track \emph{directed branch states} $s = (w, z, S)$—recording an active tree edge $w \to z$ together with the nonempty set $S \subseteq \{u \in \Grid{N}{M} \setminus \{z\} : \done{u}{w} = 1\}$ of other neighbors already attached to $w$—which captures all local U-turn constraints needed to grow $T$ past $z$ (note that this tree state space is strictly larger than the single-corridor state space $V(\TransGraph{N,M})$, where $|S| = 1$).
+The \emph{winning set} $\mathcal{W}_{\mathrm{bin}}$ of branch states from which an infinite persistent binary tree can be grown is computed exactly as the greatest fixed point of the monotone reachability-to-split operator $\Gamma$ (Appendix~\ref{app:p3-gfp}; implemented in \texttt{src/floorplans/trees.py}).
+A state in $\mathcal{W}_{\mathrm{bin}}$ whose endpoint $z$ admits two distinct children $s_1, s_2 \in \mathcal{W}_{\mathrm{bin}}$ simultaneously is a \emph{branching junction}.
+Exact enumeration of all recurrent $2$-edge backbones and exact fixed-point computation of $\mathcal{W}_{\mathrm{bin}}$ reveal a sharp four-step staircase (Table~\ref{tab:p3-spurs-trees} and Figures~\ref{fig:spurs-trees}--\ref{fig:binary-tree}):
 
 \begin{theorem}[Small-Grid Branching and Spur-Depth Classification]\label{thm:spur-tree-thresholds}
 \leanref{g3\_perimeter\_no\_alcove}
 Under $\Vbox$ (equivalently $\Vocc$):
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
-  \item \textbf{Zero branching on $\SqGrid{3}$:} No $1$-tile alcove can be grafted at any step of $\SqGrid{3}$'s perimeter $8$-cycle (max spur depth $0$, $0\%$ alcove rate; verified in Lean~4 as \texttt{g3\_perimeter\_no\_alcove}).
+  \item \textbf{Zero branching on $\SqGrid{3}$:} No $1$-tile alcove can be grafted at any step of $\SqGrid{3}$'s perimeter $8$-cycle (max spur depth $0$, $0\%$ alcove rate).
   \item \textbf{Shallow spurs only on $\Grid{4}{3}$ and $\SqGrid{4}$:} On $\Grid{4}{3}$, the exact maximum spur depth across all recurrent backbones is $1$. On $\SqGrid{4}$, the Parry stationary alcove-opportunity rate is $\pThreeAlcFourPct\%$, yet the exact maximum spur depth is \textbf{$2$} (attained by grafting $(3,1)\to(3,0)$ at $(2,1)$ onto $(0,1)\text{--}(1,1)\text{--}(2,1)\text{--}(2,2)\text{--}(2,3)$; Figure~\ref{fig:spurs-trees}(b)). In particular, a spur on $\SqGrid{4}$ can never escape its junction's vision to reconfigure the backbone, and $\SqGrid{4}$ admits \emph{zero} infinite persistent binary trees.
   \item \textbf{Unbounded spurs and infinite binary trees starting at $\Grid{5}{3} \subseteq \SqGrid{5}$:}
   Starting on $\Grid{5}{3}$ (and hence $\SqGrid{5}$), dead-end spurs achieve unbounded depth ($\infty$): a player can walk arbitrarily far down a side branch, dynamically reconfiguring the backbone behind them and restoring the exact junction on return (Figure~\ref{fig:spurs-trees}(c)).
-  Moreover, $\Grid{5}{3}$ ($\pThreeBinFiveThree$ winning states, $8$ branching junctions; Figure~\ref{fig:binary-tree}(b)) and $\SqGrid{5}$ ($\pThreeBinFive$ winning states, $92$ branching junctions, $\pThreeAlcFivePct\%$ Parry alcove rate) are the exact minimal rectangular and square grids hosting an infinite persistent binary tree of corridors.
+  Moreover, $\Grid{5}{3}$ ($|\mathcal{W}_{\mathrm{bin}}| = \pThreeBinFiveThree$ winning branch states, $\pThreeBinFiveThreeBr$ branching junctions; Figure~\ref{fig:binary-tree}(b)) and $\SqGrid{5}$ ($|\mathcal{W}_{\mathrm{bin}}| = \pThreeBinFive$ winning branch states, $\pThreeBinFiveBr$ branching junctions, $\pThreeAlcFivePct\%$ Parry alcove rate) are the exact minimal rectangular and square grids hosting an infinite persistent binary tree of corridors.
 \end{enumerate}
 \end{theorem}
+
+\begin{proof}
+For~(1), every step of $\SqGrid{3}$'s perimeter $8$-cycle is either a corner (degree~$2$, no third neighbor in $\SqGrid{3}$) or an edge midpoint whose only third neighbor is $(1,1)$, which lies at Manhattan distance $1$ from both $v_{t-2}$ and $v_{t+2}$ and therefore violates Corollary~\ref{cor:alcove-local} (machine-verified in \texttt{FloorPlan.lean} as \texttt{g3\_perimeter\_no\_alcove}).
+Parts~(2) and~(3) follow from exhaustive branch-state search over all recurrent backbones and exact greatest-fixed-point iteration for $\mathcal{W}_{\mathrm{bin}}$ in \texttt{src/floorplans/trees.py}, with the explicit depth-$2$ witness on $\SqGrid{4}$ and symmetric $\Grid{5}{3}$ split verified directly against \texttt{check\_floorplan} (Figures~\ref{fig:spurs-trees}--\ref{fig:binary-tree} and Table~\ref{tab:p3-spurs-trees}).
+\end{proof}
 
 \begin{table}[ht]
 \centering

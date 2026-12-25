@@ -32,7 +32,7 @@ Sketch a $3\times 3$ grid $\SqGrid{3}$ (coordinates $(0,0)$ bottom-left to $(2,2
 \]
 of length $L = 4$ under the full $3\times 3$ box model $\Vbox$.
 \begin{enumerate}[label=(\alph*)]
-  \item For $t = 0, 1, 2$, list the visible set $V_t = \Vbox(v_t)$, the visible corridor interval $I_t$, and the local floor set $\LocFloor{t}$.
+  \item For $t = 0, 1, 2$, list the visible set $V_t = V_t^{\square}$, the visible corridor interval $I_t$, and the local floor set $\LocFloor{t}$.
   \item Check whether $\Walk$ satisfies Condition~(C2) (locally induced) and Eq.~\eqref{F-eq:overlap} of Theorem~\ref{F-thm:intrinsic} ($\LocFloor{t}\cap V_{t+1} = \LocFloor{t+1}\cap V_t$).
   \item Now truncate $\Walk$ to length $L = 3$ (dropping $v_4 = (1,1)$) and repeat~(b). What changed?
 \end{enumerate}
@@ -50,9 +50,9 @@ Prove that under $\Vbox$, no anchored corridor walk of length $L = 3$ exists in 
 Our computational search suggests that $\ValidWalks{\Vbox}{N}{L} = \ValidWalks{\Vocc}{N}{L}$ for all $N, L$.
 Prove this step by step:
 \begin{enumerate}[label=(\alph*)]
-  \item \emph{Concrete picture first:} Draw a $3\times 3$ grid centered at $v_t = (1,1)$ for the $90^\circ$ turn $(1,0) \to (1,1) \to (2,1)$. Identify the unique occluded corner tile $p \in \Vbox(v_t) \setminus \Vocc(v_t)$, and compute $\dinf{v_{t-1}}{p}$ and $\dinf{v_{t+1}}{p}$.
-  \item \emph{Generalize:} Now let $\Walk = (v_0, \dots, v_L)$ be \emph{any} corridor walk in $\Grid{N}{M}$, and let $p = v_t + (\sigma_x, \sigma_y) \in \Vbox(v_t) \setminus \Vocc(v_t)$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) be occluded at step $t$. Show that $\dinf{v_{t+1}}{p} = 2$ whenever $t < L$, and $\dinf{v_{t-1}}{p} = 2$ whenever $t > 0$.
-  \item Conclude that $\Vbox(v_t) \cap \Vbox(v_{t+1}) = \Vocc(v_t) \cap \Vocc(v_{t+1})$ for every $0 \le t < L$.
+  \item \emph{Concrete picture first:} Draw a $3\times 3$ grid centered at $v_t = (1,1)$ for the $90^\circ$ turn $(1,0) \to (1,1) \to (2,1)$. Identify the unique occluded corner tile $p \in V_t^{\square} \setminus V_t^{\mathrm{occ}}$, and compute $\dinf{v_{t-1}}{p}$ and $\dinf{v_{t+1}}{p}$.
+  \item \emph{Generalize:} Now let $\Walk = (v_0, \dots, v_L)$ be \emph{any} corridor walk in $\Grid{N}{M}$, and let $p = v_t + (\sigma_x, \sigma_y) \in V_t^{\square} \setminus V_t^{\mathrm{occ}}$ ($\sigma_x, \sigma_y \in \{-1, +1\}$) be occluded at step $t$. Show that $\dinf{v_{t+1}}{p} = 2$ whenever $t < L$, and $\dinf{v_{t-1}}{p} = 2$ whenever $t > 0$.
+  \item Conclude that $V_t^{\square} \cap V_{t+1}^{\square} = V_t^{\mathrm{occ}} \cap V_{t+1}^{\mathrm{occ}}$ for every $0 \le t < L$.
   \item Explain why $p$ can never belong to $\LocFloor{t}$ under $\Vbox$ if Condition~(C2) holds, and combine~(c) and~(d) with Theorem~\ref{F-thm:intrinsic} to conclude that $\Walk$ is $\Vbox$-realizable if and only if it is $\Vocc$-realizable.
 \end{enumerate}
 \end{exercise}
@@ -92,14 +92,14 @@ Open \texttt{lean/VisionSpaces/Model.lean} (in VS Code with the Lean~4 extension
 Lemma~\ref{F-lem:finite-memory} proves that for every $\Vbox$-realizable walk, $I_t \subseteq [t-2, t+2]$ and hence $|I_t| \le 5$.
 \begin{enumerate}[label=(\alph*)]
   \item Construct an explicit $\Vbox$-realizable walk of length $L = 4$ in $\SqGrid{3}$ such that $I_2 = \{0, 1, 2, 3, 4\}$ (attaining the maximum $|I_2| = 5$).
-  \item Sketch the $3\times 3$ box $\Vbox(v_2)$ for your walk and verify both Condition~(C2) and the no-U-turn condition~\eqref{F-eq:no-uturn} ($\done{v_k}{v_{k+3}} > 1$).
-  \item Why is it impossible to extend your walk to $v_5 \in \Vbox(v_2)$ without violating~(C2)?
+  \item Sketch the $3\times 3$ box $V_2^{\square}$ for your walk and verify both Condition~(C2) and the no-U-turn condition~\eqref{F-eq:no-uturn} ($\done{v_k}{v_{k+3}} > 1$).
+  \item Why is it impossible to extend your walk to $v_5 \in V_2^{\square}$ without violating~(C2)?
 \end{enumerate}
 \end{exercise}
 
 \begin{exercise}[Pen \& Paper — The Infinite-Grid Silver Ratio $\lambda_\infty = 1 + \sqrt{2}$]\label{ex:silver-ratio}
 Consider $\Vbox$-realizable walks on the unbounded integer lattice $\Z^2$ (no boundary walls).
-By Corollary~\ref{F-cor:no-uturn}, a walk $\Walk = (v_0, \dots, v_L)$ is valid if and only if it is non-backtracking and avoids $3$-step U-turns.
+By Corollary~\ref{F-cor:no-uturn}, a walk $\Walk = (v_0, \dots, v_L)$ is valid if and only if it is fold-back-free and avoids $3$-step U-turns.
 \begin{enumerate}[label=(\alph*)]
   \item Classify every $2$-step suffix $(v_{t-2}, v_{t-1}, v_t)$ into two types: \textbf{Straight} ($S$, when $v_t - v_{t-1} = v_{t-1} - v_{t-2}$) and \textbf{Turn} ($T$, when the two steps are perpendicular).
   \item Count how many valid next steps $v_{t+1} \in \Z^2$ lead from $S$ to $S$, $S$ to $T$, $T$ to $S$, and $T$ to $T$, and assemble the $2\times 2$ transfer matrix $M$.

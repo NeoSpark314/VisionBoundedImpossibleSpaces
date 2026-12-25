@@ -136,7 +136,7 @@ def render_computed_values_tex() -> str:
         gn = build_transition_graph(n)
         sccs = nontrivial_sccs(gn)
         lam = spectral_radius(gn)
-        counts = count_anchored_walks(gn, 20)
+        counts = count_anchored_walks(gn, 60 if n == 4 else 20)
         w = word[n]
         lines.append(f"\\newcommand{{\\valG{w}States}}{{{gn.num_states}}}")
         lines.append(f"\\newcommand{{\\valG{w}Edges}}{{{gn.num_edges}}}")
@@ -146,6 +146,9 @@ def render_computed_values_tex() -> str:
         if lam > 1.0:
             lines.append(f"\\newcommand{{\\valLambda{w}}}{{{lam:.4f}}}")
             lines.append(f"\\newcommand{{\\valLambda{w}Six}}{{{lam:.6f}}}")
+        if n == 4:
+            c4 = counts[60] / (lam ** 60)
+            lines.append(f"\\newcommand{{\\valCFour}}{{{c4:.4f}}}")
     silver = 1.0 + math.sqrt(2.0)
     lines.append(f"\\newcommand{{\\valSilverRatio}}{{{silver:.4f}}}")
     lines.append(f"\\newcommand{{\\valSilverRatioLong}}{{{silver:.8f}}}")
@@ -352,7 +355,7 @@ def build_paper2_figures() -> None:
     ]
     traj_annotations = [
         f"\\draw[red!70!black, dashed, thin] (0,{y_lb_0:.4f}) -- ({plot_w:.4f},{y_lb_end:.4f});",
-        f"\\node[red!70!black, font=\\scriptsize, right] at ({plot_w + 0.10:.2f},{y_lb_end:.4f}) {{$\\frac{{t-4}}{{3}}$ bound}};",
+        f"\\node[red!70!black, font=\\scriptsize, right] at ({plot_w + 0.10:.2f},{y_lb_end:.4f}) {{$\\frac{{k-4}}{{3}}$ bound}};",
         f"\\node[teal!70!black, font=\\scriptsize, right] at ({plot_w + 0.10:.2f},{(y_band_lo + y_band_hi)/2:.4f}) {{$|W| \\le 4$}};",
     ]
     fig_traj = render_xy_chart(
@@ -370,14 +373,14 @@ def build_paper2_figures() -> None:
                 style="plot/c1",
             ),
             Series2D(
-                label=r"$\SqGrid{5}^{(4)}$ bounded ($|W| \le 4$)",
+                label=r"$\TransGraph{5}^{(4)}$ bounded ($|W| \le 4$)",
                 xs=xs_t,
                 ys=[float(w) for w in w_g5_bw],
                 style="plot/c2",
             ),
         ],
-        xlabel=r"Step $t$",
-        ylabel=r"Cumulative winding $W(t)$ (quarter-turns)",
+        xlabel=r"Turn index $k$",
+        ylabel=r"Cumulative winding $W(k)$ (quarter-turns)",
         width=plot_w,
         height=plot_h,
         xlim=(0.0, float(L_traj)),
@@ -420,6 +423,7 @@ def build_paper2_figures() -> None:
     pareto_series: list[Series2D] = []
     g5_beta0: tuple[float, float] = (0.0, 0.0)
     g5_beta1: tuple[float, float] = (0.0, 0.0)
+    g5_beta1_tile_h: float = 0.0
     for n, gn, pol_base, style, lbl in (
         (4, g4, p4, "plot/c4", r"$\SqGrid{4}$"),
         (5, g5, p5, "plot/c1", r"$\SqGrid{5}$"),
@@ -436,6 +440,7 @@ def build_paper2_figures() -> None:
                 g5_beta0 = (seg, tp.entropy_bits)
             if n == 5 and b == 1.0:
                 g5_beta1 = (seg, tp.entropy_bits)
+                g5_beta1_tile_h = tp.tile_entropy_norm()
         pareto_series.append(Series2D(label=lbl, xs=xs_p, ys=ys_p, style=style, mark=True, mark_every=1))
 
     # Annotate beta=0 and beta=+1 on G_5
@@ -487,21 +492,21 @@ def build_paper2_figures() -> None:
     fig_bw = render_xy_chart(
         series=[
             Series2D(
-                label=r"$\SqGrid{5}^{(W_{\max})}$",
+                label=r"$\TransGraph{5}^{(W_{\max})}$",
                 xs=[float(w) for w in w_caps],
                 ys=[bw_data[5][w][3] for w in w_caps],
                 style="plot/c1",
                 mark=True,
             ),
             Series2D(
-                label=r"$\SqGrid{6}^{(W_{\max})}$",
+                label=r"$\TransGraph{6}^{(W_{\max})}$",
                 xs=[float(w) for w in w_caps],
                 ys=[bw_data[6][w][3] for w in w_caps],
                 style="plot/c2",
                 mark=True,
             ),
             Series2D(
-                label=r"$\SqGrid{4}^{(W_{\max})}$ (acyclic)",
+                label=r"$\TransGraph{4}^{(W_{\max})}$ (acyclic)",
                 xs=[float(w) for w in w_caps],
                 ys=[0.0 for _ in w_caps],
                 style="plot/c4, dashed",
@@ -625,7 +630,11 @@ def build_paper2_figures() -> None:
         f"\\newcommand{{\\pTwoBWEightSixPct}}{{{bw_data[6][8][3]:.1f}}}",
         f"\\newcommand{{\\pTwoBWFourFiveLam}}{{{bw_data[5][4][1]:.4f}}}",
         f"\\newcommand{{\\pTwoBWFourSixLam}}{{{bw_data[6][4][1]:.4f}}}",
+        f"\\newcommand{{\\pTwoBWFiveFourStates}}{{{bw_data[5][4][0]}}}",
+        f"\\newcommand{{\\pTwoSegFive}}{{{p5.mean_segment_length():.3f}}}",
         f"\\newcommand{{\\pTwoBetaOneSegFive}}{{{g5_beta1[0]:.3f}}}",
+        f"\\newcommand{{\\pTwoBetaOneSegGainFive}}{{{100.0*(g5_beta1[0]/p5.mean_segment_length() - 1.0):.1f}}}",
+        f"\\newcommand{{\\pTwoBetaOneTileHFive}}{{{g5_beta1_tile_h:.4f}}}",
         f"\\newcommand{{\\pTwoBetaOneHFive}}{{{g5_beta1[1]:.4f}}}",
         f"\\newcommand{{\\pTwoBetaOnePctFive}}{{{100.0*g5_beta1[1]/p5.entropy_bits:.1f}}}",
         f"\\newcommand{{\\pTwoRevFour}}{{{mc_stats[4]['revisit_steps']:.1f}}}",
@@ -730,12 +739,14 @@ def build_paper3_figures() -> None:
     t2_lines += [r"\bottomrule", r"\end{tabular}"]
     (P3_OUT_DIR / "room_thresholds_table.tex").write_text("\n".join(t2_lines) + "\n", encoding="utf-8")
 
-    # 4. Bounded-winding steering on G_5^{(4)} and G_6^{(4)}
+    # 4. Bounded-winding steering on G_5^{(2)}, G_5^{(4)}, and G_6^{(4)}
+    bw5_22_w2 = max_steer_bounded_winding(5, 2, 2, w_max=2)
     bw5_22 = max_steer_bounded_winding(5, 2, 2, w_max=4)
     bw5_33 = max_steer_bounded_winding(5, 3, 3, w_max=4)
     bw6_22 = max_steer_bounded_winding(6, 2, 2, w_max=4)
     bw6_33 = max_steer_bounded_winding(6, 3, 3, w_max=4)
-    assert bw5_22 and bw5_33 and bw6_22 and bw6_33
+    ra6_44 = analyze_rooms(6, 6, 4, 4)
+    assert bw5_22_w2 and bw5_22 and bw5_33 and bw6_22 and bw6_33
 
     # 5. Paper 3 computed numeric macros
     p3_macros = [
@@ -745,7 +756,9 @@ def build_paper3_figures() -> None:
         f"\\newcommand{{\\pThreeAlcFivePct}}{{{alc_map[(5,5)].parry_rate*100:.2f}}}",
         f"\\newcommand{{\\pThreeAlcSixPct}}{{{alc_map[(6,6)].parry_rate*100:.2f}}}",
         f"\\newcommand{{\\pThreeBinFiveThree}}{{{bt_map[(5,3)][0]}}}",
+        f"\\newcommand{{\\pThreeBinFiveThreeBr}}{{{bt_map[(5,3)][1]}}}",
         f"\\newcommand{{\\pThreeBinFive}}{{{bt_map[(5,5)][0]}}}",
+        f"\\newcommand{{\\pThreeBinFiveBr}}{{{bt_map[(5,5)][1]}}}",
         f"\\newcommand{{\\pThreeBinSix}}{{{bt_map[(6,6)][0]}}}",
         f"\\newcommand{{\\pThreeRoomFourOne}}{{{ra_map[(4,4,2,2)].one_exit_starts}}}",
         f"\\newcommand{{\\pThreeRoomFourTwo}}{{{len(ra_map[(4,4,2,2)].passthrough_gadgets)}}}",
@@ -758,6 +771,10 @@ def build_paper3_figures() -> None:
         f"\\newcommand{{\\pThreeRoomFiveThreeSteer}}{{{ra_map[(5,5,3,3)].max_steer_to_final}}}",
         f"\\newcommand{{\\pThreeRoomSixTwoTwoTwo}}{{{_fmt_int_tex(len(ra_map[(6,6,2,2)].passthrough_gadgets))}}}",
         f"\\newcommand{{\\pThreeRoomSixThreeTwo}}{{{len(ra_map[(6,6,3,3)].passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeRoomSixFourOne}}{{{ra6_44.one_exit_starts}}}",
+        f"\\newcommand{{\\pThreeRoomSixFourTwo}}{{{len(ra6_44.passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeBWFiveTwoStates}}{{{bw5_22_w2[0]}}}",
+        f"\\newcommand{{\\pThreeBWFiveFourStates}}{{{bw5_22[0]}}}",
         f"\\newcommand{{\\pThreeBWFiveSteerTwo}}{{{bw5_22[1]}}}",
         f"\\newcommand{{\\pThreeBWFiveSteerThree}}{{{bw5_33[1]}}}",
         f"\\newcommand{{\\pThreeBWSixSteerTwo}}{{{bw6_22[1]}}}",

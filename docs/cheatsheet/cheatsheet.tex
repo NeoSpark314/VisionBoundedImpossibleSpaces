@@ -24,9 +24,9 @@
 $\Grid{N}{M}$, $\SqGrid{N}$ & $\{0,\dots,N{-}1\}\times\{0,\dots,M{-}1\}$ & Physical $N\times M$ VR room & \texttt{inGrid N M} \\
 $\done{u}{v}$, $\dinf{u}{v}$ & $|u_x{-}v_x|{+}|u_y{-}v_y|$, $\max(|\Delta x|,|\Delta y|)$ & Movement ($\ell_1$) \& box vision ($\ell_\infty$) & \texttt{d1}, \texttt{dinf} \\
 $\Bone{u}{r}$, $\Binf{u}{r}$ & $\{p\in \Grid{N}{M} : d(u,p)\le r\}$ & Metric balls inside the room & \texttt{B1}, \texttt{Binf} \\
-$\Walk = (v_0,\dots,v_L)$ & $\done{v_t}{v_{t+1}}=1$, $v_{t+1}\neq v_{t-1}$ & Non-backtracking corridor walk & \texttt{CorridorWalk} \\
+$\Walk = (v_0,\dots,v_L)$ & $\done{v_t}{v_{t+1}}=1$, $v_{t+1}\neq v_{t-1}$ & Fold-back-free corridor walk & \texttt{CorridorWalk} \\
 $N_t(\Walk)$ & $\{v_s : |s-t| = 1\}$ & Immediate corridor neighbor(s) & \texttt{isImmediateNeighbor} \\
-$\Vplus, \Vbox, \Vocc$ & $\Bone{v_t}{1}$, $\Binf{v_t}{1}$, occluded $3{\times}3$ & Radius-$1$ visibility models ($V_t$) & \texttt{Vplus}, \texttt{Vbox}, \texttt{Vocc} \\
+$\Vplus, \Vbox, \Vocc$ & $\Bone{v_t}{1}$, $\Binf{v_t}{1}$, occluded $3{\times}3$ & Radius-$1$ sets ($V_t^{+}, V_t^{\square}, V_t^{\mathrm{occ}}$) & \texttt{Vplus}, \texttt{Vbox}, \texttt{Vocc} \\
 $I_t$, $\LocFloor{t}$ & Max interval $\ni t$ in $V_t$; $\{v_s:s\in I_t\}$ & Contiguous visible steps \& $\Floor$ & \texttt{inVisibleInterval}, \texttt{inLocalFloor} \\
 $C_t$, $\ValidWalks{V}{N}{L}$ & $C_t:\Grid{N}{M}\to\States$; valid anchored walks & Grid snapshot; realizable walks & \texttt{ConsistentRealization}, \texttt{IsRealizable} \\
 $\TransGraph{N}$, $\TransMat{N}$, $\lambda_N$ & Order-$3$ SFT graph, adjacency matrix, $\rho(\TransMat{N})$ & Automaton on $3$-tile snippets & \texttt{NoUTurn} (\texttt{FiniteMemory.lean}) \\
@@ -44,7 +44,7 @@ $\TransGraph{N}$, $\TransMat{N}$, $\lambda_N$ & Order-$3$ SFT graph, adjacency m
 \vspace{-0.3em}
 \section*{3. Main Results (Sections 2 \& 3 — Lean~4 Identifiers Tagged)}
 \begin{itemize}[leftmargin=1.4em, itemsep=2pt, topsep=2pt]
-  \item \textbf{Visibility Hierarchy:} $\Vplus(v_t) \subseteq \Vocc(v_t) \subseteq \Vbox(v_t)$ for every $t$. \leanref{vplus\_sub\_vocc,\;vocc\_sub\_vbox}
+  \item \textbf{Visibility Hierarchy:} $V_t^{+} \subseteq V_t^{\mathrm{occ}} \subseteq V_t^{\square}$ for every $t$. \leanref{vplus\_sub\_vocc,\;vocc\_sub\_vbox}
   \item \textbf{Intrinsic Characterization (Theorem~\ref{F-thm:intrinsic}):} $\Walk$ is $V$-realizable $\iff$ (C2) holds and $\LocFloor{t} \cap V_{t+1} = \LocFloor{t+1} \cap V_t$ for all $t < L$ (equivalently: every state-changing tile has an \emph{unseen gap} $p \notin V_k$). \leanref{intrinsic\_iff\_realizable}
   \item \textbf{Degeneracy of $\Vplus$ (Proposition~\ref{F-prop:vplus-degenerate}):} Every corridor walk is $\Vplus$-realizable ($\Bone{v_t}{1}\cap\Bone{v_{t+1}}{1} = \{v_t, v_{t+1}\}$). \leanref{vplus\_always\_realizable}
   \item \textbf{Visibility Equivalence at $r = 1$ (Theorem~\ref{F-thm:box-occ-equiv}):} $\ValidWalks{\Vbox}{N}{L} = \ValidWalks{\Vocc}{N}{L}$ for all $N, L$ (occluded corners satisfy $\dinf{v_{t\pm 1}}{p}=2$ and never enter $\LocFloor{t}$). \leanref{vbox\_iff\_vocc\_realizable}

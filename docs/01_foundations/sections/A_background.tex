@@ -28,7 +28,7 @@ Two immediate consequences appear throughout Section~\ref{sec:structure}:
 
 \paragraph{Translation and $D_4$ symmetry (``without loss of generality'').}
 The \emph{dihedral group} $D_4$ consists of the $8$ rigid symmetries of the square ($4$ rotations by multiples of $90^\circ$ and $4$ reflections).
-Together with integer translations $(x, y) \mapsto (x + a, y + b)$, these maps are \emph{isometries} of $(\Z^2, d_1)$ and $(\Z^2, d_\infty)$: they preserve unit steps~(W1), non-backtracking~(W2), and $3\times 3$ vision boxes $\Binf{\cdot}{1}$.
+Together with integer translations $(x, y) \mapsto (x + a, y + b)$, these maps are \emph{isometries} of $(\Z^2, d_1)$ and $(\Z^2, d_\infty)$: they preserve unit steps~(W1), fold-back freedom~(W2), and $3\times 3$ vision boxes $\Binf{\cdot}{1}$.
 Whenever a local lemma (such as Lemma~\ref{lem:finite-memory} or Corollary~\ref{cor:no-uturn}) argues about a short walk snippet inside $\Z^2$ without boundary walls, we can translate $v_t$ to $(0,0)$, rotate $v_{t+1}$ to $(1,0)$, and reflect vertically so a first turn goes to $(1,1)$ ``without loss of generality.''
 (In Lean~4, \texttt{FiniteMemory.lean} avoids importing group theory by directly case-splitting each unit step into the $4$ cardinal directions via \texttt{d1\_eq\_one\_cases} and letting \texttt{omega} discharge all branches automatically.)
 
@@ -43,12 +43,12 @@ Because overlapping windows agree on their shared $m - 1$ symbols, directed walk
 
 \paragraph{Why powers of the adjacency matrix count walks.}
 Let $A$ be the $n \times n$ adjacency (or \emph{transfer}) matrix of a directed graph $\mathcal{G}$ with $A_{q, q'} = 1$ if $q \to q'$ and $0$ otherwise.
-We claim by induction on $k \ge 0$ that $(A^k)_{q, r}$ equals the exact number of directed walks of length $k$ from $q$ to $r$:
+We claim by induction on $k \ge 0$ that $(A^k)_{q, q'}$ equals the exact number of directed walks of length $k$ from $q$ to $q'$:
 \begin{itemize}[leftmargin=1.6em]
   \item For $k = 0$, $A^0 = I$ counts the unique length-$0$ walk from $q$ to itself.
-  \item For $k \to k + 1$, every walk of length $k + 1$ from $q$ to $r$ splits uniquely into a length-$k$ walk from $q$ to some penultimate state $s$ followed by a single edge $s \to r$, so
+  \item For $k \to k + 1$, every walk of length $k + 1$ from $q$ to $q'$ splits uniquely into a length-$k$ walk from $q$ to some penultimate state $s$ followed by a single edge $s \to q'$, so
   \[
-    (A^{k+1})_{q, r} = \sum_{s \in V(\mathcal{G})} (A^k)_{q, s}\, A_{s, r}.
+    (A^{k+1})_{q, q'} = \sum_{s \in V(\mathcal{G})} (A^k)_{q, s}\, A_{s, q'}.
   \]
 \end{itemize}
 Multiplying on the left by an initial indicator vector $\mathbf{e}_0^\top$ and on the right by the all-ones vector $\mathbf{1}$ sums over all valid starting states and all ending states, immediately yielding~\eqref{eq:transfer-count}:
@@ -92,7 +92,7 @@ Therefore the uniform sum vector $\mathbf{1}$ (which is rotation-invariant) has 
 A set $X$ is \emph{countable} if it is finite or in bijection with $\N = \{0, 1, 2, \dots\}$ (written $|X| = \aleph_0$ in the countably infinite case).
 The set of all \emph{eventually periodic} infinite walks in $\SqGrid{N}$ is countable: each is uniquely determined by a finite prefix $(v_0, \dots, v_{t_0-1})$ and a finite repeating cycle $(v_{t_0}, \dots, v_{t_0+p-1})$, and a countable union of finite sets is countable.
 
-By contrast, the set $\{0, 1\}^\N$ of all infinite binary sequences has cardinality $2^{\aleph_0}$ (the cardinality of the continuum $\mathbb{R}$), which is strictly larger than $\aleph_0$ by Cantor's diagonal argument.
+By contrast, the set $\{0, 1\}^\N$ of all infinite binary sequences has cardinality $2^{\aleph_0}$ (the cardinality of the continuum $\R$), which is strictly larger than $\aleph_0$ by Cantor's diagonal argument.
 Crucially, if $S$ has cardinality $2^{\aleph_0}$ and $C \subseteq S$ is countable, then $S \setminus C$ still has cardinality $2^{\aleph_0}$.
 Thus, once a figure-eight in $\TransGraph{N}$ gives an injection $\Phi : \{0,1\}^\N \hookrightarrow \{\text{infinite walks}\}$, removing the countable subset of eventually periodic walks still leaves $2^{\aleph_0}$ genuinely aperiodic infinite walks (Proposition~\ref{prop:periodic-aperiodic} and Theorem~\ref{thm:trichotomy}).
 

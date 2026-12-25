@@ -19,34 +19,34 @@ We first isolate the geometric reason why occluded corners never affect step-to-
 \leanref{occluded\_corner\_far\_from\_neighbor,\;vbox\_inter\_eq\_vocc\_inter}
 Let $\Walk = (v_0, \dots, v_L)$ be any corridor walk in $\Grid{N}{M}$.
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=2pt]
-  \item If $p \in \Vbox(v_t) \setminus \Vocc(v_t)$ is an occluded tile at step $t$ and $s \in \{0, \dots, L\}$ satisfies $|s - t| = 1$, then
+  \item If $p \in V_t^{\square} \setminus V_t^{\mathrm{occ}}$ is an occluded tile at step $t$ and $s \in \{0, \dots, L\}$ satisfies $|s - t| = 1$, then
   \[
-    \dinf{v_s}{p} = 2 > 1, \qquad\text{so } p \notin \Vbox(v_s).
+    \dinf{v_s}{p} = 2 > 1, \qquad\text{so } p \notin V_s^{\square}.
   \]
   \item Consequently, step-to-step visibility overlaps coincide for all $0 \le t < L$:
   \[
-    \Vbox(v_t) \cap \Vbox(v_{t+1}) = \Vocc(v_t) \cap \Vocc(v_{t+1}).
+    V_t^{\square} \cap V_{t+1}^{\square} = V_t^{\mathrm{occ}} \cap V_{t+1}^{\mathrm{occ}}.
   \]
 \end{enumerate}
 \end{lemma}
 
 \begin{proof}
-\textbf{(1)} Since $\Bone{v_t}{1} \subseteq \Vocc(v_t)$, the occluded tile $p$ must be a diagonal neighbor of $v_t = (x, y)$: there exist signs $\sigma_x, \sigma_y \in \{-1, +1\}$ such that $p = (x + \sigma_x, y + \sigma_y)$.
+\textbf{(1)} Since $\Bone{v_t}{1} \subseteq V_t^{\mathrm{occ}}$, the occluded tile $p$ must be a diagonal neighbor of $v_t = (x, y)$: there exist signs $\sigma_x, \sigma_y \in \{-1, +1\}$ such that $p = (x + \sigma_x, y + \sigma_y)$.
 
-By Definition~\ref{def:visibility}(3), $p \notin \Vocc(v_t)$ means neither shared orthogonal neighbor $q_x \coloneqq (x + \sigma_x, y)$ nor $q_y \coloneqq (x, y + \sigma_y)$ belongs to $N_t(\Walk)$.
+By Definition~\ref{def:visibility}(3), $p \notin V_t^{\mathrm{occ}}$ means neither shared orthogonal neighbor $q_x \coloneqq (x + \sigma_x, y)$ nor $q_y \coloneqq (x, y + \sigma_y)$ belongs to $N_t(\Walk)$.
 Since $v_s \in N_t(\Walk)$ satisfies $\done{v_t}{v_s} = 1$ and $v_s \notin \{q_x, q_y\}$, we are forced to have
 \[
   v_s \in \bigl\{(x - \sigma_x, y),\, (x, y - \sigma_y)\bigr\}.
 \]
 In the first case $|(v_s)_x - p_x| = |-\sigma_x - \sigma_x| = 2$; in the second case $|(v_s)_y - p_y| = 2$.
-In either case $\dinf{v_s}{p} = 2 > 1$, so $p \notin \Vbox(v_s)$.
+In either case $\dinf{v_s}{p} = 2 > 1$, so $p \notin V_s^{\square}$.
 
 \smallskip
-\noindent\textbf{(2)} Because $\Vocc(v_k) \subseteq \Vbox(v_k)$ for all $k$, the inclusion $\supseteq$ is immediate.
-Conversely, suppose $p \in \Vbox(v_t) \cap \Vbox(v_{t+1})$.
-If $p \notin \Vocc(v_t)$, then part~(1) applied at $(t, t+1)$ yields $p \notin \Vbox(v_{t+1})$, a contradiction.
-Symmetrically, if $p \notin \Vocc(v_{t+1})$, then part~(1) applied at $(t+1, t)$ yields $p \notin \Vbox(v_t)$, a contradiction.
-Hence $p \in \Vocc(v_t) \cap \Vocc(v_{t+1})$.
+\noindent\textbf{(2)} Because $V_k^{\mathrm{occ}} \subseteq V_k^{\square}$ for all $k$, the inclusion $\supseteq$ is immediate.
+Conversely, suppose $p \in V_t^{\square} \cap V_{t+1}^{\square}$.
+If $p \notin V_t^{\mathrm{occ}}$, then part~(1) applied at $(t, t+1)$ yields $p \notin V_{t+1}^{\square}$, a contradiction.
+Symmetrically, if $p \notin V_{t+1}^{\mathrm{occ}}$, then part~(1) applied at $(t+1, t)$ yields $p \notin V_t^{\square}$, a contradiction.
+Hence $p \in V_t^{\mathrm{occ}} \cap V_{t+1}^{\mathrm{occ}}$.
 \end{proof}
 
 \begin{theorem}[Equivalence of $\Vbox$ and $\Vocc$ at $r = 1$]\label{thm:box-occ-equiv}
@@ -61,20 +61,20 @@ In particular,
 
 \begin{proof}
 To distinguish the two visibility rules on $\Walk$, write $I_t^{\square}, F_t^{\square}(\Walk)$ for $\Vbox$ and $I_t^{\mathrm{occ}}, F_t^{\mathrm{occ}}(\Walk)$ for $\Vocc$.
-Because $\Vocc(v_t) \subseteq \Vbox(v_t)$, we always have $I_t^{\mathrm{occ}} \subseteq I_t^{\square}$.
+Because $V_t^{\mathrm{occ}} \subseteq V_t^{\square}$, we always have $I_t^{\mathrm{occ}} \subseteq I_t^{\square}$.
 Hence Condition~(C2) under $\Vbox$ immediately implies Condition~(C2) under $\Vocc$.
 
 Conversely, suppose $\Walk$ satisfies Condition~(C2) under $\Vocc$.
 We prove by induction on $d \coloneqq |s - t|$ that every $s \in I_t^{\square}$ also belongs to $I_t^{\mathrm{occ}}$:
 \begin{itemize}[leftmargin=1.6em, itemsep=4pt]
-  \item \textbf{Base case ($d = 0$):} Here $s = t$, and $v_t \in \Bone{v_t}{1} \subseteq \Vocc(v_t)$, so $t \in I_t^{\mathrm{occ}}$.
+  \item \textbf{Base case ($d = 0$):} Here $s = t$, and $v_t \in \Bone{v_t}{1} \subseteq V_t^{\mathrm{occ}}$, so $t \in I_t^{\mathrm{occ}}$.
 
   \item \textbf{Inductive step ($d \ge 1$):} Assume $s \in I_t^{\square}$ with $|s - t| = d$; without loss of generality take $s > t$ (the case $s < t$ is identical).
   Set $s' \coloneqq s - 1$, so $|s' - t| = d - 1$ and $s' \in I_t^{\square}$; by the induction hypothesis, $s' \in I_t^{\mathrm{occ}}$.
-  It remains to verify $v_s \in \Vocc(v_t)$.
+  It remains to verify $v_s \in V_t^{\mathrm{occ}}$.
 
-  If $v_s \in \Bone{v_t}{1}$, then $v_s \in \Vocc(v_t)$ immediately.
-  Otherwise, $v_s \in \Vbox(v_t) \setminus \Bone{v_t}{1}$ is a diagonal corner $v_s = v_t + (\sigma_x, \sigma_y)$ with $\done{v_t}{v_s} = 2$ (which forces $s \ge t + 2$, since $\done{v_t}{v_{t+1}} = 1$).
+  If $v_s \in \Bone{v_t}{1}$, then $v_s \in V_t^{\mathrm{occ}}$ immediately.
+  Otherwise, $v_s \in V_t^{\square} \setminus \Bone{v_t}{1}$ is a diagonal corner $v_s = v_t + (\sigma_x, \sigma_y)$ with $\done{v_t}{v_s} = 2$ (which forces $s \ge t + 2$, since $\done{v_t}{v_{t+1}} = 1$).
   Because $v_{s'}$ satisfies both $\done{v_{s'}}{v_s} = 1$ and $v_{s'} \in \Binf{v_t}{1}$, it must be one of the two shared orthogonal neighbors
   \[
     v_{s'} \in \bigl\{v_t + (\sigma_x, 0),\, v_t + (0, \sigma_y)\bigr\},
@@ -82,7 +82,7 @@ We prove by induction on $d \coloneqq |s - t|$ that every $s \in I_t^{\square}$ 
   so in particular $\done{v_t}{v_{s'}} = 1$.
   Two subcases arise:
   \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-    \item \emph{Subcase $s' = t + 1$:} Then $v_{s'} \in N_t(\Walk)$, so a shared orthogonal neighbor of $v_t$ and $v_s$ is open, giving $v_s \in \Vocc(v_t)$ by Definition~\ref{def:visibility}(3).
+    \item \emph{Subcase $s' = t + 1$:} Then $v_{s'} \in N_t(\Walk)$, so a shared orthogonal neighbor of $v_t$ and $v_s$ is open, giving $v_s \in V_t^{\mathrm{occ}}$ by Definition~\ref{def:visibility}(3).
     \item \emph{Subcase $s' \ge t + 2$:} Then $t, s' \in I_t^{\mathrm{occ}}$ satisfy $|s' - t| \ge 2$ yet $\done{v_t}{v_{s'}} = 1$, contradicting Condition~(C2) under $\Vocc$.
   \end{itemize}
 \end{itemize}
@@ -94,7 +94,7 @@ Theorem~\ref{thm:intrinsic} concludes the proof.
 \end{proof}
 
 \begin{remark}[When Does Occlusion Matter?]
-Theorem~\ref{thm:box-occ-equiv} shows that at $r = 1$, all geometric constraints are captured by the simple coordinate box $\Vbox(v_t) = \Binf{v_t}{1}$—we never need to track wall occlusion separately in the $r = 1$ theory.
+Theorem~\ref{thm:box-occ-equiv} shows that at $r = 1$, all geometric constraints are captured by the simple coordinate box $V_t^{\square} = \Binf{v_t}{1}$—we never need to track wall occlusion separately in the $r = 1$ theory.
 Line-of-sight occlusion can only separate unoccluded from occluded realizability at vision radii $r \ge 2$, where a tile behind a solid wall can remain inside the larger vision window across two consecutive steps.
 \end{remark}
 
@@ -141,8 +141,8 @@ A corridor walk $\Walk = (v_0, \dots, v_L)$ in $\Grid{N}{M}$ is $\Vbox$-realizab
 \begin{proof}
 \textbf{($\Rightarrow$)} Suppose $\Walk$ is $\Vbox$-realizable, so it satisfies Condition~(C2).
 If $\done{v_k}{v_{k+3}} \le 1$ for some $0 \le k \le L - 3$, then by parity $\done{v_k}{v_{k+3}} = 1$.
-Observe that $\dinf{v_k}{v_{k+2}} \le 1$: if instead $v_{k+2}$ stepped to distance $2$ along a straight line ($\dinf{v_k}{v_{k+2}} = 2$), every non-backtracking next step $v_{k+3}$ would satisfy $\done{v_k}{v_{k+3}} = 3 > 1$.
-Since $\dinf{v_k}{v_{k+1}} \le 1$ and $\dinf{v_k}{v_{k+3}} \le 1$ as well, all four tiles $v_k, v_{k+1}, v_{k+2}, v_{k+3}$ lie in $\Vbox(v_k)$.
+Observe that $\dinf{v_k}{v_{k+2}} \le 1$: if instead $v_{k+2}$ stepped to distance $2$ along a straight line ($\dinf{v_k}{v_{k+2}} = 2$), every fold-back-free next step $v_{k+3}$ would satisfy $\done{v_k}{v_{k+3}} = 3 > 1$.
+Since $\dinf{v_k}{v_{k+1}} \le 1$ and $\dinf{v_k}{v_{k+3}} \le 1$ as well, all four tiles $v_k, v_{k+1}, v_{k+2}, v_{k+3}$ lie in $V_k^{\square}$.
 Thus $k + 3 \in I_k$ with $\done{v_k}{v_{k+3}} = 1$, contradicting~(C2).
 
 \smallskip
@@ -166,21 +166,21 @@ First, the proof of Lemma~\ref{lem:finite-memory} showed that any $3$ consecutiv
 Thus~(C2) holds.
 
 \smallskip
-\emph{Verification of~\eqref{eq:overlap}:} Let $0 \le t < L$ and $p \in \Vbox(v_t) \cap \Vbox(v_{t+1})$.
+\emph{Verification of~\eqref{eq:overlap}:} Let $0 \le t < L$ and $p \in V_t^{\square} \cap V_{t+1}^{\square}$.
 Suppose $p \in \LocFloor{t}$, so $p = v_s$ for some $s \in I_t \subseteq [t-2, t+2]$:
 \begin{itemize}[leftmargin=1.6em, itemsep=3pt]
-  \item \emph{Case $s = t - 2$:} Translating $v_t = (0,0)$, $v_{t-1} = (1,0)$, and $v_{t-2} = (1,1)$ as above, $v_{t-2} \in \Vbox(v_{t+1})$ requires $\dinf{v_{t+1}}{(1,1)} \le 1$, which excludes $v_{t+1} \in \{(-1,0), (0,-1)\}$ and forces $v_{t+1} = (0,1)$.
+  \item \emph{Case $s = t - 2$:} Translating $v_t = (0,0)$, $v_{t-1} = (1,0)$, and $v_{t-2} = (1,1)$ as above, $v_{t-2} \in V_{t+1}^{\square}$ requires $\dinf{v_{t+1}}{(1,1)} \le 1$, which excludes $v_{t+1} \in \{(-1,0), (0,-1)\}$ and forces $v_{t+1} = (0,1)$.
   But then $\done{v_{t-2}}{v_{t+1}} = 1$, contradicting~\eqref{eq:no-uturn}.
-  \item \emph{Case $s = t - 1$:} Then $v_{t-1} = p \in \Vbox(v_{t+1})$ alongside $v_t, v_{t+1} \in \Vbox(v_{t+1})$, so $t - 1 \in I_{t+1}$ and $p \in \LocFloor{t+1}$.
-  \item \emph{Case $s \in \{t, t+1, t+2\}$:} Then $\done{v_{t+1}}{v_s} \le 1$, so $v_s \in \Vbox(v_{t+1})$ and hence $s \in I_{t+1}$ and $p \in \LocFloor{t+1}$.
+  \item \emph{Case $s = t - 1$:} Then $v_{t-1} = p \in V_{t+1}^{\square}$ alongside $v_t, v_{t+1} \in V_{t+1}^{\square}$, so $t - 1 \in I_{t+1}$ and $p \in \LocFloor{t+1}$.
+  \item \emph{Case $s \in \{t, t+1, t+2\}$:} Then $\done{v_{t+1}}{v_s} \le 1$, so $v_s \in V_{t+1}^{\square}$ and hence $s \in I_{t+1}$ and $p \in \LocFloor{t+1}$.
 \end{itemize}
-Thus $\LocFloor{t} \cap \Vbox(v_{t+1}) \subseteq \LocFloor{t+1} \cap \Vbox(v_t)$.
+Thus $\LocFloor{t} \cap V_{t+1}^{\square} \subseteq \LocFloor{t+1} \cap V_t^{\square}$.
 The reverse inclusion follows identically by exchanging $t \leftrightarrow t+1$.
 \end{proof}
 
 \begin{remark}[Why Condition~(C3) Collapses at $r = 1$]
 Corollary~\ref{cor:no-uturn} reveals a striking structural feature of unit vision radius: avoiding $3$-step U-turns automatically guarantees perceptual consistency~(C3) across arbitrary global revisits.
-Geometrically, if a physical tile $p = v_s$ remained visible at every step $k$ between $t$ and $s$ (no unseen gap), then by symmetry of $\dinf{\cdot}{\cdot}$ we would have $v_k \in \Vbox(v_s)$ for every $k$ between $t$ and $s$, i.e., $t \in I_s$; Lemma~\ref{lem:finite-memory} then forces $|s - t| \le 2$, so $s$ already belongs to $I_t$.
+Geometrically, if a physical tile $p = v_s$ remained visible at every step $k$ between $t$ and $s$ (no unseen gap), then by symmetry of $\dinf{\cdot}{\cdot}$ we would have $v_k \in V_s^{\square}$ for every $k$ between $t$ and $s$, i.e., $t \in I_s$; Lemma~\ref{lem:finite-memory} then forces $|s - t| \le 2$, so $s$ already belongs to $I_t$.
 At larger radii $r \ge 2$, a tile can stay inside a $(2r+1)\times(2r+1)$ window long enough to require an independent~(C3) check.
 \end{remark}
 
@@ -211,7 +211,7 @@ where $\mathbf{1}$ is the all-ones column vector.
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/01_foundations/no_uturn_and_automaton}
-\caption{Geometric mechanism behind Lemma~\ref{lem:finite-memory}, Corollary~\ref{cor:no-uturn}, and Definition~\ref{def:transition-graph}. In~(a), any $3$-step U-turn stays inside $\Vbox(v_t)$ and creates a visible shortcut $\done{v_t}{v_{t+3}} = 1$, violating~(C2). In~(b), from a valid $3$-tile state $q = (u, v, w)$, only next tiles $z$ with $\done{u}{z} = 3$ avoid a U-turn. In~(c), shifting the $3$-tile window by one tile yields the directed edges $q \to q'$ of the order-$3$ transition graph $\TransGraph{N}$.}
+\caption{Geometric mechanism behind Lemma~\ref{lem:finite-memory}, Corollary~\ref{cor:no-uturn}, and Definition~\ref{def:transition-graph}. In~(a), any $3$-step U-turn stays inside $V_t^{\square}$ and creates a visible shortcut $\done{v_t}{v_{t+3}} = 1$, violating~(C2). In~(b), from a valid $3$-tile state $q = (u, v, w)$, only next tiles $z$ with $\done{u}{z} = 3$ avoid a U-turn. In~(c), shifting the $3$-tile window by one tile yields the directed edges $q \to q'$ of the order-$3$ transition graph $\TransGraph{N}$.}
 \label{fig:no-uturn-automaton}
 \end{figure}
 
@@ -243,7 +243,7 @@ Let $N \ge 2$ and let $\TransGraph{N}$ be the transition graph of Definition~\re
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
   \item \textbf{Existence of infinite walks:} An infinite $\Vbox$-realizable walk exists in $\SqGrid{N}$ if and only if $\TransGraph{N}$ contains a directed cycle, which holds if and only if a purely periodic infinite $\Vbox$-realizable walk exists in $\SqGrid{N}$.
   \item \textbf{Existence of aperiodic walks:} An aperiodic infinite $\Vbox$-realizable walk exists in $\SqGrid{N}$ if and only if $\TransGraph{N}$ contains a \emph{figure-eight}: two distinct first-return cycles $\alpha \neq \beta$ sharing a common state $q \in V(\TransGraph{N})$ (equivalently, some SCC of $\TransGraph{N}$ contains a vertex of internal out-degree at least $2$).
-  \item \textbf{Cardinality and growth rate:} Whenever $\TransGraph{N}$ contains a figure-eight (reachable from $\mathcal{S}_0$), $\SqGrid{N}$ admits uncountably many ($2^{\aleph_0}$) anchored aperiodic infinite $\Vbox$-realizable walks, and the anchored walk count grows exponentially with $\limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L} > 1$ (specifically, $\lambda_N > 1$ whenever the dominant SCC is reachable from $\mathcal{S}_0$).
+  \item \textbf{Cardinality and growth rate:} Whenever $\TransGraph{N}$ contains a figure-eight reachable from $\mathcal{S}_0$, $\SqGrid{N}$ admits uncountably many ($2^{\aleph_0}$) anchored aperiodic infinite $\Vbox$-realizable walks and $\lambda_N > 1$, with exponential anchored walk growth $\limsup_{L\to\infty} |\ValidWalks{\Vbox}{N}{L}|^{1/L} > 1$ (equaling $\lambda_N$ whenever the dominant SCC is reachable from $\mathcal{S}_0$).
 \end{enumerate}
 \end{proposition}
 
@@ -293,7 +293,7 @@ Under $\Vbox$ (and equivalently $\Vocc$ by Theorem~\ref{thm:box-occ-equiv}):
   \]
   and its transpose.
   For every $L \ge 5$, these two cycles are the \emph{only} anchored $\Vbox$-realizable walks, so $|\ValidWalks{\Vbox}{3}{L}| = 2$ ($\lambda_3 = 1$).
-  Every infinite walk in $\SqGrid{3}$ is periodic, and beyond boundary endpoints ($t \ge 8$) the corridor is completely static with no dynamic reconfiguration.
+  Every infinite walk in $\SqGrid{3}$ (anchored or not) is purely periodic, and beyond the initial start boundary ($t \ge 8$) the corridor is completely static with no dynamic reconfiguration.
 
   \item \textbf{Dynamic reconfiguration and exponential growth on $\SqGrid{4}$ ($4 \times 4$):}
   The transition graph $\TransGraph{4}$ has $\valGFourStates$ states, $\valGFourEdges$ edges, and two symmetric nontrivial SCCs of $\valGFourSCC$ states each (preserving CW/CCW chirality).
@@ -336,7 +336,8 @@ By symmetry between $v_1 = (1,0)$ and $v_1 = (0,1)$, assume $v_1 = (1,0)$, which
   By strong induction on $t \ge 3$, once $(v_{t-3}, v_{t-2}, v_{t-1})$ agrees with $\Walk_{\mathrm{CCW}}$, the constraints $v_t \in \SqGrid{3}$, (W1)--(W2), and $\done{v_{t-3}}{v_t} > 1$ uniquely force $v_t = \Walk_{\mathrm{CCW}}(t)$: corner tiles force a turn along the perimeter, and edge midpoints cannot turn inward to $(1,1)$ without violating~\eqref{eq:no-uturn} against the preceding edge midpoint.
 \end{itemize}
 Hence every anchored $\Vbox$-realizable walk of length $L \ge 5$ equals $\Walk_{\mathrm{CCW}}$ or $\Walk_{\mathrm{CW}}$, proving $|\ValidWalks{\Vbox}{3}{L}| = 2$ for all $L \ge 5$ (\texttt{g3\_anchored\_unique\_cycles}).
-Because every tile along an infinite perimeter cycle keeps a constant state once past the initial boundary $t = 0$ (all $8$ perimeter tiles are $\Floor$ whenever visible for $t \ge 8$, and $(1,1)$ is always $\Wall$), no interior dynamic reconfiguration occurs.
+For an arbitrary (possibly unanchored) infinite walk in $\SqGrid{3}$, the same case check shows that any $3$-tile state visiting $(1,1)$ terminates within $4$ steps and cannot enter either perimeter cycle (leaving $(1,1)$ via an edge midpoint to a corner forces a $3$-step U-turn against $(1,1)$ on the next perimeter step); hence every infinite walk in $\SqGrid{3}$ is a phase shift of $\Walk_{\mathrm{CCW}}$ or $\Walk_{\mathrm{CW}}$ and is purely periodic.
+Because every tile along an infinite perimeter cycle keeps a constant state once past the initial start boundary $t = 0$ (all $8$ perimeter tiles are $\Floor$ whenever visible for $t \ge 8$, and $(1,1)$ is always $\Wall$), no interior dynamic reconfiguration occurs.
 
 \smallskip
 \noindent\textbf{(3) $\SqGrid{4}$:}
@@ -347,7 +348,7 @@ Because $\alpha$ and $\beta$ diverge at index $3$ inside each block ($\alpha_3 =
 For dynamic reconfiguration, whenever $\Phi(b)$ switches from $\alpha$ to $\beta$, tile $(2,1)$ switches from $\Floor$ to $\Wall$ while $(3,0)$ switches from $\Wall$ to $\Floor$, separated by the unseen gap along $(1,2) \to (0,2) \to (0,1) \to (0,0)$.
 
 Finally, quotienting either $\valGFourSCC$-state SCC of $\TransGraph{4}$ by the $4$-fold rotational symmetry $(x,y) \mapsto (3-y, x)$ of $\SqGrid{4}$ yields a $9$-orbit quotient matrix whose nonzero eigenvalues are the roots of $(\lambda^2 + \lambda + 1)(\lambda^6 - \lambda^5 - 1) = 0$.
-Because $90^\circ$ rotation reverses bipartite parity on $\SqGrid{4}$ (Appendix~\ref{app:pf}), the uniform vector $\mathbf{1}$ is orthogonal to the $-\lambda_4$ eigenvector, giving $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ ($c_4 \approx 4.5233$, $\lambda_4 \approx \valLambdaFour$), hence $\Theta(\lambda_4^L)$.
+Because $90^\circ$ rotation reverses bipartite parity on $\SqGrid{4}$ (Appendix~\ref{app:pf}), the uniform vector $\mathbf{1}$ is orthogonal to the $-\lambda_4$ eigenvector, giving $|\ValidWalks{\Vbox}{4}{L}| \sim c_4 \lambda_4^L$ ($c_4 \approx \valCFour$, $\lambda_4 \approx \valLambdaFour$), hence $\Theta(\lambda_4^L)$.
 \end{proof}
 
 Figure~\ref{fig:small-grids-g2-g3} illustrates the extinction and static-periodicity regimes on $\SqGrid{2}$ and $\SqGrid{3}$, Figure~\ref{fig:g4-figure-eight} illustrates the minimal anchored figure-eight $(\alpha, \beta)$ on $\SqGrid{4}$, and Figure~\ref{fig:growth-comparison} together with Table~\ref{tab:automaton-summary} summarizes the exact transition-graph invariants and transfer-matrix counts across $\SqGrid{2}$ through $\SqGrid{5}$ (computed and cross-checked against brute-force enumeration in \texttt{src/core/automaton.py}).
@@ -362,7 +363,7 @@ Figure~\ref{fig:small-grids-g2-g3} illustrates the extinction and static-periodi
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/01_foundations/g4_figure_eight}
-\caption{Minimal anchored figure-eight in the transition graph $\TransGraph{4}$ on $\SqGrid{4}$, branching at the shared $3$-tile state $q_0 = ((0,0),(1,0),(2,0))$ (blue). In~(a), cycle $\alpha$ (length $8$) turns North at $(2,0)\to(2,1)$ with $(3,0)$ as a $\Wall$. In~(b), cycle $\beta$ (length $10$) continues East to $(3,0)$ with $(2,1)$ as a $\Wall$. Because both $(2,1)$ and $(3,0)$ leave $\Vbox(v_t)$ along the shared return arc $(1,2)\to(0,2)\to(0,1)\to(0,0)$, any sequence in $\{\alpha,\beta\}^{\N}$ is $\Vbox$-realizable, proving Theorem~\ref{thm:trichotomy}(3).}
+\caption{Minimal anchored figure-eight in the transition graph $\TransGraph{4}$ on $\SqGrid{4}$, branching at the shared $3$-tile state $q_0 = ((0,0),(1,0),(2,0))$ (blue). In~(a), cycle $\alpha$ (length $8$) turns North at $(2,0)\to(2,1)$ with $(3,0)$ as a $\Wall$. In~(b), cycle $\beta$ (length $10$) continues East to $(3,0)$ with $(2,1)$ as a $\Wall$. Because both $(2,1)$ and $(3,0)$ leave $V_t^{\square}$ along the shared return arc $(1,2)\to(0,2)\to(0,1)\to(0,0)$, any sequence in $\{\alpha,\beta\}^{\N}$ is $\Vbox$-realizable, proving Theorem~\ref{thm:trichotomy}(3).}
 \label{fig:g4-figure-eight}
 \end{figure}
 

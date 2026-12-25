@@ -91,7 +91,7 @@ def render_universal_collapse_diagram() -> str:
     lines.append(r"    \node[font=\tiny, red!80!black] at (2.50,2.50) {$p$};")
     lines.append(r"    \node[font=\tiny, teal!75!black] at (0.50,1.76) {$y_1$};")
     lines.append(r"    \node[font=\tiny, teal!75!black] at (1.50,0.24) {$y_2$};")
-    lines.append(r"    \node[below, align=center] at (1.50,-0.28) {(b) Occluded corner $p \notin \Vocc$\\{\scriptsize all $y \in N_H(x)$ satisfy $\dinf{\phi(y)}{p}=2$}};")
+    lines.append(r"    \node[below, align=center] at (1.50,-0.28) {(b) Occluded corner $p \notin V_x^{\mathrm{occ}}$\\{\scriptsize all $y \in N_H(x)$ satisfy $\dinf{\phi(y)}{p}=2$}};")
     lines.append(r"  \end{scope}")
 
     lines += render_legend([
@@ -327,12 +327,12 @@ def render_room_doorway_and_chirality() -> str:
     lines.append(r"    \draw[->, >=Stealth, red!75!black, dashed, line width=1.15pt] (2.50,1.42) -- (2.50,0.62);")
     lines.append(_draw_x(2.00, 0.50))
     lines.append(r"    \node[font=\tiny, blue!80!black] at (1.50,1.24) {$d$};")
-    lines.append(r"    \node[font=\tiny, blue!80!black] at (1.50,0.50) {$r$};")
+    lines.append(r"    \node[font=\tiny, blue!80!black] at (1.50,0.50) {$p$};")
     lines.append(r"    \node[font=\tiny, black] at (2.76,1.24) {$c_1$};")
     lines.append(r"    \node[font=\tiny, teal!75!black] at (3.50,1.76) {ok};")
     lines.append(r"    \node[font=\tiny, teal!75!black] at (2.50,2.76) {ok};")
     lines.append(r"    \node[font=\tiny, red!80!black] at (2.50,0.24) {wall-hug};")
-    lines.append(r"    \node[below, align=center] at (2.00,-0.28) {(a) Doorway clearance rule\\{\scriptsize requires $\done{c_2}{r} > 1$ for all $r \in R$}};")
+    lines.append(r"    \node[below, align=center] at (2.00,-0.28) {(a) Doorway clearance rule\\{\scriptsize requires $\done{c_2}{p} > 1$ for all $p \in R$}};")
     lines.append(r"  \end{scope}")
 
     # --- Panel (b): G_4 chirality-reversal obstruction ---

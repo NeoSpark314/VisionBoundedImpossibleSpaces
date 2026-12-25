@@ -24,7 +24,7 @@ Learning Workbook — Hints \& Solutions}
 
 \begin{itemize}[leftmargin=1.5em, itemsep=7pt]
   \item \textbf{Exercise~\ref{E-ex:trace}:}
-    At $t = 1$ ($v_1 = (1,0)$), the $3\times 3$ box $\Vbox(v_1)$ contains $(1,1) = v_4$ as well as $v_0, v_1, v_2, v_3$, so $I_1 = \{0,1,2,3,4\}$.
+    At $t = 1$ ($v_1 = (1,0)$), the $3\times 3$ box $V_1^{\square}$ contains $(1,1) = v_4$ as well as $v_0, v_1, v_2, v_3$, so $I_1 = \{0,1,2,3,4\}$.
     Then $\done{v_1}{v_4} = \done{(1,0)}{(1,1)} = 1$, which violates Condition~(C2) because $|1 - 4| = 3 \ge 2$!
     When truncated to $L = 3$, $I_t \subseteq \{0,1,2,3\}$ has no non-consecutive orthogonally adjacent pair, and both~(C2) and Eq.~\eqref{F-eq:overlap} hold.
 
@@ -32,7 +32,7 @@ Learning Workbook — Hints \& Solutions}
     \begin{enumerate}[label=(\alph*)]
       \item From $v_0 = (0,0)$ inside $\SqGrid{2}$, there are only two choices for $v_1$: either $(1,0)$ or $(0,1)$.
       If $v_1 = (1,0)$, then~(W1)--(W2) force $v_2 = (1,1)$ and $v_3 = (0,1)$.
-      Because $\Vbox(v_0) = \SqGrid{2}$, all four tiles lie in $I_0 = \{0,1,2,3\}$, yet $\done{v_0}{v_3} = 1$, violating~(C2).
+      Because $V_0^{\square} = \SqGrid{2}$, all four tiles lie in $I_0 = \{0,1,2,3\}$, yet $\done{v_0}{v_3} = 1$, violating~(C2).
       The case $v_1 = (0,1)$ is symmetric (giving $v_2 = (1,1), v_3 = (1,0)$).
       \item Any anchored walk of length $L \ge 3$ in $\SqGrid{2}$ must still start with the same first four tiles $v_0, v_1, v_2, v_3$, all of which belong to $I_0$, so Condition~(C2) fails at $t = 0$ regardless of $L$.
     \end{enumerate}
@@ -43,8 +43,8 @@ Learning Workbook — Hints \& Solutions}
       \item Since $p = v_t + (\sigma_x, \sigma_y)$ is occluded at step $t$, neither shared orthogonal neighbor $v_t + (\sigma_x, 0)$ nor $v_t + (0, \sigma_y)$ belongs to $N_t(\Walk)$.
       Therefore $v_{t-1}$ and $v_{t+1}$ must lie in $\{v_t + (-\sigma_x, 0),\, v_t + (0, -\sigma_y)\}$.
       In either case, one coordinate differs from $p$ by $|-\sigma - \sigma| = 2$, so $\dinf{v_{t\pm 1}}{p} = 2 > 1$.
-      \item By~(b), no tile in $\Vbox(v_t) \setminus \Vocc(v_t)$ lies in $\Vbox(v_{t+1})$, and symmetrically no tile in $\Vbox(v_{t+1}) \setminus \Vocc(v_{t+1})$ lies in $\Vbox(v_t)$. Thus the two overlaps coincide.
-      \item Any path inside $\Vbox(v_t)$ from $v_t$ to $p$ must pass through $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$ at some index $i$ with $|i - t| \ge 2$, which satisfies $\done{v_t}{v_i} = 1$, violating~(C2).
+      \item By~(b), no tile in $V_t^{\square} \setminus V_t^{\mathrm{occ}}$ lies in $V_{t+1}^{\square}$, and symmetrically no tile in $V_{t+1}^{\square} \setminus V_{t+1}^{\mathrm{occ}}$ lies in $V_t^{\square}$. Thus the two overlaps coincide.
+      \item Any path inside $V_t^{\square}$ from $v_t$ to $p$ must pass through $v_t + (\sigma_x, 0)$ or $v_t + (0, \sigma_y)$ at some index $i$ with $|i - t| \ge 2$, which satisfies $\done{v_t}{v_i} = 1$, violating~(C2).
       Hence under~(C2), $I_t$ and $\LocFloor{t}$ are identical for $\Vbox$ and $\Vocc$, so Theorem~\ref{F-thm:intrinsic} yields $\ValidWalks{\Vbox}{N}{L} = \ValidWalks{\Vocc}{N}{L}$.
     \end{enumerate}
 

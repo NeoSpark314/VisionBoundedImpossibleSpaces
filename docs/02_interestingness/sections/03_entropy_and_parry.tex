@@ -8,25 +8,26 @@ Because $\TransGraph{N}$ is an explicit finite Subshift of Finite Type, symbolic
 Before examining finite room boundaries, we solve the $r = 1$ no-U-turn chain on the unbounded lattice $\Z^2$ completely in closed form.
 
 \begin{proposition}[Exact $\Z^2$ Silver-Ratio Parry Chain]\label{prop:z2-parry}
-On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $r = 1$ $\Vbox$-realizable walks has topological entropy $h_\infty = \log_2(1 + \sqrt{2}) \approx \pTwoHInf$ bits/step and reduces to a $2$-state chain on $\{\text{Straight } (\mathsf{S}),\, \text{Turn } (\mathsf{T})\}$ (or symmetrically $3$ states $\{\mathsf{S}, \mathsf{L}, \mathsf{R}\}$) with:
+On the unbounded lattice $\Z^2$, the maximum-entropy (Parry) Markov chain over $r = 1$ $\Vbox$-realizable walks has topological entropy $h_\infty = \log_2(1 + \sqrt{2}) \approx \pTwoHInf$ bits/step and reduces to the symmetric $3$-state turn chain on $\{\mathsf{S}, \mathsf{L}, \mathsf{R}\}$ (which lumps by left--right symmetry to $2$ states $\{\text{Straight } (\mathsf{S}),\, \text{Turn } (\mathsf{T})\}$) with:
 \begin{enumerate}[label=(\arabic*), leftmargin=2.0em, itemsep=3pt]
-  \item \textbf{Transition probabilities:} $P_{\mathsf{S} \to \mathsf{S}} = P_{\mathsf{T} \to \mathsf{T}} = \sqrt{2} - 1 \approx 0.4142$ and $P_{\mathsf{S} \to \mathsf{T}} = P_{\mathsf{T} \to \mathsf{S}} = 2 - \sqrt{2} \approx 0.5858$ (with $\mathsf{S} \to \mathsf{L}$ and $\mathsf{S} \to \mathsf{R}$ each having probability $(2 - \sqrt{2})/2$, and $\mathsf{L} \to \mathsf{R}$, $\mathsf{R} \to \mathsf{L}$ each having probability $\sqrt{2} - 1$).
+  \item \textbf{Transition probabilities:} $P_{\mathsf{S} \to \mathsf{S}} = P_{\mathsf{L} \to \mathsf{R}} = P_{\mathsf{R} \to \mathsf{L}} = \sqrt{2} - 1 \approx 0.4142$, $P_{\mathsf{L} \to \mathsf{S}} = P_{\mathsf{R} \to \mathsf{S}} = 2 - \sqrt{2} \approx 0.5858$, and $P_{\mathsf{S} \to \mathsf{L}} = P_{\mathsf{S} \to \mathsf{R}} = (2 - \sqrt{2})/2 \approx 0.2929$ (so on the lumped chain, $P_{\mathsf{S} \to \mathsf{S}} = P_{\mathsf{T} \to \mathsf{T}} = \sqrt{2} - 1$ and $P_{\mathsf{S} \to \mathsf{T}} = P_{\mathsf{T} \to \mathsf{S}} = 2 - \sqrt{2}$).
   \item \textbf{Exact stationary statistics:} $p_{\mathsf{S}} = \pi_{\mathsf{S}} = \frac{1}{2}$, $p_{\mathsf{L}} = p_{\mathsf{R}} = \frac{1}{4}$, mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}] = 2$, and zero winding drift $\mathbb{E}[\tau] = 0$.
   \item \textbf{Suppressed winding variance:} Turn autocorrelations decay alternatingly as $\mathrm{Cov}(\tau_0, \tau_k) = \frac{1}{2}\bigl(-(\sqrt{2}-1)\bigr)^k$, yielding the exact asymptotic winding variance rate
   \[
-    \sigma_W^2(\Z^2) \coloneqq \lim_{L\to\infty} \frac{\mathrm{Var}(W(L))}{L}
+    \sigma_W^2(\Z^2) \coloneqq \lim_{k\to\infty} \frac{\mathrm{Var}(W(k))}{k}
     = \frac{\sqrt{2} - 1}{2} \approx 0.2071.
   \]
 \end{enumerate}
 \end{proposition}
 
 \begin{proof}
-By Lemma~\ref{lem:egocentric-uturn}, the $2$-state transfer matrix on $(\mathsf{S}, \mathsf{T})$ is $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$ with Perron eigenvalue $\lambda_\infty = 1 + \sqrt{2}$, positive right eigenvector $\mathbf{w} = (\sqrt{2}, 1)^\top$, and left eigenvector $\mathbf{v}^\top = (1, \sqrt{2}) / (2\sqrt{2})$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
+By Lemma~\ref{lem:egocentric-uturn}, the $3$-state transfer matrix on $(\mathsf{S}, \mathsf{L}, \mathsf{R})$ has Perron eigenvalue $\lambda_\infty = 1 + \sqrt{2}$ and lumps by left--right symmetry onto $(\mathsf{S}, \mathsf{T})$ with $M = \bigl(\begin{smallmatrix} 1 & 2 \\ 1 & 1 \end{smallmatrix}\bigr)$, positive right eigenvector $\mathbf{w} = (\sqrt{2}, 1)^\top$, and left eigenvector $\mathbf{v}^\top = (1, \sqrt{2}) / (2\sqrt{2})$ normalized so $\mathbf{v}^\top \mathbf{w} = 1$.
 Applying the Parry formula $P_{ij} = M_{ij} w_j / (\lambda_\infty w_i)$ yields
 \[
   P_{\mathsf{S}\to \mathsf{S}} = P_{\mathsf{T}\to \mathsf{T}} = \frac{1}{1 + \sqrt{2}} = \sqrt{2} - 1, \qquad
-  P_{\mathsf{S}\to \mathsf{T}} = \frac{2}{(1 + \sqrt{2})\sqrt{2}} = 2 - \sqrt{2} = P_{\mathsf{T}\to \mathsf{S}}.
+  P_{\mathsf{S}\to \mathsf{T}} = \frac{2}{(1 + \sqrt{2})\sqrt{2}} = 2 - \sqrt{2} = P_{\mathsf{T}\to \mathsf{S}},
 \]
+which splits symmetrically into $P_{\mathsf{S}\to\mathsf{L}} = P_{\mathsf{S}\to\mathsf{R}} = (2 - \sqrt{2})/2$ and $P_{\mathsf{L}\to\mathsf{R}} = P_{\mathsf{R}\to\mathsf{L}} = \sqrt{2} - 1$.
 The stationary distribution is $\pi_{\mathsf{S}} = v_{\mathsf{S}} w_{\mathsf{S}} = \frac{1}{2}$ and $\pi_{\mathsf{T}} = v_{\mathsf{T}} w_{\mathsf{T}} = \frac{1}{2}$ (splitting symmetrically into $\pi_{\mathsf{L}} = \pi_{\mathsf{R}} = \frac{1}{4}$), immediately giving $\mathbb{E}[\ell_{\mathrm{seg}}] = 1 / \pi_{\mathsf{T}} = 2$ and $\mathbb{E}[\tau] = 0$.
 
 For part~(3), write $a \coloneqq \sqrt{2} - 1$.
@@ -58,18 +59,18 @@ On a finite square room $\SqGrid{N}$ ($N \ge 4$), let $\mathcal{C} \subseteq V(\
 \begin{definition}[Parry Generator and Stationary Observables]\label{def:parry-measure}
 The \emph{Parry Markov chain} on $\mathcal{C}$ has transition probabilities and stationary distribution
 \[
-  P_{ij} \coloneqq \frac{(A_{\mathcal{C}})_{ij}\, w_j}{\lambda_N\, w_i},
+  P_{q, q'} \coloneqq \frac{(A_{\mathcal{C}})_{q, q'}\, w_{q'}}{\lambda_N\, w_q},
   \qquad
-  \pi_i \coloneqq v_i\, w_i \qquad (i, j \in \mathcal{C}).
+  \pi_q \coloneqq v_q\, w_q \qquad (q, q' \in \mathcal{C}).
 \]
-It achieves the unique maximum Shannon entropy rate $H(P) = -\sum_{i,j} \pi_i P_{ij} \log_2 P_{ij} = \log_2 \lambda_N$ (bits/step).
+It achieves the unique maximum Shannon entropy rate $H(P) = -\sum_{q,q' \in \mathcal{C}} \pi_q P_{q, q'} \log_2 P_{q, q'} = \log_2 \lambda_N$ (bits/step).
 From $\pi$ and $P$ we obtain exact closed-form stationary observables:
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
-  \item \textbf{Tile utilization:} $\pi_{\mathrm{tile}}(p) \coloneqq \sum_{q=(u,v,w) \in \mathcal{C} : v = p} \pi_q$, with normalized spatial entropy $\widehat{H}_{\mathrm{tile}} \coloneqq -\frac{1}{\log_2(N^2)} \sum_{p \in \SqGrid{N}} \pi_{\mathrm{tile}}(p) \log_2 \pi_{\mathrm{tile}}(p) \in [0, 1]$.
-  \item \textbf{Turn frequencies, segment length, and drift:} $p_{\mathsf{S}}, p_{\mathsf{L}}, p_{\mathsf{R}}$ from $\tau(q)$, winding drift $\mathbb{E}[\tau] = p_{\mathsf{L}} - p_{\mathsf{R}}$, and mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}]$—defined as the average number of unit steps between consecutive $90^\circ$ turns, which equals $1/(p_{\mathsf{L}} + p_{\mathsf{R}})$ on every irreducible chain by Kac's return-time lemma.
-  \item \textbf{Asymptotic winding variance:} Writing $f_i \coloneqq \tau(q_i) - \mathbb{E}[\tau]$ and letting $Z \coloneqq (I - P + \mathbf{1}\pi^\top)^{-1}$ be the Kemeny--Snell fundamental matrix~\cite{kemeny1976finite} (Appendix~\ref{app:p2-markov}),
+  \item \textbf{Tile utilization:} $\pi_{\mathrm{tile}}(p) \coloneqq \sum_{q=(u,v,w) \in \mathcal{C} : v = p} \pi_q$ for $p \in \SqGrid{N}$, with normalized spatial entropy $\widehat{H}_{\mathrm{tile}} \coloneqq -\frac{1}{\log_2(N^2)} \sum_{p \in \SqGrid{N}} \pi_{\mathrm{tile}}(p) \log_2 \pi_{\mathrm{tile}}(p) \in [0, 1]$.
+  \item \textbf{Turn frequencies, segment length, and drift:} stationary probabilities $p_{\mathsf{S}}, p_{\mathsf{L}}, p_{\mathsf{R}}$ of $\tau(q) \in \{0, +1, -1\}$, winding drift $\mathbb{E}[\tau] = p_{\mathsf{L}} - p_{\mathsf{R}}$, and mean straight-segment length $\mathbb{E}[\ell_{\mathrm{seg}}]$—defined as the average number of unit steps between consecutive $90^\circ$ turns, which equals $1/(p_{\mathsf{L}} + p_{\mathsf{R}})$ on every irreducible chain by Kac's return-time lemma~\cite{kac1947notion} (Appendix~\ref{app:p2-markov}).
+  \item \textbf{Asymptotic winding variance:} Writing $f_q \coloneqq \tau(q) - \mathbb{E}[\tau]$ and letting $Z \coloneqq (I - P + \mathbf{1}\pi^\top)^{-1}$ be the Kemeny--Snell fundamental matrix~\cite{kemeny1976finite} (Appendix~\ref{app:p2-markov}),
   \[
-    \sigma_W^2 = \sum_{i \in \mathcal{C}} \pi_i f_i^2 + 2 \sum_{i,j \in \mathcal{C}} \pi_i f_i (Z_{ij} - \delta_{ij}) f_j.
+    \sigma_W^2 = \sum_{q \in \mathcal{C}} \pi_q f_q^2 + 2 \sum_{q,q' \in \mathcal{C}} \pi_q f_q (Z_{q, q'} - \delta_{q, q'}) f_{q'}.
   \]
 \end{itemize}
 \end{definition}
@@ -115,18 +116,19 @@ Surprisingly, the no-U-turn rule forces a global obstruction on every finite gri
 
 \begin{theorem}[Impossibility of Exact Uniform Tile Coverage]\label{thm:no-uniform-coverage}
 Let $N, M \ge 2$ be integers.
-No stationary circulation (in particular, no stationary Markov chain and no periodic $\Vbox$-realizable walk) on the order-$3$ transition graph $\TransGraph{N,M}$ can visit every tile of $\Grid{N}{M}$ with equal limiting frequency $\pi_{\mathrm{tile}}(p) = \bar{\pi} \coloneqq 1/(NM)$.
+Call a probability distribution $\mu : E(\TransGraph{N,M}) \to [0, 1]$ a \emph{stationary circulation} if it obeys flow conservation $\sum_{q'} \mu(q' \to q) = \sum_{q'} \mu(q \to q') \eqqcolon \pi_q$ at every state $q \in V(\TransGraph{N,M})$ (this includes every stationary Markov chain via $\mu(q \to q') = \pi_q P_{q, q'}$ and every periodic $\Vbox$-realizable walk).
+No stationary circulation on $\TransGraph{N,M}$ can visit every tile of $\Grid{N}{M}$ with equal limiting frequency $\pi_{\mathrm{tile}}(p) = \bar{\pi} \coloneqq 1/(NM)$.
 \end{theorem}
 
 \begin{proof}
-By symmetry, assume without loss of generality that $2 \le N \le M$, and suppose for contradiction that a stationary distribution $\pi$ on $V(\TransGraph{N,M})$ satisfies $\pi_{\mathrm{tile}}(p) = \bar{\pi} > 0$ for every tile $p \in \Grid{N}{M}$.
+By symmetry, assume without loss of generality that $2 \le N \le M$, and suppose for contradiction that a stationary circulation $\mu$ on $E(\TransGraph{N,M})$ with vertex marginal $\pi$ satisfies $\pi_{\mathrm{tile}}(p) = \bar{\pi} > 0$ for every tile $p \in \Grid{N}{M}$.
 
 For any two orthogonally adjacent tiles $a, b \in \Grid{N}{M}$ ($\done{a}{b} = 1$), define the directed step flow $f(a \to b) \coloneqq \sum_{w} \pi(a, b, w)$ and the undirected edge traffic
 \[
   T(a, b) \coloneqq f(a \to b) + f(b \to a) \ge 0.
 \]
-By stationarity of $\pi$, $\sum_{a \sim p} f(a \to p) = \sum_{a \sim p} f(p \to a) = \pi_{\mathrm{tile}}(p) = \bar{\pi}$, where the sums range over all orthogonal neighbors $a$ of $p$ in $\Grid{N}{M}$.
-Moreover, every visit $(x, p, y)$ to $p$ obeys non-backtracking~(W2) ($x \neq y$), so any single neighbor $a$ can appear as at most one of $\{x, y\}$.
+By flow conservation of $\mu$, summing over all states ending in $(a, b)$ equals summing over all states starting in $(a, b)$, so $f(a \to b) = \sum_u \pi(u, a, b)$ as well; hence $\sum_{a \sim p} f(a \to p) = \sum_{a \sim p} f(p \to a) = \pi_{\mathrm{tile}}(p) = \bar{\pi}$, where the sums range over all orthogonal neighbors $a$ of $p$ in $\Grid{N}{M}$.
+Moreover, every visit $(x, p, y)$ to $p$ obeys Condition~(W2) ($x \neq y$), so any single neighbor $a$ can appear as at most one of $\{x, y\}$.
 Hence every tile $p$ and incident edge $\{p, a\}$ satisfy the two fundamental flow laws
 \begin{equation}\label{eq:edge-traffic-laws}
   0 \;\le\; T(p, a) \;\le\; \bar{\pi}
@@ -142,9 +144,11 @@ We now prove by induction on $k \in \{0, 1, \dots, \lfloor N/2 \rfloor - 1\}$ th
   \item \textbf{Base case ($k = 0$):} The corner $(0,0)$ has only two neighbors $(1,0)$ and $(0,1)$ in $\Grid{N}{M}$, so~\eqref{eq:edge-traffic-laws} forces $T((0,0),(1,0)) = T((0,0),(0,1)) = \bar{\pi}$.
 
   \item \textbf{Propagation of blocked edges from $\mathcal{L}(k)$:} Assume $\mathcal{L}(k)$ holds.
-  Because $T((k,k),(k+1,k)) = \bar{\pi} = \pi_{\mathrm{tile}}(k+1,k)$, every positive-probability visit to $(k+1,k)$ must either arrive directly from $(k,k)$ or exit directly to $(k,k)$.
-  By $\mathcal{L}(k)$, every positive-probability visit to $(k,k)$ uses the corner turn $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)$.
-  Therefore, any positive-probability path traversing the edge $(k+1,k)\text{--}(k+1,k+1)$ would form the $4$-tile segment $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)\text{--}(k+1,k+1)$ with $\done{(k,k+1)}{(k+1,k+1)} = 1$, violating Corollary~\ref{P1-cor:no-uturn}.
+  Because $T((k,k),(k+1,k)) = \bar{\pi} = \pi_{\mathrm{tile}}(k+1,k)$, every positive-probability state $(x, (k+1,k), y)$ must have either $x = (k,k)$ or $y = (k,k)$.
+  By $\mathcal{L}(k)$, every positive-probability state centered at $(k,k)$ is the corner turn $((k,k+1),(k,k),(k+1,k))$ or its reverse.
+  Suppose for contradiction that $T\bigl((k+1,k),(k+1,k+1)\bigr) > 0$; by reversing the circulation if needed, assume $f\bigl((k+1,k) \to (k+1,k+1)\bigr) > 0$, so some state $q = (x, (k+1,k), (k+1,k+1))$ has $\pi_q > 0$, forcing $x = (k,k)$.
+  By flow conservation at $q$, some incoming edge $q' \to q$ in $\TransGraph{N,M}$ has $\mu(q' \to q) > 0$, where $q' = (w, (k,k), (k+1,k))$ satisfies $\pi_{q'} > 0$ and hence $w = (k,k+1)$ by $\mathcal{L}(k)$.
+  Thus the edge $q' \to q$ traverses the $4$-tile segment $(k,k+1)\text{--}(k,k)\text{--}(k+1,k)\text{--}(k+1,k+1)$ with $\done{(k,k+1)}{(k+1,k+1)} = 1$, contradicting Corollary~\ref{P1-cor:no-uturn}.
   Hence $T\bigl((k+1,k),(k+1,k+1)\bigr) = 0$, and symmetrically $T\bigl((k,k+1),(k+1,k+1)\bigr) = 0$.
 
   \item \textbf{Inductive step ($k \to k + 1$):} Whenever $k + 1 \le \lfloor N/2 \rfloor - 1$ (so $k + 2 \le N - 1 \le M - 1$), tile $(k+1, k+1)$ has two of its four incident edges blocked ($T = 0$) by the previous step; thus~\eqref{eq:edge-traffic-laws} forces the remaining two edges to saturate at $\bar{\pi}$, establishing $\mathcal{L}(k+1)$.

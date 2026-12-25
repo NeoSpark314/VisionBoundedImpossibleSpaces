@@ -19,7 +19,7 @@
   \draw[grid/vis] (2.07,1.07) rectangle (2.93,1.93);
   \draw[grid/path] (1.50,0.72) -- (1.50,1.50) -- (2.28,1.50);
   \node[grid/player] at (1.50,1.50) {};
-  \node[below] at (1.50,-0.25) {(a) $\Vplus(v_t) = \Bone{v_t}{1}$};
+  \node[below] at (1.50,-0.25) {(a) $V_t^{+} = \Bone{v_t}{1}$};
 \end{scope}
 \begin{scope}[xshift=4.80cm]
   \filldraw[grid/wall] (0,0) rectangle (1,1);
@@ -42,7 +42,7 @@
   \draw[grid/vis] (2.07,2.07) rectangle (2.93,2.93);
   \draw[grid/path] (1.50,0.72) -- (1.50,1.50) -- (2.28,1.50);
   \node[grid/player] at (1.50,1.50) {};
-  \node[below] at (1.50,-0.25) {(b) $\Vbox(v_t) = \Binf{v_t}{1}$};
+  \node[below] at (1.50,-0.25) {(b) $V_t^{\square} = \Binf{v_t}{1}$};
 \end{scope}
 \begin{scope}[xshift=9.60cm]
   \filldraw[grid/wall] (0,0) rectangle (1,1);
@@ -65,7 +65,7 @@
   \draw[grid/occ] (0.07,2.07) rectangle (0.93,2.93);
   \draw[grid/path] (1.50,0.72) -- (1.50,1.50) -- (2.28,1.50);
   \node[grid/player] at (1.50,1.50) {};
-  \node[below] at (1.50,-0.25) {(c) $\Vocc(v_t)$ (corner occluded)};
+  \node[below] at (1.50,-0.25) {(c) $V_t^{\mathrm{occ}}$ (corner occluded)};
 \end{scope}
 \matrix[scale=1, anchor=north, column sep=12pt, yshift=-8pt] at (current bounding box.south) {
     \path (0,0) (0.36,0.36); \filldraw[grid/floor] (0,0) rectangle (0.36,0.36); \node[right, inner sep=0pt, font=\footnotesize] at (0.46,0.18) {$\Floor$}; &

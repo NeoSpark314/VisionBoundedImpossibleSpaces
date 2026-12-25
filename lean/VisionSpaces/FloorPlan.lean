@@ -10,17 +10,17 @@ This module formalizes the core structural theorems of Paper 3 (`03_floorplans.p
   `LocallyInducedFP` (C2), `EdgeConsistentFP` (C3), `ConsistentRealizationFP`, `IsRealizableFP`,
   and the generalized intrinsic characterization `fp_intrinsic_iff_realizable`.
 - **Universal `r = 1` Floor-Plan Collapse** (`thm:fp-c2-implies-c3`, `thm:fp-vbox-iff-vocc`):
-  - `fp_c2_implies_c3`: For *every* floor-plan immersion `(H, φ)` at `r = 1`, local injectivity (F1)
+  - `fp_c2_implies_c3`: For *every* floor-plan immersion `(H, φ)` at `r = 1`, local injectivity (C0)
     and local inducedness (C2) automatically imply edge-wise perceptual consistency (C3).
   - `fp_vbox_iff_vocc`: `V_□` and `V_occ` define the *exact same* set of realizable floor plans
     on every physical grid `G_{N,M}` and every graph `H`.
-- **Branching & Room Local Structural Lemmas** (`lem:no-every-step-branching`, `lem:alcove-local`,
+- **Branching & Room Local Structural Lemmas** (`thm:no-every-step-branching`, `cor:alcove-local`,
   `lem:doorway-clearance`):
   - `t_junction_stem_unique_next`: At every T-junction in `ℤ²`, the perpendicular stem branch has
     at most one valid non-U-turn continuation (ruling out every-step binary branching on all of `ℤ²`).
   - `g3_perimeter_no_alcove`: No `1`-tile alcove can be grafted onto `G_3`'s perimeter `8`-cycle.
-  - `doorway_clearance_nec`: Any corridor exiting a rigid room `R` must satisfy `d₁(c₂, r) > 1` for
-    all `r ∈ R`.
+  - `doorway_no_wall_hug`: Any corridor exiting a rigid room `R` must satisfy `d₁(c₂, p) > 1` for
+    all `p ∈ R`.
 -/
 
 namespace VisionSpaces
@@ -65,7 +65,7 @@ def InLocalFloorFP {N M : Nat} {X : Type} (fp : FloorPlan N M X)
     (V : X → Tile → Prop) (x : X) (p : Tile) : Prop :=
   ∃ z : X, InVisComp fp V x z ∧ fp.phi z = p
 
-/-- Condition (F1): `φ` is injective on each visible component `I_x`. -/
+/-- Condition (C0): `φ` is injective on each visible component `I_x`. -/
 def LocalInjectiveFP {N M : Nat} {X : Type} (fp : FloorPlan N M X)
     (V : X → Tile → Prop) : Prop :=
   ∀ x y z : X, InVisComp fp V x y → InVisComp fp V x z → fp.phi y = fp.phi z → y = z
@@ -122,7 +122,7 @@ theorem fp_intrinsic_iff_realizable {N M : Nat} {X : Type} (fp : FloorPlan N M X
           simp [hx, hy]
     }⟩
 
-/-! ## Part 2: Universal `r = 1` Floor-Plan Collapse (`(F1)+(C2) ⇒ (C3)` and `V_□ = V_occ`) -/
+/-! ## Part 2: Universal `r = 1` Floor-Plan Collapse (`(C0)+(C2) ⇒ (C3)` and `V_□ = V_occ`) -/
 
 private theorem fp_dinf_symm (u v : Tile) : dinf u v = dinf v u := by
   unfold dinf
@@ -159,7 +159,7 @@ theorem fp_overlap_d1_le_one {u v p : Tile}
   omega
 
 /-- Universal `(C3)` Collapse at `r = 1` (`thm:fp-c2-implies-c3`):
-for *every* floor-plan immersion `(H, φ)` on any grid `G_{N,M}`, local injectivity (F1)
+for *every* floor-plan immersion `(H, φ)` on any grid `G_{N,M}`, local injectivity (C0)
 and local inducedness (C2) under `V_□` automatically imply edge-wise consistency (C3). -/
 theorem fp_c2_implies_c3 {N M : Nat} {X : Type} (fp : FloorPlan N M X)
     (hF1 : LocalInjectiveFP fp (VboxFP fp))
