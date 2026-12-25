@@ -34,16 +34,6 @@ export interface MasonryGridRecipe {
   readonly normalStrength: number;
 }
 
-export interface VoronoiCobbleRecipe {
-  readonly kind: "voronoi_cobble";
-  readonly seed: number;
-  readonly cells: number;
-  readonly baseRgb: readonly [number, number, number];
-  readonly mossAmount: number;
-  readonly roughnessBase: number;
-  readonly normalStrength: number;
-}
-
 export interface TrimStoneRecipe {
   readonly kind: "trim_stone";
   readonly seed: number;
@@ -60,7 +50,6 @@ export type ProceduralTextureRecipe =
   | MicroStoneRecipe
   | MortarBedRecipe
   | MasonryGridRecipe
-  | VoronoiCobbleRecipe
   | TrimStoneRecipe
   | TimberWoodRecipe;
 
@@ -310,86 +299,6 @@ void main() {
 }
 `;
 
-const VORONOI_COBBLE_FRAG = /* glsl */ `
-${NOISE_GLSL}
-uniform float uMode;
-uniform float uSeed;
-uniform float uCells;
-uniform vec3 uBaseRgb;
-uniform float uMoss;
-uniform float uRoughBase;
-
-void main() {
-  vec2 uv = vUv;
-  vec2 g = uv * uCells;
-  vec2 c0 = floor(g);
-  vec2 warp = vec2(
-    periodicFbm3(uv, vec2(8.0, 8.0), uSeed + 151.0) - 0.5,
-    periodicFbm3(uv, vec2(8.0, 8.0), uSeed + 167.0) - 0.5
-  ) * 0.16;
-  vec2 w = g + warp;
-
-  float dMin1 = 99.0;
-  float dMin2 = 99.0;
-  float bestTint = 0.0;
-  float bestWarm = 0.0;
-
-  for (int oy = -1; oy <= 1; oy++) {
-    for (int ox = -1; ox <= 1; ox++) {
-      vec2 cellOff = c0 + vec2(float(ox), float(oy));
-      vec2 nc = mod(cellOff, uCells);
-      vec2 pt = cellOff + vec2(
-        0.18 + hash2(nc, uSeed + 1.0) * 0.64,
-        0.18 + hash2(nc, uSeed + 2.0) * 0.64
-      );
-      float d = length(w - pt);
-      if (d < dMin1) {
-        dMin2 = dMin1;
-        dMin1 = d;
-        bestTint = (hash2(nc, uSeed + 3.0) - 0.5) * 26.0;
-        bestWarm = (hash2(nc, uSeed + 9.0) - 0.5) * 12.0;
-      } else if (d < dMin2) {
-        dMin2 = d;
-      }
-    }
-  }
-
-  float borderDist = dMin2 - dMin1;
-  bool inMortar = borderDist < 0.068;
-  float dome = clamp((borderDist - 0.068) / 0.20, 0.0, 1.0);
-  float smoothDome = dome * dome * (3.0 - 2.0 * dome);
-  float grain = periodicFbm3(uv, vec2(22.0, 22.0), uSeed + 41.0);
-  float fine = periodicFbm3(uv, vec2(64.0, 64.0), uSeed + 83.0);
-
-  float h = inMortar
-    ? 0.20 + grain * 0.06
-    : 0.42 + smoothDome * 0.36 + (grain - 0.5) * 0.14 + (fine - 0.5) * 0.05;
-  float ao = inMortar ? 1.0 : 0.87 + 0.13 * smoothDome;
-
-  vec3 col = inMortar
-    ? vec3(56.0, 54.0, 50.0)
-    : (uBaseRgb + vec3(bestTint + bestWarm, bestTint, bestTint - bestWarm * 0.5) + vec3(18.0, 16.0, 15.0) * (grain - 0.5)) * ao;
-
-  float rough = uRoughBase + (inMortar ? 0.08 : (fine - 0.5) * 0.08);
-
-  if (uMoss > 0.001) {
-    float patchN = periodicFbm4(uv, vec2(3.0, 3.0), uSeed + 131.0);
-    float threshold = 0.68 - uMoss * 0.20 - (inMortar ? 0.12 : 0.0);
-    float mask = clamp((patchN - threshold) / 0.22, 0.0, 1.0);
-    float mixM = mask * (inMortar ? 0.65 : 0.32);
-    vec3 mossCol = vec3(50.0 + fine * 14.0, 68.0 + grain * 18.0, 46.0 + fine * 12.0);
-    col = mix(col, mossCol, mixM);
-    rough = min(0.98, rough + mixM * 0.06);
-  }
-
-  if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(col / 255.0, 0.0, 1.0), 1.0);
-  } else {
-    gl_FragColor = vec4(clamp(h, 0.0, 1.0), clamp(rough, 0.16, 0.98), 0.0, 1.0);
-  }
-}
-`;
-
 const TRIM_STONE_FRAG = /* glsl */ `
 ${NOISE_GLSL}
 uniform float uMode;
@@ -572,7 +481,6 @@ export class GpuTextureBaker {
       micro_stone: MICRO_STONE_FRAG,
       mortar_bed: MORTAR_BED_FRAG,
       masonry_grid: MASONRY_GRID_FRAG,
-      voronoi_cobble: VORONOI_COBBLE_FRAG,
       trim_stone: TRIM_STONE_FRAG,
       timber_wood: TIMBER_WOOD_FRAG,
     };
@@ -590,7 +498,6 @@ export class GpuTextureBaker {
         uRows: { value: 4 },
         uCols: { value: 3 },
         uCrack: { value: 0 },
-        uCells: { value: 6 },
       },
       depthTest: false,
       depthWrite: false,
@@ -645,15 +552,6 @@ export class GpuTextureBaker {
       );
       mat.uniforms.uMoss!.value = recipe.mossAmount;
       mat.uniforms.uCrack!.value = recipe.crackIntensity;
-      mat.uniforms.uRoughBase!.value = recipe.roughnessBase;
-    } else if (recipe.kind === "voronoi_cobble") {
-      mat.uniforms.uCells!.value = recipe.cells;
-      (mat.uniforms.uBaseRgb!.value as THREE.Vector3).set(
-        recipe.baseRgb[0],
-        recipe.baseRgb[1],
-        recipe.baseRgb[2]
-      );
-      mat.uniforms.uMoss!.value = recipe.mossAmount;
       mat.uniforms.uRoughBase!.value = recipe.roughnessBase;
     }
 

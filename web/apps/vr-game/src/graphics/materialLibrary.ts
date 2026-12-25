@@ -201,18 +201,13 @@ export class MaterialLibrary {
   /** Elevator shaft masonry (baked immediately at boot). */
   readonly wallDamp: THREE.MeshStandardMaterial;
 
-  /** Pure micro-grain 1024x1024 stone & mortar materials (vertexColors enabled) for real 3D stonework. */
-  readonly stoneBlockCrypt: THREE.MeshStandardMaterial;
-  readonly stoneBlockDamp: THREE.MeshStandardMaterial;
-  readonly stoneBlockSanctum: THREE.MeshStandardMaterial;
+  /** Unified 1024x1024 micro-grain quarry stone & mortar bed (vertexColors enabled) for 3D stonework & flagstones. */
+  readonly stoneBlock: THREE.MeshStandardMaterial;
   readonly stoneMortarBed: THREE.MeshStandardMaterial;
 
-  /** Architectural trim, timber, floor, ceiling, and metallic PBR materials. */
+  /** Architectural trim, timber, ceiling, and metallic PBR materials. */
   readonly timberWood: THREE.MeshStandardMaterial;
   readonly trimStone: THREE.MeshStandardMaterial;
-  readonly floorFlagstone: THREE.MeshStandardMaterial;
-  readonly floorCobble: THREE.MeshStandardMaterial;
-  readonly floorRoom: THREE.MeshStandardMaterial;
   readonly ceilingStone: THREE.MeshStandardMaterial;
   readonly pitDarkStone: THREE.MeshStandardMaterial;
   readonly ironGrate: THREE.MeshStandardMaterial;
@@ -238,24 +233,10 @@ export class MaterialLibrary {
       normalScale: 0.82,
     });
 
-    this.stoneBlockCrypt = this.createFoggedShell({
+    this.stoneBlock = this.createFoggedShell({
       color: 0xffffff,
       roughness: 1.0,
-      normalScale: 0.62,
-      vertexColors: true,
-    });
-
-    this.stoneBlockDamp = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 1.0,
-      normalScale: 0.66,
-      vertexColors: true,
-    });
-
-    this.stoneBlockSanctum = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 1.0,
-      normalScale: 0.55,
+      normalScale: 0.64,
       vertexColors: true,
     });
 
@@ -280,24 +261,6 @@ export class MaterialLibrary {
       vertexColors: true,
     });
 
-    this.floorFlagstone = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 1.0,
-      normalScale: 0.9,
-    });
-
-    this.floorCobble = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 0.84,
-      normalScale: 0.82,
-    });
-
-    this.floorRoom = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 1.0,
-      normalScale: 0.88,
-    });
-
     this.ceilingStone = this.createFoggedShell({
       color: 0xffffff,
       roughness: 1.0,
@@ -311,9 +274,9 @@ export class MaterialLibrary {
     });
 
     this.ironGrate = this.createFoggedShell({
-      color: 0x3b3e42,
-      roughness: 0.52,
-      metalness: 0.82,
+      color: 0x453b34,
+      roughness: 0.62,
+      metalness: 0.76,
     });
 
     this.brass = this.createFoggedShell({
@@ -420,6 +383,8 @@ export class MaterialLibrary {
     this.warmupQueue.length = 0;
     const seedShift = (floorIndex - 1) * 97;
 
+    // Lean set of 5 floor PBR materials (+ 1 boot elevator material = 6 GPU textures total!)
+    // Depth wear, dampness, and moss patina are driven smoothly via vertex colors on `stoneBlock`.
     const specs: Array<{
       readonly label: string;
       readonly mat: THREE.MeshStandardMaterial;
@@ -427,15 +392,15 @@ export class MaterialLibrary {
       readonly roughMap: boolean;
     }> = [
       {
-        label: "stoneBlockCrypt",
-        mat: this.stoneBlockCrypt,
+        label: "stoneBlock",
+        mat: this.stoneBlock,
         recipe: {
           kind: "micro_stone",
           seed: 1011 + seedShift,
-          baseRgb: [116, 108, 97],
-          mossAmount: 0.14,
+          baseRgb: [108, 105, 97],
+          mossAmount: 0.28,
           roughnessBase: 0.9,
-          normalStrength: 0.9,
+          normalStrength: 0.98,
         },
         roughMap: true,
       },
@@ -458,40 +423,6 @@ export class MaterialLibrary {
           normalStrength: 1.1,
         },
         roughMap: false,
-      },
-      {
-        label: "floorFlagstone",
-        mat: this.floorFlagstone,
-        recipe: {
-          kind: "masonry_grid",
-          seed: 505 + seedShift,
-          rows: 3,
-          cols: 3,
-          baseRgb: [88, 84, 79],
-          mortarRgb: [48, 45, 42],
-          mossAmount: 0.12,
-          crackIntensity: 0.45,
-          roughnessBase: 0.9,
-          normalStrength: 1.45,
-        },
-        roughMap: true,
-      },
-      {
-        label: "floorRoom",
-        mat: this.floorRoom,
-        recipe: {
-          kind: "masonry_grid",
-          seed: 606 + seedShift,
-          rows: 3,
-          cols: 3,
-          baseRgb: [98, 92, 85],
-          mortarRgb: [56, 52, 48],
-          mossAmount: 0.0,
-          crackIntensity: 0.2,
-          roughnessBase: 0.86,
-          normalStrength: 1.4,
-        },
-        roughMap: true,
       },
       {
         label: "ceilingStone",
@@ -519,46 +450,6 @@ export class MaterialLibrary {
           normalStrength: 1.15,
         },
         roughMap: false,
-      },
-      {
-        label: "stoneBlockDamp",
-        mat: this.stoneBlockDamp,
-        recipe: {
-          kind: "micro_stone",
-          seed: 1031 + seedShift,
-          baseRgb: [94, 100, 102],
-          mossAmount: 0.58,
-          roughnessBase: 0.78,
-          normalStrength: 0.95,
-        },
-        roughMap: true,
-      },
-      {
-        label: "floorCobble",
-        mat: this.floorCobble,
-        recipe: {
-          kind: "voronoi_cobble",
-          seed: 555 + seedShift,
-          cells: 7,
-          baseRgb: [78, 80, 76],
-          mossAmount: 0.25,
-          roughnessBase: 0.84,
-          normalStrength: 1.4,
-        },
-        roughMap: false,
-      },
-      {
-        label: "stoneBlockSanctum",
-        mat: this.stoneBlockSanctum,
-        recipe: {
-          kind: "micro_stone",
-          seed: 1051 + seedShift,
-          baseRgb: [124, 118, 108],
-          mossAmount: 0.06,
-          roughnessBase: 0.85,
-          normalStrength: 0.82,
-        },
-        roughMap: true,
       },
     ];
 

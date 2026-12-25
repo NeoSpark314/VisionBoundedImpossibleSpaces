@@ -37,7 +37,7 @@ export class TileReconciler {
     const vis = director.getVisibleWorld(activeNodeId);
     const nodes = director.session.getNodes();
     const desiredKeys = new Set<string>();
-    const ovTag = `${overrides?.biomeOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
+    const ovTag = `${overrides?.tierOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
 
     for (const cell of vis.cells) {
       if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;

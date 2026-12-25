@@ -2,9 +2,9 @@ import "./styles.css";
 import * as THREE from "three";
 import { SoundEngine } from "./audio/soundEngine.js";
 import {
-  BIOME_LABELS,
+  DEPTH_TIER_LABELS,
   loadDebugConfig,
-  nextBiomeOverride,
+  nextDepthTierOverride,
   saveDebugConfig,
 } from "./core/debugConfig.js";
 import {
@@ -75,7 +75,7 @@ async function bootstrap(): Promise<void> {
   scene.add(guard.beaconGroup);
   scene.add(guard.blackoutSphere);
 
-  const lobby = new LobbyScene(mats);
+  const lobby = new LobbyScene();
   scene.add(lobby.root);
 
   const elevator = new ElevatorRig();
@@ -116,7 +116,7 @@ async function bootstrap(): Promise<void> {
 
   function decoOverrides(): DecorationOverrides {
     return {
-      biomeOverride: debug.debugMode ? debug.biomeOverride : "auto",
+      tierOverride: debug.debugMode ? debug.tierOverride : "auto",
       showcaseKits: debug.debugMode && debug.showcaseKits,
     };
   }
@@ -152,7 +152,7 @@ async function bootstrap(): Promise<void> {
     mats.setLanternFogPosition(lantern.getWorldPosition());
   }
 
-  function rebuildLobbyWorld(notice = ""): void {
+  function rebuildLobbyWorld(notice = "", preserveMenuTransform = false): void {
     lobbyStatusNotice = notice;
     let fit = computeFit();
     director = new DungeonDirector(fit, worldSeed);
@@ -186,83 +186,91 @@ async function bootstrap(): Promise<void> {
     sound.setDungeonAmbience(0);
     cornerControls?.setLobbyControlsVisible(true);
 
-    lobby.rebuild(director, mats, isAr, debug, {
-      onAdjustTileSize: (delta) => {
-        sound.playUiClick();
-        tileSize = Math.round(Math.max(MIN_TILE_SIZE, Math.min(MAX_TILE_SIZE, tileSize + delta)) * 100) / 100;
-        rebuildLobbyWorld();
-      },
-      onAdjustGridSize: (dWidth, dHeight) => {
-        sound.playUiClick();
-        const nextW = Math.max(3, Math.min(10, director.transform.width + dWidth));
-        const nextH = Math.max(3, Math.min(10, director.transform.height + dHeight));
-        manualGrid = { width: nextW, height: nextH };
-        rebuildLobbyWorld();
-      },
-      onCycleRoomPreset: () => {
-        sound.playUiClick();
-        if (renderer.xr.isPresenting) {
-          // Toggle between detected XR bounds (if playable) and a fresh 5x5 manual grid
-          if (manualGrid && xrPolygon && xrPolygon.length >= 3) {
-            manualGrid = null;
+    lobby.rebuild(
+      director,
+      mats,
+      isAr,
+      debug,
+      {
+        onAdjustTileSize: (delta) => {
+          sound.playUiClick();
+          tileSize = Math.round(Math.max(MIN_TILE_SIZE, Math.min(MAX_TILE_SIZE, tileSize + delta)) * 100) / 100;
+          rebuildLobbyWorld("", true);
+        },
+        onAdjustGridSize: (dWidth, dHeight) => {
+          sound.playUiClick();
+          const nextW = Math.max(3, Math.min(10, director.transform.width + dWidth));
+          const nextH = Math.max(3, Math.min(10, director.transform.height + dHeight));
+          manualGrid = { width: nextW, height: nextH };
+          rebuildLobbyWorld("", true);
+        },
+        onCycleRoomPreset: () => {
+          sound.playUiClick();
+          if (renderer.xr.isPresenting) {
+            if (manualGrid && xrPolygon && xrPolygon.length >= 3) {
+              manualGrid = null;
+            } else {
+              manualGrid = { width: 5, height: 5 };
+            }
           } else {
-            manualGrid = { width: 5, height: 5 };
+            manualGrid = null;
+            presetIndex = (presetIndex + 1) % DESKTOP_ROOM_PRESETS.length;
           }
-        } else {
-          manualGrid = null;
-          presetIndex = (presetIndex + 1) % DESKTOP_ROOM_PRESETS.length;
-        }
-        rebuildLobbyWorld();
+          rebuildLobbyWorld("", true);
+        },
+        onNewSeed: () => {
+          sound.playUiClick();
+          worldSeed = ((worldSeed * 1103515245 + 12345) >>> 0) % 9973 + 1;
+          rebuildLobbyWorld("", true);
+        },
+        onStartDescent: () => {
+          sound.playUiClick();
+          beginDescent(false);
+        },
+        onInstantEnter: () => {
+          sound.playUiClick();
+          beginDescent(true);
+        },
+        onToggleDebugMode: () => {
+          sound.playUiClick();
+          debug.debugMode = !debug.debugMode;
+          saveDebugConfig(debug);
+          rebuildLobbyWorld("", true);
+        },
+        onCycleTier: () => {
+          sound.playUiClick();
+          debug.tierOverride = nextDepthTierOverride(debug.tierOverride);
+          saveDebugConfig(debug);
+          rebuildLobbyWorld("", true);
+        },
+        onToggleShowcase: () => {
+          sound.playUiClick();
+          debug.showcaseKits = !debug.showcaseKits;
+          saveDebugConfig(debug);
+          rebuildLobbyWorld("", true);
+        },
       },
-      onNewSeed: () => {
-        sound.playUiClick();
-        worldSeed = ((worldSeed * 1103515245 + 12345) >>> 0) % 9973 + 1;
-        rebuildLobbyWorld();
-      },
-      onStartDescent: () => {
-        sound.playUiClick();
-        beginDescent(false);
-      },
-      onInstantEnter: () => {
-        sound.playUiClick();
-        beginDescent(true);
-      },
-      onToggleDebugMode: () => {
-        sound.playUiClick();
-        debug.debugMode = !debug.debugMode;
-        saveDebugConfig(debug);
-        rebuildLobbyWorld();
-      },
-      onCycleBiome: () => {
-        sound.playUiClick();
-        debug.biomeOverride = nextBiomeOverride(debug.biomeOverride);
-        saveDebugConfig(debug);
-        rebuildLobbyWorld();
-      },
-      onToggleShowcase: () => {
-        sound.playUiClick();
-        debug.showcaseKits = !debug.showcaseKits;
-        saveDebugConfig(debug);
-        rebuildLobbyWorld();
-      },
-    }, lobbyStatusNotice);
+      lobbyStatusNotice,
+      preserveMenuTransform
+    );
 
-    if (renderer.xr.isPresenting) {
-      const pose = xrInput.getHeadPose();
-      if (pose.pos.y > 0.3) {
-        lobby.placeMenuFacingViewer(pose.pos, pose.forwardXZ);
+    if (!preserveMenuTransform) {
+      if (renderer.xr.isPresenting) {
+        const pose = xrInput.getHeadPose();
+        if (pose.pos.y > 0.3) {
+          lobby.placeMenuFacingViewer(pose.pos, pose.forwardXZ);
+        } else {
+          needsVrMenuAlign = true;
+        }
       } else {
-        needsVrMenuAlign = true;
+        // Spawn Desktop player in front of the menu looking straight at its front face
+        const panelPos = lobby.menuPanel.mesh.position;
+        const ox = director.transform.originOffsetX ?? 0;
+        const oz = director.transform.originOffsetZ ?? 0;
+        const halfRoomZ = Math.max(0.55, director.transform.height * tileSize * 0.5 - 0.25);
+        const spawnZ = Math.max(panelPos.z + 0.95, oz + Math.min(0.65, halfRoomZ * 0.55));
+        desktopInput.setPositionAndLookAt(ox, spawnZ, panelPos.x, panelPos.z);
       }
-    } else {
-      // Spawn Desktop player in front of the menu looking straight at its front face
-      // (with the SW corner Brass Elevator Tile clearly visible on the floor to front-left)
-      const panelPos = lobby.menuPanel.mesh.position;
-      const ox = director.transform.originOffsetX ?? 0;
-      const oz = director.transform.originOffsetZ ?? 0;
-      const halfRoomZ = Math.max(0.55, director.transform.height * tileSize * 0.5 - 0.25);
-      const spawnZ = Math.max(panelPos.z + 0.95, oz + Math.min(0.65, halfRoomZ * 0.55));
-      desktopInput.setPositionAndLookAt(ox, spawnZ, panelPos.x, panelPos.z);
     }
   }
 
@@ -368,12 +376,12 @@ async function bootstrap(): Promise<void> {
       reconciler.sync(director, guard.getActiveNodeId(), decoOverrides());
       pauseMenu.refresh(director, debug, pauseCallbacks);
     },
-    onCycleBiome: () => {
+    onCycleTier: () => {
       sound.playUiClick();
-      debug.biomeOverride = nextBiomeOverride(debug.biomeOverride);
+      debug.tierOverride = nextDepthTierOverride(debug.tierOverride);
       saveDebugConfig(debug);
       reconciler.sync(director, guard.getActiveNodeId(), decoOverrides());
-      pauseMenu.refresh(director, debug, pauseCallbacks, `Biome set to ${BIOME_LABELS[debug.biomeOverride]}.`);
+      pauseMenu.refresh(director, debug, pauseCallbacks, `Wear tier set to ${DEPTH_TIER_LABELS[debug.tierOverride]}.`);
     },
     onToggleShowcase: () => {
       sound.playUiClick();
@@ -548,7 +556,12 @@ async function bootstrap(): Promise<void> {
         needsVrMenuAlign = false;
       }
       lobby.menuPanel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
-      const { onElevatorTile } = lobby.update(dt, input.headPos, inXr);
+      const { onElevatorTile } = lobby.update(
+        dt,
+        input.headPos,
+        inXr,
+        elevatorAutoArmed ? Math.min(1, elevatorStepTimer / 1.5) : 0
+      );
       lastOnElevatorTile = onElevatorTile;
       if (!onElevatorTile) {
         elevatorAutoArmed = true;
@@ -606,7 +619,7 @@ async function bootstrap(): Promise<void> {
             ? " | RETURN LANTERN TO GLOWING TILE"
             : "";
         const dbgTag = debug.debugMode
-          ? ` · ${BIOME_LABELS[debug.biomeOverride]}${debug.inspectorLight ? " [LIGHT]" : ""}`
+          ? ` · ${DEPTH_TIER_LABELS[debug.tierOverride]}${debug.inspectorLight ? " [LIGHT]" : ""}`
           : "";
         desktopHud.setText(
           `DUNGEON · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()}${dbgTag} · Q/E lantern · L light · G map · M menu${warn}`

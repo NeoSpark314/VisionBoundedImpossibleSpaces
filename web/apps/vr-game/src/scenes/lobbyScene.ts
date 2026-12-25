@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { tileKey } from "@vision-spaces/engine";
-import { BIOME_LABELS, type DebugConfig } from "../core/debugConfig.js";
-import { gridToWorld, MAX_TILE_SIZE, MIN_TILE_SIZE } from "../core/types.js";
+import { DEPTH_TIER_LABELS, type DebugConfig } from "../core/debugConfig.js";
+import { GAME_VERSION, gridToWorld, MAX_TILE_SIZE, MIN_TILE_SIZE } from "../core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { SpatialPanel, type PanelButtonSpec } from "../ui/spatialPanel.js";
+import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "../ui/spatialPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 export interface LobbyCallbacks {
@@ -14,16 +14,16 @@ export interface LobbyCallbacks {
   onStartDescent: () => void;
   onInstantEnter: () => void;
   onToggleDebugMode: () => void;
-  onCycleBiome: () => void;
+  onCycleTier: () => void;
   onToggleShowcase: () => void;
 }
 
 /**
  * Passthrough Main Menu Lobby:
- * - Renders live tiled physical floor-area preview directly onto the real room floor
- * - Places a 3D brass Elevator Tile on the exact physical start tile of the dungeon
- * - Hosts a unified 3D SpatialPanel (works identically with VR ray & Desktop mouse)
- * - In Desktop / non-AR fallback, adds a subtle architectural wireframe boundary box
+ * - Renders live tiled physical floor-area preview directly onto the real room floor (`fog: false`)
+ * - Places a 3D brass Elevator Tile on the exact physical start tile (0, 0) with a facing chevron
+ *   and diegetic radial charge-up ring for the 1.5 s VR auto-descent countdown
+ * - Hosts a unified 3D SpatialPanel laid out declaratively via `layoutButtonRows`
  */
 export class LobbyScene {
   readonly root = new THREE.Group();
@@ -31,45 +31,78 @@ export class LobbyScene {
 
   private readonly previewGroup = new THREE.Group();
   private readonly elevatorBeacon: THREE.Mesh;
+  private readonly elevatorChargeRing: THREE.Mesh;
+  private readonly elevatorChargeMat: THREE.MeshBasicMaterial;
   private readonly elevatorGuideLine: THREE.Line;
   private readonly fallbackWalls = new THREE.Group();
-  // Reusable materials shared across lobby rebuilds (zero GPU material leaks on tile/seed tweaks)
-  private readonly polyLineMat = new THREE.LineBasicMaterial({ color: 0xd9a95c });
-  private readonly fallbackFloorMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.95 });
-  private readonly fallbackTopLineMat = new THREE.LineBasicMaterial({ color: 0x383d46 });
+
+  // Reusable un-fogged materials shared across lobby rebuilds (zero material leaks, crisp during shaft rise)
+  private readonly polyLineMat = new THREE.LineBasicMaterial({ color: 0xd9a95c, fog: false });
+  private readonly fallbackFloorMat = new THREE.MeshStandardMaterial({
+    color: 0x16191f,
+    roughness: 0.95,
+    fog: false,
+  });
+  private readonly fallbackTopLineMat = new THREE.LineBasicMaterial({ color: 0x383d46, fog: false });
   private readonly tileElevMat = new THREE.MeshBasicMaterial({
     color: 0xd9a95c,
     transparent: true,
     opacity: 0.55,
     side: THREE.DoubleSide,
+    fog: false,
   });
   private readonly tileBlockedMat = new THREE.MeshBasicMaterial({
     color: 0x6e2b2b,
     transparent: true,
     opacity: 0.28,
     side: THREE.DoubleSide,
+    fog: false,
   });
   private readonly tileOpenArMat = new THREE.MeshBasicMaterial({
     color: 0x2c3440,
     transparent: true,
     opacity: 0.32,
     side: THREE.DoubleSide,
+    fog: false,
   });
   private readonly tileOpenDesktopMat = new THREE.MeshBasicMaterial({
     color: 0x2c3440,
     transparent: true,
     opacity: 0.65,
     side: THREE.DoubleSide,
+    fog: false,
   });
-  private readonly edgeElevMat = new THREE.LineBasicMaterial({ color: 0xffd782, transparent: true, opacity: 0.75 });
-  private readonly edgeBlockedMat = new THREE.LineBasicMaterial({ color: 0x994444, transparent: true, opacity: 0.75 });
-  private readonly edgeOpenMat = new THREE.LineBasicMaterial({ color: 0x6c7a8e, transparent: true, opacity: 0.75 });
+  private readonly edgeElevMat = new THREE.LineBasicMaterial({
+    color: 0xffd782,
+    transparent: true,
+    opacity: 0.78,
+    fog: false,
+  });
+  private readonly edgeBlockedMat = new THREE.LineBasicMaterial({
+    color: 0x994444,
+    transparent: true,
+    opacity: 0.75,
+    fog: false,
+  });
+  private readonly edgeOpenMat = new THREE.LineBasicMaterial({
+    color: 0x6c7a8e,
+    transparent: true,
+    opacity: 0.75,
+    fog: false,
+  });
+  private readonly chevronMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf94,
+    transparent: true,
+    opacity: 0.92,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
 
   private elevatorWorldPos = new THREE.Vector3();
   private tileSize = 0.5;
   private pulseTime = 0;
 
-  constructor(mats: MaterialLibrary) {
+  constructor() {
     this.root.name = "lobby_passthrough_root";
     this.root.add(this.previewGroup);
     this.root.add(this.fallbackWalls);
@@ -79,18 +112,34 @@ export class LobbyScene {
     this.menuPanel.mesh.position.set(0, 1.44, -1.15);
     this.root.add(this.menuPanel.mesh);
 
-    // Subtle rising shimmer ring marking the Elevator Tile
-    const ringGeo = new THREE.RingGeometry(0.17, 0.22, 24);
+    // Subtle pulsing brass ring marking the Elevator Tile
+    const ringGeo = new THREE.RingGeometry(0.17, 0.215, 28);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xf4c266,
       transparent: true,
       opacity: 0.85,
       side: THREE.DoubleSide,
+      fog: false,
     });
     this.elevatorBeacon = new THREE.Mesh(ringGeo, ringMat);
-    this.elevatorBeacon.position.y = 0.03;
+    this.elevatorBeacon.position.y = 0.036;
     this.root.add(this.elevatorBeacon);
+
+    // Diegetic 3D radial charge-up disc that fills smoothly while standing on the lift in VR/Desktop
+    const chargeGeo = new THREE.RingGeometry(0.06, 0.225, 32);
+    chargeGeo.rotateX(-Math.PI / 2);
+    this.elevatorChargeMat = new THREE.MeshBasicMaterial({
+      color: 0xffe49c,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    this.elevatorChargeRing = new THREE.Mesh(chargeGeo, this.elevatorChargeMat);
+    this.elevatorChargeRing.position.y = 0.042;
+    this.elevatorChargeRing.visible = false;
+    this.root.add(this.elevatorChargeRing);
 
     // Subtle brass floor guide line leading off-tile VR players onto the Brass Elevator Tile
     const guideGeo = new THREE.BufferGeometry().setFromPoints([
@@ -101,23 +150,26 @@ export class LobbyScene {
       color: 0xf4c266,
       transparent: true,
       opacity: 0.78,
+      fog: false,
     });
     this.elevatorGuideLine = new THREE.Line(guideGeo, guideMat);
     this.elevatorGuideLine.visible = false;
     this.root.add(this.elevatorGuideLine);
-
-    // Keep reference to brass material via small decorative corner bollard template
-    void mats;
   }
 
-  /** Rebuild the physical floor preview, boundary outline, elevator tile, and menu text. */
+  /**
+   * Rebuild the physical floor preview, boundary outline, elevator tile, and menu text.
+   * Pass `preserveMenuTransform = true` when updating settings in-place so the 3D panel
+   * never jumps while the VR player is actively clicking buttons.
+   */
   rebuild(
     director: DungeonDirector,
     mats: MaterialLibrary,
     isArPassthrough: boolean,
     debug: DebugConfig,
     cb: LobbyCallbacks,
-    statusNotice = ""
+    statusNotice = "",
+    preserveMenuTransform = false
   ): void {
     this.clearGroup(this.previewGroup);
     this.clearGroup(this.fallbackWalls);
@@ -135,7 +187,6 @@ export class LobbyScene {
       const polyGeo = new THREE.BufferGeometry().setFromPoints(pts);
       this.previewGroup.add(new THREE.Line(polyGeo, this.polyLineMat));
 
-      // Subtle wireframe reference room when passthrough is unavailable (Desktop / VR)
       if (!isArPassthrough) {
         const floorPlane = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), this.fallbackFloorMat);
         floorPlane.rotation.x = -Math.PI / 2;
@@ -178,7 +229,6 @@ export class LobbyScene {
         tileMesh.position.set(pos.x, 0.005, pos.z);
         this.previewGroup.add(tileMesh);
 
-        // Crisp hairline border per tile
         const edges = new THREE.EdgesGeometry(tileGeo);
         const edgeMat = isElevator ? this.edgeElevMat : isBlocked ? this.edgeBlockedMat : this.edgeOpenMat;
         const edgeLine = new THREE.LineSegments(edges, edgeMat);
@@ -187,7 +237,7 @@ export class LobbyScene {
       }
     }
 
-    // 3. 3D Brass Elevator Platform Base + Corner Bollards on the Start Tile
+    // 3. 3D Brass Elevator Platform Base + Corner Bollards + Facing Direction Chevron on Start Tile
     const s = tf.tileSize;
     const plat = new THREE.Mesh(new THREE.BoxGeometry(s * 0.96, 0.032, s * 0.96), mats.ironGrate);
     plat.position.set(this.elevatorWorldPos.x, 0.016, this.elevatorWorldPos.z);
@@ -209,26 +259,57 @@ export class LobbyScene {
       }
     }
 
+    // Diegetic brass chevron on the lift floor pointing toward the Start Chamber's interior opening
+    const nodes = director.session.getNodes();
+    const firstNbrId = director.session.getNeighbors(director.startNodeId)[0];
+    if (firstNbrId !== undefined && nodes[firstNbrId]) {
+      const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, tf, 0);
+      const dx = nbrPos.x - this.elevatorWorldPos.x;
+      const dz = nbrPos.z - this.elevatorWorldPos.z;
+      const yaw = Math.atan2(dx, -dz);
+      const chevShape = new THREE.Shape();
+      const cw = s * 0.16;
+      const cl = s * 0.14;
+      chevShape.moveTo(0, cl);
+      chevShape.lineTo(cw, -cl * 0.4);
+      chevShape.lineTo(cw * 0.55, -cl * 0.4);
+      chevShape.lineTo(0, cl * 0.35);
+      chevShape.lineTo(-cw * 0.55, -cl * 0.4);
+      chevShape.lineTo(-cw, -cl * 0.4);
+      chevShape.closePath();
+      const chevGeo = new THREE.ShapeGeometry(chevShape);
+      chevGeo.rotateX(-Math.PI / 2);
+      const chevMesh = new THREE.Mesh(chevGeo, this.chevronMat);
+      chevMesh.position.set(
+        this.elevatorWorldPos.x + Math.sin(yaw) * (s * 0.25),
+        0.035,
+        this.elevatorWorldPos.z - Math.cos(yaw) * (s * 0.25)
+      );
+      chevMesh.rotation.y = -yaw;
+      this.previewGroup.add(chevMesh);
+    }
+
     const scale = tf.tileSize / 0.5;
-    this.elevatorBeacon.position.set(this.elevatorWorldPos.x, 0.04, this.elevatorWorldPos.z);
+    this.elevatorBeacon.position.set(this.elevatorWorldPos.x, 0.036, this.elevatorWorldPos.z);
     this.elevatorBeacon.scale.set(scale, 1, scale);
+    this.elevatorChargeRing.position.set(this.elevatorWorldPos.x, 0.042, this.elevatorWorldPos.z);
 
-    // Place the SpatialPanel cleanly facing the room center (+Z toward viewer, never backwards!)
-    const ox = tf.originOffsetX ?? 0;
-    const oz = tf.originOffsetZ ?? 0;
-    const halfRoomZ = Math.max(0.55, tf.height * s * 0.5 - 0.25);
-    const panelZ = oz - Math.min(0.95, halfRoomZ * 0.72);
-    this.menuPanel.mesh.position.set(ox, 1.42, panelZ);
-    this.menuPanel.mesh.lookAt(ox, 1.42, panelZ + 2.0);
+    if (!preserveMenuTransform) {
+      const ox = tf.originOffsetX ?? 0;
+      const oz = tf.originOffsetZ ?? 0;
+      const halfRoomZ = Math.max(0.55, tf.height * s * 0.5 - 0.25);
+      const panelZ = oz - Math.min(0.95, halfRoomZ * 0.72);
+      this.menuPanel.mesh.position.set(ox, 1.42, panelZ);
+      this.menuPanel.mesh.lookAt(ox, 1.42, panelZ + 2.0);
+    }
 
-    // 4. Refresh Unified 3D SpatialPanel Content
+    // 4. Refresh Unified 3D SpatialPanel Content via declarative layoutButtonRows
     const cm = Math.round(tf.tileSize * 100);
     const roomsStr =
       caps.supportedRoomSizes.length > 0
         ? caps.supportedRoomSizes.map((r) => `${r.width}×${r.height}`).join(", ")
         : "corridors only";
     const canDescend = caps.dominantSccSize > 0;
-
     const modeBtnLabel =
       fit.source === "xr_boundary"
         ? "XR Bounds"
@@ -236,169 +317,88 @@ export class LobbyScene {
           ? "Reset Room"
           : "Room Preset";
 
-    const buttons: PanelButtonSpec[] = [
-      // Row 1: Tile size & seed
+    const rows: PanelButtonRowSpec[] = [
       {
-        id: "tile_minus",
-        label: "Tile −5 cm",
-        x: 0.045,
-        y: 0.455,
-        w: 0.29,
-        h: 0.092,
-        disabled: tf.tileSize <= MIN_TILE_SIZE + 0.001,
-        onClick: () => cb.onAdjustTileSize(-0.05),
+        height: 1.0,
+        items: [
+          {
+            id: "tile_minus",
+            label: "Tile −5 cm",
+            disabled: tf.tileSize <= MIN_TILE_SIZE + 0.001,
+            onClick: () => cb.onAdjustTileSize(-0.05),
+          },
+          {
+            id: "tile_plus",
+            label: "Tile +5 cm",
+            disabled: tf.tileSize >= MAX_TILE_SIZE - 0.001,
+            onClick: () => cb.onAdjustTileSize(0.05),
+          },
+          { id: "new_seed", label: "New Seed", onClick: cb.onNewSeed },
+        ],
       },
       {
-        id: "tile_plus",
-        label: "Tile +5 cm",
-        x: 0.355,
-        y: 0.455,
-        w: 0.29,
-        h: 0.092,
-        disabled: tf.tileSize >= MAX_TILE_SIZE - 0.001,
-        onClick: () => cb.onAdjustTileSize(0.05),
-      },
-      {
-        id: "new_seed",
-        label: "New Seed",
-        x: 0.665,
-        y: 0.455,
-        w: 0.29,
-        h: 0.092,
-        onClick: cb.onNewSeed,
-      },
-      // Row 2: Direct Grid Width / Depth override (works in VR Passthrough & Desktop!)
-      {
-        id: "grid_w_minus",
-        label: "W −",
-        x: 0.045,
-        y: 0.565,
-        w: 0.138,
-        h: 0.092,
-        disabled: tf.width <= 3,
-        onClick: () => cb.onAdjustGridSize(-1, 0),
-      },
-      {
-        id: "grid_w_plus",
-        label: "W +",
-        x: 0.197,
-        y: 0.565,
-        w: 0.138,
-        h: 0.092,
-        disabled: tf.width >= 10,
-        onClick: () => cb.onAdjustGridSize(1, 0),
-      },
-      {
-        id: "grid_d_minus",
-        label: "D −",
-        x: 0.355,
-        y: 0.565,
-        w: 0.138,
-        h: 0.092,
-        disabled: tf.height <= 3,
-        onClick: () => cb.onAdjustGridSize(0, -1),
-      },
-      {
-        id: "grid_d_plus",
-        label: "D +",
-        x: 0.507,
-        y: 0.565,
-        w: 0.138,
-        h: 0.092,
-        disabled: tf.height >= 10,
-        onClick: () => cb.onAdjustGridSize(0, 1),
-      },
-      {
-        id: "cycle_room",
-        label: modeBtnLabel,
-        x: 0.665,
-        y: 0.565,
-        w: 0.29,
-        h: 0.092,
-        onClick: cb.onCycleRoomPreset,
+        height: 1.0,
+        items: [
+          { id: "grid_w_minus", label: "W −", weight: 0.62, disabled: tf.width <= 3, onClick: () => cb.onAdjustGridSize(-1, 0) },
+          { id: "grid_w_plus", label: "W +", weight: 0.62, disabled: tf.width >= 10, onClick: () => cb.onAdjustGridSize(1, 0) },
+          { id: "grid_d_minus", label: "D −", weight: 0.62, disabled: tf.height <= 3, onClick: () => cb.onAdjustGridSize(0, -1) },
+          { id: "grid_d_plus", label: "D +", weight: 0.62, disabled: tf.height >= 10, onClick: () => cb.onAdjustGridSize(0, 1) },
+          { id: "cycle_room", label: modeBtnLabel, weight: 1.25, onClick: cb.onCycleRoomPreset },
+        ],
       },
     ];
 
     if (debug.debugMode) {
-      buttons.push(
+      rows.push(
         {
-          id: "dbg_biome",
-          label: `Biome: ${BIOME_LABELS[debug.biomeOverride]}`,
-          x: 0.045,
-          y: 0.675,
-          w: 0.44,
-          h: 0.092,
-          onClick: cb.onCycleBiome,
+          height: 1.0,
+          items: [
+            { id: "dbg_tier", label: `Wear: ${DEPTH_TIER_LABELS[debug.tierOverride]}`, weight: 1.9, onClick: cb.onCycleTier },
+            { id: "dbg_showcase", label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, weight: 1.15, onClick: cb.onToggleShowcase },
+            { id: "debug_toggle", label: "Debug: ON", weight: 0.9, onClick: cb.onToggleDebugMode },
+          ],
         },
         {
-          id: "dbg_showcase",
-          label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`,
-          x: 0.505,
-          y: 0.675,
-          w: 0.24,
-          h: 0.092,
-          onClick: cb.onToggleShowcase,
-        },
-        {
-          id: "debug_toggle",
-          label: "Debug: ON",
-          x: 0.765,
-          y: 0.675,
-          w: 0.19,
-          h: 0.092,
-          onClick: cb.onToggleDebugMode,
-        },
-        {
-          id: "descend",
-          label: "DESCEND (Elevator)",
-          x: 0.045,
-          y: 0.79,
-          w: 0.44,
-          h: 0.145,
-          primary: true,
-          disabled: !canDescend,
-          onClick: cb.onStartDescent,
-        },
-        {
-          id: "instant_enter",
-          label: "INSTANT ENTER (Skip)",
-          x: 0.515,
-          y: 0.79,
-          w: 0.44,
-          h: 0.145,
-          primary: true,
-          disabled: !canDescend,
-          onClick: cb.onInstantEnter,
+          height: 1.45,
+          items: [
+            { id: "descend", label: "DESCEND (Elevator)", primary: true, disabled: !canDescend, onClick: cb.onStartDescent },
+            { id: "instant_enter", label: "INSTANT ENTER (Skip)", primary: true, disabled: !canDescend, onClick: cb.onInstantEnter },
+          ],
         }
       );
     } else {
-      buttons.push(
-        {
-          id: "descend",
-          label: "DESCEND INTO DUNGEON",
-          x: 0.045,
-          y: 0.70,
-          w: 0.60,
-          h: 0.16,
-          primary: true,
-          disabled: !canDescend,
-          onClick: cb.onStartDescent,
-        },
-        {
-          id: "debug_toggle",
-          label: "Debug: OFF",
-          x: 0.665,
-          y: 0.70,
-          w: 0.29,
-          h: 0.16,
-          onClick: cb.onToggleDebugMode,
-        }
-      );
+      rows.push({
+        height: 1.55,
+        items: [
+          {
+            id: "descend",
+            label: "DESCEND INTO DUNGEON",
+            weight: 2.1,
+            primary: true,
+            disabled: !canDescend,
+            onClick: cb.onStartDescent,
+          },
+          {
+            id: "debug_toggle",
+            label: "Debug: OFF",
+            weight: 1.0,
+            onClick: cb.onToggleDebugMode,
+          },
+        ],
+      });
     }
 
+    const buttons = layoutButtonRows(rows, {
+      top: 0.455,
+      bottom: debug.debugMode ? 0.945 : 0.89,
+      marginX: 0.045,
+      gapX: 0.016,
+      gapY: 0.018,
+    });
+
     this.menuPanel.setContent({
-      title: "Impossible Descent",
-      subtitle: `${fit.label}  ·  ${debug.debugMode ? "Debug Sandbox Lobby" : "Calibration Lobby (W/D ± fits room)"}`,
+      title: `Impossible Descent · ${GAME_VERSION}`,
+      subtitle: `${fit.label}  ·  ${debug.debugMode ? "Debug Sandbox Lobby" : "Early Prototype · W/D ± fits room"}`,
       lines: [
         `Grid Fit:  ${tf.width} × ${tf.height} tiles @ ${cm} cm  (${caps.walkableTiles} walkable)`,
         `Capacity:  SCC ${caps.dominantSccSize} states  ·  λ = ${caps.parryLambda.toFixed(3)} · ${caps.canUnwind ? "Cable-safe" : "Unbounded"}`,
@@ -430,8 +430,16 @@ export class LobbyScene {
     this.menuPanel.mesh.lookAt(headPos.x, panelY, headPos.z);
   }
 
-  /** Animate elevator ring, update optional VR floor guide line, and report if on Elevator Tile. */
-  update(dt: number, headPos: THREE.Vector3, showFloorGuide = false): { onElevatorTile: boolean } {
+  /**
+   * Animate elevator ring, update radial charge-up disc (`chargeProgress` in 0..1) and
+   * optional VR floor guide line, and report whether the player is on the Elevator Tile.
+   */
+  update(
+    dt: number,
+    headPos: THREE.Vector3,
+    showFloorGuide = false,
+    chargeProgress = 0
+  ): { onElevatorTile: boolean } {
     this.pulseTime += dt;
     const pulse = 1.0 + 0.06 * Math.sin(this.pulseTime * 3.8);
     const base = this.tileSize / 0.5;
@@ -439,6 +447,15 @@ export class LobbyScene {
     const dx = Math.abs(headPos.x - this.elevatorWorldPos.x);
     const dz = Math.abs(headPos.z - this.elevatorWorldPos.z);
     const onElevatorTile = dx < this.tileSize * 0.42 && dz < this.tileSize * 0.42;
+
+    // Diegetic 3D radial charge-up ring when standing on the Brass Elevator Tile
+    const clampedCharge = Math.max(0, Math.min(1, chargeProgress));
+    this.elevatorChargeRing.visible = onElevatorTile && clampedCharge > 0.02;
+    if (this.elevatorChargeRing.visible) {
+      const sScale = base * (0.25 + 0.85 * clampedCharge);
+      this.elevatorChargeRing.scale.set(sScale, 1, sScale);
+      this.elevatorChargeMat.opacity = 0.25 + 0.65 * clampedCharge;
+    }
 
     const guideVisible = showFloorGuide && !onElevatorTile;
     this.elevatorGuideLine.visible = guideVisible;

@@ -1,42 +1,40 @@
-import type { BiomeId } from "../world/nodeMetadata.js";
+import type { DepthTier } from "../world/nodeMetadata.js";
 
-export type BiomeOverride = "auto" | BiomeId;
+export type DepthTierOverride = "auto" | DepthTier;
 
-export const BIOME_CYCLE: readonly BiomeOverride[] = [
+export const DEPTH_TIER_CYCLE: readonly DepthTierOverride[] = [
   "auto",
-  "hewn_crypt",
-  "timber_catacombs",
-  "mossy_cistern",
-  "ancient_sanctum",
+  "upper",
+  "damp",
+  "deep",
 ];
 
-export const BIOME_LABELS: Readonly<Record<BiomeOverride, string>> = {
+export const DEPTH_TIER_LABELS: Readonly<Record<DepthTierOverride, string>> = {
   auto: "Auto (Depth)",
-  hewn_crypt: "Hewn Crypt",
-  timber_catacombs: "Timber Catacombs",
-  mossy_cistern: "Mossy Cistern",
-  ancient_sanctum: "Ancient Sanctum",
+  upper: "Upper Crypt",
+  damp: "Damp Lower",
+  deep: "Deep Ancient",
 };
 
 export interface DebugConfig {
   debugMode: boolean;
   skipElevator: boolean;
-  biomeOverride: BiomeOverride;
+  tierOverride: DepthTierOverride;
   showcaseKits: boolean;
   inspectorLight: boolean;
 }
 
-const STORAGE_KEY = "impossible_descent_debug_v1";
+const STORAGE_KEY = "impossible_descent_debug_v2";
 
 /**
  * Load initial DebugConfig from localStorage + URL query params:
- *   ?debug=1&skip=1&biome=mossy_cistern&showcase=1&light=1
+ *   ?debug=1&skip=1&tier=damp&showcase=1&light=1
  */
 export function loadDebugConfig(search = typeof window !== "undefined" ? window.location.search : ""): DebugConfig {
   const cfg: DebugConfig = {
     debugMode: false,
     skipElevator: false,
-    biomeOverride: "auto",
+    tierOverride: "auto",
     showcaseKits: false,
     inspectorLight: false,
   };
@@ -48,8 +46,8 @@ export function loadDebugConfig(search = typeof window !== "undefined" ? window.
         const parsed = JSON.parse(raw) as Partial<DebugConfig>;
         if (typeof parsed.debugMode === "boolean") cfg.debugMode = parsed.debugMode;
         if (typeof parsed.skipElevator === "boolean") cfg.skipElevator = parsed.skipElevator;
-        if (parsed.biomeOverride && BIOME_CYCLE.includes(parsed.biomeOverride)) {
-          cfg.biomeOverride = parsed.biomeOverride;
+        if (parsed.tierOverride && DEPTH_TIER_CYCLE.includes(parsed.tierOverride)) {
+          cfg.tierOverride = parsed.tierOverride;
         }
         if (typeof parsed.showcaseKits === "boolean") cfg.showcaseKits = parsed.showcaseKits;
         if (typeof parsed.inspectorLight === "boolean") cfg.inspectorLight = parsed.inspectorLight;
@@ -67,10 +65,10 @@ export function loadDebugConfig(search = typeof window !== "undefined" ? window.
       cfg.debugMode = true;
       cfg.skipElevator = true;
     }
-    const b = params.get("biome") as BiomeOverride | null;
-    if (b && BIOME_CYCLE.includes(b)) {
+    const t = params.get("tier") as DepthTierOverride | null;
+    if (t && DEPTH_TIER_CYCLE.includes(t)) {
       cfg.debugMode = true;
-      cfg.biomeOverride = b;
+      cfg.tierOverride = t;
     }
     if (params.get("showcase") === "1") {
       cfg.debugMode = true;
@@ -95,7 +93,7 @@ export function saveDebugConfig(cfg: DebugConfig): void {
   }
 }
 
-export function nextBiomeOverride(current: BiomeOverride): BiomeOverride {
-  const idx = BIOME_CYCLE.indexOf(current);
-  return BIOME_CYCLE[(idx + 1) % BIOME_CYCLE.length]!;
+export function nextDepthTierOverride(current: DepthTierOverride): DepthTierOverride {
+  const idx = DEPTH_TIER_CYCLE.indexOf(current);
+  return DEPTH_TIER_CYCLE[(idx + 1) % DEPTH_TIER_CYCLE.length]!;
 }

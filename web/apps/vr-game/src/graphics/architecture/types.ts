@@ -1,5 +1,5 @@
 import type { Tile } from "@vision-spaces/engine";
-import type { BiomeId, Cardinal } from "../../world/nodeMetadata.js";
+import type { Cardinal, DepthTier } from "../../world/nodeMetadata.js";
 
 /**
  * Axis-aligned keep-out / cutout rectangle in local wall-face coordinates:
@@ -56,7 +56,7 @@ export type MasonryReliefStyle =
 export interface WallFaceDescriptor {
   readonly tileSize: number;
   readonly wallHeight: number;
-  readonly biome: BiomeId;
+  readonly depthTier: DepthTier;
   readonly cardinal: Cardinal;
   readonly virtualCoord: Tile;
   readonly nodeId: number;

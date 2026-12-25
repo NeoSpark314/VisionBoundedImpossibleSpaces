@@ -2,7 +2,7 @@
 
 A mathematical formalization, pure Lean 4 verification, and interactive WebXR implementation of **vision-bounded impossible spaces** — finite 2D tile grids that dynamically reconfigure outside a walker's bounded field of view ($r = 1$, a $3\times 3$ lantern box) to realize arbitrarily long corridors, branching trees, and rigid multi-tile rooms inside small physical VR play areas.
 
-**[Project Page & PDFs](https://neospark314.github.io/VisionBoundedImpossibleSpaces/)** · **[Play Impossible Descent (VR / Desktop)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)** · **[2D Space Explorer](https://neospark314.github.io/VisionBoundedImpossibleSpaces/#explorer)**
+**[Project Page & PDFs](https://neospark314.github.io/VisionBoundedImpossibleSpaces/)** · **[Play Impossible Descent v0.1 (VR / Desktop)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)** · **[2D Space Explorer](https://neospark314.github.io/VisionBoundedImpossibleSpaces/#explorer)**
 
 ## What's Included
 
@@ -13,7 +13,7 @@ A mathematical formalization, pure Lean 4 verification, and interactive WebXR im
   - *Part I Companion Study Material:* [1-Page Cheat Sheet](https://neospark314.github.io/VisionBoundedImpossibleSpaces/papers/01_cheatsheet.pdf), [Workbook](https://neospark314.github.io/VisionBoundedImpossibleSpaces/papers/01_exercises.pdf), and [Hints & Solutions](https://neospark314.github.io/VisionBoundedImpossibleSpaces/papers/01_exercise_hints.pdf).
 - **Lean 4 Verification** — Core structural theorems formalized across 6 pure Lean 4 modules (`lean/VisionSpaces/`) with zero `sorry`s and automated LaTeX `\leanref` checking.
 - **2D Space Explorer** — Interactive browser visualizer for stepping through presets or custom play areas and inspecting out-of-view wall flips, virtual maps, and winding telemetry.
-- **Impossible Descent** — Playable WebXR VR & desktop 3D dungeon built on the same conformance-tested TypeScript engine (`@vision-spaces/engine`).
+- **Impossible Descent (v0.1 Early Prototype)** — Playable WebXR VR & desktop 3D dungeon built on the same conformance-tested TypeScript engine (`@vision-spaces/engine`).
 
 ## Repository Overview
 

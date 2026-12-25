@@ -5,7 +5,7 @@ import { AssetRegistry } from "../graphics/assetRegistry.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
-import type { BiomeId, Cardinal, CornerStyle, NodeDecoration } from "../world/nodeMetadata.js";
+import type { Cardinal, CornerStyle, DepthTier, NodeDecoration } from "../world/nodeMetadata.js";
 
 type LightMode = "lantern" | "fog" | "studio" | "normal";
 type PanelFilter = "all" | "0" | "1" | "2" | "3";
@@ -30,26 +30,16 @@ interface StudioPanel {
   triangles: number;
 }
 
-const BIOMES: readonly BiomeId[] = [
-  "hewn_crypt",
-  "timber_catacombs",
-  "mossy_cistern",
-  "ancient_sanctum",
-];
+const DEPTH_TIERS: readonly DepthTier[] = ["upper", "damp", "deep"];
 
-const BIOME_NAMES: Readonly<Record<BiomeId, string>> = {
-  hewn_crypt: "Hewn Crypt",
-  timber_catacombs: "Timber Catacombs",
-  mossy_cistern: "Mossy Cistern",
-  ancient_sanctum: "Ancient Sanctum",
+const DEPTH_TIER_NAMES: Readonly<Record<DepthTier, string>> = {
+  upper: "Upper Crypt",
+  damp: "Damp Lower",
+  deep: "Deep Ancient",
 };
 
-function cornerStyleForBiome(biome: BiomeId): CornerStyle {
-  return biome === "timber_catacombs"
-    ? "timber_post"
-    : biome === "mossy_cistern"
-      ? "iron_rib"
-      : "stone_quoin";
+function cornerStyleForTier(_tier: DepthTier): CornerStyle {
+  return "stone_quoin";
 }
 
 function makeCell(
@@ -72,20 +62,15 @@ function makeCell(
 }
 
 function makeDeco(
-  biome: BiomeId,
+  depthTier: DepthTier,
   partial: Partial<Omit<NodeDecoration, "wallKits">> & {
     wallKits?: Partial<Record<Cardinal, NodeDecoration["wallKits"][Cardinal]>>;
   }
 ): NodeDecoration {
-  const defaultKit =
-    biome === "timber_catacombs"
-      ? "timber_braced"
-      : biome === "mossy_cistern"
-        ? "irregular_stones"
-        : "brick_plain";
+  const defaultKit = depthTier === "damp" ? "irregular_stones" : "brick_plain";
   return {
-    biome,
-    cornerStyle: partial.cornerStyle ?? cornerStyleForBiome(biome),
+    depthTier,
+    cornerStyle: partial.cornerStyle ?? cornerStyleForTier(depthTier),
     wallKits: {
       N: partial.wallKits?.N ?? defaultKit,
       E: partial.wallKits?.E ?? defaultKit,
@@ -111,20 +96,20 @@ function injectStyles(): void {
     canvas { display: block; }
     #studio-toolbar {
       position: fixed; top: 0; left: 0; right: 0; height: 42px;
-      display: flex; align-items: center; gap: 7px; padding: 0 10px;
+      display: flex; align-items: center; gap: 5px; padding: 0 8px;
       background: rgba(16, 18, 23, 0.94); border-bottom: 1px solid rgba(184, 150, 90, 0.45);
-      z-index: 20; font-size: 11.5px; flex-wrap: nowrap; overflow-x: auto;
+      z-index: 20; font-size: 11px; flex-wrap: nowrap; overflow-x: auto;
     }
     #studio-toolbar .brand {
       font-family: Georgia, serif; font-weight: 600; color: #f0d399;
-      margin-right: 4px; white-space: nowrap; font-size: 12.5px;
+      margin-right: 3px; white-space: nowrap; font-size: 12px;
     }
     #studio-toolbar label {
-      display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: #cbc2b2;
+      display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: #cbc2b2;
     }
     #studio-toolbar select, #studio-toolbar button {
       background: #1e222a; color: #f2ece1; border: 1px solid rgba(184, 150, 90, 0.55);
-      padding: 3px 7px; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+      padding: 2px 6px; font-size: 11px; cursor: pointer; white-space: nowrap;
     }
     #studio-toolbar button.active {
       background: #c29345; color: #12100c; border-color: #f0d399; font-weight: 600;
@@ -206,7 +191,7 @@ function createPanel(
 
 function buildDioramaTiles(
   panelIdx: number,
-  biome: BiomeId,
+  depthTier: DepthTier,
   tileSize: number,
   mats: MaterialLibrary,
   assets: AssetRegistry
@@ -224,17 +209,17 @@ function buildDioramaTiles(
   };
 
   if (panelIdx === 0) {
-    // 1. Straight Corridor Seam Test & Wall Kit Strip (3x1 tiles, South + Ceiling cutaway)
-    const tf: GridTransform = { width: 3, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    // 1. Four Reference Wall Archetypes Side-by-Side (4x1 straight corridor on 3D flagstone floors)
+    const tf: GridTransform = { width: 4, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
     addTile(
       {
         cell: makeCell(0, 0, 10, "corridor", { N: true, S: true, W: true, E: false }),
         virtualCoord: [0, 0],
         backboneIndex: 10,
         doorwayArches: [],
-        cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "brick_plain", W: "brick_cracked" },
+        cutaway: { hideCeiling: true, hideWalls: ["S", "W"] },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "sconce_wall" },
           floorKit: "flagstone",
         }),
       },
@@ -247,40 +232,8 @@ function buildDioramaTiles(
         backboneIndex: 11,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "irregular_stones" },
-          floorKit: "iron_grate",
-        }),
-      },
-      tf
-    );
-    addTile(
-      {
-        cell: makeCell(2, 0, 12, "corridor", { N: true, S: true, W: false, E: true }),
-        virtualCoord: [2, 0],
-        backboneIndex: 15,
-        doorwayArches: [],
-        cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "timber_braced", E: "roman_plaque" },
-          romanLabel: "XV",
-          floorKit: "cobble",
-        }),
-      },
-      tf
-    );
-  } else if (panelIdx === 1) {
-    // 2. 90-Degree Corner Bend + Perpendicular Concave Niches + Dead-End Spur
-    const tf: GridTransform = { width: 2, height: 2, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
-    addTile(
-      {
-        cell: makeCell(0, 1, 20, "corridor", { N: true, W: true, S: false, E: false }),
-        virtualCoord: [0, 1],
-        backboneIndex: 20,
-        doorwayArches: ["E"],
-        cutaway: { hideCeiling: true },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "concave_niche", W: "concave_niche" },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "concave_niche" },
           floorKit: "flagstone",
         }),
       },
@@ -288,28 +241,75 @@ function buildDioramaTiles(
     );
     addTile(
       {
-        cell: makeCell(1, 1, 21, "spur", { N: true, E: true, S: true, W: false }),
-        virtualCoord: [1, 1],
-        backboneIndex: null,
-        doorwayArches: ["W"],
+        cell: makeCell(2, 0, 12, "corridor", { N: true, S: true, W: false, E: false }),
+        virtualCoord: [2, 0],
+        backboneIndex: 12,
+        doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "brick_cracked", E: "irregular_stones" },
-          floorKit: "cobble",
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "buttress_wall" },
+          floorKit: "flagstone",
         }),
       },
       tf
     );
     addTile(
       {
-        cell: makeCell(0, 0, 19, "corridor", { N: false, W: true, E: true, S: true }),
+        cell: makeCell(3, 0, 13, "corridor", { N: true, S: true, W: false, E: true }),
+        virtualCoord: [3, 0],
+        backboneIndex: 13,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "drainage_vent" },
+          floorKit: "flagstone",
+        }),
+      },
+      tf
+    );
+  } else if (panelIdx === 1) {
+    // 2. Protruding OUTER (Convex) 90-Degree Corner!
+    // L-corridor (0,0) -> (0,1) -> (1,1) wrapping around solid corner tile W=(1,0).
+    // Camera looks from NW (-X, -Z) straight at the protruding convex corner edge (0, y, 0)
+    // where A=(0,0)'s East wall meets C=(1,1)'s South wall!
+    const tf: GridTransform = { width: 2, height: 2, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    addTile(
+      {
+        cell: makeCell(0, 0, 19, "corridor", { N: false, E: true, S: true, W: true }),
         virtualCoord: [0, 0],
         backboneIndex: 19,
         doorwayArches: [],
-        cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { W: "timber_braced" },
-          floorKit: "iron_grate",
+        cutaway: { hideCeiling: true, hideWalls: ["S", "W"] },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { E: "concave_niche" },
+          floorKit: "flagstone",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(0, 1, 20, "corridor", { N: true, W: true, S: false, E: false }),
+        virtualCoord: [0, 1],
+        backboneIndex: 20,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["N", "W"] },
+        forcedDecoration: makeDeco(depthTier, {
+          floorKit: "flagstone",
+        }),
+      },
+      tf
+    );
+    addTile(
+      {
+        cell: makeCell(1, 1, 21, "corridor", { N: true, E: true, S: true, W: false }),
+        virtualCoord: [1, 1],
+        backboneIndex: 21,
+        doorwayArches: [],
+        cutaway: { hideCeiling: true, hideWalls: ["N", "E"] },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { S: "buttress_wall" },
+          floorKit: "cobble",
         }),
       },
       tf
@@ -324,7 +324,7 @@ function buildDioramaTiles(
         backboneIndex: 30,
         doorwayArches: ["N"],
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           wallKits: { W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "timber_rafters",
@@ -339,7 +339,7 @@ function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: ["S"],
         cutaway: { hideCeiling: true },
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           wallKits: { W: "brick_cracked" },
           floorKit: "flagstone",
           ceilingKit: "room_vault",
@@ -354,7 +354,7 @@ function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           floorKit: "flagstone",
           ceilingKit: "room_vault",
         }),
@@ -368,7 +368,7 @@ function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: false },
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           wallKits: { N: "concave_niche", W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "room_vault",
@@ -384,7 +384,7 @@ function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: false, hideWalls: ["E"] },
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           wallKits: { N: "roman_plaque" },
           romanLabel: "XXV",
           floorKit: "flagstone",
@@ -402,10 +402,10 @@ function buildDioramaTiles(
         virtualCoord: [0, 0],
         backboneIndex: 40,
         doorwayArches: [],
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "brick_plain", S: "brick_cracked", W: "brick_plain" },
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "sconce_wall", S: "buttress_wall", W: "brick_plain" },
           floorKit: "flagstone",
-          ceilingKit: biome === "timber_catacombs" ? "timber_rafters" : "slab",
+          ceilingKit: "slab",
         }),
       },
       tf
@@ -416,13 +416,13 @@ function buildDioramaTiles(
         virtualCoord: [1, 0],
         backboneIndex: 41,
         doorwayArches: [],
-        forcedDecoration: makeDeco(biome, {
+        forcedDecoration: makeDeco(depthTier, {
           wallKits: {
-            N: biome === "mossy_cistern" ? "irregular_stones" : biome === "timber_catacombs" ? "timber_braced" : "brick_cracked",
-            S: "concave_niche",
+            N: depthTier === "damp" ? "irregular_stones" : "buttress_wall",
+            S: "drainage_vent",
           },
-          floorKit: "iron_grate",
-          ceilingKit: biome === "timber_catacombs" ? "timber_rafters" : "shaft",
+          floorKit: "flagstone",
+          ceilingKit: "shaft",
         }),
       },
       tf
@@ -433,9 +433,9 @@ function buildDioramaTiles(
         virtualCoord: [2, 0],
         backboneIndex: 42,
         doorwayArches: [],
-        forcedDecoration: makeDeco(biome, {
-          wallKits: { N: "concave_niche", E: "irregular_stones", S: "brick_plain" },
-          floorKit: "cobble",
+        forcedDecoration: makeDeco(depthTier, {
+          wallKits: { N: "concave_niche", E: "drainage_vent", S: "brick_plain" },
+          floorKit: "flagstone",
           ceilingKit: "slab",
         }),
       },
@@ -461,9 +461,9 @@ function bootstrapStudio(): void {
   injectStyles();
 
   const params = new URLSearchParams(window.location.search);
-  let biome: BiomeId = BIOMES.includes(params.get("biome") as BiomeId)
-    ? (params.get("biome") as BiomeId)
-    : "hewn_crypt";
+  let depthTier: DepthTier = DEPTH_TIERS.includes(params.get("tier") as DepthTier)
+    ? (params.get("tier") as DepthTier)
+    : "upper";
   let lightMode: LightMode = (["lantern", "fog", "studio", "normal"] as const).includes(
     params.get("light") as LightMode
   )
@@ -516,28 +516,28 @@ function bootstrapStudio(): void {
   const panels: StudioPanel[] = [
     createPanel(
       0,
-      "1. Straight Corridor Seams & Wall Kits",
-      "Ortho cutaway · Bricks · Irregular Stones · Timber · Plaque · Grate",
+      "1. Four Stone Wall Archetypes & 3D Flagstones",
+      "Ortho cutaway · Sconce · Arched Alcove · Reinforced Buttress · Drainage & Vent",
       true,
-      new THREE.Vector3(0.45, 2.05, 2.65),
-      new THREE.Vector3(0.0, 0.95, -0.05),
-      new THREE.Vector3(-0.08, 1.15, 0.04),
-      1.38
+      new THREE.Vector3(0.0, 1.95, 3.0),
+      new THREE.Vector3(0.0, 1.02, -0.05),
+      new THREE.Vector3(-0.08, 1.25, 0.22),
+      1.55
     ),
     createPanel(
       1,
-      "2. 90° Bend, Perpendicular Niches & Spur",
-      "Ortho cutaway · Corner pilasters · 0.46 recess envelope · Spur arch",
+      "2. Outer (Convex) 90° Corner & Floor Wrap",
+      "Ortho cutaway · Protruding outer corner seam · Dual walls · Z-Fight Jitter test",
       true,
-      new THREE.Vector3(2.25, 2.1, 2.45),
-      new THREE.Vector3(-0.02, 0.98, -0.05),
-      new THREE.Vector3(-0.18, 1.18, -0.18),
+      new THREE.Vector3(-2.15, 1.95, -2.15),
+      new THREE.Vector3(0.05, 0.96, 0.05),
+      new THREE.Vector3(-0.28, 1.22, -0.28),
       1.42
     ),
     createPanel(
       2,
-      "3. Corridor → Vaulted 2×2 Room & Arch",
-      "Ortho cutaway · +30cm vault step · Arch lintel/corbels · Open room corners",
+      "3. Corridor → Vaulted 2×2 Room & Inner Corner",
+      "Ortho cutaway · Concave corner quoins · Arched alcove · Roman plaque · 3D floor",
       true,
       new THREE.Vector3(2.55, 2.25, 2.65),
       new THREE.Vector3(0.0, 1.12, -0.2),
@@ -547,10 +547,10 @@ function bootstrapStudio(): void {
     createPanel(
       3,
       "4. First-Person Grazing Lantern (25 cm)",
-      "Real eye-level perspective · Exposes normal maps, seams & mortar relief",
+      "Real eye-level perspective · Irregular 3D bricks · Arched alcove · 3D flagstones",
       false,
-      new THREE.Vector3(-0.42, 1.48, 0.09),
-      new THREE.Vector3(0.32, 1.18, -0.22),
+      new THREE.Vector3(-0.42, 1.44, 0.09),
+      new THREE.Vector3(0.32, 1.12, -0.22),
       new THREE.Vector3(-0.14, 1.2, -0.06)
     ),
   ];
@@ -591,33 +591,33 @@ function bootstrapStudio(): void {
   const labelsLayer = document.querySelector<HTMLElement>("#studio-labels")!;
 
   toolbar.innerHTML = `
-    <span class="brand">Tile Preview Studio</span>
-    <label>Biome
-      <select id="sel-biome">
-        ${BIOMES.map((b) => `<option value="${b}" ${b === biome ? "selected" : ""}>${BIOME_NAMES[b]}</option>`).join("")}
+    <span class="brand">Tile Studio</span>
+    <label>Wear
+      <select id="sel-tier">
+        ${DEPTH_TIERS.map((t) => `<option value="${t}" ${t === depthTier ? "selected" : ""}>${DEPTH_TIER_NAMES[t]}</option>`).join("")}
       </select>
     </label>
-    <label>Lighting
+    <label>Light
       <select id="sel-light">
-        <option value="lantern" ${lightMode === "lantern" ? "selected" : ""}>Grazing Lantern</option>
-        <option value="fog" ${lightMode === "fog" ? "selected" : ""}>Lantern + r=1 Fog</option>
-        <option value="studio" ${lightMode === "studio" ? "selected" : ""}>Studio Neutral</option>
-        <option value="normal" ${lightMode === "normal" ? "selected" : ""}>Normal-Map Inspect</option>
+        <option value="lantern" ${lightMode === "lantern" ? "selected" : ""}>Lantern</option>
+        <option value="fog" ${lightMode === "fog" ? "selected" : ""}>Lantern + Fog</option>
+        <option value="studio" ${lightMode === "studio" ? "selected" : ""}>Studio</option>
+        <option value="normal" ${lightMode === "normal" ? "selected" : ""}>Normals</option>
       </select>
     </label>
     <label>Tile
       <select id="sel-tile">
-        ${[0.45, 0.5, 0.65, 0.8].map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)} cm</option>`).join("")}
+        ${[0.45, 0.5, 0.65, 0.8].map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)}cm</option>`).join("")}
       </select>
     </label>
-    <button id="btn-wire" class="${wireframe ? "active" : ""}">Wireframe</button>
-    <button id="btn-jitter" class="${jitter ? "active" : ""}" title="Micro-jitter camera to expose coplanar z-fighting">Z-Fight Jitter</button>
-    <button id="btn-sweep" class="${sweepLight ? "active" : ""}">Sweep Lantern</button>
-    <button id="btn-reset-cam">Reset View</button>
-    <button id="btn-export">Export PNG</button>
+    <button id="btn-wire" class="${wireframe ? "active" : ""}">Wire</button>
+    <button id="btn-jitter" class="${jitter ? "active" : ""}" title="Micro-jitter camera to expose coplanar z-fighting">Jitter</button>
+    <button id="btn-sweep" class="${sweepLight ? "active" : ""}">Sweep</button>
+    <button id="btn-reset-cam">Reset</button>
+    <button id="btn-export">PNG</button>
     <span class="spacer"></span>
-    <span style="color:#9db89a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;white-space:nowrap;">${warmupInfo.backend.toUpperCase()} ${warmupInfo.resolution}² · ${warmupInfo.totalBakeMs.toFixed(1)} ms</span>
-    <a href="./">← Back to Game</a>
+    <span style="color:#9db89a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;white-space:nowrap;">${warmupInfo.backend.toUpperCase()} ${warmupInfo.resolution}² · ${warmupInfo.totalBakeMs.toFixed(0)}ms</span>
+    <a href="./">← Game</a>
   `;
 
   function applyMaterialDiagnosticOverrides(root: THREE.Group): void {
@@ -672,7 +672,7 @@ function bootstrapStudio(): void {
   function rebuildAllPanels(): void {
     for (const p of panels) {
       disposeGroup(p.worldRoot);
-      const built = buildDioramaTiles(p.id, biome, tileSize, mats, assets);
+      const built = buildDioramaTiles(p.id, depthTier, tileSize, mats, assets);
       p.worldRoot.add(built.group);
       p.drawCalls = built.drawCalls;
       p.triangles = built.triangles;
@@ -704,7 +704,7 @@ function bootstrapStudio(): void {
       badge.style.left = `${col * pw + 8}px`;
       badge.style.top = `${row * ph + 8}px`;
       badge.style.maxWidth = `${Math.max(120, Math.floor(pw - 16))}px`;
-      badge.innerHTML = `<strong>${p.title} · ${BIOME_NAMES[biome]}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris</span>`;
+      badge.innerHTML = `<strong>${p.title} · ${DEPTH_TIER_NAMES[depthTier]}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris</span>`;
       badge.addEventListener("click", () => {
         panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
         renderBadges();
@@ -713,8 +713,8 @@ function bootstrapStudio(): void {
     });
   }
 
-  toolbar.querySelector("#sel-biome")?.addEventListener("change", (e) => {
-    biome = (e.target as HTMLSelectElement).value as BiomeId;
+  toolbar.querySelector("#sel-tier")?.addEventListener("change", (e) => {
+    depthTier = (e.target as HTMLSelectElement).value as DepthTier;
     rebuildAllPanels();
   });
   toolbar.querySelector("#sel-light")?.addEventListener("change", (e) => {
@@ -747,7 +747,7 @@ function bootstrapStudio(): void {
   });
   toolbar.querySelector("#btn-export")?.addEventListener("click", () => {
     const a = document.createElement("a");
-    a.download = `tile_studio_${biome}_${lightMode}.png`;
+    a.download = `tile_studio_${depthTier}_${lightMode}.png`;
     a.href = renderer.domElement.toDataURL("image/png");
     a.click();
   });

@@ -10,7 +10,7 @@ import {
   type NodeDecoration,
 } from "../world/nodeMetadata.js";
 import { GeometryBatcher, type BatchBuildStats } from "./architecture/geometryBatcher.js";
-import { emitCornerQuoinColumn } from "./architecture/masonryRelief.js";
+import { emitCornerQuoinColumn, emitFlagstoneFloor } from "./architecture/masonryRelief.js";
 import type { AssetRegistry } from "./assetRegistry.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
 import { CORNER_POST_SIZE, emitWallKit, WALL_THICKNESS } from "./wallKits.js";
@@ -88,19 +88,19 @@ export function buildTileAssembly(
 
   const batcher = new GeometryBatcher();
 
-  // --- 1. Floor Kit (pure FrontSide surface plane -> zero side-face overlap with walls/neighbors!) ---
+  // --- 1. Floor Kit (real 3D beveled stone flagstones + mortar bed, batched with zero extra draw calls!) ---
   const phaseX = virtualCoord[0] * s;
   const phaseZ = virtualCoord[1] * s;
   if (deco.floorKit === "iron_grate") {
     emitIronGrateFloor(batcher, s, mats);
   } else {
-    const floorMat =
+    const floorVariant: "flagstone" | "cobble" | "room" =
       cell.kind === "room"
-        ? mats.floorRoom
+        ? "room"
         : deco.floorKit === "cobble"
-          ? mats.floorCobble
-          : mats.floorFlagstone;
-    batcher.addHorizontalRect(floorMat, -halfS, halfS, -halfS, halfS, 0, true, phaseX + halfS, phaseZ + halfS, 1.0);
+          ? "cobble"
+          : "flagstone";
+    emitFlagstoneFloor(batcher, mats, s, virtualCoord, deco.depthTier, floorVariant, worldSeed);
   }
 
   // Flat walkable Rapier floor collider at y = 0
@@ -174,7 +174,7 @@ export function buildTileAssembly(
           {
             tileSize: s,
             wallHeight: h,
-            biome: deco.biome,
+            depthTier: deco.depthTier,
             cardinal: f.dir,
             virtualCoord,
             nodeId: cell.virtualNodeId!,
@@ -277,8 +277,7 @@ function emitCornerPilasters(
     if (style === "stone_quoin") {
       emitCornerQuoinColumn(batcher, mats.trimStone, cx, cz, size, h, seed + c.idx * 13);
     } else {
-      const mat = style === "timber_post" ? mats.timberWood : mats.ironGrate;
-      batcher.addBox(mat, {
+      batcher.addBox(mats.timberWood, {
         cx,
         cy: h * 0.5,
         cz,
@@ -286,7 +285,7 @@ function emitCornerPilasters(
         sy: h,
         sz: size,
         metersPerRepeat: 0.8,
-        alignVToLongest: style === "timber_post",
+        alignVToLongest: true,
         aoFront: 0.96,
         aoSide: 0.9,
         aoBack: 0.72,

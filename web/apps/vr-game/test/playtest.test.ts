@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { checkFloorPlan, d1, tileKey } from "@vision-spaces/engine";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
-import { loadDebugConfig, nextBiomeOverride } from "../src/core/debugConfig.js";
+import { loadDebugConfig, nextDepthTierOverride } from "../src/core/debugConfig.js";
 import {
   DESKTOP_ROOM_PRESETS,
   fitPlayAreaFromPolygon,
@@ -19,7 +19,12 @@ import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
-import { computeNodeDecoration, selectBiome, toRomanNumeral } from "../src/world/nodeMetadata.js";
+import {
+  computeNodeDecoration,
+  selectDepthTier,
+  SHOWCASE_WALL_SEQUENCE,
+  toRomanNumeral,
+} from "../src/world/nodeMetadata.js";
 import {
   HEAD_FADE_FULL,
   HEAD_FADE_START,
@@ -44,14 +49,9 @@ function createMockMaterials(): MaterialLibrary {
   const mat = new THREE.MeshStandardMaterial();
   return {
     wallDamp: mat,
-    stoneBlockCrypt: mat,
-    stoneBlockDamp: mat,
-    stoneBlockSanctum: mat,
+    stoneBlock: mat,
     stoneMortarBed: mat,
     timberWood: mat,
-    floorFlagstone: mat,
-    floorCobble: mat,
-    floorRoom: mat,
     ceilingStone: mat,
     pitDarkStone: mat,
     ironGrate: mat,
@@ -428,11 +428,10 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       ).toBeLessThanOrEqual(0.07 + 1e-9);
     }
 
-    // Verify clean depth-based biome progression (far from +-3 transition windows)
-    expect(selectBiome(42, 2, 2, "corridor")).toBe("hewn_crypt");
-    expect(selectBiome(42, 25, 25, "corridor")).toBe("timber_catacombs");
-    expect(selectBiome(42, 48, 48, "corridor")).toBe("mossy_cistern");
-    expect(selectBiome(42, 75, 75, "corridor")).toBe("ancient_sanctum");
+    // Verify clean depth-based stone wear progression (far from +-3 transition windows)
+    expect(selectDepthTier(42, 2, 2)).toBe("upper");
+    expect(selectDepthTier(42, 32, 32)).toBe("damp");
+    expect(selectDepthTier(42, 65, 65)).toBe("deep");
 
     // Rigid rooms always receive vaulted ceilings
     const roomDeco = computeNodeDecoration(42, 10, "room", null, {
@@ -444,30 +443,30 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(roomDeco.ceilingKit).toBe("room_vault");
   });
 
-  it("supports DebugConfig URL params, biome override, kit showcase cycling, and jump helpers", () => {
-    const cfg = loadDebugConfig("?debug=1&skip=1&biome=mossy_cistern&showcase=1&light=1");
+  it("supports DebugConfig URL params, depth tier override, kit showcase cycling, and jump helpers", () => {
+    const cfg = loadDebugConfig("?debug=1&skip=1&tier=damp&showcase=1&light=1");
     expect(cfg.debugMode).toBe(true);
     expect(cfg.skipElevator).toBe(true);
-    expect(cfg.biomeOverride).toBe("mossy_cistern");
+    expect(cfg.tierOverride).toBe("damp");
     expect(cfg.showcaseKits).toBe(true);
     expect(cfg.inspectorLight).toBe(true);
-    expect(nextBiomeOverride("mossy_cistern")).toBe("ancient_sanctum");
+    expect(nextDepthTierOverride("damp")).toBe("deep");
 
-    // Showcase mode visits all 6 wall kits across 6 consecutive corridor steps
+    // Showcase mode visits every registered wall kit across consecutive corridor steps
     const seenKits = new Set<string>();
-    for (let step = 0; step < 6; step++) {
+    for (let step = 0; step < SHOWCASE_WALL_SEQUENCE.length; step++) {
       const deco = computeNodeDecoration(
         42,
         step,
         "corridor",
         step,
         { N: true, E: false, S: true, W: false },
-        { biomeOverride: "mossy_cistern", showcaseKits: true }
+        { tierOverride: "damp", showcaseKits: true }
       );
-      expect(deco.biome).toBe("mossy_cistern");
+      expect(deco.depthTier).toBe("damp");
       seenKits.add(deco.wallKits.N);
     }
-    expect(seenKits.size).toBe(6);
+    expect(seenKits.size).toBe(SHOWCASE_WALL_SEQUENCE.length);
 
     // Jump helpers advance, find next room, and find nearest spur cleanly
     const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
@@ -550,7 +549,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const assets = new AssetRegistry();
     const tplGeo = new THREE.BoxGeometry(0.5, 2.35, 0.08);
     const disposeSpy = vi.spyOn(tplGeo, "dispose");
-    const tplMesh = new THREE.Mesh(tplGeo, mats.stoneBlockCrypt);
+    const tplMesh = new THREE.Mesh(tplGeo, mats.stoneBlock);
     assets.registerOverride("wall_kit:brick_plain", tplMesh);
 
     const reconciler = new TileReconciler(physics, mats, assets);
@@ -621,11 +620,12 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     //   recess cavities inside W must stay strictly separated with positive clearance!
     const s = dir.transform.tileSize;
     const halfS = s * 0.5;
-    const nonNicheKits = (Object.keys(WALL_KIT_REGISTRY) as Array<keyof typeof WALL_KIT_REGISTRY>).filter(
-      (k) => k !== "concave_niche"
+    // Non-recessed kits must stay strictly inside [-halfS, +halfS]^2 (zero outward protrusion into solid tile W)
+    const nonRecessKits = (Object.keys(WALL_KIT_REGISTRY) as Array<keyof typeof WALL_KIT_REGISTRY>).filter(
+      (k) => WALL_KIT_REGISTRY[k].recessDepthRatio === 0
     );
 
-    for (const kitId of nonNicheKits) {
+    for (const kitId of nonRecessKits) {
       const built = buildTileAssembly(
         {
           cell: {
@@ -641,7 +641,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
           backboneIndex: 5,
           doorwayArches: [],
           forcedDecoration: {
-            biome: "hewn_crypt",
+            depthTier: "upper",
             cornerStyle: "stone_quoin",
             wallKits: { N: kitId, E: kitId, S: kitId, W: kitId },
             romanLabel: "V",
@@ -693,7 +693,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         backboneIndex: 6,
         doorwayArches: [],
         forcedDecoration: {
-          biome: "hewn_crypt",
+          depthTier: "upper",
           cornerStyle: "stone_quoin",
           wallKits: { N: "brick_plain", E: "concave_niche", S: "brick_plain", W: "brick_plain" },
           romanLabel: null,
@@ -722,7 +722,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         backboneIndex: 8,
         doorwayArches: [],
         forcedDecoration: {
-          biome: "hewn_crypt",
+          depthTier: "upper",
           cornerStyle: "stone_quoin",
           wallKits: { N: "brick_plain", E: "brick_plain", S: "concave_niche", W: "brick_plain" },
           romanLabel: null,
@@ -771,15 +771,16 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(nicheCBox.min.x - nicheABox.max.x).toBeGreaterThan(0.02);
     expect(nicheABox.min.z - nicheCBox.max.z).toBeGreaterThan(0.02);
 
-    // Verify every recessed niche cavity wall has strictly INWARD-facing normals (no back-face culling holes!)
+    // Verify every recessed niche outer cavity boundary plane has strictly INWARD-facing normals
+    // (excluding solid interior shelf/corbel props inside the cavity)
     const nicheCenterA = new THREE.Vector3();
     nicheABox.getCenter(nicheCenterA);
-    // Cavity spans from front wall plane (wCenter.x - halfS) to back plane (nicheABox.max.x)
-    nicheCenterA.x = ((wCenter.x - halfS) + nicheABox.max.x) * 0.5;
+    nicheCenterA.x = (wCenter.x - halfS + nicheABox.max.x) * 0.5;
     let checkedCavityVerts = 0;
     const vPos = new THREE.Vector3();
     const vNorm = new THREE.Vector3();
     const normalMat = new THREE.Matrix3();
+    const eps = 1e-3;
     tileA.group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const pos = obj.geometry.getAttribute("position") as THREE.BufferAttribute;
@@ -788,9 +789,15 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       for (let i = 0; i < pos.count; i++) {
         vPos.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
         if (vPos.x > wCenter.x - halfS + 1e-4) {
+          const onBoundary =
+            Math.abs(vPos.x - nicheABox.max.x) < eps ||
+            Math.abs(vPos.y - nicheABox.min.y) < eps ||
+            Math.abs(vPos.y - nicheABox.max.y) < eps ||
+            Math.abs(vPos.z - nicheABox.min.z) < eps ||
+            Math.abs(vPos.z - nicheABox.max.z) < eps;
+          if (!onBoundary) continue;
           vNorm.fromBufferAttribute(nrm, i).applyMatrix3(normalMat).normalize();
           const toCenter = nicheCenterA.clone().sub(vPos);
-          // Every cavity wall vertex normal must point toward the cavity interior (positive dot product)
           expect(vNorm.dot(toCenter), "concave_niche cavity normal faces outward!").toBeGreaterThan(0);
           checkedCavityVerts++;
         }
@@ -806,7 +813,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(initial.backend).toBe("cpu");
     expect(initial.ready).toBe(false);
     expect(initial.completed).toBe(0);
-    expect(initial.total).toBeGreaterThanOrEqual(10);
+    expect(initial.total).toBeGreaterThanOrEqual(5);
 
     // Step 1 task per elevator frame
     expect(lib.stepFloorWarmup(1)).toBe(false);

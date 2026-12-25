@@ -40,6 +40,34 @@ export interface BeveledStoneOptions {
   readonly flushLeft?: boolean;
   /** Keep right side vertical (no inward bevel slope) when brick straddles a straight tile seam. */
   readonly flushRight?: boolean;
+  /** Optional subtle organic corner wobble [dxBL, dyBL, dzBL, dxBR, dyBR, dzBR, dxTR, dyTR, dzTR, dxTL, dyTL, dzTL]. */
+  readonly cornerJitter?: readonly [
+    number, number, number,
+    number, number, number,
+    number, number, number,
+    number, number, number,
+  ];
+}
+
+export interface BeveledFloorSlabOptions {
+  readonly x0: number;
+  readonly x1: number;
+  readonly z0: number;
+  readonly z1: number;
+  readonly yBase: number;
+  readonly thickness: number;
+  readonly bevel: number;
+  readonly uvPhaseX: number;
+  readonly uvPhaseZ: number;
+  readonly metersPerRepeat?: number;
+  readonly tone?: RgbColor;
+  readonly aoBase?: number;
+  readonly aoTop?: number;
+  readonly flushMinX?: boolean;
+  readonly flushMaxX?: boolean;
+  readonly flushMinZ?: boolean;
+  readonly flushMaxZ?: boolean;
+  readonly cornerTilt?: readonly [number, number, number, number];
 }
 
 export interface BatchedBoxOptions {
@@ -292,6 +320,23 @@ export class GeometryBatcher {
     const fy0 = opts.y0 + by;
     const fy1 = opts.y1 - by;
 
+    // Apply subtle organic stone-corner wobble (never moving flush seam edges in X!)
+    const j = opts.cornerJitter;
+    const jLx = opts.flushLeft ? 0 : 1;
+    const jRx = opts.flushRight ? 0 : 1;
+    const fBL: readonly [number, number, number] = j
+      ? [fx0 + j[0] * jLx, fy0 + j[1], z1 + j[2]]
+      : [fx0, fy0, z1];
+    const fBR: readonly [number, number, number] = j
+      ? [fx1 + j[3] * jRx, fy0 + j[4], z1 + j[5]]
+      : [fx1, fy0, z1];
+    const fTR: readonly [number, number, number] = j
+      ? [fx1 + j[6] * jRx, fy1 + j[7], z1 + j[8]]
+      : [fx1, fy1, z1];
+    const fTL: readonly [number, number, number] = j
+      ? [fx0 + j[9] * jLx, fy1 + j[10], z1 + j[11]]
+      : [fx0, fy1, z1];
+
     const inv = 1 / (opts.metersPerRepeat ?? 1.0);
     const px = opts.uvPhaseX;
     const py = opts.uvPhaseY;
@@ -300,25 +345,24 @@ export class GeometryBatcher {
     const dUv = opts.depth * inv;
 
     const tone = opts.tone ?? WHITE;
-    const aoB = opts.aoBase ?? 0.58;
+    const aoB = opts.aoBase ?? 0.64;
     const aoF = opts.aoFace ?? 1.0;
     const cB: RgbColor = [tone[0] * aoB, tone[1] * aoB, tone[2] * aoB];
     const cF: RgbColor = [tone[0] * aoF, tone[1] * aoF, tone[2] * aoF];
-    // Slightly darker face-edge shade on bevel lip so grazing highlights pop naturally
     const aoEdge = aoB * 0.25 + aoF * 0.75;
     const cE: RgbColor = [tone[0] * aoEdge, tone[1] * aoEdge, tone[2] * aoEdge];
 
     // 1. Front proud face (+Z)
     this.addQuad(
       mat,
-      [fx0, fy0, z1],
-      [fx1, fy0, z1],
-      [fx1, fy1, z1],
-      [fx0, fy1, z1],
-      [u(fx0), v(fy0)],
-      [u(fx1), v(fy0)],
-      [u(fx1), v(fy1)],
-      [u(fx0), v(fy1)],
+      fBL,
+      fBR,
+      fTR,
+      fTL,
+      [u(fBL[0]), v(fBL[1])],
+      [u(fBR[0]), v(fBR[1])],
+      [u(fTR[0]), v(fTR[1])],
+      [u(fTL[0]), v(fTL[1])],
       cF,
       cF,
       cF,
@@ -328,12 +372,12 @@ export class GeometryBatcher {
     // 2. Top bevel (+Y / +Z)
     this.addQuad(
       mat,
-      [fx0, fy1, z1],
-      [fx1, fy1, z1],
+      fTL,
+      fTR,
       [opts.x1, opts.y1, z0],
       [opts.x0, opts.y1, z0],
-      [u(fx0), v(fy1)],
-      [u(fx1), v(fy1)],
+      [u(fTL[0]), v(fTL[1])],
+      [u(fTR[0]), v(fTR[1])],
       [u(opts.x1), v(opts.y1) + dUv],
       [u(opts.x0), v(opts.y1) + dUv],
       cE,
@@ -347,12 +391,12 @@ export class GeometryBatcher {
       mat,
       [opts.x0, opts.y0, z0],
       [opts.x1, opts.y0, z0],
-      [fx1, fy0, z1],
-      [fx0, fy0, z1],
+      fBR,
+      fBL,
       [u(opts.x0), v(opts.y0) - dUv],
       [u(opts.x1), v(opts.y0) - dUv],
-      [u(fx1), v(fy0)],
-      [u(fx0), v(fy0)],
+      [u(fBR[0]), v(fBR[1])],
+      [u(fBL[0]), v(fBL[1])],
       cB,
       cB,
       cE,
@@ -363,12 +407,12 @@ export class GeometryBatcher {
     this.addQuad(
       mat,
       [opts.x0, opts.y0, z0],
-      [fx0, fy0, z1],
-      [fx0, fy1, z1],
+      fBL,
+      fTL,
       [opts.x0, opts.y1, z0],
       [u(opts.x0) - dUv, v(opts.y0)],
-      [u(fx0), v(fy0)],
-      [u(fx0), v(fy1)],
+      [u(fBL[0]), v(fBL[1])],
+      [u(fTL[0]), v(fTL[1])],
       [u(opts.x0) - dUv, v(opts.y1)],
       cB,
       cE,
@@ -379,17 +423,148 @@ export class GeometryBatcher {
     // 5. Right bevel / cap (+X / +Z)
     this.addQuad(
       mat,
-      [fx1, fy0, z1],
+      fBR,
       [opts.x1, opts.y0, z0],
       [opts.x1, opts.y1, z0],
-      [fx1, fy1, z1],
-      [u(fx1), v(fy0)],
+      fTR,
+      [u(fBR[0]), v(fBR[1])],
       [u(opts.x1) + dUv, v(opts.y0)],
       [u(opts.x1) + dUv, v(opts.y1)],
-      [u(fx1), v(fy1)],
+      [u(fTR[0]), v(fTR[1])],
       cE,
       cB,
       cB,
+      cE
+    );
+  }
+
+  /**
+   * Append a 5-sided chamfered 3D floor flagstone protruding upward (+Y) from `yBase` to `yBase + thickness`.
+   * Zero bottom face -> zero overlap with the mortar bed; flush edge options align slabs cleanly across tiles!
+   */
+  addBeveledFloorSlab(mat: THREE.Material, opts: BeveledFloorSlabOptions): void {
+    const w = opts.x1 - opts.x0;
+    const d = opts.z1 - opts.z0;
+    if (w <= 0.008 || d <= 0.008 || opts.thickness <= 1e-4) return;
+
+    const bx0 = opts.flushMinX ? 0 : Math.min(opts.bevel, w * 0.22);
+    const bx1 = opts.flushMaxX ? 0 : Math.min(opts.bevel, w * 0.22);
+    const bz0 = opts.flushMinZ ? 0 : Math.min(opts.bevel, d * 0.22);
+    const bz1 = opts.flushMaxZ ? 0 : Math.min(opts.bevel, d * 0.22);
+
+    const y0 = opts.yBase;
+    const y1 = opts.yBase + opts.thickness;
+    const t = opts.cornerTilt ?? [0, 0, 0, 0];
+    // Prevent vertical step across flush seam edges
+    const dySW = opts.flushMinX || opts.flushMaxZ ? 0 : t[0];
+    const dySE = opts.flushMaxX || opts.flushMaxZ ? 0 : t[1];
+    const dyNE = opts.flushMaxX || opts.flushMinZ ? 0 : t[2];
+    const dyNW = opts.flushMinX || opts.flushMinZ ? 0 : t[3];
+
+    const tx0 = opts.x0 + bx0;
+    const tx1 = opts.x1 - bx1;
+    const tz0 = opts.z0 + bz0;
+    const tz1 = opts.z1 - bz1;
+
+    const pSW: readonly [number, number, number] = [tx0, y1 + dySW, tz1];
+    const pSE: readonly [number, number, number] = [tx1, y1 + dySE, tz1];
+    const pNE: readonly [number, number, number] = [tx1, y1 + dyNE, tz0];
+    const pNW: readonly [number, number, number] = [tx0, y1 + dyNW, tz0];
+
+    const inv = 1 / (opts.metersPerRepeat ?? 1.0);
+    const u = (x: number) => (x + opts.uvPhaseX) * inv;
+    const v = (z: number) => (z + opts.uvPhaseZ) * inv;
+
+    const tone = opts.tone ?? WHITE;
+    const aoB = opts.aoBase ?? 0.62;
+    const aoT = opts.aoTop ?? 1.0;
+    const aoE = aoB * 0.28 + aoT * 0.72;
+    const cB: RgbColor = [tone[0] * aoB, tone[1] * aoB, tone[2] * aoB];
+    const cT: RgbColor = [tone[0] * aoT, tone[1] * aoT, tone[2] * aoT];
+    const cE: RgbColor = [tone[0] * aoE, tone[1] * aoE, tone[2] * aoE];
+
+    // 1. Top surface (+Y)
+    this.addQuad(
+      mat,
+      pSW,
+      pSE,
+      pNE,
+      pNW,
+      [u(tx0), v(tz1)],
+      [u(tx1), v(tz1)],
+      [u(tx1), v(tz0)],
+      [u(tx0), v(tz0)],
+      cT,
+      cT,
+      cT,
+      cT
+    );
+
+    // 2. South bevel (+Z / +Y)
+    this.addQuad(
+      mat,
+      [opts.x0, y0, opts.z1],
+      [opts.x1, y0, opts.z1],
+      pSE,
+      pSW,
+      [u(opts.x0), v(opts.z1)],
+      [u(opts.x1), v(opts.z1)],
+      [u(tx1), v(tz1)],
+      [u(tx0), v(tz1)],
+      cB,
+      cB,
+      cE,
+      cE
+    );
+
+    // 3. North bevel (-Z / +Y)
+    this.addQuad(
+      mat,
+      [opts.x1, y0, opts.z0],
+      [opts.x0, y0, opts.z0],
+      pNW,
+      pNE,
+      [u(opts.x1), v(opts.z0)],
+      [u(opts.x0), v(opts.z0)],
+      [u(tx0), v(tz0)],
+      [u(tx1), v(tz0)],
+      cB,
+      cB,
+      cE,
+      cE
+    );
+
+    // 4. West bevel (-X / +Y)
+    this.addQuad(
+      mat,
+      [opts.x0, y0, opts.z0],
+      [opts.x0, y0, opts.z1],
+      pSW,
+      pNW,
+      [u(opts.x0), v(opts.z0)],
+      [u(opts.x0), v(opts.z1)],
+      [u(tx0), v(tz1)],
+      [u(tx0), v(tz0)],
+      cB,
+      cB,
+      cE,
+      cE
+    );
+
+    // 5. East bevel (+X / +Y)
+    this.addQuad(
+      mat,
+      [opts.x1, y0, opts.z1],
+      [opts.x1, y0, opts.z0],
+      pNE,
+      pSE,
+      [u(opts.x1), v(opts.z1)],
+      [u(opts.x1), v(opts.z0)],
+      [u(tx1), v(tz0)],
+      [u(tx1), v(tz1)],
+      cB,
+      cB,
+      cE,
       cE
     );
   }
