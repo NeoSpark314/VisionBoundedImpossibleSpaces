@@ -7,10 +7,10 @@ export interface LandingCallbacks {
 }
 
 const BIBTEX = `@misc{dammertz2026visionbounded,
-  title  = {Vision-Bounded Impossible Spaces: A Three-Part Mathematical Report at Unit Vision Radius},
+  title  = {Vision-Bounded Impossible Spaces},
   author = {Dammertz, Holger},
   year   = {2026},
-  note   = {Mathematical report series with Lean 4 verification},
+  note   = {Mathematical reports (Parts I--III), Lean 4 formalization, and interactive software},
   url    = {${PROJECT_LINKS.github}}
 }`;
 
