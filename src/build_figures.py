@@ -79,6 +79,7 @@ def render_automaton_table_tex(ns: tuple[int, ...] = (2, 3, 4, 5)) -> str:
     """Generate the pure tabular body for Paper 1 Table 1 directly from core.automaton."""
     lines = [
         GENERATED_HEADER,
+        r"\small",
         r"\renewcommand{\arraystretch}{1.15}",
         r"\begin{tabular}{@{}lrrrrrr@{}}",
         r"\toprule",
@@ -321,7 +322,7 @@ def build_paper2_figures() -> None:
     xs_t = [float(t) for t in range(len(w_g4))]
     y_max_traj = max(85.0, float(max(w_g4) + 5))
     y_min_traj = min(-20.0, float(min(w_g5) - 5))
-    plot_w, plot_h = 11.2, 5.4
+    plot_w, plot_h = 10.2, 5.2
 
     def _ty_traj(y: float) -> float:
         return ((y - y_min_traj) / (y_max_traj - y_min_traj)) * plot_h

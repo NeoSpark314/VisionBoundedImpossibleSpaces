@@ -190,9 +190,9 @@ def render_growth_comparison(
     series: Sequence[tuple[int, Sequence[int], float, str]],
     max_len: int,
 ) -> str:
-    """Generate Paper 1 Figure 5: semilog plot of |W_{V_box}(N, L)| vs L across N."""
-    plot_w = 11.2
-    plot_h = 5.6
+    """Generate Paper 1 Figure 7: semilog plot of |W_{V_box}(N, L)| vs L across N."""
+    plot_w = 9.8
+    plot_h = 5.1
     max_val = max(max(c for c in counts[: max_len + 1] if c > 0) for _, counts, _, _ in series)
     y_max_exp = int(math.ceil(math.log10(max_val)))
 
@@ -251,7 +251,7 @@ def render_growth_comparison(
         y_log10=True,
         show_legend=False,
         annotations=annotations,
-        xlabel_below=False,
+        xlabel_below=True,
     )
 
 
