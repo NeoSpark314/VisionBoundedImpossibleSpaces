@@ -31,8 +31,8 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 │   │   └── manual/             # Hand-crafted conceptual TikZ diagrams
 │   ├── 01_foundations/         # Paper 1: Foundations (r = 1) + Appendix A primers
 │   ├── 02_interestingness/     # Paper 2: Metrics, Winding & Markov Generation + Appendix A
-│   ├── cheatsheet/             # 1-page quick-reference notation & theorem sheet
-│   └── workbook/               # Learning exercises & separate hints
+│   ├── cheatsheet/             # Paper 1 1-page quick-reference notation & theorem sheet
+│   └── workbook/               # Paper 1 learning exercises & separate hints
 ├── src/
 │   ├── core/                   # Shared r=1 model, automaton, search & canonical examples
 │   ├── metrics/                # Paper 2 observables, Parry/tilted/bounded Markov & experiments
@@ -70,10 +70,10 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 
 Compiled documents land in `out/`:
 - `out/01_foundations.pdf` — Paper 1 (Foundations, $r = 1$)
+- `out/01_cheatsheet.pdf` — Paper 1 1-page notation & Lean 4 dictionary
+- `out/01_exercises.pdf` — Paper 1 learning workbook (exercises)
+- `out/01_exercise_hints.pdf` — Paper 1 separate hints & solutions
 - `out/02_interestingness.pdf` — Paper 2 (Interestingness, Winding & Markov Generation, $r = 1$)
-- `out/cheatsheet.pdf` — 1-page notation & Lean 4 dictionary
-- `out/exercises.pdf` — Learning workbook (exercises)
-- `out/exercise_hints.pdf` — Separate hints & solutions
 
 ## License
 

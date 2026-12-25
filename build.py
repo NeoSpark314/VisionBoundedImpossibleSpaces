@@ -25,9 +25,9 @@ OUT_DIR = ROOT / "out"
 DOC_TARGETS: list[tuple[Path, str]] = [
     (Path("docs/01_foundations/foundations.tex"), "01_foundations.pdf"),
     (Path("docs/02_interestingness/interestingness.tex"), "02_interestingness.pdf"),
-    (Path("docs/cheatsheet/cheatsheet.tex"), "cheatsheet.pdf"),
-    (Path("docs/workbook/exercises.tex"), "exercises.pdf"),
-    (Path("docs/workbook/exercise_hints.tex"), "exercise_hints.pdf"),
+    (Path("docs/cheatsheet/cheatsheet.tex"), "01_cheatsheet.pdf"),
+    (Path("docs/workbook/exercises.tex"), "01_exercises.pdf"),
+    (Path("docs/workbook/exercise_hints.tex"), "01_exercise_hints.pdf"),
 ]
 
 AUX_EXTS = {
