@@ -51,6 +51,7 @@ jobs:
             docs/workbook/exercises.tex
             docs/workbook/exercise_hints.tex
           latexmk_use_lualatex: false
+          args: -pdf -cd -file-line-error -halt-on-error -interaction=nonstopmode
 
       - name: Copy compiled PDFs into web/dist/papers/
         run: |
