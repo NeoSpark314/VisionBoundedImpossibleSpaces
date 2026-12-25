@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { tileKey } from "@vision-spaces/engine";
+import { BIOME_LABELS, type DebugConfig } from "../core/debugConfig.js";
 import { gridToWorld, MAX_TILE_SIZE, MIN_TILE_SIZE } from "../core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { SpatialPanel } from "../ui/spatialPanel.js";
+import { SpatialPanel, type PanelButtonSpec } from "../ui/spatialPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 export interface LobbyCallbacks {
@@ -10,6 +11,10 @@ export interface LobbyCallbacks {
   onCycleRoomPreset: () => void;
   onNewSeed: () => void;
   onStartDescent: () => void;
+  onInstantEnter: () => void;
+  onToggleDebugMode: () => void;
+  onCycleBiome: () => void;
+  onToggleShowcase: () => void;
 }
 
 /**
@@ -62,6 +67,7 @@ export class LobbyScene {
     director: DungeonDirector,
     mats: MaterialLibrary,
     isArPassthrough: boolean,
+    debug: DebugConfig,
     cb: LobbyCallbacks
   ): void {
     this.clearGroup(this.previewGroup);
@@ -191,70 +197,126 @@ export class LobbyScene {
         : "corridors only";
     const canDescend = caps.dominantSccSize > 0;
 
-    this.menuPanel.setContent({
-      title: "Impossible Descent",
-      subtitle: `${fit.label}  ·  Passthrough Calibration Lobby`,
-      lines: [
-        `Grid Fit:  ${tf.width} × ${tf.height} tiles @ ${cm} cm  (${caps.walkableTiles} walkable)`,
-        `Capacity:  SCC ${caps.dominantSccSize} states  ·  λ = ${caps.parryLambda.toFixed(3)}`,
-        `Winding:   ${caps.canUnwind ? "Cable-safe (±360°)" : "Unbounded (small grid)"}`,
-        `Chambers:  ${roomsStr}`,
-        canDescend
-          ? "Step onto the Brass Elevator Tile or click Descend."
-          : "! Play area too small — decrease tile size or enlarge room.",
-      ],
-      buttons: [
+    const buttons: PanelButtonSpec[] = [
+      {
+        id: "tile_minus",
+        label: "Tile −5 cm",
+        x: 0.045,
+        y: 0.49,
+        w: 0.28,
+        h: 0.1,
+        disabled: tf.tileSize <= MIN_TILE_SIZE + 0.001,
+        onClick: () => cb.onAdjustTileSize(-0.05),
+      },
+      {
+        id: "tile_plus",
+        label: "Tile +5 cm",
+        x: 0.36,
+        y: 0.49,
+        w: 0.28,
+        h: 0.1,
+        disabled: tf.tileSize >= MAX_TILE_SIZE - 0.001,
+        onClick: () => cb.onAdjustTileSize(0.05),
+      },
+      {
+        id: "new_seed",
+        label: "New Seed",
+        x: 0.675,
+        y: 0.49,
+        w: 0.28,
+        h: 0.1,
+        onClick: cb.onNewSeed,
+      },
+      {
+        id: "cycle_room",
+        label: fit.source === "xr_boundary" ? "XR Boundary Active" : "Cycle Simulated Room",
+        x: 0.045,
+        y: 0.615,
+        w: 0.6,
+        h: 0.095,
+        disabled: fit.source === "xr_boundary",
+        onClick: cb.onCycleRoomPreset,
+      },
+      {
+        id: "debug_toggle",
+        label: debug.debugMode ? "Debug: ON" : "Debug: OFF",
+        x: 0.675,
+        y: 0.615,
+        w: 0.28,
+        h: 0.095,
+        onClick: cb.onToggleDebugMode,
+      },
+    ];
+
+    if (debug.debugMode) {
+      buttons.push(
         {
-          id: "tile_minus",
-          label: "Tile −5 cm",
+          id: "dbg_biome",
+          label: `Biome: ${BIOME_LABELS[debug.biomeOverride]}`,
           x: 0.045,
-          y: 0.54,
-          w: 0.28,
-          h: 0.11,
-          disabled: tf.tileSize <= MIN_TILE_SIZE + 0.001,
-          onClick: () => cb.onAdjustTileSize(-0.05),
+          y: 0.73,
+          w: 0.44,
+          h: 0.095,
+          onClick: cb.onCycleBiome,
         },
         {
-          id: "tile_plus",
-          label: "Tile +5 cm",
-          x: 0.36,
-          y: 0.54,
-          w: 0.28,
-          h: 0.11,
-          disabled: tf.tileSize >= MAX_TILE_SIZE - 0.001,
-          onClick: () => cb.onAdjustTileSize(0.05),
-        },
-        {
-          id: "new_seed",
-          label: "New Seed",
-          x: 0.675,
-          y: 0.54,
-          w: 0.28,
-          h: 0.11,
-          onClick: cb.onNewSeed,
-        },
-        {
-          id: "cycle_room",
-          label: fit.source === "xr_boundary" ? "XR Boundary Active" : "Cycle Simulated Room",
-          x: 0.045,
-          y: 0.68,
-          w: 0.91,
-          h: 0.1,
-          disabled: fit.source === "xr_boundary",
-          onClick: cb.onCycleRoomPreset,
+          id: "dbg_showcase",
+          label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`,
+          x: 0.515,
+          y: 0.73,
+          w: 0.44,
+          h: 0.095,
+          onClick: cb.onToggleShowcase,
         },
         {
           id: "descend",
-          label: "DESCEND INTO DUNGEON",
+          label: "DESCEND (Elevator)",
           x: 0.045,
-          y: 0.81,
-          w: 0.91,
-          h: 0.13,
+          y: 0.85,
+          w: 0.44,
+          h: 0.115,
           primary: true,
           disabled: !canDescend,
           onClick: cb.onStartDescent,
         },
+        {
+          id: "instant_enter",
+          label: "INSTANT ENTER (Skip)",
+          x: 0.515,
+          y: 0.85,
+          w: 0.44,
+          h: 0.115,
+          primary: true,
+          disabled: !canDescend,
+          onClick: cb.onInstantEnter,
+        }
+      );
+    } else {
+      buttons.push({
+        id: "descend",
+        label: "DESCEND INTO DUNGEON",
+        x: 0.045,
+        y: 0.76,
+        w: 0.91,
+        h: 0.15,
+        primary: true,
+        disabled: !canDescend,
+        onClick: cb.onStartDescent,
+      });
+    }
+
+    this.menuPanel.setContent({
+      title: "Impossible Descent",
+      subtitle: `${fit.label}  ·  ${debug.debugMode ? "Debug Sandbox Lobby" : "Passthrough Calibration Lobby"}`,
+      lines: [
+        `Grid Fit:  ${tf.width} × ${tf.height} tiles @ ${cm} cm  (${caps.walkableTiles} walkable)`,
+        `Capacity:  SCC ${caps.dominantSccSize} states  ·  λ = ${caps.parryLambda.toFixed(3)} · ${caps.canUnwind ? "Cable-safe" : "Unbounded"}`,
+        `Chambers:  ${roomsStr}`,
+        canDescend
+          ? "Step onto Brass Elevator Tile or click Descend."
+          : "! Play area too small — decrease tile size or enlarge room.",
       ],
+      buttons,
     });
   }
 

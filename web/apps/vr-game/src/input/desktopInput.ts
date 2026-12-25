@@ -30,6 +30,7 @@ export class DesktopInput {
   private rightDragging = false;
   private onTogglePause: (() => void) | null = null;
   private onToggleMinimap: (() => void) | null = null;
+  private onToggleInspectorLight: (() => void) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -45,6 +46,9 @@ export class DesktopInput {
       }
       if (e.code === "KeyG") {
         this.onToggleMinimap?.();
+      }
+      if (e.code === "KeyL") {
+        this.onToggleInspectorLight?.();
       }
     });
 
@@ -91,9 +95,14 @@ export class DesktopInput {
     );
   }
 
-  setCallbacks(onTogglePause: () => void, onToggleMinimap: () => void): void {
+  setCallbacks(
+    onTogglePause: () => void,
+    onToggleMinimap: () => void,
+    onToggleInspectorLight?: () => void
+  ): void {
     this.onTogglePause = onTogglePause;
     this.onToggleMinimap = onToggleMinimap;
+    this.onToggleInspectorLight = onToggleInspectorLight ?? null;
   }
 
   requestPointerLock(domElement: HTMLElement): void {

@@ -1,0 +1,124 @@
+import * as THREE from "three";
+import { BIOME_LABELS, type DebugConfig } from "../core/debugConfig.js";
+import { SpatialPanel, type PanelButtonSpec } from "../ui/spatialPanel.js";
+import type { DungeonDirector } from "../world/dungeonDirector.js";
+
+export interface PauseMenuCallbacks {
+  onResume: () => void;
+  onSteerFinal: () => void;
+  onReturnLobby: () => void;
+  onToggleDebugMode: () => void;
+  onCycleBiome: () => void;
+  onToggleShowcase: () => void;
+  onToggleInspectorLight: () => void;
+  onJumpSteps: (delta: number) => void;
+  onJumpNextRoom: () => void;
+  onJumpNearestSpur: () => void;
+  onReplayElevator: () => void;
+}
+
+/**
+ * Floating 3D in-dungeon Pause & Debug Sandbox menu (`SpatialPanel`).
+ * Works identically in VR (right controller laser) and Desktop (mouse ray).
+ * Keeps the default player menu crisp, while Debug Mode unlocks instant jumps,
+ * biome/showcase switching, inspector lighting, and elevator replay.
+ */
+export class PauseMenu {
+  readonly panel: SpatialPanel;
+  private open = false;
+
+  constructor() {
+    this.panel = new SpatialPanel(0.84, 0.64);
+    this.panel.mesh.visible = false;
+  }
+
+  isOpen(): boolean {
+    return this.open;
+  }
+
+  setOpen(
+    open: boolean,
+    camera: THREE.Camera,
+    director: DungeonDirector,
+    debug: DebugConfig,
+    cb: PauseMenuCallbacks,
+    statusNote = ""
+  ): void {
+    this.open = open;
+    this.panel.mesh.visible = open;
+    if (!open) return;
+
+    this.refresh(director, debug, cb, statusNote);
+
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    camera.getWorldPosition(pos);
+    camera.getWorldQuaternion(quat);
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(quat);
+    fwd.y = 0;
+    if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
+    fwd.normalize();
+
+    this.panel.mesh.position.copy(pos).addScaledVector(fwd, 0.84);
+    this.panel.mesh.position.y = Math.max(1.18, pos.y - 0.04);
+    this.panel.mesh.lookAt(pos.x, this.panel.mesh.position.y, pos.z);
+  }
+
+  refresh(
+    director: DungeonDirector,
+    debug: DebugConfig,
+    cb: PauseMenuCallbacks,
+    statusNote = ""
+  ): void {
+    const visited = director.getVisitedCount();
+    const rooms = director.session.getRooms().length;
+    const cm = Math.round(director.transform.tileSize * 100);
+
+    const lines = [
+      `Visited: ${visited} tiles · ${rooms} chamber(s) · ${cm} cm · Seed ${director.worldSeed}`,
+      statusNote ||
+        (debug.debugMode
+          ? `Debug ON · Biome: ${BIOME_LABELS[debug.biomeOverride]} · Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`
+          : "Hold lantern in left hand along open corridors."),
+    ];
+
+    const buttons: PanelButtonSpec[] = [];
+
+    if (!debug.debugMode) {
+      buttons.push(
+        { id: "resume", label: "Resume Exploration", x: 0.05, y: 0.44, w: 0.9, h: 0.12, primary: true, onClick: cb.onResume },
+        { id: "steer_final", label: "Steer to Final Chamber (≤ 5 steps)", x: 0.05, y: 0.59, w: 0.9, h: 0.11, onClick: cb.onSteerFinal },
+        { id: "return_lobby", label: "Return to Passthrough Lobby", x: 0.05, y: 0.73, w: 0.58, h: 0.11, onClick: cb.onReturnLobby },
+        { id: "toggle_dbg", label: "Debug: OFF", x: 0.66, y: 0.73, w: 0.29, h: 0.11, onClick: cb.onToggleDebugMode }
+      );
+    } else {
+      // Compact 2-column Developer / Sandbox layout
+      buttons.push(
+        { id: "resume", label: "Resume", x: 0.045, y: 0.36, w: 0.44, h: 0.1, primary: true, onClick: cb.onResume },
+        { id: "toggle_dbg", label: "Debug: ON", x: 0.515, y: 0.36, w: 0.44, h: 0.1, onClick: cb.onToggleDebugMode },
+
+        { id: "biome", label: `Biome: ${BIOME_LABELS[debug.biomeOverride]}`, x: 0.045, y: 0.49, w: 0.44, h: 0.1, onClick: cb.onCycleBiome },
+        { id: "showcase", label: `Kit Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, x: 0.515, y: 0.49, w: 0.44, h: 0.1, onClick: cb.onToggleShowcase },
+
+        { id: "light", label: `Light: ${debug.inspectorLight ? "Inspector" : "Lantern r=1"}`, x: 0.045, y: 0.62, w: 0.44, h: 0.1, onClick: cb.onToggleInspectorLight },
+        { id: "jump10", label: "Jump +10 Steps", x: 0.515, y: 0.62, w: 0.44, h: 0.1, onClick: () => cb.onJumpSteps(10) },
+
+        { id: "jump_room", label: "Jump → Next Room", x: 0.045, y: 0.75, w: 0.44, h: 0.095, onClick: cb.onJumpNextRoom },
+        { id: "jump_spur", label: "Jump → Nearest Spur", x: 0.515, y: 0.75, w: 0.44, h: 0.095, onClick: cb.onJumpNearestSpur },
+
+        { id: "steer_final", label: "Final Room", x: 0.045, y: 0.87, w: 0.29, h: 0.095, onClick: cb.onSteerFinal },
+        { id: "replay_elev", label: "Replay Lift", x: 0.355, y: 0.87, w: 0.29, h: 0.095, onClick: cb.onReplayElevator },
+        { id: "return_lobby", label: "Lobby", x: 0.665, y: 0.87, w: 0.29, h: 0.095, onClick: cb.onReturnLobby }
+      );
+    }
+
+    this.panel.setContent({
+      title: "Impossible Descent",
+      subtitle: debug.debugMode
+        ? "Dungeon Sandbox & Debug Menu (M / Tab · L light · G map)"
+        : "Dungeon Menu (M / Tab or Left Menu Button)",
+      lines,
+      buttons,
+    });
+  }
+}

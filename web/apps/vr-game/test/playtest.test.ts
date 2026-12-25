@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { checkFloorPlan, d1, tileKey } from "@vision-spaces/engine";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
+import { loadDebugConfig, nextBiomeOverride } from "../src/core/debugConfig.js";
 import {
   DESKTOP_ROOM_PRESETS,
   fitPlayAreaFromPolygon,
@@ -235,5 +236,41 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       W: true,
     });
     expect(roomDeco.ceilingKit).toBe("room_vault");
+  });
+
+  it("supports DebugConfig URL params, biome override, kit showcase cycling, and jump helpers", () => {
+    const cfg = loadDebugConfig("?debug=1&skip=1&biome=mossy_cistern&showcase=1&light=1");
+    expect(cfg.debugMode).toBe(true);
+    expect(cfg.skipElevator).toBe(true);
+    expect(cfg.biomeOverride).toBe("mossy_cistern");
+    expect(cfg.showcaseKits).toBe(true);
+    expect(cfg.inspectorLight).toBe(true);
+    expect(nextBiomeOverride("mossy_cistern")).toBe("ancient_sanctum");
+
+    // Showcase mode visits all 6 wall kits across 6 consecutive corridor steps
+    const seenKits = new Set<string>();
+    for (let step = 0; step < 6; step++) {
+      const deco = computeNodeDecoration(
+        42,
+        step,
+        "corridor",
+        step,
+        { N: true, E: false, S: true, W: false },
+        { biomeOverride: "mossy_cistern", showcaseKits: true }
+      );
+      expect(deco.biome).toBe("mossy_cistern");
+      seenKits.add(deco.wallKits.N);
+    }
+    expect(seenKits.size).toBe(6);
+
+    // Jump helpers advance, find next room, and find nearest spur cleanly
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const dir = new DungeonDirector(fit, 42);
+    const j10 = dir.findForwardStepNode(dir.startNodeId, 10);
+    expect(j10).not.toBe(dir.startNodeId);
+    const nextRoom = dir.findNextRoomNode(dir.startNodeId);
+    expect(nextRoom).not.toBeNull();
+    const spur = dir.findNearestSpurNode(dir.startNodeId);
+    expect(spur).not.toBeNull();
   });
 });

@@ -2,7 +2,12 @@ import * as THREE from "three";
 import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, type GridTransform } from "../core/types.js";
 import type { BoxColliderSpec } from "../physics/physicsWorld.js";
-import { computeNodeDecoration, type Cardinal, type CornerStyle } from "../world/nodeMetadata.js";
+import {
+  computeNodeDecoration,
+  type Cardinal,
+  type CornerStyle,
+  type DecorationOverrides,
+} from "../world/nodeMetadata.js";
 import type { AssetRegistry } from "./assetRegistry.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
 import { buildWallKit, CORNER_POST_SIZE, WALL_THICKNESS } from "./wallKits.js";
@@ -36,7 +41,8 @@ export function buildTileAssembly(
   worldSeed: number,
   tf: GridTransform,
   mats: MaterialLibrary,
-  assets: AssetRegistry
+  assets: AssetRegistry,
+  overrides?: DecorationOverrides
 ): BuiltTileAssembly {
   const { cell, virtualCoord, backboneIndex, doorwayArches } = input;
   const group = new THREE.Group();
@@ -55,7 +61,8 @@ export function buildTileAssembly(
     cell.virtualNodeId,
     cell.kind,
     backboneIndex,
-    cell.walls
+    cell.walls,
+    overrides
   );
   const h =
     deco.ceilingKit === "room_vault"

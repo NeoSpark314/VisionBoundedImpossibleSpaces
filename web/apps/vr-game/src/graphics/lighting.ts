@@ -26,10 +26,18 @@ export class LightingRig {
   }
 
   /**
-   * Dark subterranean mode: exponential/linear fog falls to pure black at ~1.5 * tileSize
-   * so tiles beyond r = 1 remain completely shrouded even if head leans near a doorway.
+   * Dark subterranean mode: linear fog falls to pure black at ~1.68 * tileSize
+   * so tiles beyond r = 1 remain completely shrouded. When `inspectorLight` is true
+   * (Debug Mode), switches to soft studio lighting for inspecting normal maps & seams.
    */
-  applyDungeonMode(tileSize: number): void {
+  applyDungeonMode(tileSize: number, inspectorLight = false): void {
+    if (inspectorLight) {
+      this.lobbyHemi.intensity = 1.45;
+      this.dungeonAmbient.intensity = 0.45;
+      this.scene.background = new THREE.Color(0x111318);
+      this.scene.fog = null;
+      return;
+    }
     this.lobbyHemi.intensity = 0.0;
     this.dungeonAmbient.intensity = 0.06;
     this.scene.background = new THREE.Color(0x000000);

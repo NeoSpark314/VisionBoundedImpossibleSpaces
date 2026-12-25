@@ -153,14 +153,82 @@ export class DungeonDirector {
     this.session.attachDeadEndSpurs(3, 4, 2);
   }
 
-  /** Steer into a verified 1-exit final chamber on demand. */
-  steerToFinalRoom(): { stepsTaken: number } | null {
+  /** Steer into a verified 1-exit final chamber on demand, returning its arrival nodeId. */
+  steerToFinalRoom(): { stepsTaken: number; roomNodeId: number } | null {
     const has33 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 3 && r.height === 3
     );
     const sz = has33 ? { width: 3, height: 3 } : { width: 2, height: 2 };
     const res = this.session.steerToFinalRoom(sz);
-    return res ? { stepsTaken: res.stepsTaken } : null;
+    if (!res) return null;
+    const tl = this.session.getTimeline();
+    return { stepsTaken: res.stepsTaken, roomNodeId: tl[tl.length - 1] ?? res.room.doorNodeIds[0]! };
+  }
+
+  /** Debug jump helper: advance `delta` timeline steps forward (streaming if needed). */
+  findForwardStepNode(fromNodeId: number, delta: number): number {
+    const tl = this.session.getTimeline();
+    const curIdx = tl.indexOf(fromNodeId);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const targetIdx = baseIdx + delta;
+    if (targetIdx >= tl.length - 6) {
+      this.session.advanceFrontier(targetIdx - tl.length + 14);
+      this.session.attachDeadEndSpurs(3, 4, 2);
+    }
+    const updatedTl = this.session.getTimeline();
+    const clamped = Math.max(0, Math.min(updatedTl.length - 1, targetIdx));
+    const nid = updatedTl[clamped]!;
+    this.markVisited(nid);
+    return nid;
+  }
+
+  /** Debug jump helper: find the next pass-through or final chamber ahead of `fromNodeId`. */
+  findNextRoomNode(fromNodeId: number): number | null {
+    const nodes = this.session.getNodes();
+    const curRoom = nodes[fromNodeId]?.roomId ?? null;
+    const rooms = this.session.getRooms();
+    for (const r of rooms) {
+      if (r.id !== curRoom && r.nodeIds.length > 0 && (curRoom === null || r.id > curRoom)) {
+        const target = r.doorNodeIds[0] ?? r.nodeIds[0]!;
+        this.markVisited(target);
+        return target;
+      }
+    }
+    // Try inserting a fresh pass-through room on demand if none lies ahead
+    const has22 = this.session.capabilities.supportedRoomSizes.some((s) => s.width === 2 && s.height === 2);
+    if (has22 && this.session.requestPassThroughRoom({ width: 2, height: 2 })) {
+      this.roomsInserted++;
+      this.session.advanceFrontier(8);
+      const added = this.session.getRooms()[this.session.getRooms().length - 1]!;
+      const target = added.doorNodeIds[0] ?? added.nodeIds[0]!;
+      this.markVisited(target);
+      return target;
+    }
+    return null;
+  }
+
+  /** Debug jump helper: find the nearest grafted dead-end spur junction node. */
+  findNearestSpurNode(fromNodeId: number): number | null {
+    const nodes = this.session.getNodes();
+    let best: number | null = null;
+    let bestDist = Infinity;
+    for (const n of nodes) {
+      if (n.kind !== "spur") continue;
+      // Jump to the corridor junction or spur entrance so the player sees the spur archway
+      const d = Math.abs(n.id - fromNodeId);
+      if (d < bestDist) {
+        bestDist = d;
+        best = n.id;
+      }
+    }
+    if (best !== null) {
+      // Return parent corridor node if connected so player faces right into the spur
+      const parentCorridor = this.session.getNeighbors(best).find((nid) => nodes[nid]!.kind === "corridor");
+      const target = parentCorridor ?? best;
+      this.markVisited(target);
+      return target;
+    }
+    return null;
   }
 
   getVisitedCount(): number {

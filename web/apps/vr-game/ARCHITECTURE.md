@@ -33,6 +33,7 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | Folder / File | Responsibility |
 |---|---|
 | `src/core/types.ts` | Grid $\leftrightarrow$ world coordinate transforms, shared state & interactable interfaces. |
+| `src/core/debugConfig.ts` | Permanent Debug/Sandbox config (`localStorage` + `?debug=1&skip=1&biome=...&showcase=1&light=1` URL params). |
 | `src/core/playArea.ts` | Converts WebXR `XRBoundedReferenceSpace` polygons (or Desktop simulated rooms) into a `WalkableMask` at `tileSize`. |
 | `src/world/dungeonDirector.ts` | Owns `SpaceSession`, streams corridors/spurs/rooms ahead of `activeNodeId`, and stores mutable per-node gameplay state (future locks/levers/items). |
 | `src/world/nodeMetadata.ts` | Depth-based biome progression (`hewn_crypt`, `timber_catacombs`, `mossy_cistern`, `ancient_sanctum`) and deterministic per-`virtualNodeId` kit assignment (bricks, cracks, irregular stones, timber beams, niches, Roman plaques, grates, shafts). |
@@ -47,7 +48,8 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/physics/lanternRig.ts` | Spring-damped dynamic rigid-body lantern tracking the left hand; collides solidly with stone walls and emits impact impulses for clank audio + haptics. |
 | `src/audio/soundEngine.ts` | Procedural Web Audio synthesizer (velocity-scaled metallic clank, elevator descent rumble/chime, subtle stone ambience, UI clicks). |
 | `src/ui/spatialPanel.ts` | Unified 3D Canvas UI quad intersected identically by VR controller rays and Desktop mouse rays. |
-| `src/scenes/lobbyScene.ts` | Passthrough main menu (`immersive-ar` / fallback grid room): live tiled floor preview, `tileSize` & play-area controls, glowing Elevator Tile. |
+| `src/scenes/lobbyScene.ts` | Passthrough main menu (`immersive-ar` / fallback grid room): live tiled floor preview, `tileSize`, Debug Mode drawer, and Brass Elevator Tile. |
+| `src/scenes/pauseMenu.ts` | Floating 3D Pause & Debug Sandbox menu (`SpatialPanel`): Biome Override, Kit Showcase, Inspector Light, Jump +10 / Next Room / Spur / Final, Replay Lift. |
 | `src/scenes/elevatorRig.ts` | Physical elevator cage descent animation cleanly transitioning passthrough lobby $\to$ dark stone start chamber. |
 | `src/input/` | Unified input controller (`desktopInput.ts` WASD + mouse + lantern reach + optional `G` god-view debug overlay; `xrInput.ts` WebXR controllers + haptics + bounds). |
 

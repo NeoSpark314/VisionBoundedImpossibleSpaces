@@ -96,19 +96,38 @@ function defaultWallForBiome(biome: BiomeId, r: number): WallKitId {
   }
 }
 
+export interface DecorationOverrides {
+  readonly biomeOverride?: "auto" | BiomeId;
+  readonly showcaseKits?: boolean;
+}
+
+const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
+  "brick_plain",
+  "brick_cracked",
+  "irregular_stones",
+  "timber_braced",
+  "concave_niche",
+  "roman_plaque",
+];
+
 /**
  * Deterministic per-virtualNodeId architectural grammar.
  * Keyed strictly by `(worldSeed, virtualNodeId, kind, backboneIndex, walls)` so backtracking
  * reproduces every brick crack, timber beam, niche, grate, and Roman plaque identically.
+ * Optional `overrides` support Debug Mode (forced biome or sequential kit showcase).
  */
 export function computeNodeDecoration(
   worldSeed: number,
   virtualNodeId: number,
   kind: VirtualNodeKind,
   backboneIndex: number | null,
-  walls: TileWalls
+  walls: TileWalls,
+  overrides?: DecorationOverrides
 ): NodeDecoration {
-  const biome = selectBiome(worldSeed, virtualNodeId, backboneIndex, kind);
+  const biome =
+    overrides?.biomeOverride && overrides.biomeOverride !== "auto"
+      ? overrides.biomeOverride
+      : selectBiome(worldSeed, virtualNodeId, backboneIndex, kind);
   const closedFaces = CARDINALS.filter((f) => walls[f]);
 
   const cornerStyle: CornerStyle =
@@ -117,6 +136,32 @@ export function computeNodeDecoration(
       : biome === "mossy_cistern"
         ? "iron_rib"
         : "stone_quoin";
+
+  // Debug Showcase Mode: deterministically cycle every wall/floor/ceiling kit on consecutive steps
+  if (overrides?.showcaseKits && kind === "corridor") {
+    const step = backboneIndex ?? virtualNodeId;
+    const primaryKit = SHOWCASE_WALL_SEQUENCE[Math.abs(step) % SHOWCASE_WALL_SEQUENCE.length]!;
+    const secondaryKit = SHOWCASE_WALL_SEQUENCE[(Math.abs(step) + 1) % SHOWCASE_WALL_SEQUENCE.length]!;
+    const wallKits: Record<Cardinal, WallKitId> = {
+      N: primaryKit,
+      S: primaryKit,
+      E: secondaryKit,
+      W: secondaryKit,
+    };
+    const floorKit: FloorKitId =
+      step % 3 === 0 ? "iron_grate" : step % 3 === 1 ? "cobble" : "flagstone";
+    const ceilingKit: CeilingKitId =
+      step % 3 === 0 ? "shaft" : step % 3 === 1 ? "timber_rafters" : "slab";
+    return {
+      biome,
+      cornerStyle,
+      wallKits,
+      romanLabel: toRomanNumeral(Math.max(1, step)),
+      floorKit,
+      ceilingKit,
+      roomCornerPillar: false,
+    };
+  }
 
   const rFloor = hashInt(worldSeed, virtualNodeId, 2);
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);

@@ -5,7 +5,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import type { Cardinal } from "./nodeMetadata.js";
+import type { Cardinal, DecorationOverrides } from "./nodeMetadata.js";
 
 interface MountedTile {
   readonly signature: string;
@@ -33,10 +33,11 @@ export class TileReconciler {
     this.root.name = "dungeon_tiles_root";
   }
 
-  sync(director: DungeonDirector, activeNodeId: number): void {
+  sync(director: DungeonDirector, activeNodeId: number, overrides?: DecorationOverrides): void {
     const vis = director.getVisibleWorld(activeNodeId);
     const nodes = director.session.getNodes();
     const desiredKeys = new Set<string>();
+    const ovTag = `${overrides?.biomeOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
 
     for (const cell of vis.cells) {
       if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
@@ -59,7 +60,7 @@ export class TileReconciler {
       }
       doorwayArches.sort();
 
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}`;
+      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}:${ovTag}`;
       const existing = this.mounted.get(key);
       if (existing && existing.signature === sig) continue;
 
@@ -79,7 +80,8 @@ export class TileReconciler {
         director.worldSeed,
         director.transform,
         this.mats,
-        this.assets
+        this.assets,
+        overrides
       );
       this.root.add(built.group);
       this.physics.setTileColliders(key, built.colliders);
