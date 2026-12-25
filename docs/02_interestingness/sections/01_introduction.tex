@@ -1,6 +1,6 @@
 \section{Introduction}\label{sec:p2-intro}
 
-In Paper~1, we formalized \emph{vision-bounded impossible spaces}~\cite{suma2012impossible,vasylevska2013flexible} for a single non-branching corridor at unit vision radius ($r = 1$) with full backtracking persistence.
+In Part~I, we formalized \emph{vision-bounded impossible spaces}~\cite{suma2012impossible,vasylevska2013flexible} for a single non-branching corridor at unit vision radius ($r = 1$) with full backtracking persistence.
 We proved that the full $3\times 3$ box $\Vbox$ and the corner-occluded box $\Vocc$ define the exact same set of realizable walks (Theorem~\ref{P1-thm:box-occ-equiv}), that realizability collapses to avoiding $3$-step U-turns (Corollary~\ref{P1-cor:no-uturn}), and that $\SqGrid{4}$ is the smallest square play area admitting dynamic tile reconfiguration, uncountably many aperiodic corridors, and exponential walk growth $\Theta(\lambda_4^L)$ (Theorem~\ref{P1-thm:trichotomy}).
 
 For practical room-scale virtual reality—where tracking spaces are often small and unit vision radius ($r = 1$) is the primary operating regime—\emph{existence} is only half the problem.
@@ -14,7 +14,7 @@ Indeed, a perfectly valid walk in $\TransGraph{N}$ can fail experientially in se
 \end{itemize}
 
 \paragraph{Main Contributions.}
-Keeping $r = 1$ and the single-corridor setting fixed so we can reuse the exact transition graph $\TransGraph{N}$ from Paper~1, we develop a rigorous mathematical framework for corridor \emph{interestingness} and controlled Markov generation:
+Keeping $r = 1$ and the single-corridor setting fixed so we can reuse the exact transition graph $\TransGraph{N}$ from Part~I, we develop a rigorous mathematical framework for corridor \emph{interestingness} and controlled Markov generation:
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Egocentric turn encoding and exact revisit horizon (Section~\ref{sec:p2-observables}):}
   We show that avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$; Lemma~\ref{lem:egocentric-uturn}) and automatically forbids close approaches $\done{v_i}{v_j} \le 1$ for all $2 \le |j - i| \le 6$ and tile revisits for $|j - i| \le 7$ (Theorem~\ref{thm:revisit-horizon}).
@@ -32,7 +32,7 @@ Keeping $r = 1$ and the single-corridor setting fixed so we can reuse the exact 
   We apply exponential tilting (Gibbs variational optimality) to trace exact Pareto frontiers between entropy and straight-run length, and introduce the \emph{winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$—yielding $O(1)$-per-step, zero-dead-end generators that keep $|W(k)| \le 4$ ($\pm 360^\circ$) forever while retaining $\pTwoBWFourFivePct\%$ ($\SqGrid{5}$) and $\pTwoBWFourSixPct\%$ ($\SqGrid{6}$) of maximum topological entropy.
 \end{enumerate}
 
-\paragraph{Paper Organization.}
+\paragraph{Organization.}
 Section~\ref{sec:p2-observables} develops the egocentric turn calculus, revisit horizon, and winding dichotomy.
 Section~\ref{sec:p2-parry} analyzes maximum-entropy Parry walks on $\Z^2$ and $\SqGrid{4}$--$\SqGrid{6}$.
 Section~\ref{sec:p2-generation} introduces exponentially tilted Markov generators and the winding-bounded product automaton $\TransGraph{N}^{(W_{\max})}$.

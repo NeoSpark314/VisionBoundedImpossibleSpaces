@@ -49,7 +49,7 @@ By~(W2) and~\eqref{eq:doorway-clearance}, two placements of $c_2$ are possible:
   Avoiding fold-back and the $3$-step U-turn $(d, c_1, c_2, c_3)$ forces $c_3 \in \{(2,1), (1,2)\}$, which exits $\bigcup_{p \in R} V_p^{\square}$ completely; hence no $c_k$ ($k \ge 3$) belongs to any $I_p$ ($p \in R$) and no $p \in R$ belongs to any $I_{c_k}$ ($k \ge 3$).
   Inside $V_{c_1}^{\square}$, the room tiles are $\{(0,0), (0,-1)\}$ and at most $c_3 = (2,1)$ enters (at distance $\ge 3$ from both), while $c_4$ cannot re-enter $V_{c_1}^{\square}$ without a U-turn $(c_1, c_2, c_3, c_4)$.
 \end{itemize}
-In both cases, combining rigidity of $R$ with Paper~1 Corollary~\ref{P1-cor:no-uturn} on $\Walk$ confirms Local Injectivity~(C0) and Local Inducedness~(C2) at every vertex of $R \cup \Walk$ (note that if $\Walk$ later revisits physical tiles of $R$ after leaving $\bigcup_{p\in R} V_p^{\square}$, those vertices lie outside $I_p$ and $I_{c_k}$ by connectivity).
+In both cases, combining rigidity of $R$ with Part~I Corollary~\ref{P1-cor:no-uturn} on $\Walk$ confirms Local Injectivity~(C0) and Local Inducedness~(C2) at every vertex of $R \cup \Walk$ (note that if $\Walk$ later revisits physical tiles of $R$ after leaving $\bigcup_{p\in R} V_p^{\square}$, those vertices lie outside $I_p$ and $I_{c_k}$ by connectivity).
 Theorem~\ref{thm:fp-c2-implies-c3} supplies Edge-Wise Consistency~(C3) automatically.
 \end{proof}
 
@@ -109,7 +109,7 @@ Because CCW walks traverse $\SqGrid{4}$ counterclockwise, every valid CCW entry 
 By reflection, every valid CW exit departs upward across the \emph{same North wall} via $(0,1)\to(0,2)$ or $(1,1)\to(1,2)$.
 Pairing any CCW entry with any CW exit on distinct doorways therefore forces both exterior corridor tiles $(0,2)$ and $(1,2)$ to be $\Floor$ simultaneously inside $V_{(0,1)}^{\square}$ without an edge between them ($\done{(0,2)}{(1,2)} = 1$), directly violating Local Inducedness~(C2).
 The identical same-wall collision occurs for edge-anchored $2\times 2$, $2\times 3$, and $2\times 4$ placements (while centered $(1,1)$ admits zero valid doorways because every exit leaves only $1$ tile to the grid boundary, violating Lemma~\ref{lem:doorway-clearance}).
-Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-dichotomy}(2)) \emph{cannot} be circumvented by inserting rigid rooms—confirming $\SqGrid{5}$ as the universal practical threshold across Papers~2 and~3.
+Thus Part~II's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-dichotomy}(2)) \emph{cannot} be circumvented by inserting rigid rooms—confirming $\SqGrid{5}$ as the universal practical threshold across Parts~II and~III.
 
 \begin{table}[ht]
 \centering
@@ -127,7 +127,7 @@ Thus Paper~2's forced linear spin on $\SqGrid{4}$ (Theorem~\ref{P2-thm:winding-d
 
 \subsection{Macro-Automaton Composition and Guaranteed Final-Room Steering}\label{sec:p3-macro}
 
-From a generation perspective, Definition~\ref{def:rigid-room} and Lemma~\ref{lem:doorway-clearance} compose cleanly with the single-corridor automata of Papers~1 and~2 (Appendix~\ref{app:p3-macro}):
+From a generation perspective, Definition~\ref{def:rigid-room} and Lemma~\ref{lem:doorway-clearance} compose cleanly with the single-corridor automata of Parts~I and~II (Appendix~\ref{app:p3-macro}):
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Pass-through rooms as winding-tracked macro-edges:} Each valid $2$-exit room gadget $R$ defines a directed macro-edge $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ inside $\TransGraph{N}$ (Figure~\ref{fig:room-macro-gadgets}(b)--(c)).
   Because a rigid rectangle $R$ is simply connected, the minimal signed heading change $\Delta W(R) \in \{-1, 0, +1, \pm 2\}$ between the incoming doorway heading and outgoing doorway heading is path-independent (for a $180^\circ$ reversal, both $+2$ and $-2$ are minimal and realizable inside $R$, so the generator selects whichever sign moves $w$ toward $0$); hence every pass-through gadget lifts directly to the winding-bounded automaton $\TransGraph{N}^{(W_{\max})}$ via $(q_{\mathrm{in}}, w) \xrightarrow{R} (q_{\mathrm{out}}, w + \Delta W(R))$ whenever $|w + \Delta W(R)| \le W_{\max}$.
@@ -135,7 +135,7 @@ From a generation perspective, Definition~\ref{def:rigid-room} and Lemma~\ref{le
   \item \textbf{Start rooms, grafted side chambers, and guaranteed termination:} A finite run can begin cleanly inside any $1$-exit start room ($R_{\mathrm{start}} \to q_{\mathrm{out}}$), attach $1$-exit side chambers at the ends of valid deep spurs on $\SqGrid{5}$ (composing Section~\ref{sec:p3-trees} with Definition~\ref{def:rigid-room}), and terminate on demand in a $1$-exit final room ($q_{\mathrm{in}} \to R_{\mathrm{end}}$) by following a precomputed shortest-path BFS table to the target set of final-room entry states (Figure~\ref{fig:macro-pipeline}).
 \end{enumerate}
 
-Remarkably, this bounded-step termination guarantee survives \emph{even inside Paper~2's winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$ (Definition~\ref{P2-def:bounded-winding-graph}), without ever exceeding the cable-safe winding cap:
+Remarkably, this bounded-step termination guarantee survives \emph{even inside Part~II's winding-bounded product automaton} $\TransGraph{N}^{(W_{\max})}$ (Definition~\ref{P2-def:bounded-winding-graph}), without ever exceeding the cable-safe winding cap:
 
 \begin{proposition}[Guaranteed Final-Room Steering Under Winding Caps]\label{prop:bounded-final-steer}
 Computed exactly via backward BFS on the dominant SCC of $\TransGraph{N}^{(W_{\max})}$ (\texttt{max\_steer\_bounded\_winding} in \texttt{src/floorplans/rooms.py}):
@@ -155,6 +155,6 @@ Computed exactly via backward BFS on the dominant SCC of $\TransGraph{N}^{(W_{\m
 \begin{figure}[ht]
 \centering
 \input{../figures/generated/03_floorplans/macro_automaton_pipeline}
-\caption{End-to-end room--corridor macro-automaton architecture uniting Papers~1--3 at $r = 1$. A run starts in a $1$-exit start chamber, evolves in $O(1)$/step inside $\TransGraph{N}$ or $\TransGraph{N}^{(W_{\max})}$ with optional $2$-exit pass-through room macro-edges (updating winding by $\Delta W$) and $O(L)$ post-hoc alcoves or deep spurs, and steers on demand into a $1$-exit final chamber in at most $4$--$5$ steps with zero dead ends.}
+\caption{End-to-end room--corridor macro-automaton architecture uniting Parts~I--III at $r = 1$. A run starts in a $1$-exit start chamber, evolves in $O(1)$/step inside $\TransGraph{N}$ or $\TransGraph{N}^{(W_{\max})}$ with optional $2$-exit pass-through room macro-edges (updating winding by $\Delta W$) and $O(L)$ post-hoc alcoves or deep spurs, and steers on demand into a $1$-exit final chamber in at most $4$--$5$ steps with zero dead ends.}
 \label{fig:macro-pipeline}
 \end{figure}

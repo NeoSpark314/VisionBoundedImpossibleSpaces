@@ -7,10 +7,10 @@ export interface LandingCallbacks {
 }
 
 const BIBTEX = `@misc{dammertz2026visionbounded,
-  title  = {Vision-Bounded Impossible Spaces: Foundations, Winding, and Floor-Plan Immersions at Unit Vision Radius},
+  title  = {Vision-Bounded Impossible Spaces: A Three-Part Mathematical Report at Unit Vision Radius},
   author = {Dammertz, Holger},
   year   = {2026},
-  note   = {Three-part mathematical notes with pure Lean 4 verification and interactive WebXR companion},
+  note   = {Mathematical report series with Lean 4 verification},
   url    = {${PROJECT_LINKS.github}}
 }`;
 
@@ -49,15 +49,15 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       <header class="paper-header">
         <h1 class="paper-title">Vision-Bounded Impossible Spaces</h1>
         <p class="paper-subtitle">
-          Mathematical notes, pure Lean&nbsp;4 verification, and an online floor-plan engine
-          for non-Euclidean spaces under bounded visibility (<span class="mono">r = 1</span>).
+          Mathematical reports with Lean&nbsp;4 verification and interactive demos
+          on non-Euclidean spaces under bounded visibility (<span class="mono">r = 1</span>).
         </p>
         <p class="paper-meta">Holger Dammertz · 2026</p>
 
         <div class="action-row">
           <a class="btn btn-primary" href="${PROJECT_LINKS.game}" title="Play Impossible Descent in WebXR VR or Desktop">Play Impossible Descent (VR)</a>
           <button class="btn" id="hero-open-explorer">Launch 2D Explorer</button>
-          <a class="btn btn-subtle" href="#notes" id="hero-jump-notes">Read the Notes ↓</a>
+          <a class="btn btn-subtle" href="#notes" id="hero-jump-notes">Read the Reports ↓</a>
         </div>
       </header>
 
@@ -105,22 +105,18 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       <section class="section">
         <h2>Abstract</h2>
         <p>
-          Inside a bounded physical room-scale play area <span class="mono">G<sub>N,M</sub></span>,
-          a walker carrying a unit-radius lantern (<span class="mono">r = 1</span>, viewing a
-          <span class="mono">3×3</span> tile neighborhood) perceives a world that is completely rigid
-          and static—even under arbitrary backtracking—so long as adjacent steps agree on every tile
-          in their shared visual overlap. Outside the lantern radius, walls and floor tiles may
-          reconfigure dynamically, allowing arbitrarily long corridors, branching dead-end spurs, and
-          rigid multi-tile chambers to unfold inside spaces as small as <span class="mono">4×4</span>
-          or <span class="mono">5×5</span> tiles.
+          A walker in a small physical play area carries a unit-radius lantern
+          (<span class="mono">r = 1</span>, a <span class="mono">3×3</span> tile neighborhood).
+          As long as consecutive steps agree on every tile they both see, the world looks rigid and
+          static, even under backtracking. Everything outside the lantern may reconfigure, so
+          arbitrarily long corridors, dead-end spurs, and multi-tile rooms fit into grids as small as
+          <span class="mono">4×4</span> or <span class="mono">5×5</span>.
         </p>
         <p>
-          This project develops a three-part series of mathematical notes at <span class="mono">r = 1</span>,
-          machine-verifies the structural theorems in pure Lean&nbsp;4 with zero <span class="mono">sorry</span>s,
-          and implements a conformance-tested TypeScript engine powering both the interactive 2D explorer
-          and the WebXR VR &amp; desktop game <a href="${PROJECT_LINKS.game}">Impossible Descent</a>.
-        </p>
-      </section>
+          The project consists of three mathematical reports with machine-checked proofs in Lean&nbsp;4,
+          an interactive 2D explorer, and the VR/desktop prototype
+          <a href="${PROJECT_LINKS.game}">Impossible Descent</a>.
+        </p>      </section>
 
       <section class="section">
         <h2>Interactive Companions</h2>
@@ -152,25 +148,21 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       </section>
 
       <section class="section" id="notes">
-        <h2>Mathematical Notes (<span class="mono">r = 1</span>)</h2>
+        <h2>Mathematical Reports (<span class="mono">r = 1</span>)</h2>
         <div class="paper-list">
           <article class="paper-item">
             <div>
               <div class="paper-item-num">Part I · Foundations</div>
               <h3>Visibility Equivalence, Finite Memory, and the Small-Grid Trichotomy</h3>
               <p>
-                Proves <span class="mono">V<sub>+</sub></span> is degenerate, corner occlusion is redundant
-                (<span class="mono">V<sub>□</sub> = V<sub>occ</sub></span>), and realizability collapses
-                to avoiding 3-step U-turns (order-3 SFT <span class="mono">𝒢<sub>N</sub></span>).
-                Establishes the sharp trichotomy across <span class="mono">G<sub>2</sub></span>
-                (max length 2), <span class="mono">G<sub>3</sub></span> (static perimeter cycles),
-                and <span class="mono">G<sub>4</sub></span> (minimal dynamic grid,
-                <span class="mono">2<sup>ℵ₀</sup></span> aperiodic walks, growth
-                <span class="mono">λ<sub>4</sub> ≈ 1.2852</span>).
-              </p>
-            </div>
+                Characterizes which corridor walks are realizable at <span class="mono">r = 1</span>:
+                realizability reduces to avoiding 3-step U-turns, and small grids split into three
+                regimes (<span class="mono">G<sub>2</sub></span> finite,
+                <span class="mono">G<sub>3</sub></span> static,
+                <span class="mono">G<sub>4</sub></span> the minimal dynamic grid).
+              </p>            </div>
             <div class="paper-item-actions">
-              <a class="btn btn-sm" href="${PROJECT_LINKS.papers.p1}" target="_blank" rel="noopener">Read PDF</a>
+              <a class="btn btn-sm" href="${PROJECT_LINKS.reports.p1}" target="_blank" rel="noopener">Read PDF</a>
               <button class="btn btn-sm btn-subtle" data-launch-preset="g4-fig8">Explore G₄ Fig-8 →</button>
             </div>
           </article>
@@ -180,16 +172,13 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
               <div class="paper-item-num">Part II · Interestingness, Winding &amp; Generation</div>
               <h3>Revisit Horizons, Cable-Safe Winding, and Markov Generation</h3>
               <p>
-                Proves automatic <span class="mono">K ≤ 6</span> non-adjacency (revisit gap ≥ 8),
-                the winding dichotomy (<span class="mono">G<sub>4</sub></span> spins linearly at ≥ 1/3
-                quarter-turn/step, whereas <span class="mono">G<sub>5</sub></span> admits a 16-step
-                zero-winding S-loop with <span class="mono">|W(t)| ≤ 2</span>), impossibility of exact
-                uniform tile coverage on every finite grid, and exact Parry/tilted chains inside the
-                cable-safe product automaton <span class="mono">𝒢<sub>N</sub><sup>(W<sub>max</sub>)</sup></span>.
-              </p>
-            </div>
+                Quantifies how interesting and comfortable a corridor is: revisit gaps, cable-safe
+                winding (<span class="mono">G<sub>4</sub></span> spins forever,
+                <span class="mono">G<sub>5</sub></span> admits a zero-winding loop), and
+                maximum-entropy random generation.
+              </p>            </div>
             <div class="paper-item-actions">
-              <a class="btn btn-sm" href="${PROJECT_LINKS.papers.p2}" target="_blank" rel="noopener">Read PDF</a>
+              <a class="btn btn-sm" href="${PROJECT_LINKS.reports.p2}" target="_blank" rel="noopener">Read PDF</a>
               <button class="btn btn-sm btn-subtle" data-launch-preset="g5-sloop">Explore G₅ S-Loop →</button>
             </div>
           </article>
@@ -199,18 +188,11 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
               <div class="paper-item-num">Part III · Floor Plans</div>
               <h3>Branching Trees, Dead-End Spurs, and Rigid Multi-Tile Rooms</h3>
               <p>
-                Generalizes to arbitrary floor-plan immersions <span class="mono">(H, φ)</span>: proves
-                Universal <span class="mono">r = 1</span> Collapse ((F1)+(C2) ⇒ (C3) and
-                <span class="mono">V<sub>□</sub> = V<sub>occ</sub></span> for every graph),
-                <span class="mono">O(L)</span> alcove grafting, the spur-depth staircase (0/1/2/∞),
-                minimal grid <span class="mono">G<sub>5,3</sub></span> for infinite binary trees,
-                doorway clearance <span class="mono">d₁(c₂, R) &gt; 1</span>, universal room-margin
-                bound <span class="mono">max(N−a, M−b) ≥ 2</span>, <span class="mono">G<sub>4</sub></span>
-                room chirality persistence, and guaranteed ≤ 4–5-step steering into final rooms.
-              </p>
-            </div>
+                Extends corridors to floor plans: dead-end spurs, infinite branching trees, and rigid
+                multi-tile rooms, with the minimal grid sizes needed for each.
+              </p>            </div>
             <div class="paper-item-actions">
-              <a class="btn btn-sm" href="${PROJECT_LINKS.papers.p3}" target="_blank" rel="noopener">Read PDF</a>
+              <a class="btn btn-sm" href="${PROJECT_LINKS.reports.p3}" target="_blank" rel="noopener">Read PDF</a>
               <button class="btn btn-sm btn-subtle" data-launch-preset="g5-floorplan">Explore Rooms →</button>
             </div>
           </article>
@@ -219,49 +201,23 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
 
       <section class="section">
         <h2>Verification &amp; Additional Material</h2>
-        <table class="booktabs">
-          <thead>
-            <tr>
-              <th>Layer</th>
-              <th>Location</th>
-              <th>Role &amp; Guarantees</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>LaTeX Notes</strong></td>
-              <td class="mono">docs/01..03/</td>
-              <td>Three modular mathematical notes with auto-generated data tables and TikZ figures.</td>
-            </tr>
-            <tr>
-              <td><strong>Lean 4 Proofs</strong></td>
-              <td class="mono">lean/VisionSpaces/</td>
-              <td>6 pure Lean 4 modules, 180+ declarations, zero <span class="mono">sorry</span>s, automated <span class="mono">\\leanref</span> sync.</td>
-            </tr>
-            <tr>
-              <td><strong>Python Oracle</strong></td>
-              <td class="mono">src/ → data/conformance.json</td>
-              <td>Exact verification, Perron–Frobenius / LP spectral analysis, and cross-language test vectors.</td>
-            </tr>
-            <tr>
-              <td><strong>TS Engine &amp; Apps</strong></td>
-              <td class="mono">web/packages/engine/</td>
-              <td>Dynamic solver for arbitrary <span class="mono">N×M</span> or obstacle-masked play areas; powers the 2D Explorer and Impossible Descent.</td>
-            </tr>
-          </tbody>
-        </table>
-
+        <p>
+          All core structural theorems are machine-checked in Lean&nbsp;4 (no <span class="mono">sorry</span>s)
+          and cross-checked against a Python/TypeScript conformance suite.
+          Directory layout and build instructions are in the
+          <a href="${PROJECT_LINKS.github}" target="_blank" rel="noopener">repository</a>.
+        </p>
         <div class="material-block">
           <div class="material-heading">Study &amp; Reference Material (Part I Companion)</div>
           <ul class="material-list">
             <li>
-              <a href="${PROJECT_LINKS.papers.cheatsheet}" target="_blank" rel="noopener">1-Page Notation &amp; Lean 4 Cheat Sheet (PDF)</a>
+              <a href="${PROJECT_LINKS.reports.cheatsheet}" target="_blank" rel="noopener">1-Page Notation &amp; Lean 4 Cheat Sheet (PDF)</a>
               <span>— quick-reference dictionary of symbols, conditions, and Lean identifiers.</span>
             </li>
             <li>
-              <a href="${PROJECT_LINKS.papers.exercises}" target="_blank" rel="noopener">Learning Workbook — Exercises (PDF)</a>
+              <a href="${PROJECT_LINKS.reports.exercises}" target="_blank" rel="noopener">Learning Workbook — Exercises (PDF)</a>
               <span>&amp;</span>
-              <a href="${PROJECT_LINKS.papers.hints}" target="_blank" rel="noopener">Hints &amp; Solutions (PDF)</a>
+              <a href="${PROJECT_LINKS.reports.hints}" target="_blank" rel="noopener">Hints &amp; Solutions (PDF)</a>
               <span>— self-study problems accompanying Part I.</span>
             </li>
             <li>
@@ -274,17 +230,14 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
 
       <section class="section">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h2 style="margin:0;">Citation &amp; Authorship</h2>
+          <h2 style="margin:0;">Citation</h2>
           <button class="btn btn-sm btn-subtle" id="copy-bib">Copy BibTeX</button>
         </div>
         <div class="bibtex-box" id="bibtex-content">${BIBTEX.replace(/</g, "&lt;")}</div>
         <p class="disclosure-note">
-          <strong>Authorship &amp; AI Assistance.</strong> Conceived, directed, reviewed, and curated
-          by Holger Dammertz, developed in collaboration with Google Gemini (AI-assisted proof drafting,
-          LaTeX exposition, Lean&nbsp;4 formalization, and TypeScript/WebXR implementation). Every core
-          structural theorem is independently checked by the Lean&nbsp;4 kernel (zero
-          <span class="mono">sorry</span>s) and cross-verified against an automated Python/TypeScript
-          conformance suite.
+          <strong>AI assistance.</strong> Conceived, directed, and reviewed by Holger Dammertz;
+          developed with Google Gemini (proof drafting, LaTeX, Lean&nbsp;4, TypeScript/WebXR).
+          Code is MIT-licensed; reports and diagrams are CC&nbsp;BY&nbsp;4.0.
         </p>
       </section>
     </main>

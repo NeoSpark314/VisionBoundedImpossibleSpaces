@@ -1,4 +1,4 @@
-name: Deploy Web Companion & Papers to GitHub Pages
+name: Deploy Web Companion & Reports to GitHub Pages
 
 on:
   push:
@@ -40,7 +40,7 @@ jobs:
       - name: Build Explorer, Landing Page & VR Game
         run: npm --prefix web run build
 
-      - name: Compile LaTeX papers into dist/papers/
+      - name: Compile LaTeX reports into dist/reports/
         uses: xu-cheng/latex-action@v3
         with:
           root_file: |
@@ -53,15 +53,15 @@ jobs:
           latexmk_use_lualatex: false
           args: -pdf -cd -file-line-error -halt-on-error -interaction=nonstopmode
 
-      - name: Copy compiled PDFs into web/dist/papers/
+      - name: Copy compiled PDFs into web/dist/reports/
         run: |
-          mkdir -p web/dist/papers
-          cp docs/01_foundations/foundations.pdf web/dist/papers/01_foundations.pdf
-          cp docs/02_interestingness/interestingness.pdf web/dist/papers/02_interestingness.pdf
-          cp docs/03_floorplans/floorplans.pdf web/dist/papers/03_floorplans.pdf
-          cp docs/cheatsheet/cheatsheet.pdf web/dist/papers/01_cheatsheet.pdf
-          cp docs/workbook/exercises.pdf web/dist/papers/01_exercises.pdf
-          cp docs/workbook/exercise_hints.pdf web/dist/papers/01_exercise_hints.pdf
+          mkdir -p web/dist/reports
+          cp docs/01_foundations/foundations.pdf web/dist/reports/01_foundations.pdf
+          cp docs/02_interestingness/interestingness.pdf web/dist/reports/02_interestingness.pdf
+          cp docs/03_floorplans/floorplans.pdf web/dist/reports/03_floorplans.pdf
+          cp docs/cheatsheet/cheatsheet.pdf web/dist/reports/01_cheatsheet.pdf
+          cp docs/workbook/exercises.pdf web/dist/reports/01_exercises.pdf
+          cp docs/workbook/exercise_hints.pdf web/dist/reports/01_exercise_hints.pdf
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

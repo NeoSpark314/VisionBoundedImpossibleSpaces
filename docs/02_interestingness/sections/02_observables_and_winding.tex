@@ -1,6 +1,6 @@
 \section{Egocentric Turns, Revisit Horizons, and the Winding Dichotomy}\label{sec:p2-observables}
 
-Throughout this paper, $\Walk = (v_0, \dots, v_L)$ denotes a corridor walk in $\Grid{N}{M}$ (or $\Z^2$) satisfying Paper~1 Conditions~(W1) and~(W2), and $\TransGraph{N}$ denotes the order-$3$ transition graph of Definition~\ref{P1-def:transition-graph}.
+Throughout this report, $\Walk = (v_0, \dots, v_L)$ denotes a corridor walk in $\Grid{N}{M}$ (or $\Z^2$) satisfying Part~I Conditions~(W1) and~(W2), and $\TransGraph{N}$ denotes the order-$3$ transition graph of Definition~\ref{P1-def:transition-graph}.
 Because $\Vbox$ and $\Vocc$ coincide at $r = 1$ (Theorem~\ref{P1-thm:box-occ-equiv}), we work with $\Vbox$-realizability—equivalently, avoiding $3$-step U-turns $\done{v_k}{v_{k+3}} > 1$ (Corollary~\ref{P1-cor:no-uturn}).
 
 \subsection{Egocentric Turn Encoding}\label{sec:p2-turns}
@@ -20,7 +20,7 @@ For a corridor walk $\Walk = (v_0, \dots, v_L)$, set $\tau_s \coloneqq \tau(v_{s
 \end{definition}
 
 Notice that every vertex $q = (u, v, w) \in V(\TransGraph{N})$ already determines a unique turn $\tau(q) \coloneqq \tau(u, v, w) \in \{-1, 0, +1\}$.
-Expressed in egocentric turns, the $3$-step U-turn constraint of Paper~1 becomes remarkably simple.
+Expressed in egocentric turns, the $3$-step U-turn constraint of Part~I becomes remarkably simple.
 
 \begin{lemma}[Egocentric Characterization of No-U-Turn]\label{lem:egocentric-uturn}
 \leanref{no\_uturn\_iff\_no\_same\_turn}
@@ -125,7 +125,7 @@ Strict entropy loss begins at $K = 7$, which forbids $8$-cycles and reduces topo
 
 \subsection{The Winding Dichotomy: Forced Spin on $\SqGrid{4}$ vs.\ Balance on $\SqGrid{5}$}\label{sec:p2-winding}
 
-Paper~1 showed that $\TransGraph{4}$ splits into two symmetric $\valGFourSCC$-state nontrivial SCCs, whereas $\TransGraph{5}$ merges into a single $\valGFiveSCC$-state SCC (Theorem~\ref{P1-thm:trichotomy}(3) and Table~\ref{P1-tab:automaton-summary}).
+Part~I showed that $\TransGraph{4}$ splits into two symmetric $\valGFourSCC$-state nontrivial SCCs, whereas $\TransGraph{5}$ merges into a single $\valGFiveSCC$-state SCC (Theorem~\ref{P1-thm:trichotomy}(3) and Table~\ref{P1-tab:automaton-summary}).
 Denote the two nontrivial SCCs of $\TransGraph{4}$ by $\TransGraph{4}^{\mathrm{CCW}}$ (containing the counterclockwise $8$-cycle $\alpha$) and $\TransGraph{4}^{\mathrm{CW}}$ (its reflected clockwise twin), and for any directed cycle $C$ in $\TransGraph{N}$ write $W(C) \coloneqq \sum_{q \in C} \tau(q)$ for its net winding over $|C|$ steps.
 We now quantify the exact physical consequence for a walking player: on $\SqGrid{4}$, the player is mathematically forced to spin continuously at a strictly linear rate, whereas $\SqGrid{5}$ is the smallest square play area allowing zero-drift and bounded-winding corridors.
 

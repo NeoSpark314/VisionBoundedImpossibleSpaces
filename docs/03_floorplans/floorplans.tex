@@ -15,15 +15,15 @@
 
 \title{Vision-Bounded Impossible Spaces III:\\
 Branching Trees, Dead-End Spurs, and Rigid Multi-Tile Rooms at $r = 1$}
-\author{Paper 3 — Floor-Plan Topologies \& Room--Corridor Automata}
-\date{v1.0 --- December 2026}
+\author{Holger Dammertz}
+\date{Mathematical Report, Part~III \quad·\quad v1.0, December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Papers~1 and~2 completely resolved realizability, winding balance, and maximum-entropy Markov generation for single non-branching corridors at unit vision radius ($r = 1$).
-In this paper we generalize the virtual environment from a $1$-dimensional path to an arbitrary connected \emph{virtual floor-plan graph} $H = (X, E_H)$ locally immersed into a finite physical grid $\Grid{N}{M}$ via $\phi : X \to \Grid{N}{M}$, encompassing dead-end spurs, branching corridor trees, and rigid multi-tile rooms ($2\times 2$, $2\times 3$, $3\times 3$) with full backtracking persistence.
+Parts~I and~II completely resolved realizability, winding balance, and maximum-entropy Markov generation for single non-branching corridors at unit vision radius ($r = 1$).
+In this report we generalize the virtual environment from a $1$-dimensional path to an arbitrary connected \emph{virtual floor-plan graph} $H = (X, E_H)$ locally immersed into a finite physical grid $\Grid{N}{M}$ via $\phi : X \to \Grid{N}{M}$, encompassing dead-end spurs, branching corridor trees, and rigid multi-tile rooms ($2\times 2$, $2\times 3$, $3\times 3$) with full backtracking persistence.
 We establish four main structural results at $r = 1$:
 (1)~\emph{Universal $r = 1$ Floor-Plan Collapse}: on \emph{every} locally immersed floor-plan graph $(H, \phi)$, local injectivity~(C0) and local inducedness~(C2) automatically imply edge-wise perceptual consistency~(C3), and $\Vbox$ and $\Vocc$ define the \emph{exact same} set of realizable floor plans;
 (2)~\emph{Branching and Spur Trichotomy}: realizability on arbitrary trees (up to degree~$4$) reduces to avoiding $3$-edge U-turns, yielding an exact $O(L)$ post-hoc $1$-tile alcove grafting rule ($\done{u_1}{v_{t\pm 2}} > 1$), an exact spur-depth staircase across small grids ($0$ on $\SqGrid{3}$, $1$ on $\Grid{4}{3}$, $2$ on $\SqGrid{4}$, and $\infty$ starting on $\Grid{5}{3} \subseteq \SqGrid{5}$), impossibility of strict every-step branching even on $\Z^2$, and the exact minimal grid $\Grid{5}{3}$ ($\pThreeBinFiveThree$ winning branch states; $\pThreeBinFive$ on $\SqGrid{5}$) hosting an infinite persistent binary tree of corridors;

@@ -1,6 +1,6 @@
 \section{General Floor-Plan Model and Universal $r = 1$ Collapse}\label{sec:p3-model}
 
-To treat single corridors, branching trees, and multi-tile rooms within one unified framework—with zero ad-hoc special cases—we generalize the $1$-dimensional corridor walk of Paper~1 Definition~\ref{P1-def:walk} to a locally immersed virtual graph $(H, \phi)$.
+To treat single corridors, branching trees, and multi-tile rooms within one unified framework—with zero ad-hoc special cases—we generalize the $1$-dimensional corridor walk of Part~I Definition~\ref{P1-def:walk} to a locally immersed virtual graph $(H, \phi)$.
 
 \subsection{Virtual Floor Plans and Locally Consistent Realizations}\label{sec:p3-fp-def}
 
@@ -12,7 +12,7 @@ For integers $N, M \ge 1$, a \emph{floor-plan immersion} into the physical grid 
 \end{enumerate}
 \end{definition}
 
-When $H = P_L$ is a path on $\{0, \dots, L\}$, Condition~(I1) is Paper~1's unit-step rule~(W1) and Condition~(I2) is fold-back freedom~(W2).
+When $H = P_L$ is a path on $\{0, \dots, L\}$, Condition~(I1) is Part~I's unit-step rule~(W1) and Condition~(I2) is fold-back freedom~(W2).
 At each virtual tile $x \in X$, the player stands at physical coordinate $\phi(x) \in \Grid{N}{M}$ and observes a radius-$1$ visible set $V_x \subseteq \Grid{N}{M}$ under one of the two nontrivial visibility models $V \in \{\Vbox, \Vocc\}$:
 \begin{itemize}[leftmargin=1.8em, itemsep=2pt]
   \item \textbf{Full $3\times 3$ box ($\Vbox$):} $V_x^{\square} \coloneqq \Binf{\phi(x)}{1}$.
@@ -36,7 +36,7 @@ We say $(H, \phi)$ is \emph{$V$-realizable} if it admits at least one $V$-consis
 \end{definition}
 
 Observe how cleanly Condition~(C2) unifies corridors and rooms (Appendix~\ref{app:p3-induced}): along a corridor path, non-consecutive tiles have no edge in $E_H$, so~(C2) forbids visible shortcuts; inside a rigid $a \times b$ room, adjacent room tiles \emph{do} share an edge in $E_H$, so the open room floor is valid, while any exterior corridor tile touching the room wall without a doorway edge is forbidden.
-Just as in Paper~1 Theorem~\ref{P1-thm:intrinsic}, eliminating $(C_x)$ yields an immediate intrinsic characterization:
+Just as in Part~I Theorem~\ref{P1-thm:intrinsic}, eliminating $(C_x)$ yields an immediate intrinsic characterization:
 
 \begin{proposition}[Intrinsic Floor-Plan Characterization]\label{prop:fp-intrinsic}
 \leanref{fp\_intrinsic\_iff\_realizable}
@@ -48,7 +48,7 @@ A floor-plan immersion $(H, \phi)$ is $V$-realizable if and only if it satisfies
 
 \subsection{Universal $r = 1$ Collapse: Free Backtracking Persistence and $\Vbox = \Vocc$}\label{sec:p3-collapse}
 
-One might expect that adding T-junctions, $+$-junctions, multi-tile rooms, or even virtual cycles would break the finite-memory simplifications of Paper~1—making perceptual consistency~(C3) independent of local inducedness~(C2), or allowing corner occlusion $\Vocc$ to separate from $\Vbox$.
+One might expect that adding T-junctions, $+$-junctions, multi-tile rooms, or even virtual cycles would break the finite-memory simplifications of Part~I—making perceptual consistency~(C3) independent of local inducedness~(C2), or allowing corner occlusion $\Vocc$ to separate from $\Vbox$.
 Surprisingly, at unit vision radius ($r = 1$), \emph{neither} happens: both simplifications hold unconditionally on \emph{every} floor-plan graph $(H, \phi)$.
 
 \begin{theorem}[Universal (C3) Collapse at $r = 1$]\label{thm:fp-c2-implies-c3}

@@ -180,7 +180,7 @@ export function mountExplorer(
 
       <aside class="sidebar">
         <div class="ctrl-group">
-          <h3>Paper Presets &amp; Mode</h3>
+          <h3>Presets &amp; Mode</h3>
           <div class="ctrl-row">
             <select id="sel-preset">
               ${EXPLORER_PRESETS.map((p) => `<option value="${p.id}">${p.label}</option>`).join("")}
@@ -246,7 +246,7 @@ export function mountExplorer(
         </div>
 
         <div class="ctrl-group">
-          <h3>Floor-Plan Director (Paper 3 API)</h3>
+          <h3>Floor-Plan Director</h3>
           <div class="director-grid">
             <button class="btn btn-sm" id="dir-step10">+10 Steps</button>
             <button class="btn btn-sm" id="dir-spurs">+ Graft Spurs</button>

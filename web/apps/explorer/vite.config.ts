@@ -8,7 +8,7 @@ const useHttps = process.env.VITE_DEV_HTTPS === "1";
 /**
  * Local dev convenience plugin:
  * - Redirects /game (or /game/...) to the vr-game dev server (:5174) instead of SPA fallback stacking.
- * - Serves locally compiled PDFs from repo-root `out/` at /papers/*.pdf.
+ * - Serves locally compiled PDFs from repo-root `out/` at /reports/*.pdf.
  */
 function localCompanionDevPlugin(): Plugin {
   const outDir = resolve(__dirname, "../../../out");
@@ -27,7 +27,7 @@ function localCompanionDevPlugin(): Plugin {
           return;
         }
 
-        if (url.startsWith("/papers/")) {
+        if (url.startsWith("/reports/")) {
           const file = basename(url);
           const pdfPath = resolve(outDir, file);
           if (file.endsWith(".pdf") && existsSync(pdfPath)) {
@@ -39,7 +39,7 @@ function localCompanionDevPlugin(): Plugin {
           res.statusCode = 404;
           res.setHeader("Content-Type", "text/plain; charset=utf-8");
           res.end(
-            `PDF not found in out/${file}. Run "python build.py docs" from the repo root to compile papers locally.`
+            `PDF not found in out/${file}. Run "python build.py docs" from the repo root to compile the reports locally.`
           );
           return;
         }

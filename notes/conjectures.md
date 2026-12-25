@@ -2,14 +2,14 @@
 
 A running log of mathematical findings tested computationally in `src/`, formalized in `docs/`, and verified in `lean/`.
 
-## Verified in Paper & Lean 4 (Section 2)
+## Verified in Part I & Lean 4 (Section 2)
 
 1. **Intrinsic Characterization (Theorem 2.8 / `intrinsic_iff_realizable`)**:
    - $V$-realizability $\iff$ Locally Induced (C2) + Step-to-Step Overlap Consistency ($F_t \cap V_{t+1} = F_{t+1} \cap V_t$).
 2. **Degeneracy of $V_+$ (Proposition 2.9 / `vplus_always_realizable`)**:
    - Under $V_+(v_t) = B_1(v_t, 1)$, *every* corridor walk is $V_+$-realizable.
 
-## Verified in Paper & Lean 4 (Section 3)
+## Verified in Part I & Lean 4 (Section 3)
 
 3. **Equivalence of $V_\square$ and $V_{\mathrm{occ}}$ at $r = 1$ (Lemma 3.1 & Theorem 3.2 / `lem:occluded-overlap`, `thm:box-occ-equiv`; Lean: `vbox_iff_vocc_realizable`)**:
    - Any occluded corner $p \in V_\square(v_t) \setminus V_{\mathrm{occ}}(v_t)$ satisfies $d_\infty(v_{t\pm 1}, p) = 2 > 1$, so $V_\square(v_t) \cap V_\square(v_{t+1}) = V_{\mathrm{occ}}(v_t) \cap V_{\mathrm{occ}}(v_{t+1})$ and under (C2) $I_t^\square = I_t^{\mathrm{occ}}$.
@@ -30,7 +30,7 @@ A running log of mathematical findings tested computationally in `src/`, formali
    - **$G_4$ ($4 \times 4$)**: $\mathcal{G}_4$ has 104 states, 160 edges, two symmetric 36-state chiral SCCs; minimal anchored figure-eight $(\alpha, \beta)$ of lengths 8 and 10 at $q_0 = ((0,0),(1,0),(2,0))$ yields $2^{\aleph_0}$ aperiodic walks, dynamic tile reconfiguration, and $|\mathcal{W}_{V_\square}(4, L)| = \Theta(\lambda_4^L)$ where $\lambda_4^6 - \lambda_4^5 - 1 = 0$ ($\lambda_4 \approx 1.285199$).
    - **$G_5$ ($5 \times 5$)**: $\mathcal{G}_5$ has 188 states, 328 edges, a single 156-state SCC (chirality reversal possible), $\lambda_5 \approx 1.541710$. Infinite-grid upper bound on $\mathbb{Z}^2$: silver ratio $\lambda_\infty = 1 + \sqrt{2} \approx 2.414214$.
 
-## Verified in Paper 2 & Lean 4 (`02_interestingness`, `Winding.lean`)
+## Verified in Part II & Lean 4 (`02_interestingness`, `Winding.lean`)
 
 7. **Egocentric No-Same-Turn Equivalence & Winding Speed Limit (Lemma 2.2 & Corollary 2.3 / `lem:egocentric-uturn`, `cor:winding-half`; Lean: `no_uturn_iff_no_same_turn`, `winding_abs_bound`)**:
    - Avoiding $3$-step U-turns is equivalent to forbidding consecutive identical turns ($\mathsf{LL}$ or $\mathsf{RR}$), immediately bounding $|W(k)| \le (k+1)/2$.
@@ -48,7 +48,7 @@ A running log of mathematical findings tested computationally in `src/`, formali
     - On every finite grid $G_{N,M}$ ($N, M \ge 2$), no stationary valid $r = 1$ walk achieves $\pi_{\mathrm{tile}}(p) = 1/(NM)$ for all tiles (and no $V_\square$-realizable periodic Hamiltonian cycle exists), proved via the Corner Domino Cascade.
     - Exact LP max-min uniformity ceiling rises from $85.7\%$ ($3/56$ on $G_4$) to $98.0\%$ ($G_8$), while unbiased Parry minimum corner share drops from $77.2\%$ ($G_4$) to $20.6\%$ ($G_8$).
 
-## Verified in Paper 3 & Lean 4 (`03_floorplans`, `FloorPlan.lean`)
+## Verified in Part III & Lean 4 (`03_floorplans`, `FloorPlan.lean`)
 
 11. **Universal $r = 1$ Floor-Plan Collapse (Theorems 2.4 & 2.5 / `thm:fp-c2-implies-c3`, `thm:fp-vbox-iff-vocc`; Lean: `fp_c2_implies_c3`, `fp_vbox_iff_vocc`)**:
     - For *every* floor-plan immersion $(H, \phi)$ into $G_{N,M}$ at $r = 1$ (paths, trees, multi-tile rooms, cyclic graphs), local injectivity (F1) + local inducedness (C2) automatically implies edge-wise perceptual consistency (C3), and $V_\square = V_{\mathrm{occ}}$ identically.
@@ -65,7 +65,7 @@ A running log of mathematical findings tested computationally in `src/`, formali
     - **Chirality persistence on $G_4$:** Zero $2\times 2$, $2\times 3$, or $2\times 4$ pass-through rooms on $G_4$ can bridge $\mathcal{G}_4^{\mathrm{CCW}} \leftrightarrow \mathcal{G}_4^{\mathrm{CW}}$ (even with transient entry/exit corridors).
     - Inside $\mathcal{G}_5^{(4)}$ ($|W| \le 4$) and $\mathcal{G}_6^{(4)}$, every state steers cleanly into a $1$-exit final $2\times 2$ room in $\le 4$ steps or a $3\times 3$ room in $\le 5$ steps.
 
-## Open Questions for Paper 4+ (Virtual Cycles & Higher Radii)
+## Open Questions for Part IV+ (Virtual Cycles & Higher Radii)
 
 14. **Virtual macro-cycles and discrete holonomy ($r = 1$)**:
     - Characterize when a floor plan $H$ containing cycles (two corridors rejoining in a virtual loop) admits a globally consistent immersion into $G_N$ (discrete holonomy/monodromy obstructions).

@@ -22,8 +22,8 @@ Our model sits at the intersection of discrete geometry and graph theory.
 A static non-branching corridor without self-touching walls corresponds to an \emph{induced path} (or ``snake'' in the snake-in-the-box problem~\cite{abbott1988snake}) in a grid graph.
 Allowing reconfiguration outside a bounded field of view relaxes global self-avoidance into a \emph{locally induced, perceptually consistent walk}—a finite-memory analogue of self-avoiding walks and local embeddings of a path into a finite grid.
 
-\paragraph{Paper Organization.}
+\paragraph{Organization.}
 Section~\ref{sec:model} defines the discrete grid model, the three radius-$1$ visibility neighborhoods ($\Vplus, \Vbox, \Vocc$), the extrinsic and intrinsic realizability characterizations (Theorem~\ref{thm:intrinsic}), and the degeneracy of $\Vplus$ (Proposition~\ref{prop:vplus-degenerate}).
 Section~\ref{sec:structure} resolves the nontrivial $r = 1$ theory: proving $\Vbox = \Vocc$ (Theorem~\ref{thm:box-occ-equiv}), establishing finite memory and the local no-U-turn SFT characterization (Lemma~\ref{lem:finite-memory} and Corollary~\ref{cor:no-uturn}), characterizing periodic versus aperiodic infinite walks via $\TransGraph{N}$ (Proposition~\ref{prop:periodic-aperiodic}), and proving the exact small-grid trichotomy across $\SqGrid{2}, \SqGrid{3}, \SqGrid{4}$ (Theorem~\ref{thm:trichotomy}).
 Section~\ref{sec:conclusion} summarizes our Lean~4 versus computational verification boundary and outlines open problems for higher vision radii and richer virtual floor plans.
-Appendix~\ref{app:background} provides self-contained primers on the lattice geometry, symbolic dynamics, Perron--Frobenius theory, and cardinality arguments used throughout the paper.
+Appendix~\ref{app:background} provides self-contained primers on the lattice geometry, symbolic dynamics, Perron--Frobenius theory, and cardinality arguments used throughout the report.

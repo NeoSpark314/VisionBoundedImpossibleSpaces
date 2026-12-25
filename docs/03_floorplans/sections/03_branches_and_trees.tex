@@ -5,7 +5,7 @@ Having reduced floor-plan realizability at $r = 1$ to Local Injectivity~(C0) and
 \subsection{Local Characterization of Realizable Trees and $O(L)$ Alcove Grafting}\label{sec:p3-tree-rule}
 
 In a tree $T = (X, E_T)$, every vertex has degree at most $4$ (since $\phi$ maps distinct neighbors to distinct orthogonal neighbors in $\Grid{N}{M}$).
-Just as $1$-dimensional corridors collapse to avoiding $3$-step U-turns (Paper~1 Corollary~\ref{P1-cor:no-uturn}), tree realizability collapses to forbidding $3$-edge U-turns along every simple path in $T$.
+Just as $1$-dimensional corridors collapse to avoiding $3$-step U-turns (Part~I Corollary~\ref{P1-cor:no-uturn}), tree realizability collapses to forbidding $3$-edge U-turns along every simple path in $T$.
 
 \begin{proposition}[Local Tree Characterization at $r = 1$]\label{prop:tree-no-uturn}
 Let $(T, \phi)$ be a floor-plan immersion of a tree $T = (X, E_T)$ into $\Grid{N}{M}$ (with maximum degree $\Delta(T) \le 4$).
@@ -23,7 +23,7 @@ Since $T$ is a tree, $a$ and $d$ are not adjacent in $T$, contradicting Local In
 
 \smallskip
 \noindent\textbf{($\Leftarrow$)} Conversely, assume~\eqref{eq:tree-no-uturn} holds.
-By the proof of Paper~1 Lemma~\ref{P1-lem:finite-memory} applied to every simple path starting at $x$ inside $I_x$, no vertex in $I_x$ can lie at tree distance $\ge 3$ from $x$ (any $3$-edge simple path staying inside $\Binf{\phi(x)}{1}$ creates a $3$-edge U-turn, ruled out by~\eqref{eq:tree-no-uturn}).
+By the proof of Part~I Lemma~\ref{P1-lem:finite-memory} applied to every simple path starting at $x$ inside $I_x$, no vertex in $I_x$ can lie at tree distance $\ge 3$ from $x$ (any $3$-edge simple path staying inside $\Binf{\phi(x)}{1}$ creates a $3$-edge U-turn, ruled out by~\eqref{eq:tree-no-uturn}).
 Hence every vertex in $I_x$ lies at tree distance $0$, $1$, or $2$ from $x$, so any two distinct vertices $y, z \in I_x$ are joined by a unique simple path in $T$ of length $\ell \in \{1, 2, 3, 4\}$:
 \begin{itemize}[leftmargin=1.6em, itemsep=2pt]
   \item $\ell = 1$: $yz \in E_T$ and $\done{\phi(y)}{\phi(z)} = 1$.

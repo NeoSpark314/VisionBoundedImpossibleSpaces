@@ -3,8 +3,8 @@
 Extending vision-bounded impossible spaces from $1$-dimensional corridors to arbitrary virtual floor-plan immersions $(H, \phi)$ at unit vision radius ($r = 1$) reveals a cohesive architectural picture:
 \begin{itemize}[leftmargin=1.6em, itemsep=3pt]
   \item \textbf{Universal $r = 1$ simplicity:} Both $\Vbox = \Vocc$ and automatic backtracking persistence ((C0)+(C2) $\Rightarrow$ (C3)) hold for \emph{every} floor-plan graph $H$, without restriction to paths or trees (Theorems~\ref{thm:fp-c2-implies-c3} and~\ref{thm:fp-vbox-iff-vocc}).
-  \item \textbf{Complete convergence of practical room thresholds at $\SqGrid{5}$:} Across Papers~2 and~3, $\SqGrid{4}$ supports shallow alcoves (max depth $2$) and rigid $2\times 2$ rooms ($\pThreeRoomFourTwo$ pass-through gadgets), yet remains locked into forced linear spin even with rooms (Theorem~\ref{thm:g4-room-chirality}(2)) and cannot host deep spurs, infinite binary trees, or $3\times 3$ rooms. Moving up by a single tile to $\SqGrid{5}$ (and already $\Grid{5}{3}$ for rectangular rooms) simultaneously unlocks zero-winding corridors, unbounded dead-end spurs, infinite persistent binary trees ($\pThreeBinFive$ winning branch states), rigid $3\times 3$ rooms ($\pThreeRoomFiveThreeTwo$ pass-through gadgets), and guaranteed $\le 4\text{--}5$-step steering into a terminal room while maintaining $|W(k)| \le 4$.
-  \item \textbf{Clean handoff to level generation and applications:} Paper~3 supplies the exact geometric invariants, $O(L)$ alcove grafting, macro-edge room tables, and shortest-path terminal steering tables—leaving semantic level design (room roles, pacing curves, rewards, and interactive mechanics) cleanly separated for downstream implementations.
+  \item \textbf{Complete convergence of practical room thresholds at $\SqGrid{5}$:} Across Parts~II and~III, $\SqGrid{4}$ supports shallow alcoves (max depth $2$) and rigid $2\times 2$ rooms ($\pThreeRoomFourTwo$ pass-through gadgets), yet remains locked into forced linear spin even with rooms (Theorem~\ref{thm:g4-room-chirality}(2)) and cannot host deep spurs, infinite binary trees, or $3\times 3$ rooms. Moving up by a single tile to $\SqGrid{5}$ (and already $\Grid{5}{3}$ for rectangular rooms) simultaneously unlocks zero-winding corridors, unbounded dead-end spurs, infinite persistent binary trees ($\pThreeBinFive$ winning branch states), rigid $3\times 3$ rooms ($\pThreeRoomFiveThreeTwo$ pass-through gadgets), and guaranteed $\le 4\text{--}5$-step steering into a terminal room while maintaining $|W(k)| \le 4$.
+  \item \textbf{Clean handoff to level generation and applications:} Part~III supplies the exact geometric invariants, $O(L)$ alcove grafting, macro-edge room tables, and shortest-path terminal steering tables—leaving semantic level design (room roles, pacing curves, rewards, and interactive mechanics) cleanly separated for downstream implementations.
 \end{itemize}
 
 \subsection{Formal Verification and Computational Scope}\label{sec:p3-verification}
@@ -17,7 +17,7 @@ Table~\ref{tab:p3-verification} documents the exact division between pure Lean~4
 \renewcommand{\arraystretch}{1.18}
 \begin{tabular}{@{} >{\raggedright\arraybackslash}p{4.0cm} >{\raggedright\arraybackslash}p{5.6cm} >{\raggedright\arraybackslash}p{4.6cm} @{}}
 \toprule
-\textbf{Paper~3 Result} & \textbf{Lean~4 Formalization} (\texttt{FloorPlan.lean}) & \textbf{Python Computation} (\texttt{src/floorplans/}) \\
+\textbf{Part~III Result} & \textbf{Lean~4 Formalization} (\texttt{FloorPlan.lean}) & \textbf{Python Computation} (\texttt{src/floorplans/}) \\
 \midrule
 General model \& intrinsic char.\ (Def.~\ref{def:fp-model}--\ref{def:fp-realizable}, Prop.~\ref{prop:fp-intrinsic}) & \texttt{FloorPlan}, \texttt{IsRealizableFP}, \texttt{fp\_intrinsic\_iff\_realizable} & \texttt{model.py}: exact \texttt{check\_floorplan} cross-checked vs.\ \texttt{core.model} \\
 Universal $r = 1$ collapse: (C0)+(C2) $\Rightarrow$ (C3) \& $\Vbox = \Vocc$ (Thm.~\ref{thm:fp-c2-implies-c3}, \ref{thm:fp-vbox-iff-vocc}) & \texttt{fp\_overlap\_d1\_le\_one}, \texttt{fp\_c2\_implies\_c3}, \texttt{fp\_occluded\_corner\_far}, \texttt{fp\_vbox\_iff\_vocc} & Verified on $4{,}107$ random trees, junctions, and rooms ($0$ mismatches) \\
@@ -25,13 +25,13 @@ Tree no-U-turn, no every-step branching \& $\SqGrid{3}$ alcoves (Prop.~\ref{prop
 Doorway clearance, room thresholds, $\SqGrid{4}$ chirality \& bounded steering (Lem.~\ref{lem:doorway-clearance}, Thm.~\ref{thm:g4-room-chirality}, Prop.~\ref{prop:bounded-final-steer}) & \texttt{doorway\_no\_wall\_hug} (necessity of doorway wall clearance) & \texttt{rooms.py}: exhaustive 1-exit/2-exit enumeration, $\SqGrid{4}$ chirality check, BFS steering on $\TransGraph{N}^{(W_{\max})}$ \\
 \bottomrule
 \end{tabular}
-\caption{Division of verification across pure Lean~4 (\texttt{FloorPlan.lean}, zero \texttt{sorry}s) and Python (\texttt{src/floorplans/}) for Paper~3.}
+\caption{Division of verification across pure Lean~4 (\texttt{FloorPlan.lean}, zero \texttt{sorry}s) and Python (\texttt{src/floorplans/}) for Part~III.}
 \label{tab:p3-verification}
 \end{table}
 
 \subsection{Open Problems for Future Work}\label{sec:p3-open}
 
-With single corridors (Papers~1--2) and tree-structured floor plans with rigid rooms (Paper~3) resolved at $r = 1$, three natural mathematical frontiers remain:
+With single corridors (Parts~I--II) and tree-structured floor plans with rigid rooms (Part~III) resolved at $r = 1$, three natural mathematical frontiers remain:
 \begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
   \item \textbf{Virtual macro-cycles and discrete holonomy:} Theorem~\ref{thm:fp-c2-implies-c3} applies to arbitrary graphs $H$, including virtual floor plans containing cycles (two corridors rejoining in a virtual loop). Unlike trees—where any valid prefix extends freely—closing a virtual macro-cycle requires matching physical coordinates, headings, and visibility snapshots around the loop, introducing a discrete \emph{holonomy} constraint analogous to self-overlapping architectural loops~\cite{suma2012impossible}.
   \item \textbf{Higher vision radii ($r \ge 2$) and genuine line-of-sight occlusion:} At $r = 1$, Theorems~\ref{thm:fp-c2-implies-c3} and~\ref{thm:fp-vbox-iff-vocc} collapse both~(C3) and $\Vocc$. At $r \ge 2$, solid walls can hide corridor segments or adjacent rooms across multiple consecutive steps, strictly separating $\Vbox^{(r)}$ from ray-cast occlusion $\Vocc^{(r)}$ and making~(C3) genuinely independent of~(C2).

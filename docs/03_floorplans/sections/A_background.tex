@@ -1,7 +1,7 @@
 \section{Mathematical Background and Toolbox}\label{app:p3-background}
 
-This appendix collects brief primers on the graph-theoretic and automata concepts introduced in Paper~3.
-For lattice metrics, Subshifts of Finite Type, and Perron--Frobenius fundamentals, see Paper~1 Appendix~\ref{P1-app:background}; for Markov chains and winding potentials, see Paper~2 Appendix~\ref{P2-app:p2-background}.
+This appendix collects brief primers on the graph-theoretic and automata concepts introduced in Part~III.
+For lattice metrics, Subshifts of Finite Type, and Perron--Frobenius fundamentals, see Part~I Appendix~\ref{P1-app:background}; for Markov chains and winding potentials, see Part~II Appendix~\ref{P2-app:p2-background}.
 
 \subsection{Graph Immersions and Local Inducedness}\label{app:p3-induced}
 
@@ -13,7 +13,7 @@ This single graph-theoretic condition unifies $1$-tile corridors (where $H[I_x]$
 
 \subsection{Greatest Fixed Points (Winning Sets) for Infinite Trees}\label{app:p3-gfp}
 
-In Paper~1, deciding whether an infinite $1$-dimensional walk exists in $\TransGraph{N}$ reduced to finding a directed cycle (a nontrivial SCC).
+In Part~I, deciding whether an infinite $1$-dimensional walk exists in $\TransGraph{N}$ reduced to finding a directed cycle (a nontrivial SCC).
 For an \emph{infinite persistent binary tree}, a single branch is not enough: from a directed branch state $s = (w, z, S)$ (recording the edge $w \to z$ and the set $S \subseteq N(w)\setminus\{z\}$ of other neighbors of $w$), we must be able to reach a T-junction where \emph{both} outgoing children $s_1 = (z, d_1, \{w, d_2\})$ and $s_2 = (z, d_2, \{w, d_1\})$ can themselves branch again forever.
 
 In computer science and automata theory (tree automata and Büchi safety games~\cite{thomas1990automata}), the exact set $\mathcal{W}_{\mathrm{bin}}$ of all states from which an infinite binary tree can be grown is the \emph{greatest fixed point} of the monotone pruning operator $\Gamma$:

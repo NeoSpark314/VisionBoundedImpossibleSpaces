@@ -12,9 +12,9 @@ function inferGithubRepoUrl(): string {
 
 function resolveSiteBase(): string {
   if (typeof window === "undefined") return "./";
-  // Strip any trailing filename or accidental nested /game or /papers segments so links never stack
+  // Strip any trailing filename or accidental nested /game or /reports segments so links never stack
   const cleanPath = window.location.pathname
-    .replace(/\/(game|papers)(\/.*)?$/, "/")
+    .replace(/\/(game|reports)(\/.*)?$/, "/")
     .replace(/\/[^/]+\.[a-zA-Z0-9]+$/, "/");
   return cleanPath.endsWith("/") ? cleanPath : `${cleanPath}/`;
 }
@@ -26,22 +26,22 @@ function resolveGameUrl(): string {
   return `${resolveSiteBase()}game/`;
 }
 
-function resolvePaperUrl(filename: string): string {
+function resolveReportUrl(filename: string): string {
   if (import.meta.env.DEV) {
-    return `/papers/${filename}`;
+    return `/reports/${filename}`;
   }
-  return `${resolveSiteBase()}papers/${filename}`;
+  return `${resolveSiteBase()}reports/${filename}`;
 }
 
 export const PROJECT_LINKS = {
   github: inferGithubRepoUrl(),
   game: resolveGameUrl(),
-  papers: {
-    p1: resolvePaperUrl("01_foundations.pdf"),
-    p2: resolvePaperUrl("02_interestingness.pdf"),
-    p3: resolvePaperUrl("03_floorplans.pdf"),
-    cheatsheet: resolvePaperUrl("01_cheatsheet.pdf"),
-    exercises: resolvePaperUrl("01_exercises.pdf"),
-    hints: resolvePaperUrl("01_exercise_hints.pdf"),
+  reports: {
+    p1: resolveReportUrl("01_foundations.pdf"),
+    p2: resolveReportUrl("02_interestingness.pdf"),
+    p3: resolveReportUrl("03_floorplans.pdf"),
+    cheatsheet: resolveReportUrl("01_cheatsheet.pdf"),
+    exercises: resolveReportUrl("01_exercises.pdf"),
+    hints: resolveReportUrl("01_exercise_hints.pdf"),
   },
 } as const;
