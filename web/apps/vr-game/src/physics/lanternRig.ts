@@ -79,15 +79,17 @@ export class LanternRig {
     this.body = physics.world.createRigidBody(bodyDesc);
 
     const colDesc = physics.rapier.ColliderDesc.cylinder(0.095, 0.062)
+      .setMass(0.8) // realistic ~800g brass lantern mass
       .setRestitution(0.35)
       .setFriction(0.2)
       .setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
     const collider = physics.world.createCollider(colDesc, this.body);
     this.colliderHandle = collider.handle;
 
-    physics.onContactForce((h1, h2, mag) => {
+    physics.onContactForce((h1, h2, impulse) => {
       if (h1 === this.colliderHandle || h2 === this.colliderHandle) {
-        const norm = Math.min(1.0, mag / 18.0);
+        // Frame-rate-independent impulse (kg·m/s): gentle tap ~0.12, firm clank ~1.2
+        const norm = Math.min(1.0, impulse / 1.2);
         if (norm > 0.08) {
           this.sound.playLanternClank(norm);
           this.onImpactHaptic?.(norm);

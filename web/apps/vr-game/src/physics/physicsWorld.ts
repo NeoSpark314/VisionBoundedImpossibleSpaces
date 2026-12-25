@@ -71,18 +71,19 @@ export class PhysicsWorld {
     }
   }
 
-  /** Step Rapier simulation and dispatch contact-impulse events. */
+  /** Step Rapier simulation and dispatch frame-rate-independent contact impulses (N·s = kg·m/s). */
   step(dt: number): void {
-    this.world.timestep = Math.min(0.05, Math.max(0.002, dt));
+    const stepDt = Math.min(0.05, Math.max(0.002, dt));
+    this.world.timestep = stepDt;
     this.world.step(this.eventQueue);
 
     this.eventQueue.drainContactForceEvents((event) => {
-      const mag = event.totalForceMagnitude();
-      if (mag > 0.5) {
+      const impulse = event.totalForceMagnitude() * stepDt;
+      if (impulse > 0.04) {
         const h1 = event.collider1();
         const h2 = event.collider2();
         for (const cb of this.contactListeners) {
-          cb(h1, h2, mag);
+          cb(h1, h2, impulse);
         }
       }
     });
