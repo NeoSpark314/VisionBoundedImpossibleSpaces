@@ -59,8 +59,8 @@ A running log of mathematical findings tested computationally in `src/`, formali
     - Exact max spur depth: $0$ on $G_3$, $1$ on $G_{4,3}$, $2$ on $G_4$, and $\infty$ starting on $G_{5,3} \subseteq G_5$.
     - Minimal grid hosting an infinite persistent binary tree: $G_{5,3}$ ($96$ winning states; $288$ on $G_5$; $0$ on $G_4$).
 
-13. **Rigid Multi-Tile Rooms, $G_4$ Chirality Persistence & Bounded-Winding Final Steering (Lemma 4.2, Theorem 4.3, Proposition 4.4 / `lem:doorway-clearance`, `thm:g4-room-chirality`, `prop:bounded-final-steer`; Lean: `doorway_no_wall_hug`)**:
-    - Exact local doorway law: $d_1(c_2, r) > 1$ for all $r \in R$.
+13. **Rigid Multi-Tile Rooms, Universal Room-Margin Bound, $G_4$ Chirality Persistence & Bounded-Winding Final Steering (Lemma 4.2, Corollary 4.3, Theorem 4.5, Proposition 4.6 / `lem:doorway-clearance`, `cor:room-margin-bound`, `thm:g4-room-chirality`, `prop:bounded-final-steer`; Lean: `doorway_no_wall_hug`)**:
+    - Exact local doorway law: $d_1(c_2, r) > 1$ for all $r \in R$, implying the universal room-margin bound $\max(N - a, M - b) \ge 2$ for any rigid $a \times b$ room on $G_{N,M}$ admitting an exiting corridor of length $L \ge 3$ (and generalizing directly to non-convex polyomino rooms outside inner reflex notches).
     - Minimal grids: $G_{4,3} \subseteq G_4$ for rigid $2\times 2$ and $2\times 3$ rooms ($64$ pass-through $2\times 2$ gadgets on $G_4$, $0$ for $3\times 3$); $G_{5,3} \subseteq G_5$ for rigid $3\times 3$ rooms ($176$ pass-through gadgets on $G_5$).
     - **Chirality persistence on $G_4$:** Zero $2\times 2$, $2\times 3$, or $2\times 4$ pass-through rooms on $G_4$ can bridge $\mathcal{G}_4^{\mathrm{CCW}} \leftrightarrow \mathcal{G}_4^{\mathrm{CW}}$ (even with transient entry/exit corridors).
     - Inside $\mathcal{G}_5^{(4)}$ ($|W| \le 4$) and $\mathcal{G}_6^{(4)}$, every state steers cleanly into a $1$-exit final $2\times 2$ room in $\le 4$ steps or a $3\times 3$ room in $\le 5$ steps.

@@ -1,8 +1,10 @@
-# Web Explorer (Planned — Vite + GitHub Pages)
+# Web Workspace (Planned — Vite + GitHub Pages)
 
-Placeholder for the future interactive web visualizer built with Vite and deployed to GitHub Pages.
+Unified TypeScript/Vite workspace for GitHub Pages deployment, structured into three packages:
 
-## Planned Scope
-- Interactive 2D/3D explorer for vision-bounded corridor generation and step-by-step reconfiguration.
-- Direct links to the compiled PDF documents (`01_foundations.pdf`, `02_interestingness.pdf`, `03_floorplans.pdf`, `01_cheatsheet.pdf`, `01_exercises.pdf`, `01_exercise_hints.pdf`).
-- Automated GitHub Pages deployment via `.github/workflows/pages.yml` once initialized with `npm create vite@latest`.
+- `packages/engine/` (`@vision-spaces/engine`): Shared zero-DOM TypeScript runtime loading Python-exported policy tables from `../data/` (verified via `vitest` against `../data/conformance.json`).
+- `apps/explorer/`: Academic 2D paper companion & interactive explorer (deploys to `/` with compiled PDFs under `/papers/`).
+- `apps/vr-game/`: 3D / WebXR VR game built on `@vision-spaces/engine` (deploys to `/game/` on the same GitHub Pages site).
+
+## Planned Build & Deployment
+- Single GitHub Pages workflow (`.github/workflows/pages.yml`) assembling `/`, `/papers/*.pdf`, and `/game/` into one static artifact.

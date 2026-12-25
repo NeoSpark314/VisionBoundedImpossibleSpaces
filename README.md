@@ -7,8 +7,7 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 1. **Rigorous, readable mathematics** (`docs/`): Formalize the model, prove structural and extremal theorems (existence, minimal grid sizes, visibility equivalences, growth rates), and maintain a concise notation cheat sheet and learning workbook.
 2. **Machine-verified proofs** (`lean/`): Mirror every definition and theorem 1-to-1 in Lean 4 (`VisionSpaces`) with zero `sorry`s.
 3. **Executable verification & figures** (`src/`): Test conjectures computationally on small grids and auto-generate all data-driven TikZ/SVG figures directly from the verified model.
-4. **Future interactive explorer** (`web/`): A Vite-based web visualizer deployed via GitHub Pages (linking to the compiled PDFs) to interactively explore generated spaces.
-5. **Future VR implementation** (`game/`): Room-scale VR game built on top of the formalized theory.
+4. **Future web workspace** (`web/`): A single Vite/TypeScript workspace deployed to GitHub Pages containing the shared zero-DOM engine (`web/packages/engine/`), the academic 2D paper companion & explorer (`web/apps/explorer/` at `/`, linking to the compiled PDFs), and the 3D WebXR VR game (`web/apps/vr-game/` at `/game/`).
 
 ## Current Status (Papers 1, 2 & 3 Complete at $r = 1$)
 
@@ -45,8 +44,8 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 │   └── check_repo.py           # Cross-repo Lean/LaTeX sync & log hygiene checker
 ├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
-├── web/                        # (Planned) Vite interactive explorer for GitHub Pages
-├── game/                       # (Planned) VR game implementation
+├── data/                       # (Planned) Python-exported policy tables & conformance vectors
+├── web/                        # (Planned) Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
 └── stuff/                      # Early prototype code (historical reference)
 ```
 
@@ -82,5 +81,5 @@ Compiled documents land in `out/`:
 
 ## License
 
-- **Code & Lean 4 formalization** (`src/`, `lean/`, `build.py`, future `web/` & `game/`): [MIT License](LICENSE).
+- **Code & Lean 4 formalization** (`src/`, `lean/`, `build.py`, future `web/`): [MIT License](LICENSE).
 - **Papers, cheat sheets, workbook & diagrams** (`docs/`, `notes/`): [CC BY 4.0](docs/LICENSE) (Creative Commons Attribution 4.0 International).
