@@ -171,7 +171,7 @@ export function computeNodeDecoration(
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);
   const rFeature = hashInt(worldSeed, virtualNodeId, 4);
 
-  // Per-face base wall kit matched to biome
+  // Per-face base wall kit matched to biome (strictly independent per cardinal face!)
   const wallKits: Record<Cardinal, WallKitId> = {
     N: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 21)),
     E: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 22)),
@@ -180,24 +180,31 @@ export function computeNodeDecoration(
   };
 
   let romanLabel: string | null = null;
-  if (closedFaces.length > 0) {
-    // Chiseled Roman numeral milestone every 5 virtual steps along the corridor
-    if (
-      kind === "corridor" &&
-      backboneIndex !== null &&
-      backboneIndex > 0 &&
-      backboneIndex % 5 === 0
-    ) {
-      const f = closedFaces[Math.floor(rFeature * closedFaces.length)]!;
-      wallKits[f] = "roman_plaque";
-      romanLabel = toRomanNumeral(backboneIndex);
-    } else if (
-      kind === "spur" ||
-      (kind === "corridor" && rFeature < 0.25) ||
-      (kind === "room" && rFeature < 0.2)
-    ) {
-      const f = closedFaces[Math.floor(hashInt(worldSeed, virtualNodeId, 5) * closedFaces.length)]!;
-      wallKits[f] = "concave_niche";
+  if (
+    kind === "corridor" &&
+    backboneIndex !== null &&
+    backboneIndex > 0 &&
+    backboneIndex % 5 === 0
+  ) {
+    // Pick a deterministic preferred face order independent of `closedFaces.length`
+    const startOff = Math.floor(rFeature * 4);
+    for (let k = 0; k < 4; k++) {
+      const f = CARDINALS[(startOff + k) % 4]!;
+      if (walls[f]) {
+        wallKits[f] = "roman_plaque";
+        romanLabel = toRomanNumeral(backboneIndex);
+        break;
+      }
+    }
+  } else {
+    // Assign concave niches per cardinal face independently (zero cross-face coupling;
+    // perpendicular niches on the same tile are already provably corner-safe: 0.22 + 0.22 <= 0.46)
+    const nicheProb = kind === "spur" ? 0.34 : kind === "room" ? 0.14 : 0.13;
+    for (let i = 0; i < CARDINALS.length; i++) {
+      const f = CARDINALS[i]!;
+      if (walls[f] && hashInt(worldSeed, virtualNodeId, 50 + i) < nicheProb) {
+        wallKits[f] = "concave_niche";
+      }
     }
   }
 

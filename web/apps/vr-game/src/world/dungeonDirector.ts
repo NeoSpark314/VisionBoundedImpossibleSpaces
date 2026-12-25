@@ -146,8 +146,8 @@ export class DungeonDirector {
     const cur = nodes[activeNodeId];
     if (!cur || cur.backboneIndex === null) return;
 
-    const totalLen = this.session.getTimeline().length;
-    if (totalLen - cur.backboneIndex > 12) return;
+    const prevBbLen = this.session.getBackboneLength();
+    if (prevBbLen - cur.backboneIndex > 12) return;
 
     this.session.advanceFrontier(14);
     const has22 = this.session.capabilities.supportedRoomSizes.some(
@@ -165,7 +165,8 @@ export class DungeonDirector {
       }
       this.session.advanceFrontier(8);
     }
-    this.session.attachDeadEndSpurs(3, 4, 2);
+    // Only graft spurs onto newly streamed future tiles (strictly outside player's V_box!)
+    this.session.attachDeadEndSpurs(3, 4, 2, Math.max(2, prevBbLen - 2));
   }
 
   /** Steer into a verified 1-exit final chamber on demand, returning its arrival nodeId. */
@@ -187,8 +188,9 @@ export class DungeonDirector {
     const baseIdx = curIdx >= 0 ? curIdx : 0;
     const targetIdx = baseIdx + delta;
     if (targetIdx >= tl.length - 6) {
+      const prevBbLen = this.session.getBackboneLength();
       this.session.advanceFrontier(targetIdx - tl.length + 14);
-      this.session.attachDeadEndSpurs(3, 4, 2);
+      this.session.attachDeadEndSpurs(3, 4, 2, Math.max(2, prevBbLen - 2));
     }
     const updatedTl = this.session.getTimeline();
     const clamped = Math.max(0, Math.min(updatedTl.length - 1, targetIdx));

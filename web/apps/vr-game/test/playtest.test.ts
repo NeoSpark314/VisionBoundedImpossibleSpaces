@@ -13,6 +13,7 @@ import { gridToWorld, worldToTile } from "../src/core/types.js";
 import { AssetRegistry } from "../src/graphics/assetRegistry.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
 import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { applyBoxWorldUvs, MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -568,5 +569,198 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(toRomanNumeral(500)).toBe("D");
     expect(toRomanNumeral(999)).toBe("CMXCIX");
     expect(toRomanNumeral(1000)).toBe("M");
+  });
+
+  it("preserves mounted visible tiles untouched across forward/back steps and keeps convex 90-degree turn geometry strictly overlap-free", async () => {
+    // 1. TileReconciler persistence: stepping back and forth along a streamed corridor must
+    // NEVER rebuild/swap a tile (or toggle a concave niche) while it remains inside V_box!
+    const fit = fitPlayAreaManualGrid(6, 6, 0.5);
+    const dir = new DungeonDirector(fit, 42);
+    const physics = await PhysicsWorld.create();
+    const mats = createMockMaterials();
+    const assets = new AssetRegistry();
+    const reconciler = new TileReconciler(physics, mats, assets);
+
+    const tl = dir.session.getTimeline();
+    const groupByCoord = (): Map<string, THREE.Object3D> => {
+      const out = new Map<string, THREE.Object3D>();
+      for (const child of reconciler.root.children) {
+        out.set(`${child.position.x.toFixed(4)},${child.position.z.toFixed(4)}`, child);
+      }
+      return out;
+    };
+
+    for (let i = 0; i < Math.min(20, tl.length - 1); i++) {
+      const a = tl[i]!;
+      const b = tl[i + 1]!;
+      dir.ensureFrontierAhead(a);
+      reconciler.sync(dir, a);
+      const visA = dir.getVisibleWorld(a);
+      const beforeGroups = groupByCoord();
+
+      dir.ensureFrontierAhead(b);
+      reconciler.sync(dir, b);
+      const visB = dir.getVisibleWorld(b);
+      const afterGroups = groupByCoord();
+
+      const nodeIdsA = new Set(visA.cells.filter((c) => c.isFloor).map((c) => c.virtualNodeId));
+      for (const cellB of visB.cells) {
+        if (!cellB.isFloor || cellB.virtualNodeId === null || !nodeIdsA.has(cellB.virtualNodeId)) continue;
+        const p = gridToWorld(cellB.tile, dir.transform, 0);
+        const key = `${p.x.toFixed(4)},${p.z.toFixed(4)}`;
+        expect(
+          afterGroups.get(key),
+          `Shared visible tile ${cellB.virtualNodeId} rebuilt between steps ${i} and ${i + 1}`
+        ).toBe(beforeGroups.get(key));
+      }
+    }
+
+    // 2. Convex 90-degree turn geometry test:
+    // On an L-turn A=(0,0) -> B=(0,1) -> C=(1,1) around solid corner tile W=(1,0):
+    // - All non-niche wall/floor/ceiling/trim geometry MUST stay strictly inside each tile's
+    //   own [-s/2, +s/2]^2 footprint (zero backing slabs poking into W -> mathematically zero
+    //   convex-corner end-cap z-fighting!).
+    // - Even when both A's East wall and C's South wall have `concave_niche`, their world-space
+    //   recess cavities inside W must stay strictly separated with positive clearance!
+    const s = dir.transform.tileSize;
+    const halfS = s * 0.5;
+    const nonNicheKits = (Object.keys(WALL_KIT_REGISTRY) as Array<keyof typeof WALL_KIT_REGISTRY>).filter(
+      (k) => k !== "concave_niche"
+    );
+
+    for (const kitId of nonNicheKits) {
+      const built = buildTileAssembly(
+        {
+          cell: {
+            tile: [0, 0],
+            isFloor: true,
+            isBlocked: false,
+            virtualNodeId: 100,
+            kind: "corridor",
+            roomId: null,
+            walls: { N: false, E: true, S: true, W: true },
+          },
+          virtualCoord: [0, 0],
+          backboneIndex: 5,
+          doorwayArches: [],
+          forcedDecoration: {
+            biome: "hewn_crypt",
+            cornerStyle: "stone_quoin",
+            wallKits: { N: kitId, E: kitId, S: kitId, W: kitId },
+            romanLabel: "V",
+            floorKit: "flagstone",
+            ceilingKit: "slab",
+            roomCornerPillar: false,
+          },
+        },
+        42,
+        dir.transform,
+        mats,
+        assets
+      );
+      built.group.position.set(0, 0, 0);
+      built.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(built.group);
+      expect(box.min.x, `${kitId} min.x protrudes past -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
+      expect(box.max.x, `${kitId} max.x protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
+      expect(box.min.z, `${kitId} min.z protrudes past -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
+      expect(box.max.z, `${kitId} max.z protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
+    }
+
+    // Dual perpendicular concave_niche test around solid tile W=(1,0):
+    // Tile A=(0,0) has East niche; Tile C=(1,1) has South niche.
+    // Measure world-space bounding boxes of their protruding cavity parts inside W!
+    const tileA = buildTileAssembly(
+      {
+        cell: {
+          tile: [0, 0],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 201,
+          kind: "corridor",
+          roomId: null,
+          walls: { N: false, E: true, S: false, W: false },
+        },
+        virtualCoord: [0, 0],
+        backboneIndex: 6,
+        doorwayArches: [],
+        forcedDecoration: {
+          biome: "hewn_crypt",
+          cornerStyle: "stone_quoin",
+          wallKits: { N: "brick_plain", E: "concave_niche", S: "brick_plain", W: "brick_plain" },
+          romanLabel: null,
+          floorKit: "flagstone",
+          ceilingKit: "slab",
+          roomCornerPillar: false,
+        },
+      },
+      42,
+      dir.transform,
+      mats,
+      assets
+    );
+    const tileC = buildTileAssembly(
+      {
+        cell: {
+          tile: [1, 1],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 202,
+          kind: "corridor",
+          roomId: null,
+          walls: { N: false, E: false, S: true, W: false },
+        },
+        virtualCoord: [1, 1],
+        backboneIndex: 8,
+        doorwayArches: [],
+        forcedDecoration: {
+          biome: "hewn_crypt",
+          cornerStyle: "stone_quoin",
+          wallKits: { N: "brick_plain", E: "brick_plain", S: "concave_niche", W: "brick_plain" },
+          romanLabel: null,
+          floorKit: "flagstone",
+          ceilingKit: "slab",
+          roomCornerPillar: false,
+        },
+      },
+      42,
+      dir.transform,
+      mats,
+      assets
+    );
+    tileA.group.updateMatrixWorld(true);
+    tileC.group.updateMatrixWorld(true);
+
+    // Collect world-space bounds of vertices protruding strictly inside solid tile W=(1,0)
+    const wCenter = gridToWorld([1, 0], dir.transform, 0);
+    const collectInsideW = (root: THREE.Object3D): THREE.Box3 => {
+      const b = new THREE.Box3();
+      const v = new THREE.Vector3();
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const pos = obj.geometry.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(obj.matrixWorld);
+          if (
+            v.x > wCenter.x - halfS + 1e-4 &&
+            v.x < wCenter.x + halfS - 1e-4 &&
+            v.z > wCenter.z - halfS + 1e-4 &&
+            v.z < wCenter.z + halfS - 1e-4
+          ) {
+            b.expandByPoint(v);
+          }
+        }
+      });
+      return b;
+    };
+
+    const nicheABox = collectInsideW(tileA.group);
+    const nicheCBox = collectInsideW(tileC.group);
+    expect(nicheABox.isEmpty()).toBe(false);
+    expect(nicheCBox.isEmpty()).toBe(false);
+    // Strict non-intersection with at least 2 cm solid stone clearance between perpendicular niches!
+    expect(nicheABox.intersectsBox(nicheCBox)).toBe(false);
+    expect(nicheCBox.min.x - nicheABox.max.x).toBeGreaterThan(0.02);
+    expect(nicheABox.min.z - nicheCBox.max.z).toBeGreaterThan(0.02);
   });
 });

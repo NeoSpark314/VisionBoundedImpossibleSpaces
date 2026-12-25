@@ -584,14 +584,21 @@ export class SpaceSession {
 
   /**
    * Graft valid dead-end alcoves/spurs onto eligible corridor backbone vertices.
-   * Verified against exact `checkFloorPlan`. Returns number of spurs grafted.
+   * Verified against exact local realizability. Pass `minBackboneIndex` when streaming
+   * ahead so spurs are never grafted onto already-visible or already-visited tiles.
    */
-  attachDeadEndSpurs(maxCount = 4, minSpacing = 4, maxDepth = 2): number {
+  attachDeadEndSpurs(
+    maxCount = 4,
+    minSpacing = 4,
+    maxDepth = 2,
+    minBackboneIndex = 2
+  ): number {
     let grafted = 0;
     let lastBbIdx = -minSpacing;
     const nBb = this.backboneIds.length;
+    const startIdx = Math.max(2, minBackboneIndex);
 
-    for (let i = 2; i < nBb - 2 && grafted < maxCount; i++) {
+    for (let i = startIdx; i < nBb - 2 && grafted < maxCount; i++) {
       if (i - lastBbIdx < minSpacing) continue;
       const idM2 = this.backboneIds[i - 2]!;
       const idM1 = this.backboneIds[i - 1]!;
@@ -809,6 +816,10 @@ export class SpaceSession {
     return this.timeline;
   }
 
+  getBackboneLength(): number {
+    return this.backboneIds.length;
+  }
+
   getNeighbors(nodeId: number): readonly number[] {
     return this.adj[nodeId] ?? [];
   }
@@ -865,11 +876,16 @@ export class SpaceSession {
         const nid = nodeByTile.get(k) ?? null;
         const node = nid !== null ? this.nodes[nid]! : null;
 
+        // Compute walls from the node's INTRINSIC graph edges `this.adj[nid]` rather than
+        // clipping against `V_box(playerNodeId)`. That guarantees a visible tile's walls
+        // never flip when a tile 2 steps away enters or leaves V_box!
         const hasOpen = (nx: number, ny: number): boolean => {
           if (nid === null) return false;
-          const nbId = nodeByTile.get(`${nx},${ny}`);
-          if (nbId === undefined) return false;
-          return this.edgeSet.has(`${Math.min(nid, nbId)}:${Math.max(nid, nbId)}`);
+          for (const nbId of this.adj[nid]!) {
+            const nt = this.nodePositions[nbId]!;
+            if (nt[0] === nx && nt[1] === ny) return true;
+          }
+          return false;
         };
 
         const walls: TileWalls = {

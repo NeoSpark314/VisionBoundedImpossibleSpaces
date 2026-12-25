@@ -11,7 +11,13 @@ import {
 } from "../world/nodeMetadata.js";
 import type { AssetRegistry } from "./assetRegistry.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import { applyBoxWorldUvs, buildWallKit, CORNER_POST_SIZE, WALL_THICKNESS } from "./wallKits.js";
+import {
+  applyBoxWorldUvs,
+  applyPlaneWorldUvs,
+  buildWallKit,
+  CORNER_POST_SIZE,
+  WALL_THICKNESS,
+} from "./wallKits.js";
 
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
@@ -83,7 +89,7 @@ export function buildTileAssembly(
       ? tf.ceilingHeight + ROOM_VAULT_EXTRA_HEIGHT
       : tf.ceilingHeight;
 
-  // --- 1. Floor Kit ---
+  // --- 1. Floor Kit (pure FrontSide surface plane -> zero side-face overlap with walls/neighbors!) ---
   const phaseX = virtualCoord[0] * s;
   const phaseZ = virtualCoord[1] * s;
   if (deco.floorKit === "iron_grate") {
@@ -95,17 +101,9 @@ export function buildTileAssembly(
         : deco.floorKit === "cobble"
           ? mats.floorCobble
           : mats.floorFlagstone;
-    const floorGeo = applyBoxWorldUvs(
-      new THREE.BoxGeometry(s, 0.06, s),
-      s,
-      0.06,
-      s,
-      1.0,
-      phaseX,
-      phaseZ
-    );
+    const floorGeo = applyPlaneWorldUvs(new THREE.PlaneGeometry(s, s), s, s, 1.0, phaseX, phaseZ);
+    floorGeo.rotateX(-Math.PI / 2);
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-    floorMesh.position.y = -0.03;
     group.add(floorMesh);
   }
 
@@ -124,28 +122,39 @@ export function buildTileAssembly(
     } else if (deco.ceilingKit === "room_vault") {
       buildRoomVaultCeiling(group, s, h, phaseX, phaseZ, mats);
     } else {
-      const ceilGeo = applyBoxWorldUvs(
-        new THREE.BoxGeometry(s, 0.08, s),
-        s,
-        0.08,
-        s,
-        1.0,
-        phaseX,
-        phaseZ
-      );
+      const ceilGeo = applyPlaneWorldUvs(new THREE.PlaneGeometry(s, s), s, s, 1.0, phaseX, phaseZ);
+      ceilGeo.rotateX(Math.PI / 2);
       const ceilMesh = new THREE.Mesh(ceilGeo, mats.ceilingStone);
-      ceilMesh.position.y = h + 0.04;
+      ceilMesh.position.y = h;
       group.add(ceilMesh);
     }
   }
 
-  // --- 3. Perimeter Walls via WallKitSpec Registry ---
+  // --- 3. Perimeter Walls via Zero-Overlap WallKitSpec Registry ---
   const hiddenWallSet = cutaway?.hideWalls ? new Set(cutaway.hideWalls) : null;
-  const faces: readonly { dir: Cardinal; angleY: number; nx: number; nz: number; salt: number }[] = [
-    { dir: "N", angleY: 0, nx: 0, nz: -1, salt: 1 },
-    { dir: "S", angleY: Math.PI, nx: 0, nz: 1, salt: 2 },
-    { dir: "E", angleY: -Math.PI / 2, nx: 1, nz: 0, salt: 3 },
-    { dir: "W", angleY: Math.PI / 2, nx: -1, nz: 0, salt: 4 },
+  const visibleWalls = hiddenWallSet
+    ? {
+        N: cell.walls.N && !hiddenWallSet.has("N"),
+        E: cell.walls.E && !hiddenWallSet.has("E"),
+        S: cell.walls.S && !hiddenWallSet.has("S"),
+        W: cell.walls.W && !hiddenWallSet.has("W"),
+      }
+    : cell.walls;
+  const pilasterSize = deco.roomCornerPillar ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
+
+  const faces: readonly {
+    dir: Cardinal;
+    leftDir: Cardinal;
+    rightDir: Cardinal;
+    angleY: number;
+    nx: number;
+    nz: number;
+    salt: number;
+  }[] = [
+    { dir: "N", leftDir: "W", rightDir: "E", angleY: 0, nx: 0, nz: -1, salt: 1 },
+    { dir: "S", leftDir: "E", rightDir: "W", angleY: Math.PI, nx: 0, nz: 1, salt: 2 },
+    { dir: "E", leftDir: "N", rightDir: "S", angleY: -Math.PI / 2, nx: 1, nz: 0, salt: 3 },
+    { dir: "W", leftDir: "S", rightDir: "N", angleY: Math.PI / 2, nx: -1, nz: 0, salt: 4 },
   ];
 
   for (const f of faces) {
@@ -165,13 +174,15 @@ export function buildTileAssembly(
         nodeId: cell.virtualNodeId,
         faceSeed: worldSeed * 31 + cell.virtualNodeId * 17 + f.salt,
         romanLabel: deco.romanLabel,
+        insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
+        insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
         mats,
         assets,
       });
       wallHolder.add(wallObj);
     }
 
-    // Exact static wall collider recessed strictly outside walkable tile boundary
+    // Exact static Rapier wall collider recessed strictly outside walkable tile boundary
     const halfX = f.nx === 0 ? s * 0.5 : WALL_THICKNESS * 0.5;
     const halfZ = f.nz === 0 ? s * 0.5 : WALL_THICKNESS * 0.5;
     colliders.push({
@@ -184,15 +195,7 @@ export function buildTileAssembly(
     });
   }
 
-  // --- 4. Shared Watertight Corner Pilasters (only at corners bordering at least one wall) ---
-  const visibleWalls = hiddenWallSet
-    ? {
-        N: cell.walls.N && !hiddenWallSet.has("N"),
-        E: cell.walls.E && !hiddenWallSet.has("E"),
-        S: cell.walls.S && !hiddenWallSet.has("S"),
-        W: cell.walls.W && !hiddenWallSet.has("W"),
-      }
-    : cell.walls;
+  // --- 4. Concave 90-Degree Corner Pilasters (strictly inside walkable tile, zero overlap with trims!) ---
   addCornerPilasters(group, s, h, visibleWalls, deco.cornerStyle, mats, assets, deco.roomCornerPillar);
 
   // --- 5. Overhead Doorway Arch Lintels (framing corridor <-> room and corridor <-> spur transitions) ---
@@ -239,29 +242,12 @@ function addCornerPilasters(
   for (const c of corners) {
     if (!c.bothWalls) continue;
 
-    // 1. Non-coplanar outer corner backing seal tucked strictly behind (-s/2 - t/2, -s/2 - t/2)
-    const seal = new THREE.Mesh(
-      applyBoxWorldUvs(
-        new THREE.BoxGeometry(WALL_THICKNESS, h, WALL_THICKNESS),
-        WALL_THICKNESS,
-        h,
-        WALL_THICKNESS,
-        1.0
-      ),
-      mats.trimStone
-    );
-    seal.position.set(
-      c.sx * (s * 0.5 + WALL_THICKNESS * 0.5),
-      h / 2,
-      c.sz * (s * 0.5 + WALL_THICKNESS * 0.5)
-    );
-    group.add(seal);
-
-    // 2. Clean interior corner pilaster seated proud of plinth/cornice (no coplanar z-fighting)
+    // Clean interior corner pilaster seated strictly inside [-s/2, -s/2 + size]^2
+    // (zero poke behind wall plane; adjacent wall trims are trimmed by `size` to butt flush!)
     const isGrand = emphasizeRoomPillar;
     const size = isGrand ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
-    const cx = c.sx * (s * 0.5 - size * 0.5 + 0.004);
-    const cz = c.sz * (s * 0.5 - size * 0.5 + 0.004);
+    const cx = c.sx * (s * 0.5 - size * 0.5);
+    const cz = c.sz * (s * 0.5 - size * 0.5);
 
     if (isGrand) {
       const override = assets.instantiateOverride("room_pillar");
@@ -420,11 +406,10 @@ function buildTimberRafterCeiling(
   phaseZ: number,
   mats: MaterialLibrary
 ): void {
-  const ceil = new THREE.Mesh(
-    applyBoxWorldUvs(new THREE.BoxGeometry(s, 0.08, s), s, 0.08, s, 1.0, phaseX, phaseZ),
-    mats.ceilingStone
-  );
-  ceil.position.y = h + 0.04;
+  const ceilGeo = applyPlaneWorldUvs(new THREE.PlaneGeometry(s, s), s, s, 1.0, phaseX, phaseZ);
+  ceilGeo.rotateX(Math.PI / 2);
+  const ceil = new THREE.Mesh(ceilGeo, mats.ceilingStone);
+  ceil.position.y = h;
   group.add(ceil);
 
   for (const off of [-s * 0.25, s * 0.25]) {
@@ -432,7 +417,7 @@ function buildTimberRafterCeiling(
       applyBoxWorldUvs(new THREE.BoxGeometry(s, 0.065, 0.055), s, 0.065, 0.055, 0.7, phaseX, 0, true),
       mats.timberWood
     );
-    joist.position.set(0, h - 0.032, off);
+    joist.position.set(0, h - 0.0325, off);
     group.add(joist);
   }
 }
@@ -445,20 +430,25 @@ function buildRoomVaultCeiling(
   phaseZ: number,
   mats: MaterialLibrary
 ): void {
-  const ceil = new THREE.Mesh(
-    applyBoxWorldUvs(new THREE.BoxGeometry(s, 0.08, s), s, 0.08, s, 1.0, phaseX, phaseZ),
-    mats.ceilingStone
-  );
-  ceil.position.y = h + 0.04;
+  const ceilGeo = applyPlaneWorldUvs(new THREE.PlaneGeometry(s, s), s, s, 1.0, phaseX, phaseZ);
+  ceilGeo.rotateX(Math.PI / 2);
+  const ceil = new THREE.Mesh(ceilGeo, mats.ceilingStone);
+  ceil.position.y = h;
   group.add(ceil);
 
-  // Subtle recessed stone ceiling coffer ribs
-  const ribX = new THREE.Mesh(new THREE.BoxGeometry(s, 0.05, 0.04), mats.trimStone);
-  ribX.position.set(0, h - 0.025, 0);
+  // Subtle recessed stone ceiling coffer ribs (slightly offset in Y to avoid coplanar cross z-fighting)
+  const ribX = new THREE.Mesh(
+    applyBoxWorldUvs(new THREE.BoxGeometry(s, 0.048, 0.04), s, 0.048, 0.04, 1.0),
+    mats.trimStone
+  );
+  ribX.position.set(0, h - 0.024, 0);
   group.add(ribX);
 
-  const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, s), mats.trimStone);
-  ribZ.position.set(0, h - 0.025, 0);
+  const ribZ = new THREE.Mesh(
+    applyBoxWorldUvs(new THREE.BoxGeometry(0.04, 0.044, s), 0.04, 0.044, s, 1.0),
+    mats.trimStone
+  );
+  ribZ.position.set(0, h - 0.022, 0);
   group.add(ribZ);
 }
 

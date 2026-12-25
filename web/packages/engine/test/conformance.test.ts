@@ -250,4 +250,42 @@ describe("SpaceSession high-level facade", () => {
     expect(localRes.valid).toBe(false);
     expect(globalRes.valid).toBe(false);
   });
+
+  it("keeps every visible tile's intrinsic walls invariant across overlapping V_box steps", () => {
+    const s = new SpaceSession({
+      playArea: makeRectMask(6, 6),
+      maxWinding: 4,
+      straightness: 0.2,
+      revisitAvoidance: 16,
+      seed: 42,
+    });
+    expect(s.startInRoom({ width: 2, height: 2 }, true)).toBe(true);
+    s.advanceFrontier(25);
+    s.requestPassThroughRoom({ width: 2, height: 2 });
+    s.advanceFrontier(15);
+    s.attachDeadEndSpurs(4, 4, 2);
+
+    const tl = s.getTimeline();
+    for (let i = 0; i + 1 < tl.length; i++) {
+      const v0 = tl[i]!;
+      const v1 = tl[i + 1]!;
+      const vis0 = s.getVisibleWorld(v0);
+      const vis1 = s.getVisibleWorld(v1);
+
+      const walls0 = new Map(
+        vis0.cells
+          .filter((c) => c.isFloor && c.virtualNodeId !== null)
+          .map((c) => [c.virtualNodeId!, c.walls])
+      );
+      for (const cell1 of vis1.cells) {
+        if (!cell1.isFloor || cell1.virtualNodeId === null) continue;
+        const w0 = walls0.get(cell1.virtualNodeId);
+        if (w0) {
+          expect(cell1.walls, `walls flipped on node ${cell1.virtualNodeId} between step ${i} and ${i + 1}`).toEqual(
+            w0
+          );
+        }
+      }
+    }
+  });
 });
