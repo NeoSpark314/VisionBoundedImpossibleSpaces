@@ -1,0 +1,34 @@
+\section{Mathematical Background and Toolbox}\label{app:p3-background}
+
+This appendix collects brief primers on the graph-theoretic and automata concepts introduced in Paper~3.
+For lattice metrics, Subshifts of Finite Type, and Perron--Frobenius fundamentals, see Paper~1 Appendix~\ref{P1-app:background}; for Markov chains and winding potentials, see Paper~2 Appendix~\ref{P2-app:p2-background}.
+
+\subsection{Graph Immersions and Local Inducedness}\label{app:p3-induced}
+
+Given two simple graphs $H = (X, E_H)$ and $G = (V, E_G)$ (here $G$ is the orthogonal grid graph on $\Grid{N}{M}$ where $pq \in E_G \iff \done{p}{q} = 1$), a map $\phi : X \to V$ is a \emph{graph homomorphism} if $xy \in E_H \implies \phi(x)\phi(y) \in E_G$, and a \emph{local immersion} if it is additionally injective on each vertex's closed neighborhood $N_H[x]$ (Definition~\ref{def:fp-model}).
+
+A subset $S \subseteq X$ is \emph{induced} under $\phi$ if $\phi|_S$ is injective and for all $y, z \in S$, $\phi(y)\phi(z) \in E_G \iff yz \in E_H$—meaning the physical grid graph restricted to $\phi(S)$ has neither missing edges nor extra ``shortcut'' edges beyond $H[S]$.
+Condition~(C2) of Definition~\ref{def:fp-realizable} asks precisely that every visible component $I_x$ be induced under $\phi$.
+This single graph-theoretic condition unifies $1$-tile corridors (where $H[I_x]$ is a tree or path with no $2\times 2$ cycles) and rigid multi-tile rooms (where $H[R]$ contains all internal grid edges of the room patch).
+
+\subsection{Greatest Fixed Points (Winning Sets) for Infinite Trees}\label{app:p3-gfp}
+
+In Paper~1, deciding whether an infinite $1$-dimensional walk exists in $\TransGraph{N}$ reduced to finding a directed cycle (a nontrivial SCC).
+For an \emph{infinite persistent binary tree}, a single branch is not enough: from a directed branch state $s = (w, z, S)$ (recording the edge $w \to z$ and the set $S \subseteq N(w)\setminus\{z\}$ of other neighbors of $w$), we must be able to reach a T-junction where \emph{both} outgoing children $s_1 = (z, d_1, \{w, d_2\})$ and $s_2 = (z, d_2, \{w, d_1\})$ can themselves branch again forever.
+
+In computer science and automata theory (tree automata / Büchi safety games), the exact set $\mathcal{W}_{\mathrm{bin}}$ of all states from which an infinite binary tree can be grown is the \emph{greatest fixed point} of the monotone pruning operator $\Gamma$:
+\[
+  \Gamma(U) \coloneqq \bigl\{\, s \in U : s \text{ can reach inside } U \text{ a state } s' \in U \text{ with two children } s_1, s_2 \in U \,\bigr\}.
+\]
+Starting from $U_0$ (all valid branch states on $\Grid{N}{M}$) and iterating $U_{k+1} = \Gamma(U_k)$ monotonically shrinks a finite set ($U_0 \supseteq U_1 \supseteq \cdots$), so it terminates in finitely many steps at the exact winning set $\mathcal{W}_{\mathrm{bin}} = U^\star$.
+An infinite persistent binary tree exists on $\Grid{N}{M}$ if and only if $\mathcal{W}_{\mathrm{bin}} \neq \emptyset$ (implemented in \texttt{binary\_tree\_winning\_set} in \texttt{src/floorplans/trees.py}).
+
+\subsection{Macro-Automata and Guaranteed Target Steering}\label{app:p3-macro}
+
+A finite corridor automaton $\TransGraph{N}$ (or its winding-bounded product $\TransGraph{N}^{(W_{\max})}$) can be enriched with multi-tile architectural gadgets without expanding its per-step state space:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item Each valid $2$-exit pass-through room $R$ acts as a \emph{macro-edge} $q_{\mathrm{in}} \xrightarrow{R} q_{\mathrm{out}}$ connecting two states of $\TransGraph{N}$, preserving $O(1)$ per-step corridor generation before and after the room.
+  \item Each valid $1$-exit terminal room defines a target set $\mathcal{T} \subseteq V(\TransGraph{N})$ (or $\mathcal{T}^{(W_{\max})}$ inside the dominant SCC of $\TransGraph{N}^{(W_{\max})}$) of corridor states that can enter a final room directly.
+\end{itemize}
+Running a single offline reverse breadth-first search (BFS) from $\mathcal{T}$ computes, for every recurrent state $s$, the exact minimum step count $\mathrm{dist}(s, \mathcal{T})$ and a deterministic next-step steering pointer into $\mathcal{T}$.
+Because the dominant SCC is strongly connected and $\mathcal{T} \neq \emptyset$, $\max_s \mathrm{dist}(s, \mathcal{T}) < \infty$ guarantees that any ongoing run can transition cleanly into a final room on demand in bounded steps with zero dead ends (Proposition~\ref{prop:bounded-final-steer}).

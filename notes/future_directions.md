@@ -1,8 +1,8 @@
 # Future Research & Design Directions (Paper 3+ Roadmap)
 
-Papers 1 (`docs/01_foundations/`) and 2 (`docs/02_interestingness/`) resolve single non-branching corridors at $r = 1$, including visibility equivalence, finite memory, the $G_2 / G_3 / G_4$ trichotomy, revisit horizons ($K \le 6$ non-adjacency redundancy), the $G_4$ vs. $G_5$ winding dichotomy, impossibility of exact uniform tile coverage, Parry/tilted chains, and the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$.
+Papers 1 (`docs/01_foundations/`), 2 (`docs/02_interestingness/`), and 3 (`docs/03_floorplans/`) resolve both single corridors and tree-structured floor plans (dead-end spurs, infinite binary trees, and rigid multi-tile rooms) at $r = 1$, including visibility equivalence, finite memory, the $G_2 / G_3 / G_4$ trichotomy, revisit horizons ($K \le 6$ non-adjacency redundancy), the $G_4$ vs. $G_5$ winding dichotomy, impossibility of exact uniform tile coverage, Parry/tilted chains, the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$, Universal $r = 1$ Floor-Plan Collapse, spur-depth staircase ($0/1/2/\infty$), $G_4$ room chirality persistence, and bounded-winding final-room steering.
 
-This note tracks the **remaining open directions** across four tracks (no overlap with already-completed results in Papers 1–2).
+This note tracks the **remaining open directions** across four tracks (no overlap with already-completed results in Papers 1–3).
 
 ---
 
@@ -17,21 +17,14 @@ This note tracks the **remaining open directions** across four tracks (no overla
 
 ---
 
-## 2. Paper 3 Candidate: Floor-Plan Topologies ($r = 1$)
+## 2. Paper 4 Candidate: Virtual Macro-Cycles & Oversized Chambers ($r = 1$)
 
-Replace the 1D path walk with a **virtual floor-plan graph $H_{\mathrm{virt}} \subseteq \mathbb{Z}^2$** equipped with a locally consistent immersion $f : H_{\mathrm{virt}} \to G_N$:
+Paper 3 resolved tree-structured floor plans (dead-end spurs, infinite binary trees, and rigid $2\times 2, 2\times 3, 3\times 3$ rooms as macro-edges) at $r = 1$. Remaining floor-plan topologies at $r = 1$:
 
-1. **Post-hoc dead-end spurs (caterpillar & spined-tree corridors):**
-   - Graft short valid side branches $\sigma = (v_{t^\star}, u_1, \dots, u_k)$ ($k \ge 1$) onto a valid backbone corridor $\gamma$ to add navigational choices and alcoves/treasure branches while keeping full backtracking persistence ($C_x$ indexed by tree vertex $x \in T$).
-   - **Open questions:** Exact local grafting condition (analogous to Paper 1 Corollary 3.5, `cor:no-uturn`), maximum **decision / spur-grafting density** on $G_4$ and $G_5$, linear-time post-hoc grafting via local visibility masks, and deep spurs ($k \ge 2, 3$) that reconfigure the backbone behind the player and restore the junction on return.
-
-2. **Multi-tile rooms + connecting corridors:**
-   - Model $H_{\mathrm{virt}}$ as rectangular room subgrids ($a \times b$ grid patches) connected via $1$-tile corridor bridges, generalizing Condition (C2) to **local inducedness**: inside $V_x$, $F_x$ must induce the exact subgraph of $H_{\mathrm{virt}}$ (formalizing `PAD = 1` in `stuff/prototype_generator.ts`).
-   - **Open questions:** Minimal physical grid $G_N$ hosting dynamically reconfiguring sequences of $2\times 2$ or $3\times 3$ rooms; interaction between room size $a \times b$ and vision radius $r$ (e.g., a $4\times 4$ room at $r = 1$ has interior fog allowing opposite walls of the same room to reconfigure); combining rooms as dead-end treasure branches.
-
-3. **General branching trees, virtual cycles, and stateful spaces:**
-   - Minimal $G_N$ hosting an infinite binary tree of corridors with full backtracking persistence.
-   - Allowing cycles in $H_{\mathrm{virt}}$ (impossible manifolds / overlapping-room bridges to Suma et al.).
+1. **Virtual macro-cycles and discrete holonomy:**
+   - Allowing cycles in $H_{\mathrm{virt}}$ (two corridors rejoining in a virtual loop) introduces discrete holonomy/monodromy obstructions analogous to self-overlapping architectural loops (Suma et al.).
+2. **Oversized non-rigid chambers ($4\times 4+$ at $r = 1$) and stateful spaces:**
+   - Exploiting interior fog inside $4\times 4+$ rooms so opposite walls of a single chamber can dynamically reconfigure.
    - Relaxing global persistence to path-history-dependent worlds (turning around after an unseen gap can lead somewhere new).
 
 ---

@@ -10,11 +10,12 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 4. **Future interactive explorer** (`web/`): A Vite-based web visualizer deployed via GitHub Pages (linking to the compiled PDFs) to interactively explore generated spaces.
 5. **Future VR implementation** (`game/`): Room-scale VR game built on top of the formalized theory.
 
-## Current Status (Papers 1 & 2 Complete at $r = 1$)
+## Current Status (Papers 1, 2 & 3 Complete at $r = 1$)
 
 - **Paper 1 (`out/01_foundations.pdf`) — Foundations ($r = 1$)**: Proves $V_+$ is degenerate, $V_\square = V_{\mathrm{occ}}$ on every grid, $V_\square$-realizability collapses to avoiding $3$-step U-turns (order-$3$ SFT $\mathcal{G}_N$), and establishes the exact small-grid trichotomy across $G_2$ ($L_{\max} = 2$), $G_3$ (two static perimeter $8$-cycles), and $G_4$ (minimal square grid with dynamic reconfiguration, $2^{\aleph_0}$ aperiodic corridors, and growth $\Theta(\lambda_4^L)$, $\lambda_4 \approx 1.2852$).
 - **Paper 2 (`out/02_interestingness.pdf`) — Interestingness, Winding & Generation ($r = 1$)**: Proves the egocentric no-same-turn equivalence ($\mathsf{LL}/\mathsf{RR}$ forbidden), the sharp revisit-horizon theorem ($d_1(v_i, v_j) > 1$ for $2 \le |j-i| \le 6$, revisit gap $\ge 8$, showing $K$-step non-adjacency constraints incur $0\%$ entropy loss for $K \le 6$ and first drop at $K = 7$), the winding dichotomy ($G_4$ spins linearly at rate $\ge 1/3$ quarter-turn/step while $G_5$ admits a $16$-step zero-winding cycle with $|W(k)| \le 2$), impossibility of exact uniform tile coverage and Hamiltonian cycles on every finite grid $G_{N,M}$ (Corner Domino Cascade), exact Parry and tilted Perron–Frobenius chains, and the winding-bounded product automaton $\mathcal{G}_N^{(W_{\max})}$ ($78.8\%$ entropy on $G_5$, $88.9\%$ on $G_6$ at $|W(t)| \le 4$, $\pm 360^\circ$).
-- **Machine-verified**: Core model, equivalence, finite-memory, small-grid, revisit-horizon, and winding theorems are verified in pure Lean 4 (`lean/VisionSpaces/`, 5 modules, zero `sorry`s), paired with exact NumPy/SciPy spectral computations and auto-generated pure-TikZ figures.
+- **Paper 3 (`out/03_floorplans.pdf`) — Floor Plans: Branches, Trees & Rigid Rooms ($r = 1$)**: Generalizes the model to arbitrary floor-plan immersions $(H, \phi)$ via local inducedness, proves the Universal $r = 1$ Collapse Theorems ((F1)+(C2) $\Rightarrow$ (C3) and $V_\square = V_{\mathrm{occ}}$ for *every* floor plan), establishes the tree no-$3$-edge-U-turn rule, $O(L)$ alcove grafting, the spur-depth staircase ($0/1/2/\infty$ across $G_3/G_{4,3}/G_4/G_{5,3}$), impossibility of every-step branching on $\mathbb{Z}^2$, the minimal grid $G_{5,3} \subseteq G_5$ for infinite persistent binary trees, rigid room doorway clearance ($d_1(c_2, R) > 1$), $G_4$ room chirality persistence (zero pass-through rooms reverse chirality on $G_4$), and guaranteed $\le 4\text{--}5$-step steering into a terminal room inside $\mathcal{G}_5^{(4)}$.
+- **Machine-verified**: Core model, equivalence, finite-memory, small-grid, revisit-horizon, winding, and general floor-plan collapse/branching/doorway theorems are verified in pure Lean 4 (`lean/VisionSpaces/`, 6 modules, zero `sorry`s), paired with exact NumPy/SciPy computations and auto-generated pure-TikZ figures.
 
 ## Repository Layout
 
@@ -27,19 +28,22 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 │   ├── figures/
 │   │   ├── generated/
 │   │   │   ├── 01_foundations/     # Paper 1 TikZ figures, tables, macros & SVGs
-│   │   │   └── 02_interestingness/ # Paper 2 TikZ figures, charts, tables & macros
+│   │   │   ├── 02_interestingness/ # Paper 2 TikZ figures, charts, tables & macros
+│   │   │   └── 03_floorplans/      # Paper 3 TikZ figures, tables & macros
 │   │   └── manual/             # Hand-crafted conceptual TikZ diagrams
 │   ├── 01_foundations/         # Paper 1: Foundations (r = 1) + Appendix A primers
 │   ├── 02_interestingness/     # Paper 2: Metrics, Winding & Markov Generation + Appendix A
+│   ├── 03_floorplans/          # Paper 3: Branches, Trees & Rigid Multi-Tile Rooms + Appendix A
 │   ├── cheatsheet/             # Paper 1 1-page quick-reference notation & theorem sheet
 │   └── workbook/               # Paper 1 learning exercises & separate hints
 ├── src/
 │   ├── core/                   # Shared r=1 model, automaton, search & canonical examples
 │   ├── metrics/                # Paper 2 observables, Parry/tilted/bounded Markov & experiments
-│   ├── plotting/               # Modular pure-TikZ grid figures, Axes2D charts & SVG previews
+│   ├── floorplans/             # Paper 3 general floor-plan model, spurs/trees, rigid rooms
+│   ├── plotting/               # Modular pure-TikZ grid/floor-plan figures, charts & SVGs
 │   ├── build_figures.py        # Single entrypoint regenerating all generated figures & macros
 │   └── check_repo.py           # Cross-repo Lean/LaTeX sync & log hygiene checker
-├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding)
+├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
 ├── web/                        # (Planned) Vite interactive explorer for GitHub Pages
 ├── game/                       # (Planned) VR game implementation
@@ -74,6 +78,7 @@ Compiled documents land in `out/`:
 - `out/01_exercises.pdf` — Paper 1 learning workbook (exercises)
 - `out/01_exercise_hints.pdf` — Paper 1 separate hints & solutions
 - `out/02_interestingness.pdf` — Paper 2 (Interestingness, Winding & Markov Generation, $r = 1$)
+- `out/03_floorplans.pdf` — Paper 3 (Branching Trees, Dead-End Spurs & Rigid Multi-Tile Rooms, $r = 1$)
 
 ## License
 

@@ -48,11 +48,28 @@ A running log of mathematical findings tested computationally in `src/`, formali
     - On every finite grid $G_{N,M}$ ($N, M \ge 2$), no stationary valid $r = 1$ walk achieves $\pi_{\mathrm{tile}}(p) = 1/(NM)$ for all tiles (and no $V_\square$-realizable periodic Hamiltonian cycle exists), proved via the Corner Domino Cascade.
     - Exact LP max-min uniformity ceiling rises from $85.7\%$ ($3/56$ on $G_4$) to $98.0\%$ ($G_8$), while unbiased Parry minimum corner share drops from $77.2\%$ ($G_4$) to $20.6\%$ ($G_8$).
 
-## Open Questions for Paper 3+ (Floor-Plan Topologies & Higher Radii)
+## Verified in Paper 3 & Lean 4 (`03_floorplans`, `FloorPlan.lean`)
 
-11. **Post-hoc dead-end spurs and multi-tile rooms ($r = 1$)**:
-    - Characterize local grafting conditions for dead-end spurs (spined trees) and local inducedness for rectangular $a \times b$ rooms connected by $1$-tile corridors.
-12. **Radius $r = 2$ with vs. without line-of-sight occlusion**:
+11. **Universal $r = 1$ Floor-Plan Collapse (Theorems 2.4 & 2.5 / `thm:fp-c2-implies-c3`, `thm:fp-vbox-iff-vocc`; Lean: `fp_c2_implies_c3`, `fp_vbox_iff_vocc`)**:
+    - For *every* floor-plan immersion $(H, \phi)$ into $G_{N,M}$ at $r = 1$ (paths, trees, multi-tile rooms, cyclic graphs), local injectivity (F1) + local inducedness (C2) automatically implies edge-wise perceptual consistency (C3), and $V_\square = V_{\mathrm{occ}}$ identically.
+
+12. **Tree Characterization, Spur-Depth Staircase & Infinite Binary Trees (Proposition 3.1, Theorems 3.3 & 3.4 / `prop:tree-no-uturn`, `thm:no-every-step-branching`, `thm:spur-tree-thresholds`; Lean: `t_junction_stem_unique_next`, `g3_perimeter_no_alcove`)**:
+    - Tree realizability ($\Delta(T) \le 4$) reduces to avoiding $3$-edge U-turns; $1$-tile alcove grafting obeys $d_1(u_1, v_{t\pm 2}) > 1$ ($O(L)$ post-hoc grafting).
+    - Strict every-step binary branching is impossible even on $\mathbb{Z}^2$ (perpendicular stem has a unique valid continuation).
+    - Exact max spur depth: $0$ on $G_3$, $1$ on $G_{4,3}$, $2$ on $G_4$, and $\infty$ starting on $G_{5,3} \subseteq G_5$.
+    - Minimal grid hosting an infinite persistent binary tree: $G_{5,3}$ ($96$ winning states; $288$ on $G_5$; $0$ on $G_4$).
+
+13. **Rigid Multi-Tile Rooms, $G_4$ Chirality Persistence & Bounded-Winding Final Steering (Lemma 4.2, Theorem 4.3, Proposition 4.4 / `lem:doorway-clearance`, `thm:g4-room-chirality`, `prop:bounded-final-steer`; Lean: `doorway_no_wall_hug`)**:
+    - Exact local doorway law: $d_1(c_2, r) > 1$ for all $r \in R$.
+    - Minimal grids: $G_{4,3} \subseteq G_4$ for rigid $2\times 2$ and $2\times 3$ rooms ($64$ pass-through $2\times 2$ gadgets on $G_4$, $0$ for $3\times 3$); $G_{5,3} \subseteq G_5$ for rigid $3\times 3$ rooms ($176$ pass-through gadgets on $G_5$).
+    - **Chirality persistence on $G_4$:** Zero $2\times 2$, $2\times 3$, or $2\times 4$ pass-through rooms on $G_4$ can bridge $\mathcal{G}_4^{\mathrm{CCW}} \leftrightarrow \mathcal{G}_4^{\mathrm{CW}}$ (even with transient entry/exit corridors).
+    - Inside $\mathcal{G}_5^{(4)}$ ($|W| \le 4$) and $\mathcal{G}_6^{(4)}$, every state steers cleanly into a $1$-exit final $2\times 2$ room in $\le 4$ steps or a $3\times 3$ room in $\le 5$ steps.
+
+## Open Questions for Paper 4+ (Virtual Cycles & Higher Radii)
+
+14. **Virtual macro-cycles and discrete holonomy ($r = 1$)**:
+    - Characterize when a floor plan $H$ containing cycles (two corridors rejoining in a virtual loop) admits a globally consistent immersion into $G_N$ (discrete holonomy/monodromy obstructions).
+15. **Radius $r = 2$ with vs. without line-of-sight occlusion**:
     - At $r = 2$, construct the smallest grid and walk where line-of-sight occlusion strictly expands the set of realizable walks (separating $V_\square^{(2)}$ from $V_{\mathrm{occ}}^{(2)}$), and determine whether Condition (C3) becomes strictly independent of (C2).
-13. **Asymptotics of $\lambda_N$ as $N \to \infty$**:
+16. **Asymptotics of $\lambda_N$ as $N \to \infty$**:
     - Quantify the finite-size convergence rate of $\lambda_\infty - \lambda_N$ as a function of $N$.

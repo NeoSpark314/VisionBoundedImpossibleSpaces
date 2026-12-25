@@ -1,0 +1,119 @@
+\section{General Floor-Plan Model and Universal $r = 1$ Collapse}\label{sec:p3-model}
+
+To treat single corridors, branching trees, and multi-tile rooms within one unified framework—with zero ad-hoc special cases—we generalize the $1$-dimensional corridor walk of Paper~1 Definition~\ref{P1-def:walk} to a locally immersed virtual graph $(H, \phi)$.
+
+\subsection{Virtual Floor Plans and Locally Consistent Realizations}\label{sec:p3-fp-def}
+
+\begin{definition}[Floor-Plan Immersion]\label{def:fp-model}\leanref{FloorPlan}
+For integers $N, M \ge 1$, a \emph{floor-plan immersion} into the physical grid $\Grid{N}{M}$ is a pair $(H, \phi)$ consisting of a simple undirected graph $H = (X, E_H)$ and a tile placement $\phi : X \to \Grid{N}{M}$ satisfying:
+\begin{enumerate}[label=(F0\alph*), leftmargin=2.8em, itemsep=2pt]
+  \item \textbf{Unit orthogonal adjacencies:} $\done{\phi(x)}{\phi(y)} = 1$ for every edge $xy \in E_H$.
+  \item \textbf{Local neighbor injectivity:} For every $x \in X$ and any two neighbors $y, z \in N_H(x) \coloneqq \{w \in X : xw \in E_H\}$, $\phi(y) = \phi(z) \implies y = z$.
+\end{enumerate}
+\end{definition}
+
+When $H = P_L$ is a path on $\{0, \dots, L\}$, Condition~(F0a) is Paper~1's unit-step rule~(W1) and Condition~(F0b) is non-backtracking~(W2).
+At each virtual tile $x \in X$, the player stands at physical coordinate $\phi(x) \in \Grid{N}{M}$ and observes a radius-$1$ visibility set $V_x \subseteq \Grid{N}{M}$:
+\begin{itemize}[leftmargin=1.8em, itemsep=2pt]
+  \item \textbf{Full $3\times 3$ box:} $\Vbox(\phi(x)) \coloneqq \Binf{\phi(x)}{1}$.
+  \item \textbf{Corner-occluded $3\times 3$ box:} $\Vocc(\phi(x))$ consists of $\Bone{\phi(x)}{1}$ together with every diagonal neighbor $p \in \Binf{\phi(x)}{1}$ such that there exists an open floor neighbor $y \in N_H(x)$ with $\done{\phi(y)}{p} = 1$ (equivalently, at least one of the two shared orthogonal neighbors of $\phi(x)$ and $p$ belongs to $\phi(N_H(x))$).
+\end{itemize}
+For a chosen visibility rule $V \in \{\Vbox, \Vocc\}$ and vertex $x \in X$, define the \emph{visible connected component} $I_x \subseteq X$ as the connected component of $x$ in the induced subgraph $H[\{y \in X : \phi(y) \in V_x\}]$, and the \emph{local floor set} as $F_x \coloneqq \phi(I_x) \subseteq V_x$.
+
+\begin{definition}[Perceptually Consistent Floor-Plan Realization]\label{def:fp-realizable}
+\leanref{ConsistentRealizationFP,\;IsRealizableFP}
+A family of grid snapshots $(C_x)_{x \in X}$ ($C_x : \Grid{N}{M} \to \States$) is a \emph{$V$-consistent realization} of a floor-plan immersion $(H, \phi)$ if:
+\begin{enumerate}[leftmargin=2.6em, itemsep=3pt]
+  \item[\textbf{(F1)}] \textbf{Local Injectivity on $I_x$:} For every $x \in X$, the restriction $\phi|_{I_x}$ is injective (no two distinct virtual tiles in the same visible component collide onto the same physical tile).
+  \item[\textbf{(C1)}] \textbf{Local Floor Fidelity:} For every $x \in X$ and every $p \in V_x$, $C_x(p) = \Floor \iff p \in F_x$.
+  \item[\textbf{(C2)}] \textbf{Local Inducedness:} For every $x \in X$ and all $y, z \in I_x$,
+  \[
+    \done{\phi(y)}{\phi(z)} = 1 \;\Longleftrightarrow\; yz \in E_H.
+  \]
+  \item[\textbf{(C3)}] \textbf{Edge-Wise Perceptual Consistency:} For every edge $xy \in E_H$ and every $p \in V_x \cap V_y$, $C_x(p) = C_y(p)$.
+\end{enumerate}
+We say $(H, \phi)$ is \emph{$V$-realizable} if it admits at least one $V$-consistent realization $(C_x)_{x \in X}$.
+\end{definition}
+
+Observe how cleanly Condition~(C2) unifies corridors and rooms (Appendix~\ref{app:p3-induced}): along a corridor path, non-consecutive tiles have no edge in $E_H$, so~(C2) forbids visible shortcuts; inside a rigid $a \times b$ room, adjacent room tiles \emph{do} share an edge in $E_H$, so the open room floor is valid, while any exterior corridor tile touching the room wall without a doorway edge is forbidden.
+Just as in Paper~1 Theorem~\ref{P1-thm:intrinsic}, eliminating $(C_x)$ yields an immediate intrinsic characterization:
+
+\begin{proposition}[Intrinsic Floor-Plan Characterization]\label{prop:fp-intrinsic}
+\leanref{fp\_intrinsic\_iff\_realizable}
+A floor-plan immersion $(H, \phi)$ is $V$-realizable if and only if it satisfies~(F1), (C2), and edge-wise overlap consistency:
+\begin{equation}\label{eq:fp-overlap}
+  F_x \cap V_y = F_y \cap V_x \qquad \text{for every edge } xy \in E_H.
+\end{equation}
+\end{proposition}
+
+\subsection{Universal $r = 1$ Collapse: Free Backtracking Persistence and $\Vbox = \Vocc$}\label{sec:p3-collapse}
+
+One might expect that adding T-junctions, $+$-junctions, multi-tile rooms, or even virtual cycles would break the finite-memory simplifications of Paper~1—making perceptual consistency~(C3) independent of local inducedness~(C2), or allowing corner occlusion $\Vocc$ to separate from $\Vbox$.
+Surprisingly, at unit vision radius ($r = 1$), \emph{neither} happens: both simplifications hold unconditionally on \emph{every} floor-plan graph $(H, \phi)$.
+
+\begin{theorem}[Universal (C3) Collapse at $r = 1$]\label{thm:fp-c2-implies-c3}
+\leanref{fp\_overlap\_d1\_le\_one,\;fp\_c2\_implies\_c3}
+Let $(H, \phi)$ be \emph{any} floor-plan immersion into $\Grid{N}{M}$ (corridor, branching tree, multi-tile room complex, or cyclic graph).
+If $(H, \phi)$ satisfies Local Injectivity~(F1) and Local Inducedness~(C2) under $\Vbox$, then it automatically satisfies Edge-Wise Perceptual Consistency~\eqref{eq:fp-overlap} on every edge $xy \in E_H$.
+In particular, $(H, \phi)$ is $\Vbox$-realizable if and only if it satisfies~(F1) and~(C2) under $\Vbox$.
+\end{theorem}
+
+\begin{proof}
+Let $xy \in E_H$, so $\done{\phi(x)}{\phi(y)} = 1$.
+By symmetry between $x$ and $y$, it suffices to show $F_x \cap \Vbox(\phi(y)) \subseteq F_y \cap \Vbox(\phi(x))$.
+Take any tile $p \in F_x \cap \Vbox(\phi(y))$; then $p = \phi(z)$ for some $z \in I_x$ with $\dinf{\phi(x)}{p} \le 1$ and $\dinf{\phi(y)}{p} \le 1$.
+Notice that $x, y, z \in I_x$ (since $xy \in E_H$ and $\phi(y) \in \Vbox(\phi(x))$) and $x, y \in I_y$.
+
+The key geometric observation (Figure~\ref{fig:universal-collapse}(a), verified as \texttt{fp\_overlap\_d1\_le\_one}) is that every tile in the $2 \times 3$ overlap $\Vbox(\phi(x)) \cap \Vbox(\phi(y))$ of two orthogonally adjacent tiles lies within Manhattan distance $1$ of at least one endpoint:
+\[
+  \done{\phi(x)}{\phi(z)} \le 1 \qquad\text{or}\qquad \done{\phi(y)}{\phi(z)} \le 1.
+\]
+Four elementary cases complete the proof:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \emph{Case $\done{\phi(x)}{\phi(z)} = 0$:} Then $\phi(z) = \phi(x)$, so~(F1) on $I_x$ forces $z = x \in I_y$, whence $p \in F_y$.
+  \item \emph{Case $\done{\phi(x)}{\phi(z)} = 1$:} Since $x, z \in I_x$, Local Inducedness~(C2) at $x$ forces $xz \in E_H$. Because $\phi(y), \phi(x), \phi(z) \in \Vbox(\phi(y))$, the $2$-edge path $y \text{--} x \text{--} z$ stays inside $\Vbox(\phi(y))$, giving $z \in I_y$ and $p \in F_y$.
+  \item \emph{Case $\done{\phi(y)}{\phi(z)} = 0$:} By~(F1) on $I_x$, $z = y \in I_y$, so $p \in F_y$.
+  \item \emph{Case $\done{\phi(y)}{\phi(z)} = 1$:} Since $y, z \in I_x$, Local Inducedness~(C2) at $x$ forces $yz \in E_H$. Because $\phi(z) \in \Vbox(\phi(y))$, the single edge $y \text{--} z$ places $z \in I_y$ and $p \in F_y$. \qedhere
+\end{itemize}
+\end{proof}
+
+\begin{theorem}[Universal Equivalence of $\Vbox$ and $\Vocc$ at $r = 1$]\label{thm:fp-vbox-iff-vocc}
+\leanref{fp\_occluded\_corner\_far,\;fp\_viscomp\_vbox\_iff\_vocc,\;fp\_vbox\_iff\_vocc}
+For every physical grid $\Grid{N}{M}$ and every floor-plan immersion $(H, \phi)$ into $\Grid{N}{M}$, $(H, \phi)$ is $\Vbox$-realizable if and only if it is $\Vocc$-realizable.
+\end{theorem}
+
+\begin{proof}
+Write $I_x^{\square}, F_x^{\square}$ for $\Vbox$ and $I_x^{\mathrm{occ}}, F_x^{\mathrm{occ}}$ for $\Vocc$.
+Because $\Vocc(\phi(x)) \subseteq \Vbox(\phi(x))$, we always have $I_x^{\mathrm{occ}} \subseteq I_x^{\square}$.
+
+\smallskip
+\noindent\textbf{Step 1 (Occluded corners leave adjacent boxes).}
+Suppose $p \in \Vbox(\phi(x)) \setminus \Vocc(\phi(x))$ and $xy \in E_H$.
+Then $p$ is a diagonal corner of $\phi(x)$ whose two shared orthogonal neighbors with $\phi(x)$ contain no neighbor of $x$ in $H$ (Figure~\ref{fig:universal-collapse}(b)).
+Consequently, $\phi(y)$ must lie in one of the two opposite cardinal directions from $\phi(x)$, forcing $\dinf{\phi(y)}{p} = 2 > 1$, so $p \notin \Vbox(\phi(y))$ (\texttt{fp\_occluded\_corner\_far}).
+Thus $\Vbox(\phi(x)) \cap \Vbox(\phi(y)) = \Vocc(\phi(x)) \cap \Vocc(\phi(y))$ on every edge $xy \in E_H$.
+
+\smallskip
+\noindent\textbf{Step 2 (Under~(C2) for $\Vocc$, visible components coincide).}
+Assume $(H, \phi)$ satisfies~(C2) under $\Vocc$.
+We prove by induction along any path $x = y_0 \text{--} y_1 \text{--} \cdots \text{--} y_d = z$ inside $\Vbox(\phi(x))$ that $z \in I_x^{\mathrm{occ}}$ (\texttt{fp\_viscomp\_vbox\_iff\_vocc}):
+for $d = 0$, $x \in I_x^{\mathrm{occ}}$ trivially.
+For $d \ge 1$, the induction hypothesis gives $y_{d-1} \in I_x^{\mathrm{occ}}$.
+If $\done{\phi(x)}{\phi(z)} \le 1$, then $\phi(z) \in \Bone{\phi(x)}{1} \subseteq \Vocc(\phi(x))$ immediately.
+Otherwise $\phi(z)$ is a diagonal corner of $\phi(x)$, and its orthogonal neighbor $\phi(y_{d-1}) \in \Binf{\phi(x)}{1}$ must satisfy $\done{\phi(x)}{\phi(y_{d-1})} = 1$.
+Since $x, y_{d-1} \in I_x^{\mathrm{occ}}$, Condition~(C2) under $\Vocc$ forces $x y_{d-1} \in E_H$; thus $y_{d-1}$ witnesses $\phi(z) \in \Vocc(\phi(x))$ and $z \in I_x^{\mathrm{occ}}$.
+
+\smallskip
+\noindent\textbf{Step 3 (Equivalence).}
+If $(H, \phi)$ is $\Vbox$-realizable, then~(F1) and~(C2) restrict immediately to $I_x^{\mathrm{occ}} \subseteq I_x^{\square}$, Step~2 gives $F_x^{\mathrm{occ}} = F_x^{\square}$, and~(C3) restricts to $\Vocc \subseteq \Vbox$.
+Conversely, if $(H, \phi)$ is $\Vocc$-realizable, Step~2 gives $I_x^{\square} = I_x^{\mathrm{occ}}$, lifting~(F1) and~(C2) to $\Vbox$, and Theorem~\ref{thm:fp-c2-implies-c3} immediately supplies~(C3) under $\Vbox$.
+\end{proof}
+
+\begin{figure}[ht]
+\centering
+\input{../figures/generated/03_floorplans/universal_collapse_overlap}
+\caption{Geometric mechanism behind the Universal $r = 1$ Collapse Theorems. In~(a), every tile in the $2\times 3$ overlap $\Vbox(\phi(x))\cap\Vbox(\phi(y))$ of an edge $xy \in E_H$ lies at Manhattan distance $\le 1$ from either $\phi(x)$ (blue) or $\phi(y)$ (teal), forcing~(C3) automatically from~(F1) and~(C2) (Theorem~\ref{thm:fp-c2-implies-c3}). In~(b), an occluded diagonal corner $p \notin \Vocc(\phi(x))$ forces every graph neighbor $y \in N_H(x)$ away from $p$, giving $\dinf{\phi(y)}{p} = 2$ (Theorem~\ref{thm:fp-vbox-iff-vocc}).}
+\label{fig:universal-collapse}
+\end{figure}
+
+Theorems~\ref{thm:fp-c2-implies-c3} and~\ref{thm:fp-vbox-iff-vocc} dramatically simplify the remainder of the $r = 1$ floor-plan theory: to verify full backtracking persistence for any branching tree or room complex, it suffices to verify~(F1) and~(C2) under $\Vbox$ alone.

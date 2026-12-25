@@ -1,0 +1,37 @@
+\section{Introduction}\label{sec:p3-intro}
+
+Papers~1 and~2 (\texttt{01\_foundations.pdf}, \texttt{02\_interestingness.pdf}) established a complete mathematical theory of \emph{single non-branching corridors} at unit vision radius ($r = 1$)~\cite{suma2012impossible,vasylevska2013flexible}.
+A single corridor is dynamically rich—admitting $2^{\aleph_0}$ aperiodic layouts on $\SqGrid{4}$ (Theorem~\ref{P1-thm:trichotomy}) and cable-safe, zero-dead-end, maximum-entropy generation on $\SqGrid{5}$ via the winding-bounded product automaton $\TransGraph{5}^{(4)}$ (Proposition~\ref{P2-prop:bounded-winding-capacity})—yet topologically it offers the player no navigational choices beyond walking forward or backward, and no multi-tile open chambers.
+
+In this paper we lift the theory from $1$-dimensional paths to \emph{general $2$-dimensional virtual floor plans} at $r = 1$, focusing on two fundamental architectural primitives while keeping every room \emph{rigid} (solid and non-reconfiguring as the player traverses or backtracks through it):
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{Branches, dead-end spurs, and branching trees:} Grafting $1$-tile alcoves or deeper side branches onto a corridor backbone, or growing an unbounded persistent binary tree of corridors.
+  \item \textbf{Rigid multi-tile rooms ($2{\times}2$, $2{\times}3$, $3{\times}3$):} Distinguishing \emph{$1$-exit terminal (leaf) rooms} (serving as start chambers, final destination chambers, or side chambers) from \emph{$2$-exit pass-through rooms} (acting as interior macro-transitions connecting incoming and outgoing corridors).
+\end{enumerate}
+
+\paragraph{Why Stay at $r = 1$ and Keep Rooms Rigid?}
+Unit vision radius ($r = 1$) remains the primary operating regime for compact room-scale VR tracking spaces ($4\times 4$ to $6\times 6$ tiles).
+Requiring rooms to remain rigid ensures that a player crossing a chamber or walking back through it experiences a completely solid, coherent architecture rather than shifting interior walls.
+Moreover, at $r = 1$, $2\times 2$ rooms ($\operatorname{diam}_\infty = 1$, zero interior fog) and $3\times 3$ rooms ($\operatorname{diam}_\infty = 2$, fully visible from their center tile) form the natural class of small rigid chambers, whereas $4\times 4$ rooms already contain interior fog even from their center.
+
+\paragraph{Main Contributions.}
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{General floor-plan model and Universal $r = 1$ Collapse (Section~\ref{sec:p3-model}):}
+  We formalize an arbitrary virtual floor plan as a graph immersion $(H, \phi)$ into $\Grid{N}{M}$ where Condition~(C2) generalizes to \emph{local inducedness}.
+  Surprisingly, \emph{both} fundamental simplifications of Paper~1 survive in full generality at $r = 1$: local injectivity~(F1) plus local inducedness~(C2) automatically implies edge-wise perceptual consistency~(C3) on \emph{every} graph $H$ (Theorem~\ref{thm:fp-c2-implies-c3}), and $\Vbox$ and $\Vocc$ remain identically equivalent on every floor plan (Theorem~\ref{thm:fp-vbox-iff-vocc})—both machine-verified in Lean~4~\cite{moura2021lean4}.
+
+  \item \textbf{Tree characterization, spur-depth staircase, and infinite binary trees (Section~\ref{sec:p3-trees}):}
+  On trees of degree up to $4$, realizability reduces to avoiding $3$-edge U-turns, yielding an exact $O(L)$ post-hoc $1$-tile alcove grafting rule ($\done{u_1}{v_{t\pm 2}} > 1$).
+  We establish a sharp spur-depth staircase—max depth $0$ on $\SqGrid{3}$, $1$ on $\Grid{4}{3}$, $2$ on $\SqGrid{4}$, and $\infty$ starting on $\Grid{5}{3} \subseteq \SqGrid{5}$—prove that strict every-step branching is impossible even on $\Z^2$ (Theorem~\ref{thm:no-every-step-branching}), and compute the exact greatest-fixed-point winning sets showing that $\Grid{5}{3}$ ($\pThreeBinFiveThree$ states) and $\SqGrid{5}$ ($\pThreeBinFive$ states) are the minimal grids hosting an infinite persistent binary tree of corridors.
+
+  \item \textbf{Rigid rooms, $\SqGrid{4}$ chirality persistence, and guaranteed final-room steering (Section~\ref{sec:p3-rooms}):}
+  We prove the exact doorway clearance law ($\done{c_2}{r} > 1$ for all $r \in R$; Lemma~\ref{lem:doorway-clearance}), resolve the exact minimal grids for $2{\times}2$, $2{\times}3$, and $3{\times}3$ rooms (Table~\ref{tab:p3-rooms}), and uncover a surprising obstruction: even though $\SqGrid{4}$ supports $\pThreeRoomFourTwo$ pass-through $2{\times}2$ room gadgets, \emph{zero} $2{\times}2$, $2{\times}3$, or $2{\times}4$ rooms on $\SqGrid{4}$ can bridge $\TransGraph{4}^{\mathrm{CCW}} \leftrightarrow \TransGraph{4}^{\mathrm{CW}}$ (Theorem~\ref{thm:g4-room-chirality}).
+  Finally, we compose pass-through rooms as macro-edges inside $\TransGraph{N}$ and $\TransGraph{N}^{(W_{\max})}$ and verify that every recurrent state on $\SqGrid{5}$—even under a strict $\pm 360^\circ$ winding cap ($\TransGraph{5}^{(4)}$)—can steer into a $1$-exit final $2{\times}2$ room in at most $\pThreeBWFiveSteerTwo$ steps or a $3{\times}3$ room in at most $\pThreeBWFiveSteerThree$ steps with zero dead ends.
+\end{enumerate}
+
+\paragraph{Paper Organization.}
+Section~\ref{sec:p3-model} introduces the general floor-plan model and proves the Universal $r = 1$ Collapse Theorems.
+Section~\ref{sec:p3-trees} analyzes dead-end spurs, $O(L)$ post-hoc alcove grafting, and infinite persistent binary trees.
+Section~\ref{sec:p3-rooms} develops rigid multi-tile room gadgets, chirality persistence on $\SqGrid{4}$, and bounded-winding macro-automaton composition.
+Section~\ref{sec:p3-conclusion} summarizes the Lean~4 versus Python verification boundary and outlines open problems (virtual macro-cycles and higher vision radii $r \ge 2$).
+Appendix~\ref{app:p3-background} provides concise primers on induced subgraphs, greatest fixed points (winning sets), and macro-automaton composition.

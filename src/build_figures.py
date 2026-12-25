@@ -29,6 +29,12 @@ from src.core.examples import (
     OVERLAP_WALK,
     TURN_WALK,
 )
+from src.floorplans.rooms import analyze_rooms, max_steer_bounded_winding
+from src.floorplans.trees import (
+    alcove_opportunity_stats,
+    binary_tree_winning_set,
+    exact_max_spur_depth,
+)
 from src.metrics.markov import (
     build_bounded_winding_policy,
     build_tilted_policy,
@@ -43,6 +49,13 @@ from src.plotting.charts import (
     render_grouped_bars,
     render_growth_comparison,
     render_xy_chart,
+)
+from src.plotting.floorplan_figures import (
+    render_binary_tree_diagram,
+    render_room_doorway_and_chirality,
+    render_room_macro_gadgets,
+    render_spurs_and_trees_diagram,
+    render_universal_collapse_diagram,
 )
 from src.plotting.grid_figures import (
     render_bounded_winding_product,
@@ -64,6 +77,7 @@ from src.plotting.svg_preview import render_3d_spacetime_svg, render_filmstrip_s
 GEN_ROOT = Path("docs/figures/generated")
 P1_OUT_DIR = GEN_ROOT / "01_foundations"
 P2_OUT_DIR = GEN_ROOT / "02_interestingness"
+P3_OUT_DIR = GEN_ROOT / "03_floorplans"
 
 
 def _fmt_int_tex(val: int) -> str:
@@ -635,9 +649,124 @@ def build_paper2_figures() -> None:
     print(f"Generated Paper 2 figures, tables, and macros in {P2_OUT_DIR}")
 
 
+def build_paper3_figures() -> None:
+    P3_OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 1. Pure-TikZ spatial illustrations (all verified by check_floorplan)
+    (P3_OUT_DIR / "universal_collapse_overlap.tex").write_text(
+        render_universal_collapse_diagram(), encoding="utf-8"
+    )
+    (P3_OUT_DIR / "spurs_and_trees.tex").write_text(
+        render_spurs_and_trees_diagram(), encoding="utf-8"
+    )
+    (P3_OUT_DIR / "binary_tree_g53.tex").write_text(
+        render_binary_tree_diagram(), encoding="utf-8"
+    )
+    (P3_OUT_DIR / "room_doorway_and_chirality.tex").write_text(
+        render_room_doorway_and_chirality(), encoding="utf-8"
+    )
+    (P3_OUT_DIR / "room_macro_gadgets.tex").write_text(
+        render_room_macro_gadgets(), encoding="utf-8"
+    )
+
+    # 2. Table 1: Spurs, alcoves, and infinite binary trees across small grids
+    grids_p3 = [(3, 3), (4, 3), (4, 4), (5, 3), (5, 4), (5, 5), (6, 6)]
+    t1_lines = [
+        GENERATED_HEADER,
+        r"\small",
+        r"\setlength{\tabcolsep}{5pt}",
+        r"\renewcommand{\arraystretch}{1.15}",
+        r"\begin{tabular}{@{}lrrrrr@{}}",
+        r"\toprule",
+        r"\textbf{Grid} & \textbf{Valid $2$-paths} & \textbf{Parry alcove} & \textbf{Max spur} & \textbf{Bin.\ tree} & \textbf{Branching} \\",
+        r"\midrule",
+    ]
+    alc_map = {}
+    sp_map = {}
+    bt_map = {}
+    for n, m in grids_p3:
+        alc = alcove_opportunity_stats(n, m)
+        sp = exact_max_spur_depth(n, m)
+        w_bin, b_bin = binary_tree_winning_set(n, m)
+        alc_map[(n, m)] = alc
+        sp_map[(n, m)] = sp
+        bt_map[(n, m)] = (len(w_bin), len(b_bin))
+        g_lbl = rf"$\SqGrid{{{n}}}$" if n == m else rf"$\Grid{{{n}}}{{{m}}}$"
+        depth_s = r"$\infty$" if sp.unbounded else f"${sp.max_depth}$"
+        t1_lines.append(
+            f"{g_lbl} & ${alc.valid_2paths}/{alc.total_2paths}$ & ${alc.parry_rate*100:.2f}\\%$ & "
+            f"{depth_s} & ${len(w_bin)}$ & ${len(b_bin)}$ \\\\"
+        )
+    t1_lines += [r"\bottomrule", r"\end{tabular}"]
+    (P3_OUT_DIR / "spur_tree_table.tex").write_text("\n".join(t1_lines) + "\n", encoding="utf-8")
+
+    # 3. Table 2: Rigid multi-tile room thresholds (1-exit, 2-exit, max steer to final)
+    t2_lines = [
+        GENERATED_HEADER,
+        r"\small",
+        r"\setlength{\tabcolsep}{5pt}",
+        r"\renewcommand{\arraystretch}{1.15}",
+        r"\begin{tabular}{@{}lccc@{}}",
+        r"\toprule",
+        r"\textbf{Grid} & \textbf{$2{\times}2$ (1/2-exit / steer)} & \textbf{$2{\times}3$ (1/2-exit / steer)} & \textbf{$3{\times}3$ (1/2-exit / steer)} \\",
+        r"\midrule",
+    ]
+    ra_map = {}
+    for n, m in grids_p3:
+        g_lbl = rf"$\SqGrid{{{n}}}$" if n == m else rf"$\Grid{{{n}}}{{{m}}}$"
+        cells = []
+        for rw, rh in ((2, 2), (2, 3), (3, 3)):
+            ra = analyze_rooms(n, m, rw, rh)
+            ra_map[(n, m, rw, rh)] = ra
+            if ra.one_exit_starts == 0:
+                cells.append(r"$0 \; / \; 0 \; / \; \text{---}$")
+            else:
+                cells.append(f"${ra.one_exit_starts} \\; / \\; {len(ra.passthrough_gadgets)} \\; / \\; {ra.max_steer_to_final}$")
+        t2_lines.append(f"{g_lbl} & " + " & ".join(cells) + r" \\")
+    t2_lines += [r"\bottomrule", r"\end{tabular}"]
+    (P3_OUT_DIR / "room_thresholds_table.tex").write_text("\n".join(t2_lines) + "\n", encoding="utf-8")
+
+    # 4. Bounded-winding steering on G_5^{(4)} and G_6^{(4)}
+    bw5_22 = max_steer_bounded_winding(5, 2, 2, w_max=4)
+    bw5_33 = max_steer_bounded_winding(5, 3, 3, w_max=4)
+    bw6_22 = max_steer_bounded_winding(6, 2, 2, w_max=4)
+    bw6_33 = max_steer_bounded_winding(6, 3, 3, w_max=4)
+    assert bw5_22 and bw5_33 and bw6_22 and bw6_33
+
+    # 5. Paper 3 computed numeric macros
+    p3_macros = [
+        GENERATED_HEADER,
+        "% Single source of truth for Paper 3 exact floor-plan invariants.",
+        f"\\newcommand{{\\pThreeAlcFourPct}}{{{alc_map[(4,4)].parry_rate*100:.2f}}}",
+        f"\\newcommand{{\\pThreeAlcFivePct}}{{{alc_map[(5,5)].parry_rate*100:.2f}}}",
+        f"\\newcommand{{\\pThreeAlcSixPct}}{{{alc_map[(6,6)].parry_rate*100:.2f}}}",
+        f"\\newcommand{{\\pThreeBinFiveThree}}{{{bt_map[(5,3)][0]}}}",
+        f"\\newcommand{{\\pThreeBinFive}}{{{bt_map[(5,5)][0]}}}",
+        f"\\newcommand{{\\pThreeBinSix}}{{{bt_map[(6,6)][0]}}}",
+        f"\\newcommand{{\\pThreeRoomFourOne}}{{{ra_map[(4,4,2,2)].one_exit_starts}}}",
+        f"\\newcommand{{\\pThreeRoomFourTwo}}{{{len(ra_map[(4,4,2,2)].passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeRoomFourSteer}}{{{ra_map[(4,4,2,2)].max_steer_to_final}}}",
+        f"\\newcommand{{\\pThreeRoomFiveTwoTwoOne}}{{{ra_map[(5,5,2,2)].one_exit_starts}}}",
+        f"\\newcommand{{\\pThreeRoomFiveTwoTwoTwo}}{{{len(ra_map[(5,5,2,2)].passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeRoomFiveTwoTwoSteer}}{{{ra_map[(5,5,2,2)].max_steer_to_final}}}",
+        f"\\newcommand{{\\pThreeRoomFiveThreeOne}}{{{ra_map[(5,5,3,3)].one_exit_starts}}}",
+        f"\\newcommand{{\\pThreeRoomFiveThreeTwo}}{{{len(ra_map[(5,5,3,3)].passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeRoomFiveThreeSteer}}{{{ra_map[(5,5,3,3)].max_steer_to_final}}}",
+        f"\\newcommand{{\\pThreeRoomSixTwoTwoTwo}}{{{_fmt_int_tex(len(ra_map[(6,6,2,2)].passthrough_gadgets))}}}",
+        f"\\newcommand{{\\pThreeRoomSixThreeTwo}}{{{len(ra_map[(6,6,3,3)].passthrough_gadgets)}}}",
+        f"\\newcommand{{\\pThreeBWFiveSteerTwo}}{{{bw5_22[1]}}}",
+        f"\\newcommand{{\\pThreeBWFiveSteerThree}}{{{bw5_33[1]}}}",
+        f"\\newcommand{{\\pThreeBWSixSteerTwo}}{{{bw6_22[1]}}}",
+        f"\\newcommand{{\\pThreeBWSixSteerThree}}{{{bw6_33[1]}}}",
+    ]
+    (P3_OUT_DIR / "p3_computed_values.tex").write_text("\n".join(p3_macros) + "\n", encoding="utf-8")
+    print(f"Generated Paper 3 figures, tables, and macros in {P3_OUT_DIR}")
+
+
 def main() -> None:
     build_paper1_figures()
     build_paper2_figures()
+    build_paper3_figures()
 
 
 if __name__ == "__main__":
