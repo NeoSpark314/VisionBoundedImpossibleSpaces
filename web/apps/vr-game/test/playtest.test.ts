@@ -8,10 +8,11 @@ import {
   fitPlayAreaFromPreset,
 } from "../src/core/playArea.js";
 import { gridToWorld } from "../src/core/types.js";
+import { MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
-import { computeNodeDecoration, toRomanNumeral } from "../src/world/nodeMetadata.js";
+import { computeNodeDecoration, selectBiome, toRomanNumeral } from "../src/world/nodeMetadata.js";
 import { ProgressionGuard, slideDesktopPosition } from "../src/world/progressionGuard.js";
 
 function createMockSound() {
@@ -206,5 +207,33 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(toRomanNumeral(40)).toBe("XL");
     // Avoid unused tileKey warning
     expect(tileKey([0, 0])).toBe("0,0");
+  });
+
+  it("enforces the r = 1 corner-safe recess envelope on all WallKitSpecs and coherent biome progression", () => {
+    for (const [id, spec] of Object.entries(WALL_KIT_REGISTRY)) {
+      expect(
+        spec.recessHalfWidthRatio + spec.recessDepthRatio,
+        `WallKit ${id} violates corner-safe recess bound`
+      ).toBeLessThanOrEqual(MAX_CORNER_SAFE_RECESS_SUM + 1e-9);
+      expect(
+        spec.maxChestProtrusionRatio,
+        `WallKit ${id} exceeds chest-height protrusion budget`
+      ).toBeLessThanOrEqual(0.07 + 1e-9);
+    }
+
+    // Verify clean depth-based biome progression (far from +-3 transition windows)
+    expect(selectBiome(42, 2, 2, "corridor")).toBe("hewn_crypt");
+    expect(selectBiome(42, 25, 25, "corridor")).toBe("timber_catacombs");
+    expect(selectBiome(42, 48, 48, "corridor")).toBe("mossy_cistern");
+    expect(selectBiome(42, 75, 75, "corridor")).toBe("ancient_sanctum");
+
+    // Rigid rooms always receive vaulted ceilings
+    const roomDeco = computeNodeDecoration(42, 10, "room", null, {
+      N: true,
+      E: false,
+      S: false,
+      W: true,
+    });
+    expect(roomDeco.ceilingKit).toBe("room_vault");
   });
 });

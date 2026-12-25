@@ -4,7 +4,8 @@ export type AssetKey =
   | "lantern"
   | "wall_niche_prop"
   | "room_pillar"
-  | "elevator_console";
+  | "elevator_console"
+  | `wall_kit:${string}`;
 
 /**
  * Pluggable asset registry supporting procedural-by-default geometry with zero-refactor

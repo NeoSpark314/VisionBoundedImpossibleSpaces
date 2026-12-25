@@ -5,6 +5,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
+import type { Cardinal } from "./nodeMetadata.js";
 
 interface MountedTile {
   readonly signature: string;
@@ -15,8 +16,8 @@ interface MountedTile {
  * Reconciles `@vision-spaces/engine`'s `getVisibleWorld(activeNodeId)` with the live
  * Three.js scene graph and Rapier3D static colliders.
  *
- * Tiles that stay inside V_box with the same virtualNodeId and walls are preserved untouched
- * (zero visual pop, zero collider jitter); only tiles entering/leaving V_box are updated.
+ * Tiles that stay inside V_box with the same virtualNodeId, walls, and doorway transitions
+ * are preserved untouched (zero visual pop, zero collider jitter).
  */
 export class TileReconciler {
   readonly root = new THREE.Group();
@@ -38,11 +39,27 @@ export class TileReconciler {
     const desiredKeys = new Set<string>();
 
     for (const cell of vis.cells) {
-      if (!cell.isFloor || cell.virtualNodeId === null) continue;
+      if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
       const key = tileKey(cell.tile);
       desiredKeys.add(key);
 
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}`;
+      const node = nodes[cell.virtualNodeId]!;
+      // Identify open faces transitioning between corridor <-> room or corridor <-> spur
+      const doorwayArches: Cardinal[] = [];
+      for (const nbrId of director.session.getNeighbors(cell.virtualNodeId)) {
+        const nbr = nodes[nbrId]!;
+        if (nbr.kind !== node.kind) {
+          const dx = nbr.tile[0] - node.tile[0];
+          const dy = nbr.tile[1] - node.tile[1];
+          if (dy === 1) doorwayArches.push("N");
+          else if (dy === -1) doorwayArches.push("S");
+          else if (dx === 1) doorwayArches.push("E");
+          else if (dx === -1) doorwayArches.push("W");
+        }
+      }
+      doorwayArches.sort();
+
+      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}`;
       const existing = this.mounted.get(key);
       if (existing && existing.signature === sig) continue;
 
@@ -52,10 +69,13 @@ export class TileReconciler {
         this.physics.removeTileColliders(key);
       }
 
-      const node = nodes[cell.virtualNodeId];
       const built = buildTileAssembly(
-        cell,
-        node ? node.backboneIndex : null,
+        {
+          cell,
+          virtualCoord: node.virtualCoord,
+          backboneIndex: node.backboneIndex,
+          doorwayArches,
+        },
         director.worldSeed,
         director.transform,
         this.mats,

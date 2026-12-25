@@ -1,89 +1,107 @@
 import * as THREE from "three";
-import type { VisibleTileCell } from "@vision-spaces/engine";
+import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, type GridTransform } from "../core/types.js";
 import type { BoxColliderSpec } from "../physics/physicsWorld.js";
+import { computeNodeDecoration, type Cardinal, type CornerStyle } from "../world/nodeMetadata.js";
 import type { AssetRegistry } from "./assetRegistry.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import { computeNodeDecoration, type Cardinal } from "../world/nodeMetadata.js";
+import { buildWallKit, CORNER_POST_SIZE, WALL_THICKNESS } from "./wallKits.js";
 
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
   readonly colliders: readonly BoxColliderSpec[];
 }
 
-const WALL_THICKNESS = 0.08;
+export interface TileBuildInput {
+  readonly cell: VisibleTileCell;
+  readonly virtualCoord: Tile;
+  readonly backboneIndex: number | null;
+  /** Open faces that transition between corridor <-> room or corridor <-> spur (framed with arch lintels). */
+  readonly doorwayArches: readonly Cardinal[];
+}
+
+const ROOM_VAULT_EXTRA_HEIGHT = 0.3;
 
 /**
- * Modular procedural tile builder (walls, concave stone niches, Roman numeral plaques,
- * recessed floor grates over sub-floor pits, vaulted ceiling shafts, and room corner pillars).
- *
- * Every wall collider sits strictly on the outer perimeter of the tile so a 50 cm corridor
- * retains its full walkable interior width.
+ * Watertight modular tile assembler obeying the Architectural Socket Contract:
+ * - Shared corner pilasters placed ONLY on corners adjacent to at least one closed wall
+ *   (so interior corners of 2x2 / 3x3 rigid rooms stay completely open!)
+ * - Pluggable WallKitSpec registry (bricks, cracks, irregular 3D stones, timber bars, niches, plaques)
+ * - Floor kits (flagstone, damp cobble, recessed iron grate pits)
+ * - Ceiling kits (stone slab, timber rafters, recessed ceiling shafts, +30cm vaulted room ceilings)
+ * - Doorway arch lintels cleanly framing transitions into rooms and dead-end spurs
  */
 export function buildTileAssembly(
-  cell: VisibleTileCell,
-  backboneIndex: number | null,
+  input: TileBuildInput,
   worldSeed: number,
   tf: GridTransform,
   mats: MaterialLibrary,
   assets: AssetRegistry
 ): BuiltTileAssembly {
+  const { cell, virtualCoord, backboneIndex, doorwayArches } = input;
   const group = new THREE.Group();
   const colliders: BoxColliderSpec[] = [];
 
   const s = tf.tileSize;
-  const h = tf.ceilingHeight;
   const center = gridToWorld(cell.tile, tf, 0);
   group.position.copy(center);
 
-  // If this cell inside V_box is solid rock (non-floor), no interior geometry needed
-  // (walls are built outward from adjacent floor cells).
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
     return { group, colliders };
   }
 
-  const deco = computeNodeDecoration(worldSeed, cell.virtualNodeId, cell.kind, backboneIndex, cell.walls);
+  const deco = computeNodeDecoration(
+    worldSeed,
+    cell.virtualNodeId,
+    cell.kind,
+    backboneIndex,
+    cell.walls
+  );
+  const h =
+    deco.ceilingKit === "room_vault"
+      ? tf.ceilingHeight + ROOM_VAULT_EXTRA_HEIGHT
+      : tf.ceilingHeight;
 
-  const wallMat =
-    deco.wallVariant === "room"
-      ? mats.wallRoom
-      : deco.wallVariant === "mossy"
-        ? mats.wallMossy
-        : deco.wallVariant === "damp"
-          ? mats.wallDamp
-          : mats.wallDry;
-
-  // --- 1. Floor (Solid Flagstone or Recessed Iron Grate Pit) ---
-  if (deco.floorVariant === "iron_grate") {
+  // --- 1. Floor Kit ---
+  if (deco.floorKit === "iron_grate") {
     buildIronGrateFloor(group, s, mats);
   } else {
-    const floorMat = cell.kind === "room" ? mats.floorRoom : mats.floorFlagstone;
+    const floorMat =
+      cell.kind === "room"
+        ? mats.floorRoom
+        : deco.floorKit === "cobble"
+          ? mats.floorCobble
+          : mats.floorFlagstone;
     const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(s, 0.06, s), floorMat);
     floorMesh.position.y = -0.03;
     group.add(floorMesh);
   }
 
-  // Flat walkable physics floor collider at y = 0 (even over iron grates)
+  // Flat walkable Rapier floor collider at y = 0
   colliders.push({
     center: new THREE.Vector3(center.x, -0.04, center.z),
     halfExtents: new THREE.Vector3(s * 0.5, 0.04, s * 0.5),
   });
 
-  // --- 2. Ceiling (Solid Slab or Recessed Overhead Shaft) ---
-  if (deco.ceilingVariant === "shaft") {
+  // --- 2. Ceiling Kit ---
+  if (deco.ceilingKit === "shaft") {
     buildCeilingShaft(group, s, h, mats);
+  } else if (deco.ceilingKit === "timber_rafters") {
+    buildTimberRafterCeiling(group, s, h, mats);
+  } else if (deco.ceilingKit === "room_vault") {
+    buildRoomVaultCeiling(group, s, h, mats);
   } else {
     const ceilMesh = new THREE.Mesh(new THREE.BoxGeometry(s, 0.08, s), mats.ceilingStone);
     ceilMesh.position.y = h + 0.04;
     group.add(ceilMesh);
   }
 
-  // --- 3. Perimeter Walls (Solid, Concave Niche, or Chiseled Roman Plaque) ---
-  const faces: readonly { dir: Cardinal; angleY: number; nx: number; nz: number }[] = [
-    { dir: "N", angleY: 0, nx: 0, nz: -1 },
-    { dir: "S", angleY: Math.PI, nx: 0, nz: 1 },
-    { dir: "E", angleY: -Math.PI / 2, nx: 1, nz: 0 },
-    { dir: "W", angleY: Math.PI / 2, nx: -1, nz: 0 },
+  // --- 3. Perimeter Walls via WallKitSpec Registry ---
+  const faces: readonly { dir: Cardinal; angleY: number; nx: number; nz: number; salt: number }[] = [
+    { dir: "N", angleY: 0, nx: 0, nz: -1, salt: 1 },
+    { dir: "S", angleY: Math.PI, nx: 0, nz: 1, salt: 2 },
+    { dir: "E", angleY: -Math.PI / 2, nx: 1, nz: 0, salt: 3 },
+    { dir: "W", angleY: Math.PI / 2, nx: -1, nz: 0, salt: 4 },
   ];
 
   for (const f of faces) {
@@ -93,33 +111,21 @@ export function buildTileAssembly(
     wallHolder.rotation.y = f.angleY;
     group.add(wallHolder);
 
-    const isNiche = deco.nicheFace === f.dir;
-    const isPlaque = deco.romanPlaque?.face === f.dir;
+    const kitId = deco.wallKits[f.dir];
+    const wallObj = buildWallKit(kitId, {
+      tileSize: s,
+      wallHeight: h,
+      biome: deco.biome,
+      virtualCoord,
+      nodeId: cell.virtualNodeId,
+      faceSeed: worldSeed * 31 + cell.virtualNodeId * 17 + f.salt,
+      romanLabel: deco.romanLabel,
+      mats,
+      assets,
+    });
+    wallHolder.add(wallObj);
 
-    if (isNiche) {
-      buildConcaveNicheWall(wallHolder, s, h, wallMat, mats, assets);
-    } else {
-      // Extend panel width by WALL_THICKNESS on both ends so 90-degree corners seal 100% watertight
-      const wallW = s + WALL_THICKNESS * 2;
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(wallW, h, WALL_THICKNESS), wallMat);
-      panel.position.set(0, h / 2, -s / 2 - WALL_THICKNESS / 2);
-      wallHolder.add(panel);
-
-      // Subtle baseboard stone trim along floor edge
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(s, 0.07, 0.018), mats.trimStone);
-      trim.position.set(0, 0.035, -s / 2 + 0.006);
-      wallHolder.add(trim);
-
-      if (isPlaque && deco.romanPlaque) {
-        const plaqueW = Math.min(0.32, s * 0.62);
-        const plaqueMat = mats.getRomanPlaqueMaterial(deco.romanPlaque.label);
-        const plaque = new THREE.Mesh(new THREE.BoxGeometry(plaqueW, plaqueW, 0.022), plaqueMat);
-        plaque.position.set(0, 1.38, -s / 2 + 0.008);
-        wallHolder.add(plaque);
-      }
-    }
-
-    // Exact static wall collider recessed strictly outside the walkable tile boundary
+    // Exact static wall collider recessed strictly outside walkable tile boundary
     const halfX = f.nx === 0 ? s * 0.5 : WALL_THICKNESS * 0.5;
     const halfZ = f.nz === 0 ? s * 0.5 : WALL_THICKNESS * 0.5;
     colliders.push({
@@ -132,89 +138,100 @@ export function buildTileAssembly(
     });
   }
 
-  // --- 4. Optional Corner Trim Pillar inside Rigid Rooms ---
-  if (deco.roomCornerPillar) {
-    const cornerX = cell.walls.E ? s * 0.5 - 0.045 : cell.walls.W ? -s * 0.5 + 0.045 : null;
-    const cornerZ = cell.walls.S ? s * 0.5 - 0.045 : cell.walls.N ? -s * 0.5 + 0.045 : null;
-    if (cornerX !== null && cornerZ !== null) {
-      const override = assets.instantiateOverride("room_pillar");
-      if (override) {
-        override.position.set(cornerX, 0, cornerZ);
-        group.add(override);
-      } else {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.085, h, 0.085), mats.trimStone);
-        pillar.position.set(cornerX, h / 2, cornerZ);
-        group.add(pillar);
-      }
+  // --- 4. Shared Watertight Corner Pilasters (only at corners bordering at least one wall) ---
+  addCornerPilasters(group, s, h, cell.walls, deco.cornerStyle, mats, assets, deco.roomCornerPillar);
+
+  // --- 5. Overhead Doorway Arch Lintels (framing corridor <-> room and corridor <-> spur transitions) ---
+  const archSet = new Set(doorwayArches);
+  for (const f of faces) {
+    if (!cell.walls[f.dir] && archSet.has(f.dir)) {
+      const archHolder = new THREE.Group();
+      archHolder.rotation.y = f.angleY;
+      group.add(archHolder);
+      buildDoorwayArchLintel(archHolder, s, tf.ceilingHeight, h, deco.cornerStyle, mats);
     }
   }
 
   return { group, colliders };
 }
 
-/** Build a concave wall niche (recessed 14 cm at chest height with stone ledge for future relics/items). */
-function buildConcaveNicheWall(
-  holder: THREE.Group,
+function addCornerPilasters(
+  group: THREE.Group,
   s: number,
   h: number,
-  wallMat: THREE.Material,
+  walls: VisibleTileCell["walls"],
+  style: CornerStyle,
   mats: MaterialLibrary,
-  assets: AssetRegistry
+  assets: AssetRegistry,
+  emphasizeRoomPillar: boolean
 ): void {
-  const wallW = s + WALL_THICKNESS * 2;
-  const nicheBot = 1.02;
-  const nicheTop = 1.54;
-  const nicheH = nicheTop - nicheBot;
-  const nicheW = s * 0.56;
-  const sideW = (wallW - nicheW) * 0.5;
-  const recessDepth = 0.14;
-  const zFace = -s / 2;
+  const mat =
+    style === "timber_post"
+      ? mats.timberWood
+      : style === "iron_rib"
+        ? mats.ironGrate
+        : mats.trimStone;
 
-  // Bottom slab below niche (full watertight corner width)
-  const bot = new THREE.Mesh(new THREE.BoxGeometry(wallW, nicheBot, WALL_THICKNESS), wallMat);
-  bot.position.set(0, nicheBot / 2, zFace - WALL_THICKNESS / 2);
-  holder.add(bot);
+  const corners: readonly { sx: number; sz: number; hasWall: boolean; bothWalls: boolean }[] = [
+    { sx: -1, sz: -1, hasWall: walls.N || walls.W, bothWalls: walls.N && walls.W },
+    { sx: 1, sz: -1, hasWall: walls.N || walls.E, bothWalls: walls.N && walls.E },
+    { sx: -1, sz: 1, hasWall: walls.S || walls.W, bothWalls: walls.S && walls.W },
+    { sx: 1, sz: 1, hasWall: walls.S || walls.E, bothWalls: walls.S && walls.E },
+  ];
 
-  // Top slab above niche
-  const topH = h - nicheTop;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(wallW, topH, WALL_THICKNESS), wallMat);
-  top.position.set(0, nicheTop + topH / 2, zFace - WALL_THICKNESS / 2);
-  holder.add(top);
+  for (const c of corners) {
+    if (!c.hasWall) continue;
+    const isGrand = emphasizeRoomPillar && c.bothWalls;
+    const size = isGrand ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
+    const cx = c.sx * (s * 0.5 - size * 0.35);
+    const cz = c.sz * (s * 0.5 - size * 0.35);
 
-  // Left and right jambs flanking niche
-  const jambL = new THREE.Mesh(new THREE.BoxGeometry(sideW, nicheH, recessDepth), wallMat);
-  jambL.position.set(-wallW / 2 + sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
-  holder.add(jambL);
+    if (isGrand) {
+      const override = assets.instantiateOverride("room_pillar");
+      if (override) {
+        override.position.set(cx, 0, cz);
+        group.add(override);
+        continue;
+      }
+    }
 
-  const jambR = new THREE.Mesh(new THREE.BoxGeometry(sideW, nicheH, recessDepth), wallMat);
-  jambR.position.set(wallW / 2 - sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
-  holder.add(jambR);
-
-  // Recessed back stone wall
-  const back = new THREE.Mesh(new THREE.BoxGeometry(nicheW + 0.02, nicheH + 0.02, 0.04), mats.pitDarkStone);
-  back.position.set(0, nicheBot + nicheH / 2, zFace - recessDepth - 0.02);
-  holder.add(back);
-
-  // Stone shelf ledge
-  const ledge = new THREE.Mesh(new THREE.BoxGeometry(nicheW + 0.04, 0.032, recessDepth + 0.02), mats.trimStone);
-  ledge.position.set(0, nicheBot + 0.016, zFace - recessDepth / 2);
-  holder.add(ledge);
-
-  // Placeholder for future pickable niche props (or custom glTF override)
-  const prop = assets.instantiateOverride("wall_niche_prop");
-  if (prop) {
-    prop.position.set(0, nicheBot + 0.035, zFace - recessDepth * 0.55);
-    holder.add(prop);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(size, h, size), mat);
+    post.position.set(cx, h / 2, cz);
+    group.add(post);
   }
 }
 
-/** Build an iron floor grate over a 36 cm deep dark stone pit (adds vertical visual depth). */
+/** Frame open transitions into rooms or spurs with a clean overhead arch lintel (clear above 2.02 m). */
+function buildDoorwayArchLintel(
+  holder: THREE.Group,
+  s: number,
+  corridorH: number,
+  localH: number,
+  style: CornerStyle,
+  mats: MaterialLibrary
+): void {
+  const mat = style === "timber_post" ? mats.timberWood : mats.trimStone;
+  const clearanceY = Math.max(2.04, corridorH - 0.24);
+  const topSpan = Math.max(0.14, localH - clearanceY);
+
+  // Overhead transom header (closes the +30cm ceiling step cleanly when looking from a vaulted room into a corridor!)
+  const header = new THREE.Mesh(new THREE.BoxGeometry(s, topSpan, 0.06), mat);
+  header.position.set(0, clearanceY + topSpan / 2, -s / 2 + 0.02);
+  holder.add(header);
+
+  // Subtle corbel brackets on left and right top corners
+  for (const sx of [-1, 1]) {
+    const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.06), mat);
+    corbel.position.set(sx * (s * 0.5 - 0.03), clearanceY - 0.05, -s / 2 + 0.02);
+    holder.add(corbel);
+  }
+}
+
 function buildIronGrateFloor(group: THREE.Group, s: number, mats: MaterialLibrary): void {
-  const pitDepth = 0.36;
+  const pitDepth = 0.38;
   const border = Math.max(0.045, s * 0.11);
   const inner = s - 2 * border;
 
-  // Outer stone curb frame (4 pieces around the pit opening)
   const frameN = new THREE.Mesh(new THREE.BoxGeometry(s, 0.05, border), mats.trimStone);
   frameN.position.set(0, -0.025, -s / 2 + border / 2);
   group.add(frameN);
@@ -231,33 +248,30 @@ function buildIronGrateFloor(group: THREE.Group, s: number, mats: MaterialLibrar
   frameE.position.set(s / 2 - border / 2, -0.025, 0);
   group.add(frameE);
 
-  // Dark recessed pit walls + bottom
   const pitBottom = new THREE.Mesh(new THREE.PlaneGeometry(inner, inner), mats.pitDarkStone);
   pitBottom.rotation.x = -Math.PI / 2;
   pitBottom.position.y = -pitDepth;
   group.add(pitBottom);
 
-  const pitWallMat = mats.pitDarkStone;
-  const pw1 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), pitWallMat);
+  const pw1 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), mats.pitDarkStone);
   pw1.position.set(0, -pitDepth / 2, -inner / 2);
   group.add(pw1);
 
-  const pw2 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), pitWallMat);
+  const pw2 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), mats.pitDarkStone);
   pw2.rotation.y = Math.PI;
   pw2.position.set(0, -pitDepth / 2, inner / 2);
   group.add(pw2);
 
-  const pw3 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), pitWallMat);
+  const pw3 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), mats.pitDarkStone);
   pw3.rotation.y = Math.PI / 2;
   pw3.position.set(-inner / 2, -pitDepth / 2, 0);
   group.add(pw3);
 
-  const pw4 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), pitWallMat);
+  const pw4 = new THREE.Mesh(new THREE.PlaneGeometry(inner, pitDepth), mats.pitDarkStone);
   pw4.rotation.y = -Math.PI / 2;
   pw4.position.set(inner / 2, -pitDepth / 2, 0);
   group.add(pw4);
 
-  // Iron grate bars flush with floor surface
   const bars = 4;
   for (let i = 1; i <= bars; i++) {
     const off = -inner / 2 + (inner * i) / (bars + 1);
@@ -271,13 +285,38 @@ function buildIronGrateFloor(group: THREE.Group, s: number, mats: MaterialLibrar
   }
 }
 
-/** Build a recessed ceiling shaft rising 42 cm above the standard ceiling with iron crossbars. */
+function buildTimberRafterCeiling(group: THREE.Group, s: number, h: number, mats: MaterialLibrary): void {
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(s, 0.08, s), mats.ceilingStone);
+  ceil.position.y = h + 0.04;
+  group.add(ceil);
+
+  for (const off of [-s * 0.25, s * 0.25]) {
+    const joist = new THREE.Mesh(new THREE.BoxGeometry(s, 0.065, 0.055), mats.timberWood);
+    joist.position.set(0, h - 0.032, off);
+    group.add(joist);
+  }
+}
+
+function buildRoomVaultCeiling(group: THREE.Group, s: number, h: number, mats: MaterialLibrary): void {
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(s, 0.08, s), mats.ceilingStone);
+  ceil.position.y = h + 0.04;
+  group.add(ceil);
+
+  // Subtle recessed stone ceiling coffer ribs
+  const ribX = new THREE.Mesh(new THREE.BoxGeometry(s, 0.05, 0.04), mats.trimStone);
+  ribX.position.set(0, h - 0.025, 0);
+  group.add(ribX);
+
+  const ribZ = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, s), mats.trimStone);
+  ribZ.position.set(0, h - 0.025, 0);
+  group.add(ribZ);
+}
+
 function buildCeilingShaft(group: THREE.Group, s: number, h: number, mats: MaterialLibrary): void {
-  const shaftH = 0.42;
+  const shaftH = 0.44;
   const border = Math.max(0.05, s * 0.14);
   const inner = s - 2 * border;
 
-  // Ceiling perimeter trim
   const cN = new THREE.Mesh(new THREE.BoxGeometry(s, 0.06, border), mats.ceilingStone);
   cN.position.set(0, h + 0.03, -s / 2 + border / 2);
   group.add(cN);
@@ -294,7 +333,6 @@ function buildCeilingShaft(group: THREE.Group, s: number, h: number, mats: Mater
   cE.position.set(s / 2 - border / 2, h + 0.03, 0);
   group.add(cE);
 
-  // Dark shaft cap & iron rafters
   const cap = new THREE.Mesh(new THREE.PlaneGeometry(inner, inner), mats.pitDarkStone);
   cap.rotation.x = Math.PI / 2;
   cap.position.y = h + shaftH;

@@ -1,26 +1,38 @@
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
 
 export type Cardinal = "N" | "E" | "S" | "W";
-export type WallMaterialVariant = "mossy" | "dry" | "damp" | "room";
-export type FloorVariant = "flagstone" | "iron_grate";
-export type CeilingVariant = "slab" | "shaft";
+export type BiomeId = "hewn_crypt" | "timber_catacombs" | "mossy_cistern" | "ancient_sanctum";
+export type CornerStyle = "stone_quoin" | "timber_post" | "iron_rib";
+
+export type WallKitId =
+  | "brick_plain"
+  | "brick_cracked"
+  | "irregular_stones"
+  | "timber_braced"
+  | "concave_niche"
+  | "roman_plaque";
+
+export type FloorKitId = "flagstone" | "cobble" | "iron_grate";
+export type CeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";
 
 export interface NodeDecoration {
-  readonly wallVariant: WallMaterialVariant;
-  readonly floorVariant: FloorVariant;
-  readonly ceilingVariant: CeilingVariant;
-  /** Optional wall face carved into a concave storage/relic niche. */
-  readonly nicheFace: Cardinal | null;
-  /** Optional chiseled Roman numeral milestone plaque on a solid wall face. */
-  readonly romanPlaque: { readonly face: Cardinal; readonly label: string } | null;
-  /** Optional decorative corner pillar inside rigid rooms. */
+  readonly biome: BiomeId;
+  readonly cornerStyle: CornerStyle;
+  /** Per-face wall kit assignment (deterministic & persistent on backtracking). */
+  readonly wallKits: Readonly<Record<Cardinal, WallKitId>>;
+  readonly romanLabel: string | null;
+  readonly floorKit: FloorKitId;
+  readonly ceilingKit: CeilingKitId;
   readonly roomCornerPillar: boolean;
 }
 
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
 function hashInt(seed: number, id: number, salt: number): number {
-  let h = Math.imul(seed ^ 0x9e3779b9, 2654435761) ^ Math.imul(id + 1, 2246822519) ^ Math.imul(salt + 3, 3266489917);
+  let h =
+    Math.imul(seed ^ 0x9e3779b9, 2654435761) ^
+    Math.imul(id + 1, 2246822519) ^
+    Math.imul(salt + 3, 3266489917);
   h = Math.imul(h ^ (h >>> 15), 2246822519);
   h = Math.imul(h ^ (h >>> 13), 3266489917);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -51,9 +63,43 @@ export function toRomanNumeral(num: number): string {
 }
 
 /**
- * Deterministic per-virtualNodeId architectural metadata.
- * Because every decoration depends only on `(worldSeed, virtualNodeId, kind, walls)`,
- * rooms, niches, grates, and Roman milestone plaques remain 100% persistent when backtracking.
+ * Coherent spatial progression along virtual depth (`backboneIndex` / `virtualNodeId`),
+ * with soft +-3-step transition zones so biomes blend organically instead of snapping harshly.
+ */
+export function selectBiome(
+  worldSeed: number,
+  virtualNodeId: number,
+  backboneIndex: number | null,
+  kind: VirtualNodeKind
+): BiomeId {
+  const depth = backboneIndex ?? virtualNodeId;
+  const blend = (hashInt(worldSeed, virtualNodeId, 11) - 0.5) * 6; // +-3 steps smooth transition
+  const d = depth + blend;
+
+  if (kind === "room" && depth >= 45) return "ancient_sanctum";
+  if (d < 15) return "hewn_crypt";
+  if (d < 35) return "timber_catacombs";
+  if (d < 60) return "mossy_cistern";
+  return "ancient_sanctum";
+}
+
+function defaultWallForBiome(biome: BiomeId, r: number): WallKitId {
+  switch (biome) {
+    case "hewn_crypt":
+      return r < 0.65 ? "brick_plain" : "brick_cracked";
+    case "timber_catacombs":
+      return r < 0.52 ? "timber_braced" : r < 0.8 ? "brick_cracked" : "brick_plain";
+    case "mossy_cistern":
+      return r < 0.65 ? "irregular_stones" : "brick_cracked";
+    case "ancient_sanctum":
+      return r < 0.72 ? "brick_plain" : "irregular_stones";
+  }
+}
+
+/**
+ * Deterministic per-virtualNodeId architectural grammar.
+ * Keyed strictly by `(worldSeed, virtualNodeId, kind, backboneIndex, walls)` so backtracking
+ * reproduces every brick crack, timber beam, niche, grate, and Roman plaque identically.
  */
 export function computeNodeDecoration(
   worldSeed: number,
@@ -62,33 +108,31 @@ export function computeNodeDecoration(
   backboneIndex: number | null,
   walls: TileWalls
 ): NodeDecoration {
+  const biome = selectBiome(worldSeed, virtualNodeId, backboneIndex, kind);
   const closedFaces = CARDINALS.filter((f) => walls[f]);
-  const rWall = hashInt(worldSeed, virtualNodeId, 1);
+
+  const cornerStyle: CornerStyle =
+    biome === "timber_catacombs"
+      ? "timber_post"
+      : biome === "mossy_cistern"
+        ? "iron_rib"
+        : "stone_quoin";
+
   const rFloor = hashInt(worldSeed, virtualNodeId, 2);
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);
   const rFeature = hashInt(worldSeed, virtualNodeId, 4);
 
-  let wallVariant: WallMaterialVariant;
-  if (kind === "room") {
-    wallVariant = "room";
-  } else if (rWall < 0.45) {
-    wallVariant = "mossy";
-  } else if (rWall < 0.78) {
-    wallVariant = "dry";
-  } else {
-    wallVariant = "damp";
-  }
+  // Per-face base wall kit matched to biome
+  const wallKits: Record<Cardinal, WallKitId> = {
+    N: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 21)),
+    E: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 22)),
+    S: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 23)),
+    W: defaultWallForBiome(biome, hashInt(worldSeed, virtualNodeId, 24)),
+  };
 
-  const floorVariant: FloorVariant =
-    kind === "corridor" && rFloor < 0.2 ? "iron_grate" : "flagstone";
-  const ceilingVariant: CeilingVariant =
-    kind !== "spur" && rCeil < 0.2 ? "shaft" : "slab";
-
-  let romanPlaque: NodeDecoration["romanPlaque"] = null;
-  let nicheFace: Cardinal | null = null;
-
+  let romanLabel: string | null = null;
   if (closedFaces.length > 0) {
-    // Place chiseled Roman numeral milestone every 5 virtual corridor steps
+    // Chiseled Roman numeral milestone every 5 virtual steps along the corridor
     if (
       kind === "corridor" &&
       backboneIndex !== null &&
@@ -96,22 +140,43 @@ export function computeNodeDecoration(
       backboneIndex % 5 === 0
     ) {
       const f = closedFaces[Math.floor(rFeature * closedFaces.length)]!;
-      romanPlaque = { face: f, label: toRomanNumeral(backboneIndex) };
-    } else if (kind === "spur" || (kind === "corridor" && rFeature < 0.28) || (kind === "room" && rFeature < 0.22)) {
-      // Carve a concave stone niche into one closed wall face (spurs always get a treasure/relic niche!)
+      wallKits[f] = "roman_plaque";
+      romanLabel = toRomanNumeral(backboneIndex);
+    } else if (
+      kind === "spur" ||
+      (kind === "corridor" && rFeature < 0.25) ||
+      (kind === "room" && rFeature < 0.2)
+    ) {
       const f = closedFaces[Math.floor(hashInt(worldSeed, virtualNodeId, 5) * closedFaces.length)]!;
-      nicheFace = f;
+      wallKits[f] = "concave_niche";
     }
   }
 
-  const roomCornerPillar = kind === "room" && closedFaces.length >= 2 && rFeature > 0.55;
+  let floorKit: FloorKitId = "flagstone";
+  if (kind === "corridor" && rFloor < (biome === "timber_catacombs" || biome === "mossy_cistern" ? 0.26 : 0.14)) {
+    floorKit = "iron_grate";
+  } else if (biome === "mossy_cistern" && kind !== "room") {
+    floorKit = "cobble";
+  }
+
+  let ceilingKit: CeilingKitId = "slab";
+  if (kind === "room") {
+    ceilingKit = "room_vault";
+  } else if (biome === "timber_catacombs" && rCeil < 0.55) {
+    ceilingKit = "timber_rafters";
+  } else if (kind !== "spur" && rCeil < 0.22) {
+    ceilingKit = "shaft";
+  }
+
+  const roomCornerPillar = kind === "room" && closedFaces.length >= 2 && rFeature > 0.45;
 
   return {
-    wallVariant,
-    floorVariant,
-    ceilingVariant,
-    nicheFace,
-    romanPlaque,
+    biome,
+    cornerStyle,
+    wallKits,
+    romanLabel,
+    floorKit,
+    ceilingKit,
     roomCornerPillar,
   };
 }
