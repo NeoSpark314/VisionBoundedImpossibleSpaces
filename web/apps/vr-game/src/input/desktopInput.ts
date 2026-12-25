@@ -1,0 +1,168 @@
+import * as THREE from "three";
+
+export interface DesktopFrameInput {
+  readonly headPos: THREE.Vector3;
+  readonly lanternTargetPos: THREE.Vector3;
+  readonly uiRaycaster: THREE.Raycaster;
+  readonly uiTriggerPressed: boolean;
+}
+
+/**
+ * Full Desktop test & debug controller:
+ * - WASD / Arrows: smooth room-scale walking at comfortable pace (1.15 m/s)
+ * - Mouse look (Pointer Lock on click in dungeon, or right-drag in lobby)
+ * - Mouse Wheel or Q/E: extend/retract left-hand lantern reach (great for testing wall clanks!)
+ * - Mouse cursor ray (unlocked) or center crosshair ray (locked) interacts with 3D SpatialPanel
+ */
+export class DesktopInput {
+  readonly playerRig = new THREE.Group();
+  readonly camera: THREE.PerspectiveCamera;
+
+  private readonly keys = new Set<string>();
+  private readonly ndcMouse = new THREE.Vector2(0, 0);
+  private readonly raycaster = new THREE.Raycaster();
+  private yaw = 0;
+  private pitch = 0;
+  private eyeHeight = 1.62;
+  private lanternReach = 0.24;
+  private pendingClick = false;
+  private pointerLocked = false;
+  private rightDragging = false;
+  private onTogglePause: (() => void) | null = null;
+  private onToggleMinimap: (() => void) | null = null;
+
+  constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
+    this.camera = camera;
+    this.playerRig.position.set(0, 0, 0.45);
+    this.camera.position.set(0, this.eyeHeight, 0);
+    this.playerRig.add(this.camera);
+
+    window.addEventListener("keydown", (e) => {
+      this.keys.add(e.code);
+      if (e.code === "KeyM" || e.code === "Tab") {
+        e.preventDefault();
+        this.onTogglePause?.();
+      }
+      if (e.code === "KeyG") {
+        this.onToggleMinimap?.();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.code);
+    });
+
+    document.addEventListener("pointerlockchange", () => {
+      this.pointerLocked = document.pointerLockElement === domElement;
+    });
+
+    domElement.addEventListener("mousemove", (e) => {
+      const rect = domElement.getBoundingClientRect();
+      this.ndcMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.ndcMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      if (this.pointerLocked || this.rightDragging) {
+        const sens = 0.0022;
+        this.yaw -= e.movementX * sens;
+        this.pitch = Math.max(-1.42, Math.min(1.42, this.pitch - e.movementY * sens));
+      }
+    });
+
+    domElement.addEventListener("mousedown", (e) => {
+      if (e.button === 2) {
+        this.rightDragging = true;
+      } else if (e.button === 0) {
+        this.pendingClick = true;
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 2) this.rightDragging = false;
+    });
+
+    domElement.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    domElement.addEventListener(
+      "wheel",
+      (e) => {
+        this.lanternReach = Math.max(0.1, Math.min(0.48, this.lanternReach - e.deltaY * 0.0004));
+      },
+      { passive: true }
+    );
+  }
+
+  setCallbacks(onTogglePause: () => void, onToggleMinimap: () => void): void {
+    this.onTogglePause = onTogglePause;
+    this.onToggleMinimap = onToggleMinimap;
+  }
+
+  requestPointerLock(domElement: HTMLElement): void {
+    if (!this.pointerLocked && domElement.requestPointerLock) {
+      domElement.requestPointerLock();
+    }
+  }
+
+  exitPointerLock(): void {
+    if (this.pointerLocked && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+  }
+
+  isPointerLocked(): boolean {
+    return this.pointerLocked;
+  }
+
+  setPositionXZ(x: number, z: number): void {
+    this.playerRig.position.set(x, 0, z);
+  }
+
+  update(dt: number, allowMove: boolean): DesktopFrameInput {
+    // Apply yaw/pitch
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.y = this.yaw;
+    this.camera.rotation.x = this.pitch;
+
+    // Lantern reach via Q/E
+    if (this.keys.has("KeyE")) this.lanternReach = Math.min(0.48, this.lanternReach + dt * 0.4);
+    if (this.keys.has("KeyQ")) this.lanternReach = Math.max(0.1, this.lanternReach - dt * 0.4);
+
+    if (allowMove) {
+      const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      const move = new THREE.Vector3();
+
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) move.add(forward);
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) move.sub(forward);
+      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) move.add(right);
+      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) move.sub(right);
+
+      if (move.lengthSq() > 0) {
+        const speed = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") ? 1.65 : 1.05;
+        move.normalize().multiplyScalar(speed * dt);
+        this.playerRig.position.x += move.x;
+        this.playerRig.position.z += move.z;
+      }
+    }
+
+    const headPos = new THREE.Vector3();
+    this.camera.getWorldPosition(headPos);
+
+    // Left-hand lantern offset relative to heading
+    const fwd = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const left = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const lanternTargetPos = headPos
+      .clone()
+      .addScaledVector(fwd, this.lanternReach)
+      .addScaledVector(left, 0.16);
+    lanternTargetPos.y = Math.max(0.75, headPos.y - 0.36);
+
+    // Raycast from mouse cursor (unlocked) or screen center (pointer-locked)
+    const ndc = this.pointerLocked ? new THREE.Vector2(0, 0) : this.ndcMouse;
+    this.raycaster.setFromCamera(ndc, this.camera);
+
+    const uiTriggerPressed = this.pendingClick;
+    this.pendingClick = false;
+
+    return { headPos, lanternTargetPos, uiRaycaster: this.raycaster, uiTriggerPressed };
+  }
+}

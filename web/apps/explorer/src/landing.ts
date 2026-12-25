@@ -50,7 +50,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
           <span>·</span>
           <a href="${PROJECT_LINKS.github}" target="_blank" rel="noopener">GitHub (Code &amp; Lean 4)</a>
           <span>·</span>
-          <a href="${PROJECT_LINKS.game}" title="WebXR VR game (upcoming)">WebXR VR Game <span class="tag-muted">planned</span></a>
+          <a href="${PROJECT_LINKS.game}" title="Play Impossible Descent (WebXR VR & Desktop)">WebXR VR Game</a>
         </div>
       </header>
 

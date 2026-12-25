@@ -43,7 +43,7 @@ function renderShell(): void {
           <button id="nav-overview" class="${route.view === "landing" ? "active" : ""}">Overview</button>
           <button id="nav-explorer" class="${route.view === "explorer" ? "active" : ""}">2D Explorer</button>
           <a href="${PROJECT_LINKS.papers.p1}" target="_blank" rel="noopener">Papers</a>
-          <a href="${PROJECT_LINKS.game}" title="WebXR VR Game (upcoming)">VR Game<span class="tag-muted">soon</span></a>
+          <a href="${PROJECT_LINKS.game}" title="Play WebXR VR Game (VR & Desktop)">VR Game</a>
           <a href="${PROJECT_LINKS.github}" target="_blank" rel="noopener">GitHub</a>
         </nav>
       </div>

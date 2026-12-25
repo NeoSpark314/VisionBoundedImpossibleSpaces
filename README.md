@@ -7,7 +7,7 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 1. **Rigorous, readable mathematics** (`docs/`): Formalize the model, prove structural and extremal theorems (existence, minimal grid sizes, visibility equivalences, growth rates), and maintain a concise notation cheat sheet and learning workbook.
 2. **Machine-verified proofs** (`lean/`): Mirror every definition and theorem 1-to-1 in Lean 4 (`VisionSpaces`) with zero `sorry`s.
 3. **Executable verification & figures** (`src/`): Test conjectures computationally on small grids and auto-generate all data-driven TikZ/SVG figures directly from the verified model.
-4. **Web workspace** (`web/`): A unified Vite/TypeScript workspace deployed to GitHub Pages (`.github/workflows/pages.yml`) containing the shared zero-DOM engine (`web/packages/engine/`), the minimalist academic landing page & 2D explorer (`web/apps/explorer/` at `/`, linking to the compiled PDFs), and the future 3D WebXR VR game (`web/apps/vr-game/` at `/game/`).
+4. **Web workspace** (`web/`): A unified Vite/TypeScript workspace deployed to GitHub Pages (`.github/workflows/pages.yml`) containing the shared zero-DOM engine (`web/packages/engine/`), the minimalist academic landing page & 2D explorer (`web/apps/explorer/` at `/`, linking to the compiled PDFs), and the 3D WebXR VR & Desktop game (`web/apps/vr-game/` at `/game/`).
 
 ## Current Status (Papers 1, 2 & 3 Complete at $r = 1$)
 
@@ -46,7 +46,7 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 ├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
 ├── data/                       # Python-exported cross-language conformance vectors (conformance.json)
-├── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, future apps/vr-game)
+├── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
 └── stuff/                      # Early prototype code (historical reference)
 ```
 
@@ -76,7 +76,8 @@ A mathematical formalization, computational exploration, and Lean 4 verification
 npm --prefix web install # Install workspace dependencies once
 npm --prefix web test    # Verify @vision-spaces/engine against data/conformance.json
 npm --prefix web run dev # Launch local dev server for Landing Page & 2D Explorer
-npm --prefix web run build # Production build into web/dist/
+npm --prefix web run dev:game # Launch local dev server for WebXR VR & Desktop game
+npm --prefix web run build # Production build into web/dist/ (/) and web/dist/game/ (/game/)
 ```
 
 Compiled documents land in `out/`:

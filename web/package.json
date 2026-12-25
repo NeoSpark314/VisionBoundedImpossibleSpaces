@@ -7,9 +7,10 @@
   ],
   "scripts": {
     "dev": "npm --workspace @vision-spaces/explorer run dev",
-    "build": "npm --workspace @vision-spaces/engine run build && npm --workspace @vision-spaces/explorer run build",
+    "dev:game": "npm --workspace @vision-spaces/vr-game run dev",
+    "build": "npm --workspace @vision-spaces/engine run build && npm --workspace @vision-spaces/explorer run build && npm --workspace @vision-spaces/vr-game run build",
     "test": "npm --workspace @vision-spaces/engine run test",
-    "typecheck": "npm --workspace @vision-spaces/engine run typecheck && npm --workspace @vision-spaces/explorer run typecheck"
+    "typecheck": "npm --workspace @vision-spaces/engine run typecheck && npm --workspace @vision-spaces/explorer run typecheck && npm --workspace @vision-spaces/vr-game run typecheck"
   },
   "devDependencies": {
     "typescript": "^5.8.2",
