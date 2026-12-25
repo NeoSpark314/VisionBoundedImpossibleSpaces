@@ -3,6 +3,7 @@
 Targets:
   python build.py all        # figures -> docs -> lean -> test (default)
   python build.py figures    # regenerate TikZ & SVG figures via src.build_figures
+  python build.py export     # regenerate cross-language conformance vectors in data/
   python build.py docs       # compile all LaTeX documents and copy PDFs to out/
   python build.py lean       # verify Lean 4 proofs via lake build
   python build.py test       # run Python core/metrics self-tests and repo sync checks
@@ -62,6 +63,10 @@ def build_figures() -> None:
     run_step([sys.executable, "-m", "src.build_figures"], label="Generating TikZ & SVG figures")
 
 
+def build_export() -> None:
+    run_step([sys.executable, "-m", "src.export.conformance"], label="Exporting cross-language conformance vectors")
+
+
 def build_docs() -> None:
     latexmk = find_tool(
         "latexmk",
@@ -97,6 +102,7 @@ def build_test() -> None:
     run_step([sys.executable, "-m", "src.floorplans.model"], label="Running floorplans.model self-tests")
     run_step([sys.executable, "-m", "src.floorplans.trees"], label="Running floorplans.trees self-tests")
     run_step([sys.executable, "-m", "src.floorplans.rooms"], label="Running floorplans.rooms self-tests")
+    run_step([sys.executable, "-m", "src.export.conformance"], label="Running export.conformance self-tests")
     build_check()
 
 
@@ -125,6 +131,8 @@ def main() -> None:
             build_test()
         elif t == "figures":
             build_figures()
+        elif t == "export":
+            build_export()
         elif t == "docs":
             build_docs()
         elif t == "lean":
