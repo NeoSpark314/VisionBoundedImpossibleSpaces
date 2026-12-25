@@ -167,9 +167,21 @@ export class LobbyScene {
     this.elevatorBeacon.position.set(this.elevatorWorldPos.x, 0.04, this.elevatorWorldPos.z);
     this.elevatorBeacon.scale.set(scale, 1, scale);
 
-    // Position the SpatialPanel slightly behind the elevator tile facing the player
-    const panelZ = Math.min(-0.85, this.elevatorWorldPos.z - s * 1.15);
-    this.menuPanel.mesh.position.set(this.elevatorWorldPos.x, 1.42, panelZ);
+    // Place the SpatialPanel strictly INSIDE the physical play area (never behind a real wall!)
+    const halfRoomX = Math.max(0.45, (tf.width * s) * 0.5 - 0.35);
+    const halfRoomZ = Math.max(0.45, (tf.height * s) * 0.5 - 0.35);
+    // Offset panel inward from the Elevator Tile toward the opposite side of the room center
+    const toCenter = new THREE.Vector2(-this.elevatorWorldPos.x, -this.elevatorWorldPos.z);
+    if (toCenter.lengthSq() < 0.04) {
+      toCenter.set(0, -1); // Elevator near center -> place panel slightly North
+    } else {
+      toCenter.normalize();
+    }
+    const panelDist = Math.min(1.05, Math.max(0.7, Math.min(halfRoomX, halfRoomZ) * 0.85));
+    const px = Math.max(-halfRoomX, Math.min(halfRoomX, this.elevatorWorldPos.x + toCenter.x * panelDist));
+    const pz = Math.max(-halfRoomZ, Math.min(halfRoomZ, this.elevatorWorldPos.z + toCenter.y * panelDist));
+    this.menuPanel.mesh.position.set(px, 1.42, pz);
+    this.menuPanel.mesh.lookAt(this.elevatorWorldPos.x, 1.42, this.elevatorWorldPos.z);
 
     // 4. Refresh Unified 3D SpatialPanel Content
     const cm = Math.round(tf.tileSize * 100);

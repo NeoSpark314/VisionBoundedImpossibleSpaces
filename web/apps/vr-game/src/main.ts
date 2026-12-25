@@ -26,7 +26,7 @@ import { LobbyScene } from "./scenes/lobbyScene.js";
 import { DebugMinimap } from "./ui/debugMinimap.js";
 import { SpatialPanel } from "./ui/spatialPanel.js";
 import { DungeonDirector } from "./world/dungeonDirector.js";
-import { ProgressionGuard } from "./world/progressionGuard.js";
+import { ProgressionGuard, slideDesktopPosition } from "./world/progressionGuard.js";
 import { TileReconciler } from "./world/tileReconciler.js";
 
 async function bootstrap(): Promise<void> {
@@ -100,6 +100,7 @@ async function bootstrap(): Promise<void> {
   let director!: DungeonDirector;
   let pauseOpen = false;
   let elevatorStepTimer = 0;
+  let elevatorAutoArmed = false;
   let isDesktopActive = false;
 
   function computeFit(): PlayAreaFit {
@@ -119,6 +120,8 @@ async function bootstrap(): Promise<void> {
     lobby.root.visible = true;
     pausePanel.mesh.visible = false;
     pauseOpen = false;
+    elevatorStepTimer = 0;
+    elevatorAutoArmed = false;
     phase = "lobby";
 
     const isAr = renderer.xr.isPresenting && xrInput.getIsArPassthrough();
@@ -147,10 +150,21 @@ async function bootstrap(): Promise<void> {
       },
     });
 
-    // Place Desktop player just south of the Elevator Tile facing the SpatialPanel
+    // Place Desktop player inside the room facing the in-bounds 3D SpatialPanel
     if (!renderer.xr.isPresenting) {
       const elev = lobby.getElevatorWorldPosition();
-      desktopInput.setPositionXZ(elev.x, elev.z + Math.max(0.55, tileSize * 1.1));
+      const panelPos = lobby.menuPanel.mesh.position;
+      // Stand partway between elevator and room center (strictly inside bounds, off the elevator tile)
+      const dirX = elev.x - panelPos.x;
+      const dirZ = elev.z - panelPos.z;
+      const len = Math.hypot(dirX, dirZ) || 1;
+      const spawnX = panelPos.x + (dirX / len) * Math.min(1.0, len * 0.72);
+      const spawnZ = panelPos.z + (dirZ / len) * Math.min(1.0, len * 0.72);
+      // Ensure Desktop spawn does not land directly on top of the elevator tile
+      const dElev = Math.hypot(spawnX - elev.x, spawnZ - elev.z);
+      const finalX = dElev < tileSize * 0.6 ? 0 : spawnX;
+      const finalZ = dElev < tileSize * 0.6 ? 0 : spawnZ;
+      desktopInput.setPositionAndLookAt(finalX, finalZ, panelPos.x, panelPos.z);
     }
   }
 
@@ -353,9 +367,14 @@ async function bootstrap(): Promise<void> {
 
     const inXr = renderer.xr.isPresenting;
     const showUiPointer = phase === "lobby" || pauseOpen;
+    const desktopWallSlide =
+      phase === "dungeon"
+        ? (fx: number, fz: number, tx: number, tz: number) =>
+            slideDesktopPosition(director, guard.getActiveNodeId(), fx, fz, tx, tz)
+        : undefined;
     const input = inXr
       ? xrInput.update(camera, showUiPointer)
-      : desktopInput.update(dt, isDesktopActive && !pauseOpen && phase !== "descending");
+      : desktopInput.update(dt, isDesktopActive && !pauseOpen && phase !== "descending", desktopWallSlide);
 
     // In Desktop dungeon, left-clicking locks pointer when pause menu is closed
     if (!inXr && isDesktopActive && phase === "dungeon" && !pauseOpen && input.uiTriggerPressed && !desktopInput.isPointerLocked()) {
@@ -370,19 +389,22 @@ async function bootstrap(): Promise<void> {
     if (phase === "lobby") {
       lobby.menuPanel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
       const { onElevatorTile } = lobby.update(dt, input.headPos);
-      if (onElevatorTile && isDesktopActive || (onElevatorTile && inXr)) {
+      // Only arm auto-descent once the player is observed OFF the elevator tile first
+      // (prevents accidental instant descent if spawning on top of the elevator tile in VR!)
+      if (!onElevatorTile) {
+        elevatorAutoArmed = true;
+        elevatorStepTimer = 0;
+      } else if (elevatorAutoArmed && (isDesktopActive || inXr)) {
         elevatorStepTimer += dt;
-        if (elevatorStepTimer > 1.15 && director.capabilities.dominantSccSize > 0) {
+        if (elevatorStepTimer > 1.5 && director.capabilities.dominantSccSize > 0) {
           elevatorStepTimer = 0;
           beginDescent();
         }
-      } else {
-        elevatorStepTimer = 0;
       }
       if (!inXr) {
         hudBar.textContent =
           elevatorStepTimer > 0.1
-            ? `Standing on Elevator Tile — descending in ${(1.15 - elevatorStepTimer).toFixed(1)}s...`
+            ? `Standing on Elevator Tile — descending in ${(1.5 - elevatorStepTimer).toFixed(1)}s...`
             : `LOBBY · Click 3D panel buttons or walk onto Brass Elevator Tile (WASD / Right-Drag look)`;
       }
     } else if (phase === "descending") {
@@ -407,7 +429,7 @@ async function bootstrap(): Promise<void> {
           : res.lanternOffPath
             ? " | RETURN LANTERN TO GLOWING TILE"
             : "";
-        hudBar.textContent = `DUNGEON · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()} · Q/E lantern · G minimap · M menu${warn}`;
+        hudBar.textContent = `DUNGEON · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()} · Q/E lantern · Alt clip · G map · M menu${warn}`;
       }
     }
 

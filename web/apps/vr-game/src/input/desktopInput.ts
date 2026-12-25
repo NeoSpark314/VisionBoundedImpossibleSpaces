@@ -112,11 +112,25 @@ export class DesktopInput {
     return this.pointerLocked;
   }
 
+  setPositionAndLookAt(x: number, z: number, targetX: number, targetZ: number): void {
+    this.playerRig.position.set(x, 0, z);
+    this.yaw = Math.atan2(-(targetX - x), -(targetZ - z));
+    this.pitch = -0.05;
+  }
+
   setPositionXZ(x: number, z: number): void {
     this.playerRig.position.set(x, 0, z);
   }
 
-  update(dt: number, allowMove: boolean): DesktopFrameInput {
+  isWallClipModifierHeld(): boolean {
+    return this.keys.has("AltLeft") || this.keys.has("AltRight");
+  }
+
+  update(
+    dt: number,
+    allowMove: boolean,
+    constrainMove?: (fromX: number, fromZ: number, toX: number, toZ: number) => { x: number; z: number }
+  ): DesktopFrameInput {
     // Apply yaw/pitch
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.y = this.yaw;
@@ -139,8 +153,18 @@ export class DesktopInput {
       if (move.lengthSq() > 0) {
         const speed = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") ? 1.65 : 1.05;
         move.normalize().multiplyScalar(speed * dt);
-        this.playerRig.position.x += move.x;
-        this.playerRig.position.z += move.z;
+        const fromX = this.playerRig.position.x;
+        const fromZ = this.playerRig.position.z;
+        const toX = fromX + move.x;
+        const toZ = fromZ + move.z;
+        if (constrainMove && !this.isWallClipModifierHeld()) {
+          const next = constrainMove(fromX, fromZ, toX, toZ);
+          this.playerRig.position.x = next.x;
+          this.playerRig.position.z = next.z;
+        } else {
+          this.playerRig.position.x = toX;
+          this.playerRig.position.z = toZ;
+        }
       }
     }
 

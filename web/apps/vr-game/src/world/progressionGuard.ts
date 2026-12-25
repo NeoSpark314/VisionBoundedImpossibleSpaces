@@ -217,3 +217,45 @@ export class ProgressionGuard {
     };
   }
 }
+
+/**
+ * Axis-separated wall-sliding helper for Desktop WASD playtesting:
+ * keeps the player smoothly gliding along corridor walls unless Alt is held to test blackout.
+ */
+export function slideDesktopPosition(
+  director: DungeonDirector,
+  activeNodeId: number,
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  wallMargin = 0.115
+): { x: number; z: number } {
+  const tf = director.transform;
+  const vis = director.getVisibleWorld(activeNodeId);
+  const floorMap = new Map<string, VisibleTileCell>();
+  for (const c of vis.cells) {
+    if (c.isFloor) floorMap.set(tileKey(c.tile), c);
+  }
+  const marginNorm = Math.min(0.42, wallMargin / tf.tileSize);
+  const limit = 0.5 - marginNorm;
+
+  const isInsideWalkable = (wx: number, wz: number): boolean => {
+    const sample = worldToTile(new THREE.Vector3(wx, 0, wz), tf);
+    if (!sample) return false;
+    const cell = floorMap.get(tileKey(sample.tile));
+    if (!cell) return false;
+    if (cell.walls.E && sample.localOffsetX > limit) return false;
+    if (cell.walls.W && sample.localOffsetX < -limit) return false;
+    if (cell.walls.N && sample.localOffsetY > limit) return false;
+    if (cell.walls.S && sample.localOffsetY < -limit) return false;
+    return true;
+  };
+
+  if (isInsideWalkable(toX, toZ)) return { x: toX, z: toZ };
+  let x = fromX;
+  let z = fromZ;
+  if (isInsideWalkable(toX, fromZ)) x = toX;
+  if (isInsideWalkable(x, toZ)) z = toZ;
+  return { x, z };
+}

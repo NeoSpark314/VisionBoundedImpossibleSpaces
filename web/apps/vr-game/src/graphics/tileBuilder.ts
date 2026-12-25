@@ -99,7 +99,9 @@ export function buildTileAssembly(
     if (isNiche) {
       buildConcaveNicheWall(wallHolder, s, h, wallMat, mats, assets);
     } else {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(s, h, WALL_THICKNESS), wallMat);
+      // Extend panel width by WALL_THICKNESS on both ends so 90-degree corners seal 100% watertight
+      const wallW = s + WALL_THICKNESS * 2;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(wallW, h, WALL_THICKNESS), wallMat);
       panel.position.set(0, h / 2, -s / 2 - WALL_THICKNESS / 2);
       wallHolder.add(panel);
 
@@ -159,32 +161,33 @@ function buildConcaveNicheWall(
   mats: MaterialLibrary,
   assets: AssetRegistry
 ): void {
+  const wallW = s + WALL_THICKNESS * 2;
   const nicheBot = 1.02;
   const nicheTop = 1.54;
   const nicheH = nicheTop - nicheBot;
   const nicheW = s * 0.56;
-  const sideW = (s - nicheW) * 0.5;
+  const sideW = (wallW - nicheW) * 0.5;
   const recessDepth = 0.14;
   const zFace = -s / 2;
 
-  // Bottom slab below niche
-  const bot = new THREE.Mesh(new THREE.BoxGeometry(s, nicheBot, WALL_THICKNESS), wallMat);
+  // Bottom slab below niche (full watertight corner width)
+  const bot = new THREE.Mesh(new THREE.BoxGeometry(wallW, nicheBot, WALL_THICKNESS), wallMat);
   bot.position.set(0, nicheBot / 2, zFace - WALL_THICKNESS / 2);
   holder.add(bot);
 
   // Top slab above niche
   const topH = h - nicheTop;
-  const top = new THREE.Mesh(new THREE.BoxGeometry(s, topH, WALL_THICKNESS), wallMat);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(wallW, topH, WALL_THICKNESS), wallMat);
   top.position.set(0, nicheTop + topH / 2, zFace - WALL_THICKNESS / 2);
   holder.add(top);
 
   // Left and right jambs flanking niche
   const jambL = new THREE.Mesh(new THREE.BoxGeometry(sideW, nicheH, recessDepth), wallMat);
-  jambL.position.set(-s / 2 + sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
+  jambL.position.set(-wallW / 2 + sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
   holder.add(jambL);
 
   const jambR = new THREE.Mesh(new THREE.BoxGeometry(sideW, nicheH, recessDepth), wallMat);
-  jambR.position.set(s / 2 - sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
+  jambR.position.set(wallW / 2 - sideW / 2, nicheBot + nicheH / 2, zFace - recessDepth / 2);
   holder.add(jambR);
 
   // Recessed back stone wall

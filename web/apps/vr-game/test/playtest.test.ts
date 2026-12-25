@@ -12,7 +12,7 @@ import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { computeNodeDecoration, toRomanNumeral } from "../src/world/nodeMetadata.js";
-import { ProgressionGuard } from "../src/world/progressionGuard.js";
+import { ProgressionGuard, slideDesktopPosition } from "../src/world/progressionGuard.js";
 
 function createMockSound() {
   return {
@@ -185,6 +185,14 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       alpha = guard.update(director, new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z), fwdPos, 1 / 60).blackoutAlpha;
     }
     expect(alpha).toBeLessThan(0.05);
+
+    // 4b. Test Desktop wall-sliding prevents accidental wall clipping
+    const curVis = director.getVisibleWorld(visitedId);
+    const curCell = curVis.cells.find((c) => c.virtualNodeId === visitedId)!;
+    if (curCell.walls.E) {
+      const slid = slideDesktopPosition(director, visitedId, fwdPos.x, fwdPos.z, fwdPos.x + 0.4, fwdPos.z);
+      expect(slid.x).toBe(fwdPos.x);
+    }
 
     // 5. Steer into a verified 1-exit final chamber in <= 5 steps
     const fin = director.steerToFinalRoom();
