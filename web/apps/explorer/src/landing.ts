@@ -49,7 +49,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       <header class="paper-header">
         <h1 class="paper-title">Vision-Bounded Impossible Spaces</h1>
         <p class="paper-subtitle">
-          Mathematical reports with Lean&nbsp;4 verification and interactive demos
+          Mathematical reports with Lean&nbsp;4 verification and interactive (VR) demos
           on non-Euclidean spaces under bounded visibility (<span class="mono">r = 1</span>).
         </p>
         <p class="paper-meta">Holger Dammertz · 2026</p>
@@ -105,7 +105,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       <section class="section">
         <h2>Abstract</h2>
         <p>
-          A walker in a small physical play area carries a unit-radius lantern
+          A player in virtual reality within a small physical play area carries a unit-radius lantern
           (<span class="mono">r = 1</span>, a <span class="mono">3×3</span> tile neighborhood).
           As long as consecutive steps agree on every tile they both see, the world looks rigid and
           static, even under backtracking. Everything outside the lantern may reconfigure, so
@@ -126,7 +126,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
             <h3>Impossible Descent</h3>
             <p>
               Walk an impossible lantern-lit dungeon inside a finite physical play area. Runs in
-              room-scale WebXR VR headsets (with passthrough boundary support) or desktop WASD.
+              room-scale WebXR VR headsets (with passthrough boundary support) or desktop WASD for testing.
             </p>
             <div class="companion-actions">
               <a class="btn btn-sm btn-primary" href="${PROJECT_LINKS.game}">Play in Browser →</a>

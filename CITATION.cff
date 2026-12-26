@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this work, please cite it as below."
 title: "Vision-Bounded Impossible Spaces"
-abstract: "Mathematical reports (Parts I-III), a Lean 4 formalization, and interactive software on finite tile grids that reconfigure outside a walker's bounded field of view."
+abstract: "Mathematical reports (Parts I-III), a Lean 4 formalization, and interactive software on finite tile grids that reconfigure outside a player's bounded field of view for impossible space exploration in virtual reality."
 type: software
 authors:
   - family-names: "Dammertz"
