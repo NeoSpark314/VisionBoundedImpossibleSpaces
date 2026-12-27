@@ -1,0 +1,54 @@
+# Impossible Descent — Art Direction & Concept Art Reference Guide
+
+This document defines the unified visual direction, material palette, VR spatial craft rules, and concept art references for **Impossible Descent** (`web/apps/vr-game/`). For the engineering contract on turning these references into batched procedural Three.js code, see [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md).
+
+---
+
+## 1. Visual Target: *"Sculpted Tabletop Realism"*
+### (*Legend of Grimrock* Weight × *Demeo* Tactile Craft)
+
+Our corridors are intimate (`45–60 cm` tiles, eyes `20–30 cm` from walls) and lit by a **single swinging warm brass lantern** inside an $r = 1$ pitch-black dungeon (`FOG_FAR_RATIO = 0.90 × tileSize`). At this distance in standalone VR, flat painted textures shimmer and feel papery—whereas **real 3D beveled form + strong material roughness contrast** feels genuinely heavy and tangible.
+
+| Pillar | Visual Rule | Why It Works in VR + 100% Procedural Geometry |
+|---|---|---|
+| **1. Real 3D Form Over Texture Noise** | Every major stone block, beam, strap, rivet, keystone, and flange is **real beveled 3D geometry** (`4–10 mm` chamfers) with clean low-frequency micro-grain normal maps and baked dark crevice AO. | Under a moving point light, 3D chamfers sweep with warm golden rim highlights and zero texture aliasing at `25 cm`. |
+| **2. Heavy, Chunky Proportions** | Exaggerate physical thickness slightly on iron bars, chain links, key bows, coin edges, latches, and hinges—stone should look like 50 kg blocks and iron like forged blacksmith work. | Reads clearly in dim lantern light, feels solid to grab/push in VR, and synthesizes cleanly in procedural geometry. |
+| **3. Material & Roughness Contrast** | Pair **matte chalky limestone** (`roughness ~0.85`) against **hammered wrought iron** (`metalness ~0.75, roughness ~0.42`), **burnished antique brass** (`metalness ~0.82, roughness ~0.32`), **dry split oak** (`roughness ~0.78`), and **wet glossy seepage/puddles** (`roughness ~0.22`). | Specular contrast under a single moving light creates an unmistakable sense of mass, dampness, and physical craft. |
+| **4. Warm-vs-Cool Accent Discipline** | Keep ~85% of surfaces in rich weathered quarry stone & dark iron so the remaining ~15%—**lantern amber (`#ffb454`), burnished brass (`#c89b4b`), damp olive moss, oxidized verdigris, terracotta clay, wax, and gold coins**—pop like jewels in the dark. | Eliminates muddy monochrome fatigue and provides diegetic affordance: **brass/amber = interactive or valuable**; **dark iron = structural or barred**. |
+| **5. Seamless Lobby-to-Crypt Cohesion** | The Passthrough Lobby uses the same carved obsidian-slate, antique brass, wrought iron, and warm parchment/amber language as the Lift Pedestal, Lantern, and Crypt chambers. | Descending from your real living room feels like one continuous physical world. |
+
+---
+
+## 2. Concept Art Reference Sheets
+
+All concept-art specifications and target image slots live in [`concepts/`](./concepts/) (see [`concepts/PROMPTS.md`](./concepts/PROMPTS.md) for the exact style-locked prompts to generate or regenerate each 16:9 reference PNG):
+
+### Pack A — Mood, Lighting & Depth-Tier Progression
+- **`A1_corridor_mood_keyframe.png` (A1 — Hero Corridor Mood Keyframe)**: First-person `50 cm` corridor under left-hand lantern light (`r = 1` darkness cutoff), showing 3D beveled masonry, arched alcove, hanging iron chains, damp lower stone, and 3D flagstones.
+- **`A2_chamber_vista_keyframe.png` (A2 — Vaulted Chamber Keyframe)**: Entering an open `3×3` vaulted chamber through a carved stone archway—octagonal corner pillars, ceiling vault ribs, iron brazier embers, iron-bound treasure chest, and corner amphorae.
+- **`A3_depth_tiers_and_materials.png` (A3 — Depth Tiers & Material Swatches)**: Progression across `upper` (dry limestone & oak), `damp` (irregular fieldstone, rising damp, olive moss, wet seepage), and `deep` (fractured dark ashlar, heavy iron, verdigris runes), plus 8 core material swatches.
+
+### Pack B — Modular Architectural Wall Kits
+- **`B1_wall_kits_sheet.png` (B1 — Modular Wall Kits Sheet)**: Four core wall kit archetypes showing real 3D relief & recesses: Wrought-Iron Sconce, Arched Stone Alcove + Corbeled Shelf, Reinforced Buttress & Riveted Straps, and Recessed Drainage Culvert + Hanging Wall Chains.
+
+### Pack D — Hero & Interactive Mechanisms
+- **`D1_hero_interactive_props.png` (D1 — Hero & Interactive Props Sheet)**: Chunky, grab-able/pushable medieval mechanisms: Hero Brass Lantern, Waist-High Brass Lift Pedestal, Heavy Keyed Oak-and-Iron Door, Forged Wall Lever + Secret Push-Brick + Floor Pressure Plate, and Hinged Iron-Bound Treasure Chest.
+
+### Pack E/F — Dynamic Physics Toys, Environmental Juice & Collectibles
+- **`E1_dynamic_toys_and_collectibles.png` (E1 — Dynamic Toys, Water & Collectibles Sheet)**: Articulated hanging iron chains (swing & clank on contact), dripping water puddle + ripple ring, breakable terracotta clay vases/amphorae (+ ceramic shards), throwable skulls/bones/rubble, splintering barrels/crates, stamped gold coins, silhouette-coded keys, glowing amber relic, candles, and potion vial.
+
+---
+
+## 3. Full Production Backlog for Future Concept & Generator Iterations
+
+| Pack | Asset / Kit | Target Generator Path | Key Spatial / VR Notes |
+|---|---|---|---|
+| **Walls** | Coursed / Cracked / Fieldstone / Buttress | `src/generators/walls/stoneWalls.ts` | Chest protrusion `<= 0.07 × s` (`<= 3.5 cm` at `50 cm`) |
+| **Walls** | Sconce / Drainage + Culvert / Timber Shoring | `src/generators/walls/featureWalls.ts` | Recess `halfWidthRatio + depthRatio <= 0.46` |
+| **Walls** | Arched Alcove / Roman Plaque / Secret Brick / Hanging Chains Wall | `src/generators/walls/slotWalls.ts` | Honors universal `WallSlot` keep-outs |
+| **Floors / Ceilings** | 3D Flagstones / Wet Cobbles / Iron Grate + Flowing Sewer / Vaults / Shafts | `src/generators/floors/`, `ceilings/` | Pit recess below `y = 0`; cobwebs/arches above `y = 2.0 m` |
+| **Hero Props** | Brass Lantern, Lift Pedestal | `src/generators/props/hero/` | Sockets: `flameOrigin`, `gripPivot`, `buttonMount` |
+| **Interactive** | Push Button, Floor Handles, Wall Lever, Keyed Door, Portcullis, Pressure Plate, Treasure Chest | `src/generators/props/interactive/` | Sockets: `plungerGroup`, `handlePivot`, `doorLeafPivot`, `lockSocket`, `lidPivot` |
+| **Dynamic Toys** | Hanging Clanking Chains, Breakable Clay Vases (+ Shards), Throwable Skulls/Bones/Rubble, Splintering Crates | `src/generators/props/dynamic/` | Pure data `colliderHint` (zero Rapier imports in generator) |
+| **Collectibles** | Stamped Gold Coins, Forged Keys, Crypt Relics | `src/generators/props/collectibles/` | Oversized readable silhouettes (`~3.5–4 cm` coins) |
+| **Decor / Juice** | Dripping Water Droplet + Ripple Puddle, Alcove Candles, Potion Vials, Cobwebs, Roots, Chamber Braziers | `src/generators/props/decor/` | Low draw-call instancing/batching; glossy roughness on water |
