@@ -1,6 +1,6 @@
 # Impossible Descent — Art Direction & Concept Art Reference Guide
 
-This document defines the unified visual direction, material palette, VR spatial craft rules, and concept art references for **Impossible Descent** (`web/apps/vr-game/`). For the locked-in interactive object roster, VR physics toys, and baked-in player guidance plan, see [INTERACTIVE_WORLD_PLAN.md](./INTERACTIVE_WORLD_PLAN.md). For the live 27-prop placeholder tracker and art-team handoff checklist, see [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md). For the engineering contract on turning these references into batched procedural Three.js code, see [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md).
+This document defines the unified visual direction, material palette, VR spatial craft rules, and concept art references for **Impossible Descent** (`web/apps/vr-game/`). For the locked-in interactive object roster, VR physics toys, and baked-in player guidance plan, see [INTERACTIVE_WORLD_PLAN.md](./INTERACTIVE_WORLD_PLAN.md). For the live 28-prop placeholder tracker and art-team handoff checklist, see [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md). For the engineering contract on turning these references into batched procedural Three.js code, see [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md).
 
 ---
 

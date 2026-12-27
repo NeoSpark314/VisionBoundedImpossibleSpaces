@@ -9,28 +9,47 @@ export interface GoldCoinSockets extends Record<string, unknown> {
   readonly centerOfMass: THREE.Object3D;
 }
 
-/**
- * Procedural placeholder for a Chunky Stamped Octagonal Antique Gold Coin (`~3.8 cm` VR-readable scale).
- * Designed for Dungeons-of-Eternity-style magnetic force-pull (`pling-pling-pling!`).
- */
+/** Double-struck octagonal coin with a raised mason’s compass on each face. */
 export function buildGoldCoinProp(mats: MaterialLibrary): PropBuildResult<GoldCoinSockets> {
   const root = new THREE.Group();
   root.name = "prop_gold_coin";
 
   const batcher = new GeometryBatcher();
-  // Chunky octagonal stamped coin body + raised inner rim
-  const body = new THREE.CylinderGeometry(0.019, 0.019, 0.005, 8);
-  batcher.addBufferGeometry(mats.brass, body, {
-    matrix: new THREE.Matrix4().makeTranslation(0, 0.0025, 0),
-    tone: [1.18, 1.06, 0.65],
-    ao: 1.0,
-  });
-  const stamp = new THREE.CylinderGeometry(0.013, 0.013, 0.007, 8);
-  batcher.addBufferGeometry(mats.brass, stamp, {
-    matrix: new THREE.Matrix4().makeTranslation(0, 0.0035, 0),
-    tone: [1.08, 0.96, 0.56],
-    ao: 0.94,
-  });
+  const gold = [0.98, 0.62, 0.17] as const;
+  // Work in millimetres around the midplane so the reverse has the same relief.
+  function strike(geometry: THREE.BufferGeometry, ao = 1): void {
+    geometry.translate(0, 3, 0).scale(0.001, 0.001, 0.001);
+    batcher.addBufferGeometry(mats.collectibleMetal, geometry, { tone: gold, ao });
+  }
+
+  strike(new THREE.CylinderGeometry(19, 19, 3.4, 8, 1, true), 0.8);
+  for (const side of [1, -1]) {
+    const flip = side === 1 ? 0 : Math.PI;
+    // Open frusta share edges, leaving no internal caps or overlapping faces.
+    const edge = new THREE.CylinderGeometry(17.7, 19, 1.3, 8, 1, true);
+    strike(edge.translate(0, 2.35, 0).rotateX(flip));
+    // Flat octagonal lip and inward-facing bevel.
+    const lip = new THREE.RingGeometry(15, 17.7, 8);
+    strike(lip.rotateX(-Math.PI / 2).translate(0, 3, 0).rotateX(flip));
+    const bevel = new THREE.LatheGeometry([
+      new THREE.Vector2(15, 3), new THREE.Vector2(14, 1.8),
+    ], 8);
+    strike(bevel.rotateX(flip), 0.65);
+    const field = new THREE.CircleGeometry(14, 8);
+    strike(field.rotateX(-Math.PI / 2).translate(0, 1.8, 0).rotateX(flip), 0.54);
+
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const ray = new THREE.OctahedronGeometry(1);
+      const length = i % 2 === 0 ? 5.3 : 3.2;
+      ray.scale(2.35, 1.15, length).translate(0, 1.8, length + 2).rotateY(angle);
+      strike(ray.rotateX(flip));
+      const bead = new THREE.OctahedronGeometry(0.85);
+      strike(bead.translate(0, 1.8, 11.6).rotateY(angle + Math.PI / 8).rotateX(flip));
+    }
+    const hub = new THREE.CylinderGeometry(2.4, 3.6, 1.2, 8);
+    strike(hub.translate(0, 2.4, 0).rotateX(flip));
+  }
   const stats = batcher.flushToGroup(root);
 
   const centerOfMass = new THREE.Object3D();
@@ -52,8 +71,7 @@ export const goldCoinPropSpec: PropGeneratorSpec<GoldCoinSockets> = {
   id: "gold_coin",
   label: "Stamped Octagonal Gold Coin",
   category: "collectible",
-  artStatus: "placeholder",
-  artBrief: "Sculpt hand-struck beveled octagonal coin rim with embossed mason crown/compass emblem & bright gold sheen.",
+  artStatus: "polished",
   requiredSockets: ["centerOfMass"],
   build: (mats) => buildGoldCoinProp(mats),
 };

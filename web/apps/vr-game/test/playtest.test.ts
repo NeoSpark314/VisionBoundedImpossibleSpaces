@@ -72,6 +72,7 @@ function createMockMaterials(): MaterialLibrary {
     pitDarkStone: mat,
     ironGrate: mat,
     brass: mat,
+    collectibleMetal: mat,
     lanternGlass: mat,
     trimStone: mat,
     getRomanPlaqueMaterial: () => mat,

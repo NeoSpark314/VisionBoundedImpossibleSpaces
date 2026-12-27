@@ -33,7 +33,7 @@ This guide is the technical contract for humans and coding agents authoring proc
    - Every stone, beam, strap, and prop rim should have chunky `4–10 mm` 3D relief/bevels and darker crevice vertex AO (`0.45–0.65` in mortar/recesses, `0.95–1.0` on proud faces) so grazing lantern light creates deep physical solidity.
    - Use world-metric UVs (`applyBoxWorldUvs` / `wallWorldUOrigin`) so masonry courses align seamlessly across neighboring tiles.
 3. **Reuse Shared Materials (Zero Ad-Hoc Material Leaks)**:
-   - For dungeon assets: draw from `MaterialLibrary` (`mats.stoneBlock`, `mats.stoneMortarBed`, `mats.trimStone`, `mats.timberWood`, `mats.ironGrate`, `mats.brass`, `mats.pitDarkStone`, `mats.ceilingStone`, `mats.lanternGlass`) so every mesh automatically obeys horizontal $r = 1$ lantern fog.
+   - For dungeon assets: draw from `MaterialLibrary` (`mats.stoneBlock`, `mats.stoneMortarBed`, `mats.trimStone`, `mats.timberWood`, `mats.ironGrate`, `mats.brass`, `mats.collectibleMetal`, `mats.pitDarkStone`, `mats.ceilingStone`, `mats.lanternGlass`) so every mesh automatically obeys horizontal $r = 1$ lantern fog.
    - For Lobby/un-fogged assets: share module-scoped materials with `fog: false` (or dispose any per-instance animated material inside `result.dispose()`).
 4. **Advisory VR Performance Guidelines** *(soft targets displayed in `preview.html`, not hard build failures)*:
 
@@ -147,10 +147,10 @@ To upgrade a placeholder into final *"Sculpted Tabletop Realism"* art:
    npm test
    npm run build
    ```
-   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (27 props + 9 wall kits + 3 floor kits + 4 ceiling kits).
+   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (28 props + 9 wall kits + 3 floor kits + 4 ceiling kits).
 2. **Visual & Lighting Inspection in Generator Studio (`preview.html`)**:
    - Start dev server (`npm run dev` in `web/apps/vr-game`) and open:
-     - `http://localhost:5174/preview.html?mode=props` — browse all 27 props by category (`Cat`) and page (`◀ / ▶`), or jump straight to one prop with `?mode=props&prop=treasure_chest` to inspect `[PLACEHOLDER]` / `[POLISHED]` status, live socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory budget badge.
+     - `http://localhost:5174/preview.html?mode=props` — browse all 28 props by category (`Cat`) and page (`◀ / ▶`), or jump straight to one prop with `?mode=props&prop=treasure_chest` to inspect `[PLACEHOLDER]` / `[POLISHED]` status, live socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory budget badge.
      - `http://localhost:5174/preview.html?mode=walls` — page through all 9 wall kits across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
      - `http://localhost:5174/preview.html?mode=tiles` — inspect full 4-panel corridor/chamber cutaways with `Jitter` enabled to verify zero coplanar z-fighting.
 3. **Repo Hygiene & Local Commit**:

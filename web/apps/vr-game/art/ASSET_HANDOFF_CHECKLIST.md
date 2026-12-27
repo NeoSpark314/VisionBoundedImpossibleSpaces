@@ -26,12 +26,12 @@ The art & procedural-geometry team can upgrade **one file at a time** from `artS
    npm test
    npm run build
    ```
-   `test/generators.test.ts` automatically validates sockets, bounds, determinism, and disposal across all 27 props.
+   `test/generators.test.ts` automatically validates sockets, bounds, determinism, and disposal across all 28 props.
 4. **Check Advisory VR Guidelines** (shown live on the Generator Studio badge — soft targets, not hard failures) and commit locally.
 
 ---
 
-## Master Prop Status Tracker (27 Registered Props)
+## Master Prop Status Tracker (28 Registered Props)
 
 ### Hero Props (`src/generators/props/hero/` · Guide: `≤ 6` draws / `≤ 4,000` tris)
 | Status | Prop ID | File | Locked Sockets | Studio Deep Link |
@@ -67,9 +67,9 @@ The art & procedural-geometry team can upgrade **one file at a time** from `artS
 ### Collectibles (`src/generators/props/collectibles/` · Guide: `≤ 2` draws / `≤ 1,200` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |
 |---|---|---|---|---|
-| **PLACEHOLDER** | `gold_coin` | `collectibles/goldCoin.ts` | `centerOfMass` | Hand-struck beveled octagonal `~3.8 cm` coin with embossed mason emblem |
-| **PLACEHOLDER** | `dungeon_key` | `collectibles/dungeonKey.ts` | `gripPivot`, `bitTip` | 3 bow silhouettes (Brass Sun, Iron Cross, Verdigris Moon) + warded bits |
-| **PLACEHOLDER** | `crypt_relic` | `collectibles/cryptRelic.ts` | `centerOfMass`, `glowCore` | Engraved gimbaled brass astrolabe/chalice with glowing faceted amber core |
+| **POLISHED** | `gold_coin` | `collectibles/goldCoin.ts` | `centerOfMass` | Hand-struck beveled octagonal `~3.8 cm` coin with embossed mason emblem |
+| **POLISHED** | `dungeon_key` | `collectibles/dungeonKey.ts` | `gripPivot`, `bitTip` | 3 bow silhouettes (Brass Sun, Iron Cross, Verdigris Moon) + warded bits |
+| **POLISHED** | `crypt_relic` | `collectibles/cryptRelic.ts` | `centerOfMass`, `glowCore` | Graduated brass astrolabe with crossed gimbals and a glowing faceted amber core |
 
 ### Diegetic Guidance, Lore & Sensory Decor (`src/generators/props/decor/` · Guide: `≤ 3` draws / `≤ 2,000` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |

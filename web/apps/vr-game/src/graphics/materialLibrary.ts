@@ -212,6 +212,8 @@ export class MaterialLibrary {
   readonly pitDarkStone: THREE.MeshStandardMaterial;
   readonly ironGrate: THREE.MeshStandardMaterial;
   readonly brass: THREE.MeshStandardMaterial;
+  /** Neutral alloy for batched pickups with per-vertex patina and crevice shading. */
+  readonly collectibleMetal: THREE.MeshStandardMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -283,6 +285,13 @@ export class MaterialLibrary {
       color: 0xc2984b,
       roughness: 0.34,
       metalness: 0.86,
+    });
+
+    this.collectibleMetal = this.createFoggedShell({
+      color: 0xffffff,
+      roughness: 0.36,
+      metalness: 0.82,
+      vertexColors: true,
     });
 
     this.lanternGlass = new THREE.MeshStandardMaterial({
@@ -633,6 +642,7 @@ export class MaterialLibrary {
 
   dispose(): void {
     this.gpuBaker?.dispose();
+    this.collectibleMetal.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();
