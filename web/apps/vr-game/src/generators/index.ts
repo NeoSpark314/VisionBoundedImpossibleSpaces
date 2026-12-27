@@ -1,5 +1,6 @@
 import { registerBuiltinCeilingKits } from "./ceilings/ceilingKits.js";
 import { registerBuiltinFloorKits } from "./floors/index.js";
+import { registerBuiltinProps } from "./props/index.js";
 import { registerBuiltinWallKits } from "./walls/index.js";
 
 let initialized = false;
@@ -11,4 +12,5 @@ export function ensureGeneratorsRegistered(): void {
   registerBuiltinWallKits();
   registerBuiltinFloorKits();
   registerBuiltinCeilingKits();
+  registerBuiltinProps();
 }

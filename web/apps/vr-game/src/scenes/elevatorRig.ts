@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applyBoxWorldUvs } from "../generators/core/uvTools.js";
+import { buildElevatorPedestalProp } from "../generators/props/hero/elevatorPedestal.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { THEME } from "../ui/theme.js";
 
 export interface ElevatorUpdateResult {
   readonly progress: number;
@@ -466,26 +466,13 @@ export class ElevatorRig {
     const px = Math.sin(openYaw) * fwdDist + Math.cos(openYaw) * rightDist;
     const pz = -Math.cos(openYaw) * fwdDist + Math.sin(openYaw) * rightDist;
 
-    const ped = new THREE.Group();
-    ped.position.set(px, 0, pz);
-    ped.rotation.y = Math.atan2(-px, -pz);
-
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.056, 0.82, 8), mats.ironGrate);
-    col.position.y = 0.41;
-    ped.add(col);
-
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.052, 0.09, 8), mats.brass);
-    cap.position.y = 0.86;
-    ped.add(cap);
-
-    const glowMat = new THREE.MeshBasicMaterial({ color: THEME.hex.amberGlow, fog: false });
-    const latchedBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.052, 0.012, 14), glowMat);
-    latchedBtn.position.set(0, 0.915, 0.005);
-    latchedBtn.rotation.x = 0.34;
-    ped.add(latchedBtn);
+    // Reuse the exact same procedural `elevator_pedestal` generator as LobbyScene (zero duplication!)
+    const prop = buildElevatorPedestalProp(mats, { unFogged: false, latchedCap: true });
+    prop.root.position.set(px, 0.015, pz);
+    prop.root.rotation.y = Math.atan2(-px, -pz);
 
     this.ridingPedestalGroup.position.y = 0;
-    this.ridingPedestalGroup.add(ped);
+    this.ridingPedestalGroup.add(prop.root);
   }
 
   private clearAll(): void {

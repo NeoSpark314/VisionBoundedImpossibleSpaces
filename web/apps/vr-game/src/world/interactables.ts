@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { IInteractable } from "../core/types.js";
+import { buildPushButtonProp } from "../generators/props/interactive/pushButton.js";
+import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { THEME } from "../ui/theme.js";
 
 export type HandSide = "left" | "right" | "pointer";
@@ -34,28 +36,22 @@ export function computePhysicalButtonDepth(
 ): number {
   const radial = Math.hypot(localHandPos.x, localHandPos.z);
   if (radial > activationRadius) return 0;
-  // Hand approaching from above (+y) down into the button cap
   if (localHandPos.y > touchTopMargin || localHandPos.y < -0.09) return 0;
   return Math.max(0, Math.min(1, (touchTopMargin - localHandPos.y) / pressSpan));
 }
 
 /**
- * Reusable physically-grounded 3D push button primitive designed for both the Lobby Lift
- * Pedestal and future in-dungeon puzzle mechanisms (switches, altar seals, gate releases).
- *
- * Supports two unified activation modes:
- * 1. **Direct VR Hand Push**: Reaching either physical controller down onto the glowing brass
- *    plunger smoothly depresses it in real time and latches with haptic + mechanical click at 75% travel.
- * 2. **Far-Field Pointer / Mouse Click**: Registered with `PointerInteractionRouter`, animating
- *    a crisp spring-loaded press when clicked with VR laser or Desktop mouse.
+ * Reusable physically-grounded push button interaction controller.
+ * Delegates 100% of mesh construction to `src/generators/props/interactive/pushButton.ts`
+ * and drives vertical travel, armed glow, VR hand proximity pressing, and pointer clicks
+ * strictly through the generator's named sockets (`plungerGroup`, `capMat`, `runeRingMat`).
  */
 export class DiegeticPushButton implements IInteractable {
   readonly id: string;
   readonly label: string;
   readonly mesh = new THREE.Group();
 
-  private readonly plungerGroup = new THREE.Group();
-  private readonly bezelMat: THREE.MeshStandardMaterial;
+  private readonly plungerGroup: THREE.Group;
   private readonly capMat: THREE.MeshStandardMaterial;
   private readonly runeRingMat: THREE.MeshBasicMaterial;
   private readonly travelMeters: number;
@@ -77,91 +73,17 @@ export class DiegeticPushButton implements IInteractable {
     const radius = opts.radius ?? 0.052;
     this.travelMeters = opts.travelMeters ?? 0.018;
     this.activationRadius = radius + 0.042;
-    const fog = !(opts.unFogged ?? true);
-
     this.mesh.name = `diegetic_button_${opts.id}`;
 
-    this.bezelMat = new THREE.MeshStandardMaterial({
-      color: THEME.hex.brass,
-      metalness: 0.78,
-      roughness: 0.32,
-      fog,
+    const prop = buildPushButtonProp({} as MaterialLibrary, {
+      radius,
+      travelMeters: this.travelMeters,
+      unFogged: opts.unFogged ?? true,
     });
-
-    this.capMat = new THREE.MeshStandardMaterial({
-      color: THEME.hex.brassBright,
-      metalness: 0.55,
-      roughness: 0.28,
-      emissive: new THREE.Color(THEME.hex.amberWarm),
-      emissiveIntensity: 0.08,
-      fog,
-    });
-
-    this.runeRingMat = new THREE.MeshBasicMaterial({
-      color: THEME.hex.amberGlow,
-      transparent: true,
-      opacity: 0.2,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
-
-    // Recessed octagonal brass housing bezel
-    const bezel = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 1.24, radius * 1.32, 0.024, 8),
-      this.bezelMat
-    );
-    bezel.position.y = -0.012;
-    this.mesh.add(bezel);
-
-    // Dark recessed well inside bezel
-    const wellMat = new THREE.MeshStandardMaterial({
-      color: THEME.hex.ironDark,
-      metalness: 0.5,
-      roughness: 0.75,
-      fog,
-    });
-    const well = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 1.06, radius * 1.06, 0.014, 16),
-      wellMat
-    );
-    well.position.y = -0.005;
-    this.mesh.add(well);
-
-    // Moving brass & glowing amber plunger cap (sits proud by travelMeters when unpressed)
-    const capBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.94, radius, this.travelMeters + 0.012, 16),
-      this.capMat
-    );
-    capBody.position.y = (this.travelMeters + 0.012) * 0.5 - 0.006;
-    this.plungerGroup.add(capBody);
-
-    // Engraved glowing rune ring atop the plunger cap
-    const runeRing = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.56, radius * 0.74, 24),
-      this.runeRingMat
-    );
-    runeRing.rotation.x = -Math.PI / 2;
-    runeRing.position.y = this.travelMeters + 0.007;
-    this.plungerGroup.add(runeRing);
-
-    // Subtle downward descent triangle emblem inlaid at center of cap
-    const glyphGeo = new THREE.CircleGeometry(radius * 0.34, 3);
-    glyphGeo.rotateX(-Math.PI / 2);
-    glyphGeo.rotateY(Math.PI);
-    const glyph = new THREE.Mesh(glyphGeo, this.runeRingMat);
-    glyph.position.y = this.travelMeters + 0.0075;
-    this.plungerGroup.add(glyph);
-
-    this.mesh.add(this.plungerGroup);
-
-    // Generous invisible collider sphere/cylinder for comfortable laser aiming
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false, fog: false });
-    const hitMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 1.65, radius * 1.65, 0.09, 12),
-      hitMat
-    );
-    hitMesh.position.y = 0.02;
-    this.mesh.add(hitMesh);
+    this.mesh.add(prop.root);
+    this.plungerGroup = prop.sockets.plungerGroup;
+    this.capMat = prop.sockets.capMat;
+    this.runeRingMat = prop.sockets.runeRingMat;
   }
 
   setCallbacks(cb: DiegeticButtonCallbacks | null): void {
@@ -186,7 +108,6 @@ export class DiegeticPushButton implements IInteractable {
     return this.pressedDepth;
   }
 
-  // --- IInteractable (VR laser & Desktop mouse) ---
   onHover(hovering: boolean): void {
     if (!this.armed) {
       this.hovered = false;
@@ -208,10 +129,6 @@ export class DiegeticPushButton implements IInteractable {
     this.callbacks?.onActivate("pointer");
   }
 
-  /**
-   * Update button animation & check direct physical VR hand proximity pushing.
-   * Call once per frame while the button's host prop is visible.
-   */
   update(
     dt: number,
     leftHandPos: THREE.Vector3 | null,
@@ -255,7 +172,6 @@ export class DiegeticPushButton implements IInteractable {
         this.callbacks?.onActivate(touchingSide);
       }
     } else {
-      // Smooth spring return when released
       this.pressedDepth += (0 - this.pressedDepth) * Math.min(1, dt * 16);
       if (this.pressedDepth < 0.005) this.pressedDepth = 0;
       if (handDepth < 0.25) {
@@ -279,7 +195,9 @@ export class DiegeticPushButton implements IInteractable {
     const pulse = 0.5 + 0.5 * Math.sin(this.pulseTime * 3.4);
     const hoverBoost = this.hovered ? 0.35 : 0;
     const pressBoost = this.pressedDepth * 0.55;
-    this.capMat.color.setHex(this.hovered || this.pressedDepth > 0.2 ? THEME.hex.handleActive : THEME.hex.brassBright);
+    this.capMat.color.setHex(
+      this.hovered || this.pressedDepth > 0.2 ? THEME.hex.handleActive : THEME.hex.brassBright
+    );
     this.capMat.emissiveIntensity = 0.28 + pulse * 0.22 + hoverBoost + pressBoost;
     this.runeRingMat.opacity = Math.min(1, 0.58 + pulse * 0.28 + hoverBoost + pressBoost);
   }

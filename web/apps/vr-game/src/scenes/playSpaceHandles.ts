@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { normalizeYaw } from "../core/playArea.js";
 import type { IInteractable } from "../core/types.js";
+import {
+  buildMoveHandleProp,
+  buildRotateHandleProp,
+} from "../generators/props/interactive/floorHandles.js";
+import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { intersectHorizontalPlane } from "../input/interactionRouter.js";
 import { THEME } from "../ui/theme.js";
 
@@ -110,36 +115,12 @@ export class PlaySpaceHandles {
     this.root.name = "playspace_handles_root";
     this.root.visible = false;
 
-    this.moveBrassMat = new THREE.MeshStandardMaterial({
-      color: THEME.hex.handleIdle,
-      metalness: 0.72,
-      roughness: 0.34,
-      emissive: new THREE.Color(THEME.hex.amberWarm),
-      emissiveIntensity: 0.14,
-      fog: false,
-    });
-    this.moveGlowMat = new THREE.MeshBasicMaterial({
-      color: THEME.hex.brassBright,
-      transparent: true,
-      opacity: 0.65,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
-    this.rotBrassMat = new THREE.MeshStandardMaterial({
-      color: THEME.hex.handleIdle,
-      metalness: 0.72,
-      roughness: 0.32,
-      emissive: new THREE.Color(THEME.hex.amberWarm),
-      emissiveIntensity: 0.16,
-      fog: false,
-    });
-    this.rotGlowMat = new THREE.MeshBasicMaterial({
-      color: THEME.hex.brassBright,
-      transparent: true,
-      opacity: 0.7,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
+    const moveProp = buildMoveHandleProp({} as MaterialLibrary);
+    this.moveGroup.add(moveProp.root);
+    this.moveBrassMat = moveProp.sockets.brassMat;
+    this.moveGlowMat = moveProp.sockets.glowMat;
+    this.root.add(this.moveGroup);
+
     this.tickMat = new THREE.LineBasicMaterial({
       color: THEME.hex.brassBright,
       transparent: true,
@@ -152,72 +133,16 @@ export class PlaySpaceHandles {
       fog: false,
     });
 
-    // --- 1. Center Move Compass Medallion (hovers at y = 0.14 m for effortless far-field aiming) ---
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, 0.13, 8), this.moveBrassMat);
-    stem.position.y = 0.065;
-    this.moveGroup.add(stem);
-
-    const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.09, 0.115, 24), this.moveGlowMat);
-    baseRing.rotation.x = -Math.PI / 2;
-    baseRing.position.y = 0.018;
-    this.moveGroup.add(baseRing);
-
-    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.036, 8), this.moveBrassMat);
-    puck.position.y = 0.14;
-    this.moveGroup.add(puck);
-
-    const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.008, 8, 24), this.moveBrassMat);
-    capRing.rotation.x = Math.PI / 2;
-    capRing.position.y = 0.162;
-    this.moveGroup.add(capRing);
-
-    // 4 tiny cardinal move arrows atop the medallion
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.044, 4), this.moveGlowMat);
-      arrow.position.set(Math.sin(a) * 0.062, 0.165, Math.cos(a) * 0.062);
-      arrow.rotation.x = Math.PI / 2;
-      arrow.rotation.z = -a;
-      this.moveGroup.add(arrow);
-    }
-
-    // Generous invisible raycast collider so laser pointing feels effortless
-    const moveHit = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.26, 12), this.hitMat);
-    moveHit.position.y = 0.13;
-    this.moveGroup.add(moveHit);
-    this.root.add(this.moveGroup);
-
     // Invisible floor drag surface covering the grid footprint so dragging anywhere on the floor slides smoothly
     this.floorDragHitMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5), this.hitMat);
     this.floorDragHitMesh.rotation.x = -Math.PI / 2;
     this.floorDragHitMesh.position.y = 0.014;
     this.root.add(this.floorDragHitMesh);
 
-    // --- 2. Front Rotation Compass Arc + Orb ---
-    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 1), this.rotBrassMat);
-    orb.position.y = 0.14;
-    this.rotateGroup.add(orb);
-
-    const rotStem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.12, 8), this.rotBrassMat);
-    rotStem.position.y = 0.06;
-    this.rotateGroup.add(rotStem);
-
-    // Curved brass arc hugging the front edge
-    const arcGeo = new THREE.TorusGeometry(0.22, 0.012, 8, 24, Math.PI * 0.62);
-    arcGeo.rotateX(Math.PI / 2);
-    arcGeo.rotateZ(-Math.PI * 0.31);
-    const arcMesh = new THREE.Mesh(arcGeo, this.rotBrassMat);
-    arcMesh.position.set(0, 0.14, -0.18);
-    this.rotateGroup.add(arcMesh);
-
-    const rotRing = new THREE.Mesh(new THREE.RingGeometry(0.085, 0.11, 20), this.rotGlowMat);
-    rotRing.rotation.x = -Math.PI / 2;
-    rotRing.position.y = 0.02;
-    this.rotateGroup.add(rotRing);
-
-    const rotHit = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 12), this.hitMat);
-    rotHit.position.y = 0.14;
-    this.rotateGroup.add(rotHit);
+    const rotProp = buildRotateHandleProp({} as MaterialLibrary);
+    this.rotateGroup.add(rotProp.root);
+    this.rotBrassMat = rotProp.sockets.brassMat;
+    this.rotGlowMat = rotProp.sockets.glowMat;
     this.root.add(this.rotateGroup);
 
     // Subtle 15-degree compass ticks visible while hovering/dragging rotation

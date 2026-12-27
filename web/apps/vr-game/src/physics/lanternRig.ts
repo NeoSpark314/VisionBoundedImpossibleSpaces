@@ -1,10 +1,11 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
+import { buildLanternProp, LANTERN_PIVOT_Y } from "../generators/props/hero/lantern.js";
+import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { PhysicsWorld } from "./physicsWorld.js";
 
-/** Vertical offset from lantern center of mass to the top bail ring pivot (meters). */
-export const LANTERN_PIVOT_Y = 0.145;
+export { LANTERN_PIVOT_Y };
 
 /**
  * Physically-jointed pendulum lantern rig coupled to the left hand (VR controller or desktop rig).
@@ -50,40 +51,16 @@ export class LanternRig {
   ) {
     this.sound = sound;
 
-    // Build compact medieval brass lantern (~12 cm wide, ~22 cm tall)
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.032, 8), brassMat);
-    base.position.y = -0.09;
-    this.group.add(base);
+    // Delegate 3D lantern mesh construction purely to `src/generators/props/hero/lantern.ts`
+    // and bind physics/lighting strictly to its named sockets (`flameOrigin`, `flameMesh`).
+    const prop = buildLanternProp({} as MaterialLibrary, { brassMat, glassMat });
+    this.group.add(prop.root);
+    this.flameMesh = prop.sockets.flameMesh;
 
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.055, 8), brassMat);
-    cap.position.y = 0.09;
-    this.group.add(cap);
-
-    const handleRing = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.006, 6, 12), brassMat);
-    handleRing.position.y = LANTERN_PIVOT_Y - 0.008;
-    this.group.add(handleRing);
-
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.145, 8), glassMat);
-    this.group.add(glass);
-
-    // Four vertical brass cage struts
-    for (let i = 0; i < 4; i++) {
-      const ang = (i * Math.PI) / 2 + Math.PI / 4;
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.16, 6), brassMat);
-      strut.position.set(Math.cos(ang) * 0.049, 0, Math.sin(ang) * 0.049);
-      this.group.add(strut);
-    }
-
-    // Inner glowing warm flame core (unaffected by darkness fog; counter-rotated upright in syncVisual)
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false });
-    this.flameMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 1), flameMat);
-    this.flameMesh.scale.set(0.85, 1.45, 0.85);
-    this.group.add(this.flameMesh);
-
-    // Warm point light reaching floor flagstones & vaulted ceilings cleanly without blowing out close walls
+    // Warm point light attached cleanly at `sockets.flameOrigin`
     this.light = new THREE.PointLight(0xffb454, 2.3 + initialTileSize * 1.1, Math.max(2.8, initialTileSize * 4.0), 1.75);
     this.light.castShadow = false;
-    this.group.add(this.light);
+    prop.sockets.flameOrigin.add(this.light);
 
     // Translucent brass ghost-hand ring + tether shown when the lantern grip is physically blocked by a wall
     const ghostGeo = new THREE.RingGeometry(0.022, 0.034, 16);
