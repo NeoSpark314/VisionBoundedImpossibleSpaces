@@ -40,19 +40,23 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/core/playArea.ts` | Oriented auto-fit (`fitPlayAreaFromPolygon` edge-angle search), boundary fingerprinting, Desktop presets, and rotated manual `W × D` grids. |
 | `src/core/playSpaceStorage.ts` | Three-tier `PlaySpaceManager` persistence: Tier 1 WebXR Persistent Anchor (`IXrAnchorService`) → Tier 2 Boundary-Fingerprinted `localStorage` → Tier 3 saved dimensions/prefs. |
 | `src/world/dungeonDirector.ts` | Owns `SpaceSession`, streams corridors/spurs/rooms ahead of `activeNodeId`, and stores mutable per-node gameplay state (future locks/levers/items). |
-| `src/world/nodeMetadata.ts` | Unified weathered-stone crypt depth progression (`upper` → `damp` → `deep` wear tiers) and deterministic per-`virtualNodeId` kit assignment (irregular stone, wall sconce, arched alcove, reinforced buttress, drainage grate & vent, timber bracing, Roman plaques, grates, shafts). |
-| `src/world/interactables.ts` | Reusable physically-grounded 3D world interactables (`DiegeticPushButton` supporting direct VR hand proximity pressing + far-field ray/click activation). |
-| `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts 3D tile meshes + doorway transitions + Rapier static colliders in lockstep. |
-| `src/world/progressionGuard.ts` | Enforces linear lantern tile progression (with seam hysteresis), renders the diegetic return-tile beacon when off-path, drives head-in-wall fade-to-black, and provides Desktop wall-sliding (`slideDesktopPosition`). |
+| `src/world/interactables.ts` | Reusable physically-grounded 3D world interactables (`DiegeticPushButton` driving `push_button` generator sockets for direct VR hand pressing + far-field ray activation). |
+| `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts visual tile meshes (`tileBuilder.ts`) and independent Rapier static colliders (`tileColliders.ts`) in lockstep. |
+| `src/world/progressionGuard.ts` | Enforces linear lantern progression, calm wall-lean comfort blackout, fixed tile-center lantern Return Marker, and Desktop Emulator wall-sliding (`slideDesktopPosition`). |
+| `src/graphics/biomeGrammar.ts` | Deterministic visual style grammar mapping engine semantics (`worldSeed`, `virtualNodeId`, `kind`, `backboneIndex`, `walls`) to registered procedural generator IDs & depth wear tiers. |
 | `src/graphics/gpuTextureBaker.ts` | WebGL `WebGLRenderTarget` GLSL shader baker generating seamless periodic `1024 × 1024` albedo & pre-smoothed Sobel normal maps (plus `512 × 512` roughness maps) directly in VRAM in ~1–2 ms/material while preserving WebXR state. |
-| `src/graphics/materialLibrary.ts` | Staged procedural PBR library (6 lean `1024 × 1024` GPU materials total): bakes ONLY the elevator shaft (`wallDamp`) at boot, then pre-bakes all 5 floor PBR materials (`stoneBlock`, `stoneMortarBed`, `trimStone`, `ceilingStone`, `timberWood`) + first 12 `512 × 512` Roman plaques at 1 task/frame during elevator descent (`stepFloorWarmup`) so zero textures are ever generated during active exploration (`prepareFloor(n)` ready for multi-floor descent). |
-| `src/graphics/architecture/` | Composable 3D wall & floor pipeline decoupled from gameplay: `types.ts` (`WallSlot` keep-out contract), `geometryBatcher.ts` (per-material indexed `BufferGeometry` merger with baked vertex AO, organic corner-wobbled 3D stones, and 3D beveled floor flagstones), and `masonryRelief.ts` (irregular coursed stonework, corner quoins, and seamless cross-tile 3D flagstone floors). |
-| `src/graphics/wallKits.ts` | Extensible `WallKitSpec` registry composing Shell + 3D Macro Relief + Trim + Slot Insert into a tile's shared `GeometryBatcher` (`sconce_wall`, arched `concave_niche` + corbeled shelf, `buttress_wall`, `drainage_vent`, `brick_plain`, `brick_cracked`, `irregular_stones`, `timber_braced`, `roman_plaque`), enforcing the corner-safe recess envelope (`recessHalfWidthRatio + recessDepthRatio <= 0.46`). |
-| `src/graphics/assetRegistry.ts` | Pluggable mesh provider: returns procedural meshes by default, or drop-in `GLTFLoader` overrides registered by asset key (including `wall_kit:<id>`). |
-| `src/graphics/tileBuilder.ts` | Watertight modular tile assembler: shared perimeter corner pilasters (never blocking interior room corners), wall kits, floor/grate pits, ceiling rafters/shafts/vaults, and doorway arch lintels. |
-| `src/graphics/lighting.ts` | Warm left-hand `PointLight` + `tileSize`-coupled $r = 1$ darkness fog falloff. |
+| `src/graphics/materialLibrary.ts` | Staged procedural PBR library (6 lean `1024 × 1024` GPU materials total): bakes ONLY the elevator shaft (`wallDamp`) at boot, then pre-bakes all 5 floor PBR materials + first 12 `512 × 512` Roman plaques at 1 task/frame during elevator descent (`stepFloorWarmup`). |
+| `src/graphics/tileBuilder.ts` | Slim registry-driven visual tile composer merging registered floor, ceiling, wall, corner pilaster, and doorway arch generators into ~3–6 draw calls per tile via `GeometryBatcher`. |
+| `src/graphics/lighting.ts` | Warm left-hand `PointLight`, `tileSize`-coupled $r = 1$ horizontal lantern fog falloff, and live passthrough pit occlusion blending. |
+| `src/generators/core/` | 100% procedural geometry engine (`types.ts`, `geometryBatcher.ts` with `addBufferGeometry()`, `uvTools.ts`, `masonryRelief.ts`, `registry.ts` self-registering catalogs). Zero imports from `world/`, `physics/`, `input/`, or `scenes/`. |
+| `src/generators/walls/` | Modular self-registered wall kits (`shared.ts`, `stoneWalls.ts`, `featureWalls.ts`, `slotWalls.ts`) with universal `WallSlot` keep-out framing and corner-safe recess bounds (`<= 0.46`). |
+| `src/generators/floors/` | Modular self-registered floor kits (`stoneFloors.ts`: `flagstone`/`cobble`, `ironGrateFloor.ts`: `iron_grate`). |
+| `src/generators/ceilings/` | Modular self-registered ceiling kits (`ceilingKits.ts`: `slab`, `timber_rafters`, `room_vault`, `shaft`). |
+| `src/generators/structures/` | Reusable architectural structures (`cornerPilasters.ts`, `doorwayArches.ts`). |
+| `src/generators/props/` | Archetype-organized one-file-per-prop procedural generators (`hero/lantern.ts`, `hero/elevatorPedestal.ts`, `interactive/pushButton.ts`, `interactive/floorHandles.ts`, plus ready slots for `dynamic/`, `collectibles/`, `decor/`), returning batched meshes + named `sockets` + pure data `colliderHint`. |
 | `src/physics/physicsWorld.ts` | Rapier3D WASM world, static wall/floor collider registry, dynamic bodies, and contact-impulse callbacks. |
-| `src/physics/lanternRig.ts` | Rapier3D spherical pendulum-joint lantern (`gripBody` bail hook + full-gravity dynamic lantern body); swings organically with inertia, tilts/clanks on wall & floor contact, and keeps its flame upright. |
+| `src/physics/tileColliders.ts` | Pure static Rapier wall/floor collider builder derived strictly from `VisibleTileCell` + `GridTransform` (decoupled from visual tile generators). |
+| `src/physics/lanternRig.ts` | Rapier3D spherical pendulum-joint lantern binding physics & flame lighting strictly to `lantern` prop generator sockets. |
 | `src/audio/soundEngine.ts` | Procedural Web Audio synthesizer (velocity-scaled metallic clank, elevator descent rumble/chime, subtle stone ambience, UI clicks). |
 | `src/ui/theme.ts` | Centralized Demeo-inspired visual design tokens (warm obsidian, burnished antique brass, parchment typography) and `MultiTapTrigger` for hidden version-stamp debug activation. |
 | `src/ui/bootOverlay.ts` | Flat-screen Desktop VR Test Emulator banner, bottom-right antique-brass Enter VR button (when WebXR is detected), top-left Explorer link, and emulator-only HUD bar (auto-hidden inside WebXR). |
@@ -71,20 +75,30 @@ This document defines the module boundaries, coordinate conventions, and extensi
 
 ---
 
-## 4. Architectural Socket Contract & Extension Recipes
+## 4. Procedural Generator Contract & Agent Extension Recipes
 
-Every wall kit in `src/graphics/wallKits.ts` obeys four watertight geometric invariants verified by `test/playtest.test.ts`:
-- **Corner-safe outward recess:** `recessHalfWidthRatio + recessDepthRatio <= 0.46` (guarantees perpendicular niches around a 90° corridor bend never intersect inside the shared solid tile $w$).
-- **Walkway clearance:** Chest-height (`0.8–1.8 m`) inward protrusion $\le 0.07 \cdot \text{tileSize}$ (`\le 3.5 cm` at `50 cm` tiles); overhead arch/cornice relief above `2.0 m` may protrude deeper.
-- **Zero-overlap FrontSide architectural shells, real 3D beveled masonry & per-material batching:** Visual wall mortar beds, niche cavities, floors, and ceilings are pure `FrontSide` shells at the exact tile boundary (`z = -s/2`, `y = 0`, `y = h`). Real 3D beveled stone courses (`masonryRelief.ts`) protrude strictly inward (`z ∈ [-s/2, -s/2 + 1.5 cm]`) with zero back faces, global world-U seam continuity, baked mortar-crevice vertex AO, and automatic keep-out framing around `WallSlot` inserts (niches, plaques, future levers). Inward trims (`PLINTH_HEIGHT = 0.08 m`, `CORNICE_HEIGHT = 0.095 m`, dado/curb/timber frames) are trimmed by `insetL` / `insetR` against sculpted corner quoins / pilasters (`CORNER_POST_SIZE = 0.056 m`), and `GeometryBatcher` merges each tile into ~3–7 draw calls while Rapier static colliders remain solid `WALL_THICKNESS = 0.08 m` cuboids behind `z = -s/2`.
-- **World-metric UV continuity:** Masonry UVs phase-align to `(virtualCoord[0] + virtualCoord[1]) * tileSize` so mortar courses flow continuously across neighboring tiles.
+All 3D geometry is **100% procedural** and lives strictly inside `src/generators/`, with **zero imports** from `src/world/`, `src/physics/`, `src/input/`, or `src/scenes/`. Every registered generator is automatically validated by `test/generators.test.ts` and inspectable in `preview.html` (`Generator Studio` → `Tiles` / `Props` / `Wall Kits`).
 
-1. **Swap a procedural mesh for a `.glb` model:** Register a loader callback in `AssetRegistry.registerOverride("wall_kit:timber_braced" | "lantern" | "room_pillar", mesh)` — `wallKits.ts` / `tileBuilder.ts` automatically prefer registered overrides and fall back to procedural geometry.
-2. **Add new wall kits (e.g., unreachable stencil peek windows):** Add a `WallKitId` + `WallKitSpec` entry in `src/graphics/wallKits.ts` and wire its biome weight in `src/world/nodeMetadata.ts`. Keep any peek-window diorama strictly non-walkable and stencil-masked behind that wall face so it never reveals another live tile of $G_{N,M}$.
-3. **Add levers, keys, barred gates, or throwable objects:**
-   - Attach state to `DungeonDirector.getNodeState(virtualNodeId)`.
-   - Implement `IInteractable` (collider + `onActivate` / `onGrab`).
-   - To bar a passage, add a blocked edge `(u, v)` in `DungeonDirector.isEdgeBlocked(u, v)` — `ProgressionGuard` and `slideDesktopPosition` automatically enforce barred edges in lockstep until unlocked!
+### Hard Architectural Invariants (Enforced by `test/generators.test.ts`)
+- **Corner-safe outward recess:** `recessHalfWidthRatio + recessDepthRatio <= 0.46` (guarantees perpendicular recesses around a 90° corridor bend never intersect inside solid tile $w$).
+- **Walkway clearance:** Chest-height (`0.8–1.8 m`) inward protrusion $\le 0.07 \cdot \text{tileSize}$ (`\le 3.5 cm` at `50 cm` tiles).
+- **Zero-overlap FrontSide shells & universal `WallSlot` keep-outs:** Visual wall mortar beds, cavities, floors, and ceilings are pure `FrontSide` shells; every wall kit passes `collectWallKeepOuts(ctx, ...)` into `emitMasonryRelief` so gameplay can mount wall buttons, levers, or plaques cleanly on any wall kit.
+- **Named Sockets + Pure Data `colliderHint`:** Every prop generator returns `PropBuildResult<TSockets>` (`{ root, sockets, bounds, colliderHint, stats, dispose }`) so physics/gameplay bind strictly to named `Object3D` sockets (e.g. `lidPivot`, `handlePivot`, `flameOrigin`, `buttonMount`) and pure data collider shapes without generators ever importing Rapier.
+
+### Advisory Quest VR Performance Guidelines (Soft Telemetry, Not Hard Build Failures)
+- **Wall / Floor / Ceiling Kit**: `0` extra draw calls (batched via shared `GeometryBatcher`), target `<= 1,400–1,600` tris (`<= 6,000` tris / `<= 8` draw calls per full tile).
+- **Props**: Use `GeometryBatcher.addBufferGeometry(...)` to merge sculpted primitives (`CylinderGeometry`, `LatheGeometry`, `TorusGeometry`, `ExtrudeGeometry`) per shared material. Target guidelines: Hero props `<= 6` draws / `4,000` tris; Interactive mechanisms `<= 5` draws / `2,800` tris; Dynamic throwables/breakables `<= 3` draws / `2,000` tris; Collectibles `<= 2` draws / `1,200` tris.
+
+### Extension Recipes for Geometry & Gameplay Agents
+1. **Add a new Wall / Floor / Ceiling Kit**: Create or extend a module in `src/generators/walls/`, `floors/`, or `ceilings/`, register it in that folder's `index.ts` (`registerWallKit(...)`), and optionally add it to `src/graphics/biomeGrammar.ts`. Zero edits to `tileBuilder.ts`, `tileReconciler.ts`, or `preview.html`!
+2. **Add a new Procedural Prop (1 file per prop by archetype)**:
+   - Place it in `src/generators/props/` under `hero/`, `interactive/` (chests, keyed doors, levers, wall buttons, pressure plates), `dynamic/` (breakable vases, skulls, throwable stones), `collectibles/` (coins, keys, relics), or `decor/` (sconces, candles, chains).
+   - Export a `PropGeneratorSpec` returning `{ root, sockets, bounds, colliderHint, stats, dispose }` and register it with 1 line in `src/generators/props/index.ts`.
+   - Inspect immediately in `preview.html?mode=props` (with live socket axes & advisory budget badge) and run `npm test`.
+3. **Wire Gameplay Mechanics (levers, keys, barred gates, breakables)**:
+   - Store mutable state in `DungeonDirector.getNodeState(virtualNodeId)`.
+   - Instantiate the prop generator, bind interaction logic (`IInteractable` / `DiegeticPushButton`) to its `sockets`, and create Rapier bodies from `colliderHint` in `src/physics/`.
+   - To bar a passage, toggle `DungeonDirector.setEdgeBlocked(u, v, true)` — `ProgressionGuard` and `slideDesktopPosition` enforce barred edges automatically.
 
 ---
 

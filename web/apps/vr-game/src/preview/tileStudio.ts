@@ -2,18 +2,25 @@ import * as THREE from "three";
 import type { VisibleTileCell } from "@vision-spaces/engine";
 import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
 import type { Cardinal, CornerStyle, DepthTier } from "../generators/core/types.js";
+import {
+  GENERATOR_BUDGET_GUIDELINES,
+  guidelineForPropCategory,
+} from "../generators/core/types.js";
+import { listPropGenerators, listWallKits } from "../generators/core/registry.js";
+import { ensureGeneratorsRegistered } from "../generators/index.js";
 import type { NodeDecoration } from "../graphics/biomeGrammar.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
 
 type LightMode = "lantern" | "fog" | "studio" | "normal";
+type StudioMode = "tiles" | "props" | "walls";
 type PanelFilter = "all" | "0" | "1" | "2" | "3";
 
 interface StudioPanel {
   readonly id: number;
-  readonly title: string;
-  readonly subtitle: string;
+  title: string;
+  subtitle: string;
   readonly scene: THREE.Scene;
   readonly camera: THREE.OrthographicCamera | THREE.PerspectiveCamera;
   readonly lanternLight: THREE.PointLight;
@@ -28,6 +35,7 @@ interface StudioPanel {
   readonly worldRoot: THREE.Group;
   drawCalls: number;
   triangles: number;
+  advisoryText: string;
 }
 
 const DEPTH_TIERS: readonly DepthTier[] = ["upper", "damp", "deep"];
@@ -186,6 +194,7 @@ function createPanel(
     worldRoot,
     drawCalls: 0,
     triangles: 0,
+    advisoryText: "",
   };
 }
 
@@ -473,11 +482,17 @@ function bootstrapStudio(): void {
   )
     ? (params.get("panel") as PanelFilter)
     : "all";
+  let studioMode: StudioMode = (["tiles", "props", "walls"] as const).includes(
+    params.get("mode") as StudioMode
+  )
+    ? (params.get("mode") as StudioMode)
+    : "tiles";
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
   tileSize = Math.max(0.45, Math.min(1.0, tileSize));
   let wireframe = params.get("wire") === "1";
   let jitter = params.get("jitter") === "1";
   let sweepLight = params.get("sweep") === "1";
+  ensureGeneratorsRegistered();
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -589,7 +604,14 @@ function bootstrapStudio(): void {
   const labelsLayer = document.querySelector<HTMLElement>("#studio-labels")!;
 
   toolbar.innerHTML = `
-    <span class="brand">Tile Studio</span>
+    <span class="brand">Generator Studio</span>
+    <label>Mode
+      <select id="sel-mode">
+        <option value="tiles" ${studioMode === "tiles" ? "selected" : ""}>Tiles (4-Up)</option>
+        <option value="props" ${studioMode === "props" ? "selected" : ""}>Props (Auto)</option>
+        <option value="walls" ${studioMode === "walls" ? "selected" : ""}>Wall Kits (Auto)</option>
+      </select>
+    </label>
     <label>Wear
       <select id="sel-tier">
         ${DEPTH_TIERS.map((t) => `<option value="${t}" ${t === depthTier ? "selected" : ""}>${DEPTH_TIER_NAMES[t]}</option>`).join("")}
@@ -667,13 +689,91 @@ function bootstrapStudio(): void {
     }
   }
 
+  const defaultPanelMeta = panels.map((p) => ({
+    title: p.title,
+    subtitle: p.subtitle,
+    cam: p.baseCamPos.clone(),
+    target: p.baseTarget.clone(),
+  }));
+
   function rebuildAllPanels(): void {
+    const allProps = listPropGenerators();
+    const allWalls = listWallKits();
+
     for (const p of panels) {
       disposeGroup(p.worldRoot);
-      const built = buildDioramaTiles(p.id, depthTier, tileSize, mats);
-      p.worldRoot.add(built.group);
-      p.drawCalls = built.drawCalls;
-      p.triangles = built.triangles;
+      const def = defaultPanelMeta[p.id]!;
+      p.baseCamPos.copy(def.cam);
+      p.baseTarget.copy(def.target);
+      p.advisoryText = "";
+
+      if (studioMode === "props") {
+        const spec = allProps[p.id % allProps.length]!;
+        const built = spec.build(mats, undefined, 42);
+        const size = built.bounds.getSize(new THREE.Vector3());
+        const center = built.bounds.getCenter(new THREE.Vector3());
+        const radius = Math.max(0.18, size.length() * 0.55);
+
+        built.root.position.set(-center.x, -built.bounds.min.y, -center.z);
+        p.worldRoot.add(built.root);
+        for (const sock of Object.values(built.sockets)) {
+          if (sock instanceof THREE.Object3D) {
+            const ax = new THREE.AxesHelper(Math.min(0.12, radius * 0.4));
+            sock.add(ax);
+          }
+        }
+        const plinth = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 1.15, radius * 1.25, 0.02, 24),
+          mats.trimStone
+        );
+        plinth.position.y = -0.01;
+        p.worldRoot.add(plinth);
+
+        const midY = size.y * 0.5;
+        p.baseTarget.set(0, midY, 0);
+        p.baseCamPos.set(radius * 2.1, midY + radius * 1.1, radius * 2.2);
+        const guide = guidelineForPropCategory(spec.category);
+        const over =
+          built.stats.drawCalls > guide.maxDrawCalls || built.stats.triangles > guide.targetTriangles;
+        p.title = `${spec.label} [${spec.category}]`;
+        p.subtitle = `id: ${spec.id} · sockets: ${spec.requiredSockets.join(", ")}`;
+        p.drawCalls = built.stats.drawCalls;
+        p.triangles = built.stats.triangles;
+        p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls}d / ≤${guide.targetTriangles}t`;
+      } else if (studioMode === "walls") {
+        const spec = allWalls[p.id % allWalls.length]!;
+        const tf: GridTransform = { width: 1, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const built = buildTileAssembly(
+          {
+            cell: makeCell(0, 0, 100 + p.id, "corridor", { N: true, E: false, S: false, W: false }),
+            virtualCoord: [p.id, 0],
+            backboneIndex: 5,
+            doorwayArches: [],
+            cutaway: { hideCeiling: true },
+            forcedDecoration: makeDeco(depthTier, { wallKits: { N: spec.id }, romanLabel: "V" }),
+          },
+          42,
+          tf,
+          mats
+        );
+        p.worldRoot.add(built.group);
+        p.baseTarget.set(0, 1.12, -tileSize * 0.45);
+        p.baseCamPos.set(0.55, 1.25, 1.35);
+        const guide = GENERATOR_BUDGET_GUIDELINES.tileTotal;
+        const over = built.stats.triangles > guide.targetTriangles;
+        p.title = `${spec.label ?? spec.id} (${spec.id})`;
+        p.subtitle = `recess ${(spec.recessHalfWidthRatio + spec.recessDepthRatio).toFixed(2)} ≤ 0.46`;
+        p.drawCalls = built.stats.drawCalls;
+        p.triangles = built.stats.triangles;
+        p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls}d / ≤${guide.targetTriangles}t`;
+      } else {
+        p.title = def.title;
+        p.subtitle = def.subtitle;
+        const built = buildDioramaTiles(p.id, depthTier, tileSize, mats);
+        p.worldRoot.add(built.group);
+        p.drawCalls = built.drawCalls;
+        p.triangles = built.triangles;
+      }
     }
     applyLightingToPanels();
     renderBadges();
@@ -702,7 +802,8 @@ function bootstrapStudio(): void {
       badge.style.left = `${col * pw + 8}px`;
       badge.style.top = `${row * ph + 8}px`;
       badge.style.maxWidth = `${Math.max(120, Math.floor(pw - 16))}px`;
-      badge.innerHTML = `<strong>${p.title} · ${DEPTH_TIER_NAMES[depthTier]}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris</span>`;
+      const adv = p.advisoryText ? ` · ${p.advisoryText}` : "";
+      badge.innerHTML = `<strong>${p.title}${studioMode === "props" ? "" : ` · ${DEPTH_TIER_NAMES[depthTier]}`}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris${adv}</span>`;
       badge.addEventListener("click", () => {
         panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
         renderBadges();
@@ -711,6 +812,13 @@ function bootstrapStudio(): void {
     });
   }
 
+  toolbar.querySelector("#sel-mode")?.addEventListener("change", (e) => {
+    studioMode = (e.target as HTMLSelectElement).value as StudioMode;
+    orbitYaw = 0;
+    orbitPitch = 0;
+    orbitZoom = 1.0;
+    rebuildAllPanels();
+  });
   toolbar.querySelector("#sel-tier")?.addEventListener("change", (e) => {
     depthTier = (e.target as HTMLSelectElement).value as DepthTier;
     rebuildAllPanels();

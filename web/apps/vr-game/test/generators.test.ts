@@ -1,0 +1,239 @@
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import { GeometryBatcher } from "../src/generators/core/geometryBatcher.js";
+import {
+  listCeilingKits,
+  listFloorKits,
+  listPropGenerators,
+  listWallKits,
+} from "../src/generators/core/registry.js";
+import {
+  GENERATOR_BUDGET_GUIDELINES,
+  guidelineForPropCategory,
+  MAX_CORNER_SAFE_RECESS_SUM,
+} from "../src/generators/core/types.js";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+
+function createMockMaterials(): MaterialLibrary {
+  const mat = new THREE.MeshStandardMaterial();
+  return {
+    wallDamp: mat,
+    stoneBlock: mat,
+    stoneMortarBed: mat,
+    timberWood: mat,
+    ceilingStone: mat,
+    pitDarkStone: mat,
+    ironGrate: mat,
+    brass: mat,
+    lanternGlass: mat,
+    trimStone: mat,
+    getRomanPlaqueMaterial: () => mat,
+    applyDungeonFog: vi.fn(),
+  } as unknown as MaterialLibrary;
+}
+
+describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
+  ensureGeneratorsRegistered();
+  const mats = createMockMaterials();
+
+  it("validates every registered WallKit for corner-safety, slot keep-outs, AO colors, and determinism", () => {
+    const kits = listWallKits();
+    expect(kits.length).toBeGreaterThanOrEqual(9);
+
+    const tileSize = 0.5;
+    const halfS = tileSize * 0.5;
+    const tf = { width: 5, height: 5, tileSize, ceilingHeight: 2.35 };
+    const advisoryNotes: string[] = [];
+
+    for (const kit of kits) {
+      // Hard r = 1 spatial invariants
+      expect(
+        kit.recessHalfWidthRatio + kit.recessDepthRatio,
+        `WallKit ${kit.id} violates r=1 corner-safe recess bound`
+      ).toBeLessThanOrEqual(MAX_CORNER_SAFE_RECESS_SUM + 1e-9);
+      expect(
+        kit.maxChestProtrusionRatio,
+        `WallKit ${kit.id} exceeds chest-height walkway clearance`
+      ).toBeLessThanOrEqual(0.07 + 1e-9);
+
+      // Build standalone face via GeometryBatcher with an interactable_mount WallSlot
+      const buildOnce = () => {
+        const g = new THREE.Group();
+        const batcher = new GeometryBatcher();
+        const propHost = new THREE.Group();
+        kit.emit(
+          {
+            tileSize,
+            wallHeight: 2.35,
+            depthTier: "upper",
+            cardinal: "N",
+            virtualCoord: [2, 2],
+            nodeId: 42,
+            worldSeed: 7,
+            faceSeed: 7 * 31 + 42 * 17 + 1,
+            romanLabel: "X",
+            insetL: 0,
+            insetR: 0,
+            slot: { kind: "interactable_mount", id: "test_lever", width: 0.14, height: 0.22, centerY: 1.25 },
+            mats,
+          },
+          batcher,
+          propHost
+        );
+        if (propHost.children.length > 0) g.add(propHost);
+        const stats = batcher.flushToGroup(g);
+        return { g, stats };
+      };
+
+      const a = buildOnce();
+      const b = buildOnce();
+      expect(a.stats.triangles, `WallKit ${kit.id} emitted zero triangles`).toBeGreaterThan(0);
+      expect(a.stats.triangles, `WallKit ${kit.id} must be deterministic`).toBe(b.stats.triangles);
+
+      // Non-recessed walls must never protrude outward past z = -tileSize/2
+      if (kit.recessDepthRatio === 0) {
+        a.g.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(a.g);
+        expect(box.min.z, `WallKit ${kit.id} protrudes outward behind -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
+      }
+
+      // Every batched mesh must carry vertex color AO attribute
+      a.g.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          expect(obj.geometry.getAttribute("color"), `WallKit ${kit.id} missing vertex AO color`).toBeDefined();
+        }
+      });
+
+      // Advisory VR performance guideline (informational only, never fails build)
+      if (a.stats.triangles > GENERATOR_BUDGET_GUIDELINES.wall.targetTriangles) {
+        advisoryNotes.push(
+          `[advisory] WallKit ${kit.id}: ${a.stats.triangles} tris (guide <= ${GENERATOR_BUDGET_GUIDELINES.wall.targetTriangles})`
+        );
+      }
+    }
+
+    // Smoke-test full tile composition with a gameplay WallSlot
+    const tile = buildTileAssembly(
+      {
+        cell: {
+          tile: [1, 1],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 7,
+          kind: "corridor",
+          roomId: null,
+          walls: { N: true, E: false, S: true, W: false },
+        },
+        virtualCoord: [1, 1],
+        backboneIndex: 3,
+        doorwayArches: ["E"],
+        wallSlots: {
+          N: { kind: "interactable_mount", id: "lever_1", width: 0.14, height: 0.24, centerY: 1.2 },
+        },
+      },
+      42,
+      tf,
+      mats
+    );
+    expect(tile.stats.drawCalls).toBeGreaterThan(0);
+    expect(tile.stats.triangles).toBeGreaterThan(0);
+    void advisoryNotes;
+  });
+
+  it("validates every registered FloorKit and CeilingKit for footprint bounds and AO colors", () => {
+    const floors = listFloorKits();
+    const ceilings = listCeilingKits();
+    expect(floors.length).toBeGreaterThanOrEqual(3);
+    expect(ceilings.length).toBeGreaterThanOrEqual(4);
+
+    const tileSize = 0.5;
+    const halfS = tileSize * 0.5;
+
+    for (const fk of floors) {
+      const g = new THREE.Group();
+      const batcher = new GeometryBatcher();
+      fk.emit(
+        { tileSize, virtualCoord: [1, 1], depthTier: "damp", kind: "corridor", worldSeed: 42, mats },
+        batcher
+      );
+      const stats = batcher.flushToGroup(g);
+      expect(stats.triangles, `FloorKit ${fk.id} emitted zero triangles`).toBeGreaterThan(0);
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g);
+      expect(box.min.x, `FloorKit ${fk.id} min.x`).toBeGreaterThanOrEqual(-halfS - 1e-4);
+      expect(box.max.x, `FloorKit ${fk.id} max.x`).toBeLessThanOrEqual(halfS + 1e-4);
+      expect(box.min.z, `FloorKit ${fk.id} min.z`).toBeGreaterThanOrEqual(-halfS - 1e-4);
+      expect(box.max.z, `FloorKit ${fk.id} max.z`).toBeLessThanOrEqual(halfS + 1e-4);
+    }
+
+    for (const ck of ceilings) {
+      const g = new THREE.Group();
+      const batcher = new GeometryBatcher();
+      ck.emit(
+        { tileSize, ceilingHeight: 2.35, phaseX: 0.5, phaseZ: 0.5, depthTier: "upper", mats },
+        batcher
+      );
+      const stats = batcher.flushToGroup(g);
+      expect(stats.triangles, `CeilingKit ${ck.id} emitted zero triangles`).toBeGreaterThan(0);
+      g.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g);
+      expect(box.min.x, `CeilingKit ${ck.id} min.x`).toBeGreaterThanOrEqual(-halfS - 1e-4);
+      expect(box.max.x, `CeilingKit ${ck.id} max.x`).toBeLessThanOrEqual(halfS + 1e-4);
+    }
+  });
+
+  it("validates every registered PropGenerator for required sockets, finite bounds, determinism, and clean disposal", () => {
+    const props = listPropGenerators();
+    expect(props.length).toBeGreaterThanOrEqual(5);
+
+    for (const spec of props) {
+      const builtA = spec.build(mats, undefined, 42);
+      const builtB = spec.build(mats, undefined, 42);
+
+      // Hard structural contracts
+      expect(builtA.root, `Prop ${spec.id} missing root`).toBeInstanceOf(THREE.Group);
+      expect(builtA.stats.drawCalls, `Prop ${spec.id} drawCalls`).toBeGreaterThan(0);
+      expect(builtA.stats.triangles, `Prop ${spec.id} triangles`).toBeGreaterThan(0);
+      expect(builtA.stats.triangles, `Prop ${spec.id} determinism`).toBe(builtB.stats.triangles);
+      expect(builtA.bounds.isEmpty(), `Prop ${spec.id} non-empty bounds`).toBe(false);
+
+      // Every required named socket must be present
+      for (const socketName of spec.requiredSockets) {
+        expect(
+          builtA.sockets[socketName],
+          `Prop ${spec.id} missing required socket "${socketName}"`
+        ).toBeDefined();
+      }
+
+      // Clean disposal must never throw
+      expect(() => builtA.dispose()).not.toThrow();
+      expect(() => builtB.dispose()).not.toThrow();
+
+      // Advisory guideline check (logged as info only, never fails build)
+      const guide = guidelineForPropCategory(spec.category);
+      expect(guide.maxDrawCalls).toBeGreaterThan(0);
+      expect(guide.targetTriangles).toBeGreaterThan(0);
+    }
+  });
+
+  it("batches arbitrary Three.js BufferGeometries via GeometryBatcher.addBufferGeometry()", () => {
+    const batcher = new GeometryBatcher();
+    const mat = new THREE.MeshStandardMaterial();
+    const m1 = new THREE.Matrix4().makeTranslation(0, 0.2, 0);
+    const m2 = new THREE.Matrix4().makeTranslation(0, -0.2, 0);
+
+    batcher.addBufferGeometry(mat, new THREE.CylinderGeometry(0.1, 0.1, 0.2, 8), { matrix: m1 });
+    batcher.addBufferGeometry(mat, new THREE.OctahedronGeometry(0.08, 1), { matrix: m2, ao: 0.85 });
+
+    const g = new THREE.Group();
+    const stats = batcher.flushToGroup(g);
+    expect(stats.drawCalls).toBe(1);
+    expect(stats.triangles).toBeGreaterThan(20);
+    const mesh = g.children[0] as THREE.Mesh;
+    expect(mesh.geometry.getAttribute("color")).toBeDefined();
+    mesh.geometry.dispose();
+    mat.dispose();
+  });
+});
