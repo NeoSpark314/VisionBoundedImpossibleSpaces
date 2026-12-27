@@ -19,23 +19,23 @@ Our corridors are intimate (`45–60 cm` tiles, eyes `20–30 cm` from walls) an
 
 ---
 
-## 2. Concept Art Reference Sheets
+## 2. Generated Concept Art Reference Sheets
 
-All concept-art specifications and target image slots live in [`concepts/`](./concepts/) (see [`concepts/PROMPTS.md`](./concepts/PROMPTS.md) for the exact style-locked prompts to generate or regenerate each 16:9 reference PNG):
+All 6 visual anchor sheets live in [`concepts/`](./concepts/) (with full style-locked prompts preserved in [`concepts/PROMPTS.md`](./concepts/PROMPTS.md)):
 
 ### Pack A — Mood, Lighting & Depth-Tier Progression
-- **`A1_corridor_mood_keyframe.png` (A1 — Hero Corridor Mood Keyframe)**: First-person `50 cm` corridor under left-hand lantern light (`r = 1` darkness cutoff), showing 3D beveled masonry, arched alcove, hanging iron chains, damp lower stone, and 3D flagstones.
-- **`A2_chamber_vista_keyframe.png` (A2 — Vaulted Chamber Keyframe)**: Entering an open `3×3` vaulted chamber through a carved stone archway—octagonal corner pillars, ceiling vault ribs, iron brazier embers, iron-bound treasure chest, and corner amphorae.
-- **`A3_depth_tiers_and_materials.png` (A3 — Depth Tiers & Material Swatches)**: Progression across `upper` (dry limestone & oak), `damp` (irregular fieldstone, rising damp, olive moss, wet seepage), and `deep` (fractured dark ashlar, heavy iron, verdigris runes), plus 8 core material swatches.
+- **[A1 — Hero Corridor Mood Keyframe](./concepts/A1_corridor_mood_keyframe.jpg)**: First-person `50 cm` corridor under left-hand lantern light (`r = 1` darkness cutoff), showing 3D beveled masonry, open shuttered alcove (skull, jar, emerald vial), lit candle sconce, hanging chains, brass keystone & threshold chevrons, and wet 3D flagstones.
+- **[A2 — Vaulted Chamber Keyframe](./concepts/A2_chamber_vista_keyframe.jpg)**: Entering a `3×3` vaulted mason's vault through a chevron-keystoned archway—octagonal pillars, ceiling cross-vault ribs, tripod brazier embers, wall lever beside a barred portcullis, cracked-open treasure chest brimming with gold coins, ceiling brass pull-ring, terracotta amphorae, and upper-corner cobwebs.
+- **[A3 — Depth Tiers & Material Swatches](./concepts/A3_depth_tiers_and_materials.jpg)**: Progression across `upper` (dry limestone & oak), `damp` (irregular fieldstone, rising damp, olive moss, wet seepage), and `deep` (fractured dark ashlar, heavy iron, verdigris runes), plus 8 core material swatches.
 
 ### Pack B — Modular Architectural Wall Kits
-- **`B1_wall_kits_sheet.png` (B1 — Modular Wall Kits Sheet)**: Four core wall kit archetypes showing real 3D relief & recesses: Wrought-Iron Sconce, Arched Stone Alcove + Corbeled Shelf, Reinforced Buttress & Riveted Straps, and Recessed Drainage Culvert + Hanging Wall Chains.
+- **[B1 — Modular Wall Kits Sheet](./concepts/B1_wall_kits_sheet.jpg)**: Four core wall kit archetypes showing real 3D relief & recesses: Ignitable Sconce & Wayfinder Plate, Shuttered Arched Alcove, Reinforced Buttress & Secret Push-Brick, and Recessed Drainage Culvert + Hanging Wall Chains.
 
 ### Pack D — Hero & Interactive Mechanisms
-- **`D1_hero_interactive_props.png` (D1 — Hero & Interactive Props Sheet)**: Chunky, grab-able/pushable medieval mechanisms: Hero Brass Lantern, Waist-High Brass Lift Pedestal, Heavy Keyed Oak-and-Iron Door, Forged Wall Lever + Secret Push-Brick + Floor Pressure Plate, and Hinged Iron-Bound Treasure Chest.
+- **[D1 — Hero & Interactive Props Sheet](./concepts/D1_hero_interactive_props.jpg)**: Chunky, grab-able/pushable medieval mechanisms: Hero Brass Lantern, Waist-High Brass Lift Pedestal, Keyed Iron-Bound Door & Portcullis, Forged Wall Lever & Ceiling Ratchet Pull-Chain, Secret Push-Brick & Pressure Plate, and Hinged Iron-Bound Treasure Chest.
 
-### Pack E/F — Dynamic Physics Toys, Environmental Juice & Collectibles
-- **`E1_dynamic_toys_and_collectibles.png` (E1 — Dynamic Toys, Water & Collectibles Sheet)**: Articulated hanging iron chains (swing & clank on contact), dripping water puddle + ripple ring, breakable terracotta clay vases/amphorae (+ ceramic shards), throwable skulls/bones/rubble, splintering barrels/crates, stamped gold coins, silhouette-coded keys, glowing amber relic, candles, and potion vial.
+### Pack E/F — Dynamic Physics Toys, Water & Collectibles
+- **[E1 — Dynamic Toys, Water & Collectibles Sheet](./concepts/E1_dynamic_toys_and_collectibles.jpg)**: Hanging forged iron chains, dripping water puddle + ripple ring, breakable clay amphorae/urns (+ ceramic shards), throwable skull/bone/rubble/crate & faceted glass potion vials, stamped octagonal gold coins, 3 silhouette-coded forged keys, glowing brass astrolabe relic, engraved bronze plate, and brass wayfinder chevron medallion.
 
 ---
 
