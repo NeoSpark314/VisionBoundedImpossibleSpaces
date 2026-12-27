@@ -75,7 +75,7 @@ export interface IPendulumChain {
   readonly links: readonly THREE.Object3D[];
 }
 
-/** 6. Left-hand lantern proximity interaction (igniting wall sconces, burning cobwebs, braziers). */
+/** 6. Left-hand lantern proximity interaction (for example, burning cobwebs). */
 export interface ILanternReactive {
   readonly kind: "lantern_reactive";
   readonly id: string;
@@ -117,7 +117,7 @@ export const DELVER_LORE_PLATES: readonly LorePlateEntry[] = [
   {
     id: "delver_01_sconces",
     title: "SURVEYOR NOTE I",
-    lines: ["Touch your lantern to", "unlit iron sconces.", "These halls fold back."],
+    lines: ["The wicks stay dark.", "Trust your lantern.", "These halls fold back."],
     hintTag: "sconces",
   },
   {

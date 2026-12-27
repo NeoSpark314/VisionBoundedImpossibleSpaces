@@ -1,3 +1,4 @@
+import { turn } from "../core/propProfiles.js";
 import {
   emitMasonryRelief,
   emitWallBaseShell,
@@ -17,7 +18,7 @@ import {
 
 export const sconceWallKit: WallKitSpec = {
   id: "sconce_wall",
-  label: "Wall Sconce Mount",
+  label: "Unlit Candle Sconce",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
   maxChestProtrusionRatio: 0.068,
@@ -26,6 +27,11 @@ export const sconceWallKit: WallKitSpec = {
     const zFace = -s / 2;
     const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
 
+    const sy = 1.56;
+    const mount = { minX: -0.035, maxX: 0.035, minY: sy - 0.086, maxY: sy + 0.125 };
+    const slots = collectWallKeepOuts(ctx);
+    const blocked = slots.some(r => r.minX < mount.maxX && r.maxX > mount.minX &&
+      r.minY < mount.maxY && r.maxY > mount.minY);
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0);
     emitMasonryRelief(batcher, ctx.mats, {
       style: defaultReliefForTier(ctx.depthTier),
@@ -37,66 +43,36 @@ export const sconceWallKit: WallKitSpec = {
       insetR: ctx.insetR,
       worldU0,
       seed: wallLineSeed(ctx),
-      keepOuts: collectWallKeepOuts(ctx),
+      keepOuts: slots,
     });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
-    const sy = 1.56;
-    const plateZ = zFace + 0.011;
-    batcher.addBox(ctx.mats.ironGrate, {
-      cx: 0,
-      cy: sy,
-      cz: plateZ + 0.004,
-      sx: 0.044,
-      sy: 0.145,
-      sz: 0.008,
-      omitBack: true,
-    });
-    for (const ry of [-0.052, 0.052]) {
+    if (blocked) return;
+
+    // Low-profile relief for a narrow passage. Even on 45 cm tiles the
+    // foremost edge is only 30 mm from the wall. Reuse tile materials.
+    batcher.withTransform(0, 0, sy, zFace, () => {
       batcher.addBox(ctx.mats.ironGrate, {
-        cx: 0,
-        cy: sy + ry,
-        cz: plateZ + 0.01,
-        sx: 0.012,
-        sy: 0.012,
-        sz: 0.005,
-        omitBack: true,
+        cx: 0, cy: 0, cz: 0.009, sx: 0.05, sy: 0.16, sz: 0.016, omitBack: true,
       });
-    }
-    batcher.addBox(ctx.mats.ironGrate, {
-      cx: 0,
-      cy: sy + 0.015,
-      cz: plateZ + 0.014,
-      sx: 0.016,
-      sy: 0.018,
-      sz: 0.016,
-    });
-    batcher.addBox(ctx.mats.ironGrate, {
-      cx: 0,
-      cy: sy + 0.055,
-      cz: plateZ + 0.019,
-      sx: 0.02,
-      sy: 0.105,
-      sz: 0.016,
-    });
-    batcher.addBox(ctx.mats.ironGrate, {
-      cx: 0,
-      cy: sy + 0.115,
-      cz: plateZ + 0.019,
-      sx: 0.052,
-      sy: 0.024,
-      sz: 0.022,
-    });
-    for (const px of [-0.021, -0.007, 0.007, 0.021]) {
+      for (const y of [-0.06, 0.06]) {
+        for (const x of [-0.017, 0.017]) {
+          batcher.addBox(ctx.mats.ironGrate, {
+            cx: x, cy: y, cz: 0.017, sx: 0.007, sy: 0.007, sz: 0.005, omitBack: true,
+          });
+        }
+      }
+      const pan = turn([[0, -39, 0.5], [12, -32, 0.75], [30, -10, 1],
+        [30, -4, 1], [24, -4, 0.8], [0, -12, 0.5]], 8, true);
+      batcher.addBufferGeometry(ctx.mats.ironGrate, pan.scale(0.001, 0.001, 0.0003).translate(0, 0, 0.021));
+      const wax = turn([[15, -9, 0.56], [16, 5, 0.94], [14, 83, 1],
+        [11, 87, 1], [6, 82, 0.76], [0, 82, 0.65]], 8);
+      batcher.addBufferGeometry(ctx.mats.trimStone, wax.scale(0.001, 0.001, 0.0004).translate(0, 0, 0.023),
+        { tone: [1.32, 1.04, 0.59] });
       batcher.addBox(ctx.mats.ironGrate, {
-        cx: px,
-        cy: sy + 0.14,
-        cz: plateZ + 0.02,
-        sx: 0.008,
-        sy: 0.028,
-        sz: 0.014,
+        cx: 0, cy: 0.089, cz: 0.023, sx: 0.003, sy: 0.016, sz: 0.003,
       });
-    }
+    });
   },
 };
 

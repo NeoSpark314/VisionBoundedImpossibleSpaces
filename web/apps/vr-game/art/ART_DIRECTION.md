@@ -19,6 +19,8 @@ Our corridors are intimate (`45–60 cm` tiles, eyes `20–30 cm` from walls) an
 
 ---
 
+**Lighting constraint for the current game.** The handheld lantern is the only local light in the dungeon. Ignore lit wall candles in the reference sheets. Sconces have cold wicks, vials reflect the lantern, and brazier coals show a faint color within the lantern’s horizontal fog cutoff. None of these props casts light. Darkness must conceal space reconfiguration.
+
 ## 2. Generated Concept Art Reference Sheets
 
 All 6 visual anchor sheets live in [`concepts/`](./concepts/) (with full style-locked prompts preserved in [`concepts/PROMPTS.md`](./concepts/PROMPTS.md)):

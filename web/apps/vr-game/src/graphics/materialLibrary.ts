@@ -217,6 +217,11 @@ export class MaterialLibrary {
   readonly firedClay: THREE.MeshStandardMaterial;
   readonly glazedClay: THREE.MeshStandardMaterial;
   readonly agedBone: THREE.MeshStandardMaterial;
+  readonly beeswax: THREE.MeshStandardMaterial;
+  readonly vialGlass: THREE.MeshStandardMaterial;
+  readonly vialInlay: THREE.MeshStandardMaterial;
+  /** Vertex-tinted embers fade with the same horizontal fog as the basket. */
+  readonly embers: THREE.MeshBasicMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -300,6 +305,18 @@ export class MaterialLibrary {
     this.firedClay = this.createFoggedShell({ color: 0xffffff, roughness: 0.84, vertexColors: true });
     this.glazedClay = this.createFoggedShell({ color: 0xffffff, roughness: 0.29, vertexColors: true });
     this.agedBone = this.createFoggedShell({ color: 0xffefd1, roughness: 0.71, vertexColors: true });
+
+    this.beeswax = this.createFoggedShell({ color: 0xffffff, roughness: 0.59, vertexColors: true });
+    this.vialGlass = this.createFoggedShell({ color: 0xffffff, roughness: 0.17, vertexColors: true });
+    this.vialGlass.transparent = true;
+    this.vialGlass.opacity = 0.28;
+    this.vialGlass.depthWrite = false;
+    this.vialInlay = this.createFoggedShell({
+      color: 0xffffff, roughness: 0.3, metalness: 0.4, vertexColors: true,
+    });
+    this.embers = applyHorizontalLanternFog(
+      new THREE.MeshBasicMaterial({ vertexColors: true }), this.lanternXZUniform
+    );
 
     this.lanternGlass = new THREE.MeshStandardMaterial({
       color: 0xffe4aa,
@@ -653,6 +670,10 @@ export class MaterialLibrary {
     this.firedClay.dispose();
     this.glazedClay.dispose();
     this.agedBone.dispose();
+    this.beeswax.dispose();
+    this.vialGlass.dispose();
+    this.vialInlay.dispose();
+    this.embers.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();

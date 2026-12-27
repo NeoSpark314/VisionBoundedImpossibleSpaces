@@ -11,7 +11,7 @@ import { DEFAULT_CEILING_HEIGHT, type GridTransform, type PlayAreaFit } from "..
 export interface NodeGameplayState {
   visited: boolean;
   discoveredAtMs: number | null;
-  /** Persistent player-lit wall sconce / brazier breadcrumb for this virtual tile. */
+  /** @deprecated Retained for state compatibility. Wall candles stay unlit. */
   sconceLit: boolean;
   /** Instance IDs of collected coins/keys/relics on this tile. */
   collectedIds: Record<string, boolean>;

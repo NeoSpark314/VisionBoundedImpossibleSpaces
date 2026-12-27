@@ -60,7 +60,7 @@ The art & procedural-geometry team can upgrade **one file at a time** from `artS
 | **POLISHED** | `hanging_chain` | `dynamic/hangingChain.ts` | `anchorTop`, `tipSocket`, `links` | Hammered octagonal-section links with weld seams & bolted ring mount |
 | **POLISHED** | `clay_vase` | `dynamic/clayVase.ts` | `centerOfMass` | 3 lathe variants (amphora, urn, jar) + ear handles, shoulder ribs & fracture shards |
 | **POLISHED** | `crypt_skull` | `dynamic/cryptSkull.ts` | `centerOfMass` | Chunky beveled brow ridge, zygomatic arches, nasal cavity & notched teeth |
-| **PLACEHOLDER** | `potion_vial` | `dynamic/potionVial.ts` | `centerOfMass`, `corkSocket` | Octagonal thick glass flask, inner glowing liquid core, brass collar & wax cork |
+| **POLISHED** | `potion_vial` | `dynamic/potionVial.ts` | `centerOfMass`, `corkSocket` | Octagonal thick glass flask, lantern-lit liquid, brass collar & wax cork |
 | **PLACEHOLDER** | `rubble_stone` | `dynamic/rubbleStone.ts` | `centerOfMass` | Fractured ashlar corner chunks with cleaved planes & mossy underside tint |
 | **PLACEHOLDER** | `small_crate` | `dynamic/smallCrate.ts` | `centerOfMass` | Recessed oak slat panels, diagonal bracing, iron hoops & splinter debris |
 
@@ -69,6 +69,7 @@ Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic
 - Call `buildClayVaseShards(mats, seed)` only when a vase breaks. The five pieces share the intact vessel's local coordinate frame. Each owns its geometry and provides a box hint and center of mass.
 - The chain accepts `{ linkCount }` from 3 to 10. Drive the link pivots relative to the root. The mesh applies alternating quarter turns and `tipSocket` follows the last link. The cylinder hint covers the resting assembly.
 - These generators provide geometry and attachment points. Gameplay still needs to trigger fractures and drive the link pivots.
+- Vial seeds 0, 1 and 2 select emerald, amber and cobalt. The stopper and wax are children of `corkSocket`.
 
 ### Collectibles (`src/generators/props/collectibles/` · Guide: `≤ 2` draws / `≤ 1,200` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |
@@ -82,10 +83,10 @@ Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic
 |---|---|---|---|---|
 | **PLACEHOLDER** | `lore_plate` | `decor/lorePlate.ts` | `plateFace` | Notched antique-bronze cartouche plaque + 4 corner rivets + inscription bed |
 | **PLACEHOLDER** | `wayfinder_trim` | `decor/wayfinderTrim.ts` | `chevronMount` | Recessed mason's compass chevron relief with burnished brass inlay |
-| **PLACEHOLDER** | `wall_sconce` | `decor/wallSconce.ts` | `flameOrigin` | Scrolled wrought-iron bracket, fleur backplate, drip pan & melted beeswax candle |
+| **POLISHED** | `wall_sconce` | `decor/wallSconce.ts` | `flameOrigin` | Scrolled wrought-iron bracket, fleur backplate and unlit beeswax candle |
 | **PLACEHOLDER** | `dripping_water` | `decor/drippingWater.ts` | `dripOrigin`, `puddleCenter` | Irregular glossy wet stone puddle film + animated teardrop & concentric ripples |
 | **PLACEHOLDER** | `cobweb` | `decor/cobweb.ts` | `webRoot` | Sagging translucent dusty corner silk strands catching warm amber rim light |
-| **PLACEHOLDER** | `chamber_brazier` | `decor/chamberBrazier.ts` | `emberBed` | Clawed forged tripod legs, riveted fire-cage ribs & glowing charcoal ember mound |
+| **POLISHED** | `chamber_brazier` | `decor/chamberBrazier.ts` | `emberBed` | Clawed forged tripod legs, riveted fire-cage ribs & fog-bounded ember bed |
 
 ---
 

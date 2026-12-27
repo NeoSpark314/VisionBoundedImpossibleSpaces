@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GeometryBatcher } from "../src/generators/core/geometryBatcher.js";
 import {
   getPropGenerator,
+  getWallKit,
   listCeilingKits,
   listFloorKits,
   listPropGenerators,
@@ -16,7 +17,7 @@ import {
 import { buildClayVaseProp, buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
 import { hangingChainPropSpec } from "../src/generators/props/dynamic/hangingChain.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
-import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 
 function createMockMaterials(): MaterialLibrary {
@@ -34,6 +35,10 @@ function createMockMaterials(): MaterialLibrary {
     firedClay: mat,
     glazedClay: mat,
     agedBone: mat,
+    beeswax: new THREE.MeshStandardMaterial({ vertexColors: true }),
+    vialInlay: new THREE.MeshStandardMaterial({ vertexColors: true }),
+    vialGlass: new THREE.MeshStandardMaterial({ vertexColors: true }),
+    embers: new THREE.MeshBasicMaterial({ vertexColors: true }),
     lanternGlass: mat,
     trimStone: mat,
     getRomanPlaqueMaterial: () => mat,
@@ -227,6 +232,77 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       expect(guide.maxDrawCalls).toBeGreaterThan(0);
       expect(guide.targetTriangles).toBeGreaterThan(0);
     }
+  });
+
+  it("keeps the candle and vials non-emissive and all three props inside lantern fog", () => {
+    const lib = new MaterialLibrary(undefined, 128);
+    try {
+      for (const id of ["wall_sconce", "chamber_brazier", "potion_vial"]) {
+        const prop = getPropGenerator(id).build(lib);
+        try {
+          prop.root.traverse((node) => {
+            expect(node).not.toBeInstanceOf(THREE.Light);
+            if (!(node instanceof THREE.Mesh)) return;
+            const material = node.material;
+            expect(material.fog).toBe(true);
+            expect(material.userData.hasLanternXzFog).toBe(true);
+            if (id !== "chamber_brazier") {
+              expect(material).toBeInstanceOf(THREE.MeshStandardMaterial);
+              expect(material.emissive.getHex()).toBe(0);
+            }
+          });
+        } finally {
+          prop.dispose();
+        }
+      }
+    } finally {
+      lib.dispose();
+    }
+  });
+
+  it("keeps the corridor candle clear of players and yields to gameplay mounts", () => {
+    const kit = getWallKit("sconce_wall");
+    const iron = new THREE.MeshStandardMaterial();
+    for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
+      for (const blocked of [true, false]) {
+        const batch = new GeometryBatcher();
+        const group = new THREE.Group();
+        kit.emit({
+          mats: { ...mats, ironGrate: iron } as MaterialLibrary,
+          tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
+          virtualCoord: [0, 0], nodeId: 1, worldSeed: 42, faceSeed: 1,
+          romanLabel: null, insetL: 0, insetR: 0,
+          slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.12, height: 0.2, centerY: 1.56 } : undefined,
+        }, batch, group);
+        batch.flushToGroup(group);
+        const mount = group.children.find(child => child instanceof THREE.Mesh && child.material === iron);
+        expect(Boolean(mount)).toBe(!blocked);
+        if (mount) {
+          const front = new THREE.Box3().setFromObject(mount).max.z + tileSize / 2;
+          expect(front).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize);
+        }
+        group.traverse(child => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
+      }
+    }
+    iron.dispose();
+  });
+
+  it("keeps the seeded liquid separate from the movable stopper", () => {
+    const tints = new Set<string>();
+    for (const seed of [0, 1, 2]) {
+      const vial = getPropGenerator("potion_vial").build(mats, undefined, seed);
+      try {
+        const stopper = vial.sockets.corkSocket as THREE.Group;
+        expect(stopper.children).toHaveLength(1);
+        const fill = vial.root.children.find(child =>
+          child instanceof THREE.Mesh && child.material === mats.vialInlay) as THREE.Mesh;
+        const tint = fill.geometry.getAttribute("color");
+        tints.add([tint.getX(0), tint.getY(0), tint.getZ(0)].join(","));
+      } finally {
+        vial.dispose();
+      }
+    }
+    expect(tints.size).toBe(3);
   });
 
   it.each([0, 1, 2])("fits the fracture pieces to pottery variant %i", (seed) => {

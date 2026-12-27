@@ -11,7 +11,7 @@ See also: [ART_DIRECTION.md](./ART_DIRECTION.md) (visual style) · [PROCEDURAL_G
 You descend from your real room into a forgotten subterranean mason's crypt and treasury—heavy beveled limestone, forged wrought iron, antique brass mechanisms, crumbling clay vessels, and dry-humored bronze surveyor plates left behind by earlier delvers.
 
 **Two-Hand VR Ergonomics (Designed for `45–60 cm` Room-Scale Corridors):**
-- **Left Hand (Lantern & Flame):** Holds the physical swinging brass lantern—illuminates masonry relief, **ignites unlit wall sconces** as permanent breadcrumbs, **singes away cobwebs**, and reveals hidden glints inside dark wall alcoves.
+- **Left Hand (Lantern & Flame):** Holds the physical swinging brass lantern—illuminates masonry relief, **singes away cobwebs**, and reveals hidden glints inside dark wall alcoves.
 - **Right Hand (Action & Magnetic Pull):** Grabs, throws, smashes vases/vials, flips chest clasps, lifts heavy lids, pulls wall levers and ceiling chains, turns keys, swings open doors/alcove shutters, and **force-pulls coins** (*Dungeons of Eternity* style: *pling-pling-pling!* straight into your hand).
 - **Zero-UI Affordance Rule:** **Burnished brass / warm amber** = interactive, grabbable, or valuable. **Dark hammered iron** = structural or barred. **Matte stone** = architecture (except subtle proud loose bricks dusted with mortar).
 
@@ -29,7 +29,7 @@ All 24 planned objects are driven by **7 small, composable controllers** in `src
 | **4** | **`LeverAndRatchet`** | Constrained rotational arc (wall lever) or vertical pull stroke (ceiling pull-chain) with 5–6 tactile haptic ratchet notches (*clack-clack-CHUNK!*) triggering a linked `targetId` in `DungeonDirector`. | Forged wall levers, ceiling pull-chains |
 | **5** | **`DiegeticPushButton`** *(built)* | Physical proximity push + pointer click with spring return and armed amber rune feedback. Reused for wall/floor triggers (hands, feet, or thrown weight!). | Lift pedestal, secret loose wall bricks, floor pressure plates |
 | **6** | **`PendulumChain`** | Articulated 5–8 link Rapier chain suspended from ceiling/wall rings; naturally swings and clanks when brushed by your lantern, hand, or head, and can be grabbed and whipped. | Ambient hanging chains (and pull-chain upper links) |
-| **7** | **`LanternReactive`** | Detects left-hand lantern flame within `~18 cm` to trigger persistent flame interactions per `virtualNodeId`. | Ignitable wall sconces, burnable cobwebs, chamber braziers |
+| **7** | **`LanternReactive`** | Detects left-hand lantern flame within `~18 cm` to trigger persistent flame interactions per `virtualNodeId`. | Burnable cobwebs |
 
 ---
 
@@ -71,12 +71,12 @@ All gameplay states persist by `virtualNodeId` in `DungeonDirector.getNodeState(
 ### D. Diegetic Guidance, Readable Plates & Sensory Juice (`src/generators/props/decor/` + Wall Slots)
 | Asset | Generator File | Sockets | Interaction & Payoff | Phase |
 |---|---|---|---|---|
-| **Engraved Lore & Hint Plates** | `lorePlate.ts` | `plateFace` | Cast-bronze & stone wall plates (`WallSlot: plaque`) with crisp, short readable text: depth milestones (`I, II, III...`), dry delver humor, and subtle hints (*"Mind the proud third brick"*, *"Light the sconces—these halls turn back on themselves"*). | **M1** |
+| **Engraved Lore & Hint Plates** | `lorePlate.ts` | `plateFace` | Cast-bronze & stone wall plates (`WallSlot: plaque`) with crisp, short readable text: depth milestones (`I, II, III...`), dry delver humor, and subtle hints (*"Mind the proud third brick"*, *"The wicks stay dark. Trust your lantern."*). | **M1** |
 | **Wayfinder Carvings & Inlays** | `wayfinderTrim.ts` | `chevronMount` | Subtle carved directional stone chevrons under forward doorway keystones, faint scratched explorer chalk marks, and warm-brass vs. rough-iron floor threshold strips distinguishing **Main Descent** vs. **Side Alcove**. | **M1** |
-| **Ignitable Wall Sconces** | `wallSconce.ts` | `flameOrigin` | Unlit forged iron candle/torch sconces on walls. Hold your lantern close → warm *WHOOSH!* lights the sconce permanently for that `virtualNodeId` (organic player-built breadcrumb trail!). | **M1** |
+| **Unlit Wall Sconces** | `wallSconce.ts` | `flameOrigin` | Cold beeswax candle with a charred wick. The socket marks the wick tip. No flame, emissive material or local light. | **M1** |
 | **Dripping Water & Puddle** | `drippingWater.ts` | `dripOrigin`, `puddleCenter` | Glossy dark puddle catching amber glint + rhythmic falling droplet + expanding ripple ring + spatialized *plink!* in `damp`/`deep` tiers. | **M3** |
 | **Burnable Cobwebs** | `cobweb.ts` | `webRoot` | Upper-corner & alcove-mouth cobwebs you can swipe apart with your hand or singe away with your lantern flame (sometimes hiding a key peg or loose brick!). | **M3** |
-| **Chamber Brazier** | `chamberBrazier.ts` | `emberBed` | Heavy wrought-iron tripod brazier anchoring `3×3` chambers; glows brighter when lit with your lantern as a memorable spatial landmark. | **M3** |
+| **Chamber Brazier** | `chamberBrazier.ts` | `emberBed` | Heavy wrought-iron tripod brazier anchoring `3×3` chambers. Dying embers obey the lantern fog and cast no light. | **M3** |
 
 ---
 
@@ -87,8 +87,8 @@ Because impossible $r = 1$ spaces intentionally fold back over your physical roo
 1. **Main Path vs. Side Spur Language:**
    - **Main Backbone doorways** carry a subtle **carved keystone chevron** + warm **brass threshold inlay** pointing deeper.
    - **Dead-end Spurs** are framed as cozy **deep stone alcoves / treasure pockets** (rough iron trim, shuttered cubbies, clay vases, chests, or levers) so players eagerly explore every side turn without ever wondering which way progresses.
-2. **Player-Created Breadcrumbs (`virtualNodeId`-Persistent):**
-   - Igniting unlit wall sconces with your lantern leaves warm, permanent markers in visited junctions—if you turn a corner and see a glowing sconce, you immediately feel the spatial magic of recognizing a real place you've been.
+2. **Landmarks within lantern range**
+   - Wall candles remain unlit. Players can recognize the ironwork and wax when their lantern reveals them. Persistent lights could expose the reconfiguration of unseen tiles.
 3. **Readable World Storytelling (Short, Punchy, Witty):**
    - **Milestone Plaques** every ~10 tiles (`I`, `II`, `III`…) give a satisfying sense of descent depth.
    - **Bronze Delver Plates** (3–4 short lines max, high-contrast engraved parchment/brass typography readable at arm's length) teach mechanics diegetically (force-pull, breaking jars, spotting loose bricks, pulling chains) while adding personality and dry dungeon humor.
@@ -103,8 +103,8 @@ Build and verify one vertical slice at a time (each slice uses `preview.html?mod
 
 ### Milestone 1 — *"Tactile Exploration & Force-Pull"* (Highest Fun-Per-Hour First)
 - **Primitives:** `MagneticCollectible` (force-pull *pling-pling!*), `DirectGrabbable` + `Breakable`, `PendulumChain`, `LanternReactive`.
-- **Generators & World Wiring:** `goldCoin`, `clayVase` (+ shards & coin drops), `cryptSkull`, `hangingChain`, `ignitableWallSconce`, `lorePlate`, `wayfinderTrim`.
-- **Player Experience:** Walk the crypt with your lantern, swipe clanking chains, light sconces as breadcrumbs, read funny/helpful bronze plates, smash clay vases in wall alcoves, and force-pull coins with crisp *pling-pling-pling!* audio and haptics.
+- **Generators & World Wiring:** `goldCoin`, `clayVase` (+ shards & coin drops), `cryptSkull`, `hangingChain`, `wallSconce`, `lorePlate`, `wayfinderTrim`.
+- **Player Experience:** Walk the crypt with your lantern, swipe clanking chains, spot unlit sconces by lantern light, read funny/helpful bronze plates, smash clay vases in wall alcoves, and force-pull coins with crisp *pling-pling-pling!* audio and haptics.
 
 ### Milestone 2 — *"Locks, Levers, Chains & Chests"* (Core Dungeon Mechanics)
 - **Primitives:** `HingedPivot`, `LeverAndRatchet` (+ existing `DiegeticPushButton`).
@@ -113,4 +113,4 @@ Build and verify one vertical slice at a time (each slice uses `preview.html?mod
 
 ### Milestone 3 — *"Deep Vault Juice & Polish"* (Atmosphere & Sandbox Toybox)
 - **Generators & World Wiring:** `floorPressurePlate`, `potionVial`, `rubbleStone`, `smallCrate`, `cryptRelic`, `drippingWater`, `burnableCobweb`, `chamberBrazier`.
-- **Player Experience:** Toss skulls/stones onto pressure plates, shatter glowing potion vials, burn away cobwebs hiding secret bricks, hear water dripping into glossy puddles, and hunt ornate brass relics in deep chambers.
+- **Player Experience:** Toss skulls/stones onto pressure plates, shatter colored potion vials, burn away cobwebs hiding secret bricks, hear water dripping into glossy puddles, and hunt ornate brass relics in deep chambers.
