@@ -1,4 +1,4 @@
-import type { DepthTier } from "../world/nodeMetadata.js";
+import type { DepthTier } from "../generators/core/types.js";
 
 export type DepthTierOverride = "auto" | DepthTier;
 

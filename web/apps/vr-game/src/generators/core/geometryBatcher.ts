@@ -758,6 +758,97 @@ export class GeometryBatcher {
   }
 
   /**
+   * Merge any standard Three.js `BufferGeometry` (CylinderGeometry, LatheGeometry, TorusGeometry,
+   * ExtrudeGeometry, OctahedronGeometry, etc.) directly into the shared per-material bucket
+   * under an optional local matrix transform + vertex tint/AO, then dispose `geo` by default.
+   *
+   * Enables rich sculpted procedural props & architectural details while keeping Quest draw calls tiny.
+   */
+  addBufferGeometry(
+    mat: THREE.Material,
+    geo: THREE.BufferGeometry,
+    opts: {
+      readonly matrix?: THREE.Matrix4;
+      readonly tone?: RgbColor;
+      readonly ao?: number;
+      readonly disposeInput?: boolean;
+    } = {}
+  ): void {
+    const posAttr = geo.getAttribute("position") as THREE.BufferAttribute | undefined;
+    if (!posAttr || posAttr.count === 0) {
+      if (opts.disposeInput !== false) geo.dispose();
+      return;
+    }
+
+    if (!geo.getAttribute("normal")) {
+      geo.computeVertexNormals();
+    }
+    const normAttr = geo.getAttribute("normal") as THREE.BufferAttribute;
+    const uvAttr = geo.getAttribute("uv") as THREE.BufferAttribute | undefined;
+    const colorAttr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
+    const idxAttr = geo.getIndex();
+
+    const b = this.getBucket(mat);
+    const base = b.positions.length / 3;
+    const tone = opts.tone ?? WHITE;
+    const ao = opts.ao ?? 1.0;
+
+    const m = opts.matrix;
+    const normalMat = m ? new THREE.Matrix3().getNormalMatrix(m) : null;
+    const vPos = new THREE.Vector3();
+    const vNorm = new THREE.Vector3();
+    const t = this.transform;
+
+    for (let i = 0; i < posAttr.count; i++) {
+      vPos.fromBufferAttribute(posAttr, i);
+      vNorm.fromBufferAttribute(normAttr, i);
+      if (m && normalMat) {
+        vPos.applyMatrix4(m);
+        vNorm.applyMatrix3(normalMat).normalize();
+      }
+      // Apply current GeometryBatcher hierarchical transform
+      const wx = t.tx + vPos.x * t.cosY + vPos.z * t.sinY;
+      const wy = t.ty + vPos.y;
+      const wz = t.tz - vPos.x * t.sinY + vPos.z * t.cosY;
+      const nx = vNorm.x * t.cosY + vNorm.z * t.sinY;
+      const ny = vNorm.y;
+      const nz = -vNorm.x * t.sinY + vNorm.z * t.cosY;
+
+      b.positions.push(wx, wy, wz);
+      b.normals.push(nx, ny, nz);
+      if (uvAttr) {
+        b.uvs.push(uvAttr.getX(i), uvAttr.getY(i));
+      } else {
+        b.uvs.push(0, 0);
+      }
+
+      if (colorAttr) {
+        b.colors.push(
+          colorAttr.getX(i) * tone[0] * ao,
+          colorAttr.getY(i) * tone[1] * ao,
+          colorAttr.getZ(i) * tone[2] * ao
+        );
+      } else {
+        b.colors.push(tone[0] * ao, tone[1] * ao, tone[2] * ao);
+      }
+    }
+
+    if (idxAttr) {
+      for (let i = 0; i < idxAttr.count; i++) {
+        b.indices.push(base + idxAttr.getX(i));
+      }
+    } else {
+      for (let i = 0; i < posAttr.count; i++) {
+        b.indices.push(base + i);
+      }
+    }
+
+    if (opts.disposeInput !== false) {
+      geo.dispose();
+    }
+  }
+
+  /**
    * Build one merged THREE.Mesh per material bucket and attach them to `parent`.
    */
   flushToGroup(parent: THREE.Group): BatchBuildStats {

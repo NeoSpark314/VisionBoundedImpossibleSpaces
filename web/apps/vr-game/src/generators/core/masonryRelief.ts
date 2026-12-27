@@ -1,8 +1,7 @@
 import type * as THREE from "three";
-import type { DepthTier } from "../../world/nodeMetadata.js";
-import type { MaterialLibrary } from "../materialLibrary.js";
+import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher, RgbColor } from "./geometryBatcher.js";
-import type { MasonryReliefStyle, WallKeepOutRect } from "./types.js";
+import type { DepthTier, MasonryReliefStyle, WallKeepOutRect } from "./types.js";
 
 function hashStone(a: number, b: number, seed: number): number {
   let h =

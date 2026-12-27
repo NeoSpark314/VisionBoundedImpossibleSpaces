@@ -1,146 +1,36 @@
 import * as THREE from "three";
-import type { Tile } from "@vision-spaces/engine";
-import type { Cardinal, DepthTier, WallKitId } from "../world/nodeMetadata.js";
-import { GeometryBatcher } from "./architecture/geometryBatcher.js";
+import { GeometryBatcher } from "../generators/core/geometryBatcher.js";
 import {
   emitMasonryRelief,
   emitWallBaseShell,
   stoneMaterialForTier,
-} from "./architecture/masonryRelief.js";
+} from "../generators/core/masonryRelief.js";
+import type { WallBuildContext, WallKitSpec } from "../generators/core/registry.js";
 import {
+  CORNICE_HEIGHT,
+  CORNER_POST_SIZE,
+  MAX_CORNER_SAFE_RECESS_SUM,
+  PLINTH_HEIGHT,
+  WALL_THICKNESS,
   slotKeepOutRect,
-  wallWorldUOrigin,
+  type BuiltinWallKitId,
+  type DepthTier,
   type MasonryReliefStyle,
   type WallKeepOutRect,
+  type WallKitId,
   type WallSlot,
-} from "./architecture/types.js";
-import type { AssetRegistry } from "./assetRegistry.js";
-import type { MaterialLibrary } from "./materialLibrary.js";
+} from "../generators/core/types.js";
+import { deterministicRand, wallWorldUOrigin } from "../generators/core/uvTools.js";
 
-/**
- * Architectural Socket Contract Constants:
- * - WALL_THICKNESS: static Rapier physics collider thickness behind z = -tileSize/2
- *   (visual walls are pure zero-overlap FrontSide shells + inward 3D relief at z >= -tileSize/2)
- * - CORNER_POST_SIZE: vertical corner quoin / pilaster placed ONLY at concave 90-degree corners
- * - PLINTH_HEIGHT / CORNICE_HEIGHT: trim bands cleanly trimmed by insetL/insetR to butt flush against pilasters
- * - MAX_CORNER_SAFE_RECESS_SUM: proven r = 1 bound `halfWidthRatio + recessDepthRatio <= 0.46`
- *   so two perpendicular recesses around a 90-degree corner can NEVER intersect.
- */
-export const WALL_THICKNESS = 0.08;
-export const CORNER_POST_SIZE = 0.056;
-export const PLINTH_HEIGHT = 0.08;
-export const CORNICE_HEIGHT = 0.095;
-export const MAX_CORNER_SAFE_RECESS_SUM = 0.46;
-
-export interface WallBuildContext {
-  readonly tileSize: number;
-  readonly wallHeight: number;
-  readonly depthTier: DepthTier;
-  readonly cardinal: Cardinal;
-  readonly virtualCoord: Tile;
-  readonly nodeId: number;
-  readonly worldSeed: number;
-  readonly faceSeed: number;
-  readonly romanLabel: string | null;
-  /** Width of any concave corner pilaster on the left (-X) edge of this face (0 if open/straight). */
-  readonly insetL: number;
-  /** Width of any concave corner pilaster on the right (+X) edge of this face (0 if open/straight). */
-  readonly insetR: number;
-  /** Optional explicit gameplay/architectural wall slot (auto-derived for niche/plaque kits if omitted). */
-  readonly slot?: WallSlot;
-  readonly mats: MaterialLibrary;
-  readonly assets: AssetRegistry;
-}
-
-export interface WallKitSpec {
-  readonly id: WallKitId;
-  /** Half-width of any outward recess as a fraction of tileSize (0 if solid). */
-  readonly recessHalfWidthRatio: number;
-  /** Outward recess depth as a fraction of tileSize (0 if solid). */
-  readonly recessDepthRatio: number;
-  /** Maximum inward protrusion at chest height (0.8..1.8 m) as a fraction of tileSize. */
-  readonly maxChestProtrusionRatio: number;
-  /** Emit this wall face's composable layers into a shared GeometryBatcher. */
-  readonly emit: (ctx: WallBuildContext, batcher: GeometryBatcher, propHost: THREE.Group) => void;
-}
-
-function deterministicRand(seed: number, idx: number): number {
-  let h = Math.imul(seed ^ 0x85ebca6b, 3266489917) ^ Math.imul(idx + 1, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Apply true world-metric UVs to a Three.js PlaneGeometry (1.0 m x 1.0 m per repeat). */
-export function applyPlaneWorldUvs(
-  geo: THREE.PlaneGeometry,
-  widthMeters: number,
-  heightMeters: number,
-  metersPerRepeat = 1.0,
-  phaseX = 0,
-  phaseY = 0,
-  rotate90 = false
-): THREE.PlaneGeometry {
-  const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
-  const repU = (rotate90 ? heightMeters : widthMeters) / metersPerRepeat;
-  const repV = (rotate90 ? widthMeters : heightMeters) / metersPerRepeat;
-  const offU = phaseX / metersPerRepeat;
-  const offV = phaseY / metersPerRepeat;
-  for (let i = 0; i < uv.count; i++) {
-    const u0 = uv.getX(i);
-    const v0 = uv.getY(i);
-    if (rotate90) {
-      uv.setXY(i, v0 * repU + offU, u0 * repV + offV);
-    } else {
-      uv.setXY(i, u0 * repU + offU, v0 * repV + offV);
-    }
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
-
-/** Apply true per-face world-metric UVs to any Three.js BoxGeometry (1:1 aspect ratio). */
-export function applyBoxWorldUvs(
-  geo: THREE.BoxGeometry,
-  sx: number,
-  sy: number,
-  sz: number,
-  metersPerRepeat = 1.0,
-  phaseX = 0,
-  phaseY = 0,
-  alignVToLongest = false
-): THREE.BoxGeometry {
-  const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
-  const faceDims: readonly (readonly [number, number])[] = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ];
-  const offU = phaseX / metersPerRepeat;
-  const offV = phaseY / metersPerRepeat;
-
-  for (let face = 0; face < 6; face++) {
-    const [fw, fh] = faceDims[face]!;
-    const rot = alignVToLongest && fw > fh;
-    const repU = (rot ? fh : fw) / metersPerRepeat;
-    const repV = (rot ? fw : fh) / metersPerRepeat;
-    const base = face * 4;
-    for (let k = 0; k < 4; k++) {
-      const idx = base + k;
-      const u0 = uv.getX(idx);
-      const v0 = uv.getY(idx);
-      if (rot) {
-        uv.setXY(idx, v0 * repU + offU, u0 * repV + offV);
-      } else {
-        uv.setXY(idx, u0 * repU + offU, v0 * repV + offV);
-      }
-    }
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
+export {
+  CORNICE_HEIGHT,
+  CORNER_POST_SIZE,
+  MAX_CORNER_SAFE_RECESS_SUM,
+  PLINTH_HEIGHT,
+  WALL_THICKNESS,
+  type WallBuildContext,
+  type WallKitSpec,
+};
 
 function clearSpan(ctx: WallBuildContext): { width: number; centerX: number } {
   const width = Math.max(0.08, ctx.tileSize - ctx.insetL - ctx.insetR);
@@ -1122,13 +1012,6 @@ const concaveNicheKit: WallKitSpec = {
         aoBack: 0.52,
       });
     }
-
-    const prop = ctx.assets.instantiateOverride("wall_niche_prop");
-    if (prop) {
-      ctx.mats.applyDungeonFog(prop);
-      prop.position.set(0, shelfY + 0.015, shelfZ);
-      propHost.add(prop);
-    }
   },
 };
 
@@ -1182,8 +1065,8 @@ const romanPlaqueKit: WallKitSpec = {
   },
 };
 
-/** Central registry of all procedural WallKitSpecs (add new wall styles here!). */
-export const WALL_KIT_REGISTRY: Readonly<Record<WallKitId, WallKitSpec>> = {
+/** Central registry of built-in procedural WallKitSpecs. */
+export const WALL_KIT_REGISTRY: Readonly<Record<BuiltinWallKitId, WallKitSpec>> = {
   brick_plain: brickPlainKit,
   sconce_wall: sconceWallKit,
   brick_cracked: brickCrackedKit,
@@ -1195,30 +1078,13 @@ export const WALL_KIT_REGISTRY: Readonly<Record<WallKitId, WallKitSpec>> = {
   roman_plaque: romanPlaqueKit,
 };
 
-/**
- * Emit a wall face into a tile's shared `GeometryBatcher` (or attach an `AssetRegistry` `.glb`
- * override directly to `overrideHost` when registered).
- */
+/** Emit a procedural wall face into a tile's shared `GeometryBatcher`. */
 export function emitWallKit(
   kitId: WallKitId,
   ctx: WallBuildContext,
   batcher: GeometryBatcher,
-  overrideHost: THREE.Group
+  propHost: THREE.Group
 ): void {
-  const override = ctx.assets.instantiateOverride(`wall_kit:${kitId}`);
-  if (override) {
-    ctx.mats.applyDungeonFog(override);
-    overrideHost.add(override);
-    return;
-  }
-  WALL_KIT_REGISTRY[kitId].emit(ctx, batcher, overrideHost);
-}
-
-/** Standalone helper returning a self-contained THREE.Group for a single wall face. */
-export function buildWallKit(kitId: WallKitId, ctx: WallBuildContext): THREE.Object3D {
-  const g = new THREE.Group();
-  const batcher = new GeometryBatcher();
-  emitWallKit(kitId, ctx, batcher, g);
-  batcher.flushToGroup(g);
-  return g;
+  const spec = WALL_KIT_REGISTRY[kitId as BuiltinWallKitId] ?? brickPlainKit;
+  spec.emit(ctx, batcher, propHost);
 }

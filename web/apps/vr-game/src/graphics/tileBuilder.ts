@@ -1,23 +1,19 @@
 import * as THREE from "three";
 import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
-import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
-import type { BoxColliderSpec } from "../physics/physicsWorld.js";
+import { gridToWorld, type GridTransform } from "../core/types.js";
+import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
+import { emitCornerQuoinColumn, emitFlagstoneFloor } from "../generators/core/masonryRelief.js";
+import { CORNER_POST_SIZE, type Cardinal, type CornerStyle } from "../generators/core/types.js";
 import {
   computeNodeDecoration,
-  type Cardinal,
-  type CornerStyle,
   type DecorationOverrides,
   type NodeDecoration,
-} from "../world/nodeMetadata.js";
-import { GeometryBatcher, type BatchBuildStats } from "./architecture/geometryBatcher.js";
-import { emitCornerQuoinColumn, emitFlagstoneFloor } from "./architecture/masonryRelief.js";
-import type { AssetRegistry } from "./assetRegistry.js";
+} from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import { CORNER_POST_SIZE, emitWallKit, WALL_THICKNESS } from "./wallKits.js";
+import { emitWallKit } from "./wallKits.js";
 
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
-  readonly colliders: readonly BoxColliderSpec[];
   readonly stats: BatchBuildStats;
 }
 
@@ -55,12 +51,10 @@ export function buildTileAssembly(
   worldSeed: number,
   tf: GridTransform,
   mats: MaterialLibrary,
-  assets: AssetRegistry,
   overrides?: DecorationOverrides
 ): BuiltTileAssembly {
   const { cell, virtualCoord, backboneIndex, doorwayArches, cutaway, forcedDecoration } = input;
   const group = new THREE.Group();
-  const colliders: BoxColliderSpec[] = [];
 
   const s = tf.tileSize;
   const halfS = s * 0.5;
@@ -70,7 +64,7 @@ export function buildTileAssembly(
   group.rotation.y = yaw;
 
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
-    return { group, colliders, stats: { drawCalls: 0, triangles: 0 } };
+    return { group, stats: { drawCalls: 0, triangles: 0 } };
   }
 
   const deco =
@@ -104,13 +98,6 @@ export function buildTileAssembly(
           : "flagstone";
     emitFlagstoneFloor(batcher, mats, s, virtualCoord, deco.depthTier, floorVariant, worldSeed);
   }
-
-  // Flat walkable Rapier floor collider at y = 0
-  colliders.push({
-    center: new THREE.Vector3(center.x, -0.04, center.z),
-    halfExtents: new THREE.Vector3(halfS, 0.04, halfS),
-    rotationYaw: yaw,
-  });
 
   // --- 2. Ceiling Kit ---
   if (!cutaway?.hideCeiling) {
@@ -187,7 +174,6 @@ export function buildTileAssembly(
             insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
             insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
             mats,
-            assets,
           },
           batcher,
           overrideHolder
@@ -198,36 +184,16 @@ export function buildTileAssembly(
         group.add(overrideHolder);
       }
     }
-
-    // Exact static Rapier wall collider recessed strictly outside walkable tile boundary
-    const halfX = f.nx === 0 ? halfS : WALL_THICKNESS * 0.5;
-    const halfZ = f.nz === 0 ? halfS : WALL_THICKNESS * 0.5;
-    const wallOffset = rotateLocalXZ(
-      f.nx * (halfS + WALL_THICKNESS * 0.5),
-      f.nz * (halfS + WALL_THICKNESS * 0.5),
-      yaw
-    );
-    colliders.push({
-      center: new THREE.Vector3(
-        center.x + wallOffset.x,
-        h * 0.5,
-        center.z + wallOffset.z
-      ),
-      halfExtents: new THREE.Vector3(halfX, h * 0.5, halfZ),
-      rotationYaw: yaw,
-    });
   }
 
   // --- 4. Concave 90-Degree Corner Pilasters / Sculpted Quoins ---
   emitCornerPilasters(
     batcher,
-    group,
     s,
     h,
     visibleWalls,
     deco.cornerStyle,
     mats,
-    assets,
     deco.roomCornerPillar,
     worldSeed * 19 + cell.virtualNodeId
   );
@@ -243,18 +209,16 @@ export function buildTileAssembly(
   }
 
   const stats = batcher.flushToGroup(group);
-  return { group, colliders, stats };
+  return { group, stats };
 }
 
 function emitCornerPilasters(
   batcher: GeometryBatcher,
-  overrideHost: THREE.Group,
   s: number,
   h: number,
   walls: VisibleTileCell["walls"],
   style: CornerStyle,
   mats: MaterialLibrary,
-  assets: AssetRegistry,
   emphasizeRoomPillar: boolean,
   seed: number
 ): void {
@@ -272,16 +236,6 @@ function emitCornerPilasters(
     const size = isGrand ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
     const cx = c.sx * (s * 0.5 - size * 0.5);
     const cz = c.sz * (s * 0.5 - size * 0.5);
-
-    if (isGrand) {
-      const override = assets.instantiateOverride("room_pillar");
-      if (override) {
-        mats.applyDungeonFog(override);
-        override.position.set(cx, 0, cz);
-        overrideHost.add(override);
-        continue;
-      }
-    }
 
     if (style === "stone_quoin") {
       emitCornerQuoinColumn(batcher, mats.trimStone, cx, cz, size, h, seed + c.idx * 13);

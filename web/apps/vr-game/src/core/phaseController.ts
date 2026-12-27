@@ -3,9 +3,9 @@ import type { SoundEngine } from "../audio/soundEngine.js";
 import type { DebugConfig } from "./debugConfig.js";
 import type { PlaySpaceManager } from "./playSpaceStorage.js";
 import type { FrameInput, GamePhase } from "./types.js";
-import type { AssetRegistry } from "../graphics/assetRegistry.js";
 import type { LightingRig } from "../graphics/lighting.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { IXrRuntime } from "../input/xrRuntime.js";
 import type { LanternRig } from "../physics/lanternRig.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -16,7 +16,6 @@ import type { CornerControlsHandle, DesktopHud } from "../ui/bootOverlay.js";
 import type { DebugMinimap } from "../ui/debugMinimap.js";
 import type { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
-import type { DecorationOverrides } from "../world/nodeMetadata.js";
 import type { ProgressionGuard } from "../world/progressionGuard.js";
 import type { TileReconciler } from "../world/tileReconciler.js";
 
@@ -31,7 +30,6 @@ export interface GameServices {
   readonly physics: PhysicsWorld;
   readonly sound: SoundEngine;
   readonly mats: MaterialLibrary;
-  readonly assets: AssetRegistry;
   readonly lighting: LightingRig;
   readonly lantern: LanternRig;
   readonly reconciler: TileReconciler;

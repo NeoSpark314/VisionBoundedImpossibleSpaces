@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { toRomanNumeral } from "../world/nodeMetadata.js";
+import { toRomanNumeral } from "../generators/core/uvTools.js";
 import {
   GpuTextureBaker,
   type BakedPbrTextures,

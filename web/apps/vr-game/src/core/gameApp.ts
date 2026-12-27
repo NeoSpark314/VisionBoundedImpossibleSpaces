@@ -4,7 +4,7 @@ import { loadDebugConfig, saveDebugConfig, type DebugConfig } from "./debugConfi
 import type { GameServices } from "./phaseController.js";
 import { PlaySpaceManager } from "./playSpaceStorage.js";
 import { DEFAULT_TILE_SIZE, gridToWorld, type GamePhase } from "./types.js";
-import { AssetRegistry } from "../graphics/assetRegistry.js";
+import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { DesktopInput } from "../input/desktopInput.js";
@@ -22,7 +22,6 @@ import { DesktopHud, mountCornerControls, type CornerControlsHandle } from "../u
 import { DebugMinimap } from "../ui/debugMinimap.js";
 import { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
-import type { DecorationOverrides } from "../world/nodeMetadata.js";
 import { ProgressionGuard } from "../world/progressionGuard.js";
 import { TileReconciler } from "../world/tileReconciler.js";
 
@@ -93,7 +92,6 @@ export class GameApp {
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
     const mats = new MaterialLibrary(renderer, 1024);
-    const assets = new AssetRegistry();
     const lighting = new LightingRig(scene, renderer);
 
     const desktopInput = new DesktopInput(camera, renderer.domElement);
@@ -107,7 +105,7 @@ export class GameApp {
     scene.add(lantern.group);
     scene.add(lantern.handLagGroup);
 
-    const reconciler = new TileReconciler(physics, mats, assets);
+    const reconciler = new TileReconciler(physics, mats);
     scene.add(reconciler.root);
 
     const guard = new ProgressionGuard();
@@ -143,7 +141,6 @@ export class GameApp {
       physics,
       sound,
       mats,
-      assets,
       lighting,
       lantern,
       reconciler,

@@ -10,7 +10,6 @@ export class SoundEngine {
   private ambientGain: GainNode | null = null;
   private lastClankTime = 0;
   private lastHoverTime = 0;
-  private lastChargeBucket = -1;
 
   /** Must be called from a user gesture (click / VR trigger) to unlock Web Audio. */
   unlock(): void {
@@ -161,31 +160,6 @@ export class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.15);
     });
-  }
-
-  /** Gentle rising resonant tick as the Brass Lift Seal charges up (0..1). */
-  updateChargeCue(progress: number): void {
-    if (progress <= 0.02) {
-      this.lastChargeBucket = -1;
-      return;
-    }
-    const bucket = Math.min(4, Math.floor(progress * 5));
-    if (bucket <= this.lastChargeBucket) return;
-    this.lastChargeBucket = bucket;
-    if (!this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const env = this.ctx.createGain();
-    osc.type = "sine";
-    const freq = 280 + bucket * 55;
-    osc.frequency.setValueAtTime(freq, now);
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(0.06, now + 0.015);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-    osc.connect(env);
-    env.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.2);
   }
 
   /** Satisfying heavy mechanical brass button press detent (used on Lift Pedestal & future switches). */

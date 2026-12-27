@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import type { VisibleTileCell } from "@vision-spaces/engine";
 import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
-import { AssetRegistry } from "../graphics/assetRegistry.js";
+import type { Cardinal, CornerStyle, DepthTier } from "../generators/core/types.js";
+import type { NodeDecoration } from "../graphics/biomeGrammar.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
-import type { Cardinal, CornerStyle, DepthTier, NodeDecoration } from "../world/nodeMetadata.js";
 
 type LightMode = "lantern" | "fog" | "studio" | "normal";
 type PanelFilter = "all" | "0" | "1" | "2" | "3";
@@ -193,8 +193,7 @@ function buildDioramaTiles(
   panelIdx: number,
   depthTier: DepthTier,
   tileSize: number,
-  mats: MaterialLibrary,
-  assets: AssetRegistry
+  mats: MaterialLibrary
 ): { group: THREE.Group; drawCalls: number; triangles: number } {
   const group = new THREE.Group();
   const seed = 42;
@@ -202,7 +201,7 @@ function buildDioramaTiles(
   let triangles = 0;
 
   const addTile = (input: TileBuildInput, tf: GridTransform): void => {
-    const built = buildTileAssembly(input, seed, tf, mats, assets);
+    const built = buildTileAssembly(input, seed, tf, mats);
     group.add(built.group);
     drawCalls += built.stats.drawCalls;
     triangles += built.stats.triangles;
@@ -493,7 +492,6 @@ function bootstrapStudio(): void {
   const mats = new MaterialLibrary(renderer, 1024);
   mats.ensureFloorReady();
   const warmupInfo = mats.getWarmupStatus();
-  const assets = new AssetRegistry();
 
   // Normal-map inspection material cache (neutral matte gray + original normalMap)
   const normalMatCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
@@ -672,7 +670,7 @@ function bootstrapStudio(): void {
   function rebuildAllPanels(): void {
     for (const p of panels) {
       disposeGroup(p.worldRoot);
-      const built = buildDioramaTiles(p.id, depthTier, tileSize, mats, assets);
+      const built = buildDioramaTiles(p.id, depthTier, tileSize, mats);
       p.worldRoot.add(built.group);
       p.drawCalls = built.drawCalls;
       p.triangles = built.triangles;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
+import { applyBoxWorldUvs } from "../generators/core/uvTools.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { applyBoxWorldUvs } from "../graphics/wallKits.js";
 import { THEME } from "../ui/theme.js";
 
 export interface ElevatorUpdateResult {

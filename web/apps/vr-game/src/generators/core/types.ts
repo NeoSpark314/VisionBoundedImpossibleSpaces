@@ -1,0 +1,187 @@
+import type * as THREE from "three";
+import type { Tile } from "@vision-spaces/engine";
+import type { BatchBuildStats } from "./geometryBatcher.js";
+
+export type Cardinal = "N" | "E" | "S" | "W";
+
+/**
+ * Unified weathered-stone crypt progression tiers (same cohesive quarry limestone visual language,
+ * gradually shifting lower-wall dampness, moss height, cracking, and architectural wear with depth).
+ */
+export type DepthTier = "upper" | "damp" | "deep";
+export type CornerStyle = "stone_quoin" | "timber_post";
+
+/** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */
+export type BuiltinWallKitId =
+  | "brick_plain"
+  | "sconce_wall"
+  | "brick_cracked"
+  | "irregular_stones"
+  | "buttress_wall"
+  | "drainage_vent"
+  | "timber_braced"
+  | "concave_niche"
+  | "roman_plaque";
+
+export type WallKitId = BuiltinWallKitId | (string & {});
+
+export type BuiltinFloorKitId = "flagstone" | "cobble" | "iron_grate";
+export type FloorKitId = BuiltinFloorKitId | (string & {});
+
+export type BuiltinCeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";
+export type CeilingKitId = BuiltinCeilingKitId | (string & {});
+
+/**
+ * Architectural Socket Contract Constants:
+ * - WALL_THICKNESS: static Rapier physics collider thickness behind z = -tileSize/2
+ *   (visual walls are pure zero-overlap FrontSide shells + inward 3D relief at z >= -tileSize/2)
+ * - CORNER_POST_SIZE: vertical corner quoin / pilaster placed ONLY at concave 90-degree corners
+ * - PLINTH_HEIGHT / CORNICE_HEIGHT: trim bands cleanly trimmed by insetL/insetR to butt flush against pilasters
+ * - MAX_CORNER_SAFE_RECESS_SUM: proven r = 1 bound `halfWidthRatio + recessDepthRatio <= 0.46`
+ *   so two perpendicular recesses around a 90-degree corner can NEVER intersect.
+ */
+export const WALL_THICKNESS = 0.08;
+export const CORNER_POST_SIZE = 0.056;
+export const PLINTH_HEIGHT = 0.08;
+export const CORNICE_HEIGHT = 0.095;
+export const MAX_CORNER_SAFE_RECESS_SUM = 0.46;
+
+/**
+ * Axis-aligned keep-out / cutout rectangle in local wall-face coordinates:
+ * - `x` runs horizontally along the wall in `[-tileSize/2, +tileSize/2]`
+ * - `y` runs vertically from floor (`0`) to ceiling (`wallHeight`)
+ */
+export interface WallKeepOutRect {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+/**
+ * Gameplay-decoupled wall slot descriptor.
+ * Gameplay systems (`src/world/`) only declare slots and keep-out rectangles;
+ * procedural wall generators (`src/generators/walls/`) automatically cut shells,
+ * frame 3D masonry blocks, and trim bands cleanly around every slot.
+ */
+export type WallSlot =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "recess_niche";
+      readonly width: number;
+      readonly height: number;
+      readonly centerY: number;
+      readonly depth: number;
+    }
+  | {
+      readonly kind: "plaque";
+      readonly label: string;
+      readonly width: number;
+      readonly height: number;
+      readonly centerY: number;
+    }
+  | {
+      readonly kind: "interactable_mount";
+      readonly id: string;
+      readonly width: number;
+      readonly height: number;
+      readonly centerY: number;
+    };
+
+/** Macro 3D masonry relief styles built as real beveled geometry (with micro-grain normal maps). */
+export type MasonryReliefStyle =
+  | "running_bond"
+  | "cracked_bond"
+  | "dressed_ashlar"
+  | "irregular_fieldstone";
+
+/** Compute the local-face keep-out rectangle for a slot (expanded by optional `padding` meters). */
+export function slotKeepOutRect(slot: WallSlot | undefined, padding = 0): WallKeepOutRect | null {
+  if (!slot || slot.kind === "none") return null;
+  const hw = slot.width * 0.5 + padding;
+  const hh = slot.height * 0.5 + padding;
+  return {
+    minX: -hw,
+    maxX: hw,
+    minY: slot.centerY - hh,
+    maxY: slot.centerY + hh,
+  };
+}
+
+/**
+ * Behavioral prop categories under `src/generators/props/`:
+ * - `hero`: focal player props (lantern, lift pedestal)
+ * - `interactive`: world mechanisms (push buttons, levers, keyed doors, chests, pressure plates, floor handles)
+ * - `dynamic`: breakable / throwable physics toys (vases, skulls, stones, crates)
+ * - `collectible`: pickup items (coins, keys, relics)
+ * - `decor`: static ambient dressing (wall sconces, alcove candles, chains, banners)
+ */
+export type PropCategory = "hero" | "interactive" | "dynamic" | "collectible" | "decor";
+
+/**
+ * Pure data physics collider hint returned by procedural prop generators so `src/physics/`
+ * can construct matching Rapier rigidbodies/colliders without generators ever importing Rapier.
+ */
+export type PropColliderHint =
+  | {
+      readonly kind: "box";
+      readonly center: readonly [number, number, number];
+      readonly halfExtents: readonly [number, number, number];
+    }
+  | {
+      readonly kind: "cylinder";
+      readonly center: readonly [number, number, number];
+      readonly radius: number;
+      readonly halfHeight: number;
+    }
+  | {
+      readonly kind: "sphere";
+      readonly center: readonly [number, number, number];
+      readonly radius: number;
+    };
+
+/** Standard return envelope for every standalone procedural prop generator. */
+export interface PropBuildResult<TSockets extends Record<string, unknown> = Record<string, never>> {
+  readonly root: THREE.Group;
+  readonly sockets: TSockets;
+  readonly bounds: THREE.Box3;
+  readonly colliderHint?: PropColliderHint;
+  readonly stats: BatchBuildStats;
+  /** Dispose only geometries owned by this prop instance (never shared materials). */
+  readonly dispose: () => void;
+}
+
+/**
+ * Advisory Quest VR performance guidelines per generator category.
+ * Displayed as green/amber/red telemetry in `preview.html` and test summaries (not hard failures).
+ */
+export const GENERATOR_BUDGET_GUIDELINES = {
+  wall: { maxExtraDrawCalls: 0, targetTriangles: 1600 },
+  floor: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
+  ceiling: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
+  tileTotal: { maxDrawCalls: 8, targetTriangles: 6000 },
+  propHero: { maxDrawCalls: 6, targetTriangles: 4000 },
+  propInteractive: { maxDrawCalls: 5, targetTriangles: 2800 },
+  propDynamic: { maxDrawCalls: 3, targetTriangles: 2000 },
+  propCollectible: { maxDrawCalls: 2, targetTriangles: 1200 },
+  propDecor: { maxDrawCalls: 3, targetTriangles: 2000 },
+} as const;
+
+export function guidelineForPropCategory(
+  category: PropCategory
+): { readonly maxDrawCalls: number; readonly targetTriangles: number } {
+  switch (category) {
+    case "hero":
+      return GENERATOR_BUDGET_GUIDELINES.propHero;
+    case "interactive":
+      return GENERATOR_BUDGET_GUIDELINES.propInteractive;
+    case "dynamic":
+      return GENERATOR_BUDGET_GUIDELINES.propDynamic;
+    case "collectible":
+      return GENERATOR_BUDGET_GUIDELINES.propCollectible;
+    case "decor":
+      return GENERATOR_BUDGET_GUIDELINES.propDecor;
+  }
+}
+
+export type TileBuildCoord = Tile;

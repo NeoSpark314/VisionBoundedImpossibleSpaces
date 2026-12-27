@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { tileKey } from "@vision-spaces/engine";
-import type { AssetRegistry } from "../graphics/assetRegistry.js";
+import type { Cardinal } from "../generators/core/types.js";
+import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
+import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import { buildTileColliders } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import type { Cardinal, DecorationOverrides } from "./nodeMetadata.js";
 
 interface MountedTile {
   readonly signature: string;
@@ -14,7 +16,7 @@ interface MountedTile {
 
 /**
  * Reconciles `@vision-spaces/engine`'s `getVisibleWorld(activeNodeId)` with the live
- * Three.js scene graph and Rapier3D static colliders.
+ * Three.js scene graph (visuals) and Rapier3D static colliders (physics) independently.
  *
  * Tiles that stay inside V_box with the same virtualNodeId, walls, and doorway transitions
  * are preserved untouched (zero visual pop, zero collider jitter).
@@ -24,12 +26,10 @@ export class TileReconciler {
   private readonly mounted = new Map<string, MountedTile>();
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
-  private readonly assets: AssetRegistry;
 
-  constructor(physics: PhysicsWorld, mats: MaterialLibrary, assets: AssetRegistry) {
+  constructor(physics: PhysicsWorld, mats: MaterialLibrary) {
     this.physics = physics;
     this.mats = mats;
-    this.assets = assets;
     this.root.name = "dungeon_tiles_root";
   }
 
@@ -66,7 +66,7 @@ export class TileReconciler {
 
       if (existing) {
         this.root.remove(existing.group);
-        disposeGroupGeometries(existing.group);
+        disposeOwnedGeometries(existing.group);
         this.physics.removeTileColliders(key);
       }
 
@@ -80,11 +80,10 @@ export class TileReconciler {
         director.worldSeed,
         director.transform,
         this.mats,
-        this.assets,
         overrides
       );
       this.root.add(built.group);
-      this.physics.setTileColliders(key, built.colliders);
+      this.physics.setTileColliders(key, buildTileColliders(cell, director.transform));
       this.mounted.set(key, { signature: sig, group: built.group });
     }
 
@@ -92,7 +91,7 @@ export class TileReconciler {
     for (const [key, entry] of [...this.mounted.entries()]) {
       if (!desiredKeys.has(key)) {
         this.root.remove(entry.group);
-        disposeGroupGeometries(entry.group);
+        disposeOwnedGeometries(entry.group);
         this.physics.removeTileColliders(key);
         this.mounted.delete(key);
       }
@@ -102,17 +101,9 @@ export class TileReconciler {
   clear(): void {
     for (const [key, entry] of this.mounted.entries()) {
       this.root.remove(entry.group);
-      disposeGroupGeometries(entry.group);
+      disposeOwnedGeometries(entry.group);
       this.physics.removeTileColliders(key);
     }
     this.mounted.clear();
   }
-}
-
-function disposeGroupGeometries(group: THREE.Object3D): void {
-  group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.geometry && !obj.userData?.sharedGeometry) {
-      obj.geometry.dispose();
-    }
-  });
 }

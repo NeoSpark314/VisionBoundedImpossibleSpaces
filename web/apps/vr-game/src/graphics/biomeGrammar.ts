@@ -1,27 +1,13 @@
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
-
-export type Cardinal = "N" | "E" | "S" | "W";
-
-/**
- * Unified weathered-stone crypt progression tiers (same cohesive quarry limestone visual language,
- * gradually shifting lower-wall dampness, moss height, cracking, and architectural wear with depth).
- */
-export type DepthTier = "upper" | "damp" | "deep";
-export type CornerStyle = "stone_quoin" | "timber_post";
-
-export type WallKitId =
-  | "brick_plain"
-  | "sconce_wall"
-  | "brick_cracked"
-  | "irregular_stones"
-  | "buttress_wall"
-  | "drainage_vent"
-  | "timber_braced"
-  | "concave_niche"
-  | "roman_plaque";
-
-export type FloorKitId = "flagstone" | "cobble" | "iron_grate";
-export type CeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";
+import type {
+  Cardinal,
+  CeilingKitId,
+  CornerStyle,
+  DepthTier,
+  FloorKitId,
+  WallKitId,
+} from "../generators/core/types.js";
+import { hashInt, toRomanNumeral } from "../generators/core/uvTools.js";
 
 export interface NodeDecoration {
   readonly depthTier: DepthTier;
@@ -34,45 +20,24 @@ export interface NodeDecoration {
   readonly roomCornerPillar: boolean;
 }
 
+export interface DecorationOverrides {
+  readonly tierOverride?: "auto" | DepthTier;
+  readonly showcaseKits?: boolean;
+}
+
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
-function hashInt(seed: number, id: number, salt: number): number {
-  let h =
-    Math.imul(seed ^ 0x9e3779b9, 2654435761) ^
-    Math.imul(id + 1, 2246822519) ^
-    Math.imul(salt + 3, 3266489917);
-  h = Math.imul(h ^ (h >>> 15), 2246822519);
-  h = Math.imul(h ^ (h >>> 13), 3266489917);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-export function toRomanNumeral(num: number): string {
-  if (num <= 0) return "I";
-  const table: readonly (readonly [number, string])[] = [
-    [1000, "M"],
-    [900, "CM"],
-    [500, "D"],
-    [400, "CD"],
-    [100, "C"],
-    [90, "XC"],
-    [50, "L"],
-    [40, "XL"],
-    [10, "X"],
-    [9, "IX"],
-    [5, "V"],
-    [4, "IV"],
-    [1, "I"],
-  ];
-  let n = num;
-  let out = "";
-  for (const [val, sym] of table) {
-    while (n >= val) {
-      out += sym;
-      n -= val;
-    }
-  }
-  return out;
-}
+export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
+  "sconce_wall",
+  "concave_niche",
+  "buttress_wall",
+  "drainage_vent",
+  "brick_plain",
+  "brick_cracked",
+  "irregular_stones",
+  "timber_braced",
+  "roman_plaque",
+];
 
 /**
  * Smooth spatial wear/dampness progression along virtual depth (`backboneIndex` / `virtualNodeId`),
@@ -116,27 +81,10 @@ function defaultWallForTier(tier: DepthTier, r: number): WallKitId {
   }
 }
 
-export interface DecorationOverrides {
-  readonly tierOverride?: "auto" | DepthTier;
-  readonly showcaseKits?: boolean;
-}
-
-export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
-  "sconce_wall",
-  "concave_niche",
-  "buttress_wall",
-  "drainage_vent",
-  "brick_plain",
-  "brick_cracked",
-  "irregular_stones",
-  "timber_braced",
-  "roman_plaque",
-];
-
 /**
- * Deterministic per-virtualNodeId architectural grammar.
- * Keyed strictly by `(worldSeed, virtualNodeId, kind, backboneIndex, walls)` so backtracking
- * reproduces every stone course, alcove, buttress, drainage grate, and Roman plaque identically.
+ * Deterministic visual biome & architectural style grammar.
+ * Maps pure engine semantics `(worldSeed, virtualNodeId, kind, backboneIndex, walls)` to
+ * registered procedural generator IDs while keeping `src/world/` 100% free of visual styles.
  */
 export function computeNodeDecoration(
   worldSeed: number,
@@ -155,7 +103,6 @@ export function computeNodeDecoration(
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);
   const rFeature = hashInt(worldSeed, virtualNodeId, 4);
 
-  // Cohesive sculpted limestone corner quoins throughout the crypt (occasional timber support posts)
   const cornerStyle: CornerStyle =
     kind === "corridor" && rFeature < 0.14 ? "timber_post" : "stone_quoin";
 

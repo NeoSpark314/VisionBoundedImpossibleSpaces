@@ -22,22 +22,23 @@ import {
   computeDragRotate,
 } from "../src/scenes/playSpaceHandles.js";
 import { MultiTapTrigger } from "../src/ui/theme.js";
-import { AssetRegistry } from "../src/graphics/assetRegistry.js";
-import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
-import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
-import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
-import { applyBoxWorldUvs, MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
-import { LanternRig } from "../src/physics/lanternRig.js";
-import { PhysicsWorld } from "../src/physics/physicsWorld.js";
-import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
-import { computePhysicalButtonDepth, DiegeticPushButton } from "../src/world/interactables.js";
-import { DungeonDirector } from "../src/world/dungeonDirector.js";
+import { applyBoxWorldUvs, toRomanNumeral } from "../src/generators/core/uvTools.js";
+import { MAX_CORNER_SAFE_RECESS_SUM } from "../src/generators/core/types.js";
 import {
   computeNodeDecoration,
   selectDepthTier,
   SHOWCASE_WALL_SEQUENCE,
-  toRomanNumeral,
-} from "../src/world/nodeMetadata.js";
+} from "../src/graphics/biomeGrammar.js";
+import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
+import { LanternRig } from "../src/physics/lanternRig.js";
+import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { buildTileColliders } from "../src/physics/tileColliders.js";
+import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { computePhysicalButtonDepth, DiegeticPushButton } from "../src/world/interactables.js";
+import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import {
   HEAD_FADE_FULL,
   HEAD_FADE_START,
@@ -620,22 +621,16 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(stretchRes.headOutOfBounds).toBe(false);
     expect(stretchRes.lanternOffPath).toBe(false);
 
-    // 4. TileReconciler mount/unmount & AssetRegistry shared-geometry protection
+    // 4. TileReconciler mount/unmount & clean disposal
     const physics = await PhysicsWorld.create();
     const mats = createMockMaterials();
-    const assets = new AssetRegistry();
-    const tplGeo = new THREE.BoxGeometry(0.5, 2.35, 0.08);
-    const disposeSpy = vi.spyOn(tplGeo, "dispose");
-    const tplMesh = new THREE.Mesh(tplGeo, mats.stoneBlock);
-    assets.registerOverride("wall_kit:brick_plain", tplMesh);
 
-    const reconciler = new TileReconciler(physics, mats, assets);
+    const reconciler = new TileReconciler(physics, mats);
     reconciler.sync(dir, dir.startNodeId);
     expect(reconciler.root.children.length).toBeGreaterThan(0);
     reconciler.sync(dir, bId);
     reconciler.clear();
     expect(reconciler.root.children.length).toBe(0);
-    expect(disposeSpy).not.toHaveBeenCalled();
 
     // 5. Extended Roman numerals
     expect(toRomanNumeral(400)).toBe("CD");
@@ -651,8 +646,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const dir = new DungeonDirector(fit, 42);
     const physics = await PhysicsWorld.create();
     const mats = createMockMaterials();
-    const assets = new AssetRegistry();
-    const reconciler = new TileReconciler(physics, mats, assets);
+    const reconciler = new TileReconciler(physics, mats);
 
     const tl = dir.session.getTimeline();
     const groupByCoord = (): Map<string, THREE.Object3D> => {
@@ -729,8 +723,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         },
         42,
         dir.transform,
-        mats,
-        assets
+        mats
       );
       built.group.position.set(0, 0, 0);
       built.group.updateMatrixWorld(true);
@@ -781,8 +774,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       },
       42,
       dir.transform,
-      mats,
-      assets
+      mats
     );
     const tileC = buildTileAssembly(
       {
@@ -810,8 +802,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       },
       42,
       dir.transform,
-      mats,
-      assets
+      mats
     );
     tileA.group.updateMatrixWorld(true);
     tileC.group.updateMatrixWorld(true);
@@ -934,29 +925,28 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const physics = await PhysicsWorld.create();
     const sound = createMockSound();
     const mats = createMockMaterials();
-    const assets = new AssetRegistry();
+    const rotCell = {
+      tile: [2, 2] as [number, number],
+      isFloor: true,
+      isBlocked: false,
+      virtualNodeId: 10,
+      kind: "corridor" as const,
+      roomId: null,
+      walls: { N: false, E: true, S: false, W: false },
+    };
     const built = buildTileAssembly(
       {
-        cell: {
-          tile: [2, 2],
-          isFloor: true,
-          isBlocked: false,
-          virtualNodeId: 10,
-          kind: "corridor",
-          roomId: null,
-          walls: { N: false, E: true, S: false, W: false },
-        },
+        cell: rotCell,
         virtualCoord: [2, 2],
         backboneIndex: 2,
         doorwayArches: [],
       },
       42,
       dir.transform,
-      mats,
-      assets
+      mats
     );
     expect(built.group.rotation.y).toBeCloseTo(yaw, 6);
-    physics.setTileColliders("2,2", built.colliders);
+    physics.setTileColliders("2,2", buildTileColliders(rotCell, dir.transform));
 
     const tileCenter = gridToWorld([2, 2], dir.transform, 1.15);
     const { east } = gridBasisXZ(dir.transform);
