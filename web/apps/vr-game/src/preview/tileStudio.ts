@@ -7,7 +7,7 @@ import {
   GENERATOR_BUDGET_GUIDELINES,
   guidelineForPropCategory,
 } from "../generators/core/types.js";
-import { listPropGenerators, listWallKits } from "../generators/core/registry.js";
+import { getPropGenerator, listPropGenerators, listWallKits } from "../generators/core/registry.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -453,6 +453,7 @@ function bootstrapStudio(): void {
   const initialSeed = Number(params.get("seed") ?? 42);
   let catalogSeed = Number.isFinite(initialSeed) ? Math.trunc(initialSeed) : 42;
   let showSockets = params.get("sockets") !== "0";
+  let showScaleRef = params.get("scale") === "1";
   const deepLinkPropId = params.get("prop");
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
   tileSize = Math.max(0.45, Math.min(1.0, tileSize));
@@ -612,6 +613,7 @@ function bootstrapStudio(): void {
     <span id="prop-controls" style="align-items:center;gap:4px">
       <label>Seed <input type="number" id="prop-seed" value="${catalogSeed}" style="width:54px"></label>
       <button id="btn-sockets" class="${showSockets ? "active" : ""}">Sockets</button>
+      <button id="btn-scale" class="${showScaleRef ? "active" : ""}" title="Show 50cm tile grid (10cm cells), 18cm lantern silhouette & 8.5cm VR palm reference">Scale</button>
       <select id="wall-view" aria-label="Wall inspection position">
         ${views.map((v, i) => `<option ${wallView === i ? "selected" : ""}>${v}</option>`).join("")}
       </select>
@@ -651,7 +653,7 @@ function bootstrapStudio(): void {
 
   function applyMaterialDiagnosticOverrides(root: THREE.Group): void {
     root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh) || !obj.material) return;
+      if (!(obj instanceof THREE.Mesh) || !obj.material || obj.userData.isScaleRef) return;
       if (!obj.userData.origMaterial) obj.userData.origMaterial = obj.material;
       const orig = obj.userData.origMaterial as THREE.Material;
       const activeMat = lightMode === "normal" ? getNormalInspectMat(orig) : orig;
@@ -726,6 +728,7 @@ function bootstrapStudio(): void {
     toolbar.querySelector<HTMLElement>("#wrap-wear")!.style.display = studioMode === "props" ? "none" : "inline-flex";
     toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = studioMode === "tiles" ? "none" : "inline-flex";
     toolbar.querySelector<HTMLElement>("#btn-sockets")!.hidden = studioMode !== "props";
+    toolbar.querySelector<HTMLElement>("#btn-scale")!.hidden = studioMode !== "props";
     toolbar.querySelector<HTMLElement>("#wall-view")!.hidden = studioMode !== "walls";
     if (wrapCat) wrapCat.style.display = studioMode === "props" ? "inline-flex" : "none";
     toolbar.querySelector<HTMLElement>("#shot")!.hidden = studioMode !== "full";
@@ -783,8 +786,70 @@ function bootstrapStudio(): void {
         built.root.position.set(-center.x, -built.bounds.min.y, -center.z);
         p.worldRoot.add(built.root);
         const axes: THREE.AxesHelper[] = [];
+        const scaleDisposables: Array<() => void> = [];
+        const scaleGroup = new THREE.Group();
+        scaleGroup.name = "studio_vr_scale_ref";
+        scaleGroup.visible = showScaleRef;
+        if (spec.id !== "lantern") {
+          // 50cm x 50cm tile footprint with 10cm grid squares
+          const grid = new THREE.GridHelper(tileSize, Math.max(4, Math.round(tileSize * 10)), 0xc89b4b, 0x4c4a46);
+          grid.position.y = 0.0015;
+          scaleGroup.add(grid);
+          scaleDisposables.push(() => grid.dispose());
+
+          // Ghost Hero Brass Lantern (18cm tall) for side-by-side chunkiness comparison
+          const refLantern = getPropGenerator("lantern").build(mats);
+          const refMat = new THREE.MeshBasicMaterial({
+            color: 0xdcb46a,
+            transparent: true,
+            opacity: 0.24,
+            wireframe: true,
+            depthWrite: false,
+            fog: false,
+          });
+          refLantern.root.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              obj.material = refMat;
+              obj.userData.isScaleRef = true;
+            }
+          });
+          const lSize = refLantern.bounds.getSize(new THREE.Vector3());
+          refLantern.root.position.set(
+            -Math.max(0.14, size.x * 0.5 + lSize.x * 0.65 + 0.04),
+            -refLantern.bounds.min.y,
+            0
+          );
+          scaleGroup.add(refLantern.root);
+          scaleDisposables.push(() => {
+            refLantern.dispose();
+            refMat.dispose();
+          });
+
+          // 8.5cm VR palm/fist sphere reference
+          const palmGeo = new THREE.SphereGeometry(0.0425, 12, 10);
+          const palmMat = new THREE.MeshBasicMaterial({
+            color: 0x7ab8d9,
+            transparent: true,
+            opacity: 0.28,
+            wireframe: true,
+            depthWrite: false,
+            fog: false,
+          });
+          const palm = new THREE.Mesh(palmGeo, palmMat);
+          palm.userData.isScaleRef = true;
+          palm.position.set(Math.max(0.11, size.x * 0.5 + 0.075), 0.0425, 0);
+          scaleGroup.add(palm);
+          scaleDisposables.push(() => {
+            palmGeo.dispose();
+            palmMat.dispose();
+          });
+        }
+        p.worldRoot.add(scaleGroup);
+
         p.releaseProp = () => {
           for (const ax of axes) ax.dispose();
+          for (const fn of scaleDisposables) fn();
+          scaleGroup.removeFromParent();
           built.root.removeFromParent();
           built.dispose();
         };
@@ -812,8 +877,9 @@ function bootstrapStudio(): void {
         const over =
           built.stats.drawCalls > guide.maxDrawCalls || built.stats.triangles > guide.targetTriangles;
         const statusTag = spec.artStatus === "polished" ? "[POLISHED]" : "[PLACEHOLDER]";
+        const dimsCm = `${(size.x * 100).toFixed(1)}×${(size.y * 100).toFixed(1)}×${(size.z * 100).toFixed(1)} cm`;
         p.title = `${spec.label} ${statusTag}`;
-        p.subtitle = `id: ${spec.id} (${spec.category}) · sockets: ${spec.requiredSockets.join(", ")}${spec.artBrief ? ` · brief: ${spec.artBrief}` : ""}`;
+        p.subtitle = `id: ${spec.id} (${spec.category}) · ${dimsCm} · sockets: ${spec.requiredSockets.join(", ")}${spec.artBrief ? ` · brief: ${spec.artBrief}` : ""}`;
         p.drawCalls = built.stats.drawCalls;
         p.triangles = built.stats.triangles;
         p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls}d / ≤${guide.targetTriangles}t`;
@@ -979,6 +1045,14 @@ function bootstrapStudio(): void {
     for (const p of panels) p.worldRoot.traverse((obj) => {
       if (obj instanceof THREE.AxesHelper) obj.visible = showSockets;
     });
+  });
+  toolbar.querySelector("#btn-scale")?.addEventListener("click", (e) => {
+    showScaleRef = !showScaleRef;
+    (e.currentTarget as HTMLElement).classList.toggle("active", showScaleRef);
+    for (const p of panels) {
+      const ref = p.worldRoot.getObjectByName("studio_vr_scale_ref");
+      if (ref) ref.visible = showScaleRef;
+    }
   });
   toolbar.querySelector("#sel-cat")?.addEventListener("change", (e) => {
     propCategory = (e.target as HTMLSelectElement).value as "all" | PropCategory;

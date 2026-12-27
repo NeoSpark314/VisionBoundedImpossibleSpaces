@@ -145,7 +145,7 @@ For the live asset tracker and 4-step placeholder replacement checklist, see [AS
    npm run build
    ```
 2. **Visual & Lighting Inspection in Generator Studio (`preview.html`)**:
-   - `preview.html?mode=props` (or `?mode=props&prop=treasure_chest`) — test **Seed**, **Sockets**, **Lantern / Fog / Studio / Normals / Wire / Sweep**, and advisory Quest budget badges.
+   - `preview.html?mode=props` (or `?mode=props&prop=treasure_chest&scale=1`) — test **Seed**, **Sockets**, **Scale** (`50 cm` tile grid + `18 cm` lantern silhouette + `8.5 cm` VR palm sphere + live `W×H×D cm` readout), **Lantern / Fog / Studio / Normals / Wire / Sweep**, and advisory Quest budget badges.
    - `preview.html?mode=walls` — inspect single-tile and assembled `2–3`-tile wall spans across `Upper` / `Damp` / `Deep` wear tiers (`45–80 cm`).
    - `preview.html?mode=tiles` — inspect 4-panel corridor/chamber cutaways with `Jitter` enabled.
 3. **Repo Hygiene & Local Commit**: run `python build.py check` from the repository root and commit locally.
