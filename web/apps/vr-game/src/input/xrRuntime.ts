@@ -116,8 +116,8 @@ export class WebXrRuntime implements IXrRuntime {
     return this.xrInput.tickAnchor(xrFrame);
   }
 
-  update(_dt: number, ctx: RuntimeUpdateContext): FrameInput {
-    return this.xrInput.update(this.camera, ctx.showUiPointer);
+  update(dt: number, ctx: RuntimeUpdateContext): FrameInput {
+    return this.xrInput.update(this.camera, ctx.showUiPointer, dt);
   }
 }
 

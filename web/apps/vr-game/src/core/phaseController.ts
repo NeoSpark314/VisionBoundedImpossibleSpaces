@@ -18,6 +18,7 @@ import type { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 import type { ProgressionGuard } from "../world/progressionGuard.js";
 import type { TileReconciler } from "../world/tileReconciler.js";
+import type { WorldPropManager } from "../world/worldPropManager.js";
 
 /**
  * Shared VR-first engine services injected into phase controllers.
@@ -33,6 +34,7 @@ export interface GameServices {
   readonly lighting: LightingRig;
   readonly lantern: LanternRig;
   readonly reconciler: TileReconciler;
+  readonly worldProps: WorldPropManager;
   readonly guard: ProgressionGuard;
   readonly lobby: LobbyScene;
   readonly elevator: ElevatorRig;

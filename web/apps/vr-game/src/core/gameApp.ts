@@ -24,6 +24,7 @@ import { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 import { ProgressionGuard } from "../world/progressionGuard.js";
 import { TileReconciler } from "../world/tileReconciler.js";
+import { WorldPropManager } from "../world/worldPropManager.js";
 
 /**
  * Top-level VR-First game application container & phase state machine.
@@ -108,6 +109,10 @@ export class GameApp {
     const reconciler = new TileReconciler(physics, mats);
     scene.add(reconciler.root);
 
+    const worldProps = new WorldPropManager(physics, mats, sound);
+    worldProps.root.visible = false;
+    scene.add(worldProps.root);
+
     const guard = new ProgressionGuard();
     scene.add(guard.beaconGroup);
     scene.add(guard.blackoutSphere);
@@ -144,6 +149,7 @@ export class GameApp {
       lighting,
       lantern,
       reconciler,
+      worldProps,
       guard,
       lobby,
       elevator,

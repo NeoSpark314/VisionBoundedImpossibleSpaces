@@ -126,6 +126,20 @@ export interface PlayAreaFit {
   readonly polygonMeters: readonly (readonly [number, number])[];
 }
 
+/** Unified per-hand VR tracking & action snapshot (real WebXR controller or Desktop Emulator hand). */
+export interface HandState {
+  readonly pos: THREE.Vector3 | null;
+  readonly quat: THREE.Quaternion | null;
+  readonly aimDir: THREE.Vector3 | null;
+  readonly linearVel: THREE.Vector3;
+  readonly gripDown: boolean;
+  readonly gripPressed: boolean;
+  readonly gripReleased: boolean;
+  readonly triggerDown: boolean;
+  readonly triggerPressed: boolean;
+  readonly triggerReleased: boolean;
+}
+
 /** Unified per-frame input snapshot produced identically by WebXR and Desktop input drivers. */
 export interface FrameInput {
   readonly headPos: THREE.Vector3;
@@ -133,6 +147,9 @@ export interface FrameInput {
   /** Live world-space VR hand/controller positions for direct physical touch/push interactables (null if untracked/emulated). */
   readonly leftHandPos: THREE.Vector3 | null;
   readonly rightHandPos: THREE.Vector3 | null;
+  /** Full per-hand orientation, throw velocity, grip & trigger states for VR toys and mechanisms. */
+  readonly leftHand?: HandState;
+  readonly rightHand?: HandState;
   readonly uiRaycaster: THREE.Raycaster;
   readonly uiTriggerDown: boolean;
   readonly uiTriggerPressed: boolean;

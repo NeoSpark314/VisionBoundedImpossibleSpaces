@@ -1,11 +1,27 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import type { PropColliderHint } from "../generators/core/types.js";
 
 export interface BoxColliderSpec {
   readonly center: THREE.Vector3;
   readonly halfExtents: THREE.Vector3;
   /** Optional counter-clockwise Y-axis rotation (radians) matching the play-space yaw. */
   readonly rotationYaw?: number;
+}
+
+export interface DynamicPropBodyOptions {
+  /** Real SI mass in kg (e.g. 0.65 kg clay vase, 0.30 kg glass vial). Defaults to 0.5 kg. */
+  readonly mass?: number;
+  readonly restitution?: number;
+  readonly friction?: number;
+  readonly linearDamping?: number;
+  readonly angularDamping?: number;
+  readonly ccd?: boolean;
+}
+
+export interface DynamicPropBodyHandle {
+  readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
 }
 
 export type ContactCallback = (handleA: number, handleB: number, forceMagnitude: number) => void;
@@ -33,8 +49,65 @@ export class PhysicsWorld {
     return new PhysicsWorld(RAPIER);
   }
 
-  onContactForce(cb: ContactCallback): void {
+  onContactForce(cb: ContactCallback): () => void {
     this.contactListeners.push(cb);
+    return () => {
+      const idx = this.contactListeners.indexOf(cb);
+      if (idx >= 0) this.contactListeners.splice(idx, 1);
+    };
+  }
+
+  /**
+   * Create a dynamic Rapier rigidbody + collider from a pure procedural `PropColliderHint`.
+   * The rigidbody origin matches `root.position` directly (the collider carries `hint.center` offset),
+   * so visual meshes sync 1-to-1 with `body.translation()` / `body.rotation()`.
+   */
+  createDynamicPropBody(
+    hint: PropColliderHint,
+    pos: THREE.Vector3,
+    quat: THREE.Quaternion,
+    opts?: DynamicPropBodyOptions
+  ): DynamicPropBodyHandle {
+    const rbDesc = this.rapier.RigidBodyDesc.dynamic()
+      .setTranslation(pos.x, pos.y, pos.z)
+      .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
+      .setLinearDamping(opts?.linearDamping ?? 0.35)
+      .setAngularDamping(opts?.angularDamping ?? 0.65)
+      .setCcdEnabled(opts?.ccd ?? true);
+    const body = this.world.createRigidBody(rbDesc);
+
+    let colDesc: RAPIER.ColliderDesc;
+    if (hint.kind === "sphere") {
+      colDesc = this.rapier.ColliderDesc.ball(Math.max(0.012, hint.radius));
+    } else if (hint.kind === "cylinder") {
+      colDesc = this.rapier.ColliderDesc.cylinder(
+        Math.max(0.008, hint.halfHeight),
+        Math.max(0.012, hint.radius)
+      );
+    } else {
+      colDesc = this.rapier.ColliderDesc.cuboid(
+        Math.max(0.008, hint.halfExtents[0]),
+        Math.max(0.008, hint.halfExtents[1]),
+        Math.max(0.008, hint.halfExtents[2])
+      );
+    }
+
+    colDesc
+      .setTranslation(hint.center[0], hint.center[1], hint.center[2])
+      .setMass(opts?.mass ?? 0.5)
+      .setRestitution(opts?.restitution ?? 0.25)
+      .setFriction(opts?.friction ?? 0.65)
+      .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
+
+    const collider = this.world.createCollider(colDesc, body);
+    return { body, collider };
+  }
+
+  /** Safely remove a dynamic rigidbody and all of its attached colliders. */
+  removeDynamicBody(body: RAPIER.RigidBody): void {
+    if (this.world.getRigidBody(body.handle)) {
+      this.world.removeRigidBody(body);
+    }
   }
 
   /** Register static colliders associated with a physical tile key (replacing any previous set). */

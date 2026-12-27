@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { FrameInput } from "../core/types.js";
+import type { FrameInput, HandState } from "../core/types.js";
 
 export type DesktopFrameInput = FrameInput;
 
@@ -28,6 +28,9 @@ export class DesktopInput {
   private pointerLocked = false;
   private suppressNextUnlockCb = false;
   private rightDragging = false;
+  private prevEmulatedGrip = false;
+  private prevEmulatedHandPos: THREE.Vector3 | null = null;
+  private readonly emulatedHandVel = new THREE.Vector3();
   private onTogglePause: (() => void) | null = null;
   private onToggleMinimap: (() => void) | null = null;
   private onToggleInspectorLight: (() => void) | null = null;
@@ -243,11 +246,65 @@ export class DesktopInput {
     this.pendingClick = false;
     this.pendingRelease = false;
 
+    // Synthesize unified VR right-hand state for Desktop VR Test Emulator:
+    // Hold Right-Click (when pointer-locked) or KeyF to Grip / Grab / Force-Pull;
+    // Left-Click while holding triggers a clean forward throw along camera aim.
+    const camQuat = this.camera.getWorldQuaternion(new THREE.Quaternion());
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQuat).normalize();
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camQuat).normalize();
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camQuat).normalize();
+    const rightHandPos = headPos
+      .clone()
+      .addScaledVector(camFwd, 0.42)
+      .addScaledVector(camRight, 0.14)
+      .addScaledVector(camUp, -0.14);
+
+    const safeDt = Math.max(0.004, Math.min(0.1, dt));
+    if (this.prevEmulatedHandPos) {
+      const inst = rightHandPos.clone().sub(this.prevEmulatedHandPos).divideScalar(safeDt);
+      if (inst.length() > 10) inst.setLength(10);
+      this.emulatedHandVel.lerp(inst, 0.45);
+    }
+    this.prevEmulatedHandPos = rightHandPos.clone();
+
+    const emulatedGrip = (this.pointerLocked && this.rightDragging) || this.keys.has("KeyF");
+    const gripPressed = emulatedGrip && !this.prevEmulatedGrip;
+    const gripReleased = !emulatedGrip && this.prevEmulatedGrip;
+    this.prevEmulatedGrip = emulatedGrip;
+
+    const rightHand: HandState = {
+      pos: rightHandPos,
+      quat: camQuat,
+      aimDir: camFwd,
+      linearVel: this.emulatedHandVel.clone(),
+      gripDown: emulatedGrip,
+      gripPressed,
+      gripReleased,
+      triggerDown: this.leftDown,
+      triggerPressed: uiTriggerPressed,
+      triggerReleased: uiTriggerReleased,
+    };
+
+    const leftHand: HandState = {
+      pos: lanternTargetPos.clone(),
+      quat: camQuat.clone(),
+      aimDir: camFwd.clone(),
+      linearVel: new THREE.Vector3(),
+      gripDown: false,
+      gripPressed: false,
+      gripReleased: false,
+      triggerDown: false,
+      triggerPressed: false,
+      triggerReleased: false,
+    };
+
     return {
       headPos,
       lanternTargetPos,
       leftHandPos: null,
       rightHandPos: null,
+      leftHand,
+      rightHand,
       uiRaycaster: this.raycaster,
       uiTriggerDown: this.leftDown,
       uiTriggerPressed,

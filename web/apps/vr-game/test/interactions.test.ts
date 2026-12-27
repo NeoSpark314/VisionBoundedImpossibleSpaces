@@ -1,0 +1,225 @@
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import type { SoundEngine } from "../src/audio/soundEngine.js";
+import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
+import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.js";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { PendulumChainController } from "../src/physics/pendulumChain.js";
+import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { DungeonDirector } from "../src/world/dungeonDirector.js";
+import { WorldPropManager } from "../src/world/worldPropManager.js";
+
+function createMockSound(): SoundEngine & {
+  readonly plings: number[];
+  readonly shatters: number[];
+  readonly pops: number[];
+  readonly clanks: number[];
+} {
+  const plings: number[] = [];
+  const shatters: number[] = [];
+  const pops: number[] = [];
+  const clanks: number[] = [];
+  return {
+    plings,
+    shatters,
+    pops,
+    clanks,
+    playCoinPling: (s: number) => plings.push(s),
+    playCeramicShatter: (i: number) => shatters.push(i),
+    playGlassPop: (i: number) => pops.push(i),
+    playBoneClatter: vi.fn(),
+    playChainClank: (i: number) => clanks.push(i),
+    playGrabPop: vi.fn(),
+  } as unknown as SoundEngine & {
+    readonly plings: number[];
+    readonly shatters: number[];
+    readonly pops: number[];
+    readonly clanks: number[];
+  };
+}
+
+function makeHand(overrides: Partial<HandState>): HandState {
+  return {
+    pos: new THREE.Vector3(0, 1.1, 0),
+    quat: new THREE.Quaternion(),
+    aimDir: new THREE.Vector3(0, 0, -1),
+    linearVel: new THREE.Vector3(),
+    gripDown: false,
+    gripPressed: false,
+    gripReleased: false,
+    triggerDown: false,
+    triggerPressed: false,
+    triggerReleased: false,
+    ...overrides,
+  };
+}
+
+function makeInput(headPos: THREE.Vector3, rightHand: HandState): FrameInput {
+  return {
+    headPos,
+    lanternTargetPos: headPos.clone().add(new THREE.Vector3(-0.12, -0.35, -0.2)),
+    leftHandPos: null,
+    rightHandPos: rightHand.pos,
+    rightHand,
+    uiRaycaster: new THREE.Raycaster(),
+    uiTriggerDown: false,
+    uiTriggerPressed: false,
+    uiTriggerReleased: false,
+    stickX: 0,
+    stickY: 0,
+  };
+}
+
+describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & Clanking Chains", () => {
+  ensureGeneratorsRegistered();
+
+  it("force-pulls starter gold coins in staggered arcs with rising-pitch pling streaks and persists collectedIds", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42);
+    const manager = new WorldPropManager(physics, mats, sound);
+    manager.sync(director, director.startNodeId);
+
+    const initialCounts = manager.getActiveCounts();
+    expect(initialCounts.coins).toBeGreaterThanOrEqual(5);
+    expect(initialCounts.grabbables).toBeGreaterThanOrEqual(3);
+    expect(initialCounts.chains).toBeGreaterThanOrEqual(1);
+
+    // Stand at start tile, hold right grip pointing toward the arc of starter coins (local -Z)
+    const startCenter = gridToWorld(director.startTile, director.transform, 0);
+    const headPos = startCenter.clone().add(new THREE.Vector3(0, 1.6, 0.15));
+    const handPos = startCenter.clone().add(new THREE.Vector3(0, 0.45, 0.18));
+    const aimDir = new THREE.Vector3(0, -0.45, -1).normalize();
+
+    for (let step = 0; step < 50; step++) {
+      physics.step(1 / 60);
+      const rightHand = makeHand({
+        pos: handPos,
+        aimDir,
+        gripDown: true,
+        gripPressed: false, // empty hand holding grip -> force-pull!
+      });
+      manager.update(1 / 60, makeInput(headPos, rightHand), headPos, director, haptics, false);
+    }
+
+    expect(manager.getTotalCoins()).toBeGreaterThanOrEqual(5);
+    // Rising pentatonic pling streak 0, 1, 2, 3, 4...
+    expect(sound.plings.slice(0, 5)).toEqual([0, 1, 2, 3, 4]);
+    expect(haptics.pulseRightHaptic).toHaveBeenCalled();
+
+    // Persistence check: clearing visuals (without resetting director) and re-syncing must NOT respawn collected coins!
+    const collectedBefore = Object.keys(director.getNodeState(director.startNodeId).collectedIds).length;
+    expect(collectedBefore).toBeGreaterThanOrEqual(5);
+    manager.clear(false);
+    manager.sync(director, director.startNodeId);
+    const startState = director.getNodeState(director.startNodeId);
+    for (let i = 0; i < 5; i++) {
+      expect(startState.collectedIds[`n${director.startNodeId}_start_coin_${i}`]).toBe(true);
+    }
+
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("grabs a clay vase, preserves it across V_box unmount, and shatters it into 5 sculpted shards + bonus coins", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42);
+    // Mount static floor collider beneath start tile so thrown vase hits real stone!
+    const startCenter = gridToWorld(director.startTile, director.transform, 0);
+    physics.setTileColliders("floor_test", [
+      { center: new THREE.Vector3(startCenter.x, -0.05, startCenter.z), halfExtents: new THREE.Vector3(3, 0.05, 3) },
+    ]);
+
+    const manager = new WorldPropManager(physics, mats, sound);
+    manager.sync(director, director.startNodeId);
+
+    // Grab the starter clay vase at (-s*0.28, 0.12, -s*0.26)
+    const vasePos = startCenter.clone().add(new THREE.Vector3(-0.5 * 0.28, 0.12, -0.5 * 0.26));
+    const headPos = startCenter.clone().add(new THREE.Vector3(0, 1.6, 0));
+    manager.update(
+      1 / 60,
+      makeInput(headPos, makeHand({ pos: vasePos, gripDown: true, gripPressed: true })),
+      headPos,
+      director,
+      haptics,
+      false
+    );
+    const heldId = manager.getHeldPropId();
+    expect(heldId).toBe(`n${director.startNodeId}_start_vase`);
+
+    // Move far down the dungeon so startNodeId leaves V_box — held vase MUST stay in hand!
+    const farNode = director.session.getTimeline()[director.session.getTimeline().length - 1]!;
+    manager.sync(director, farNode);
+    expect(manager.getHeldPropId()).toBe(heldId);
+
+    // Toss the held clay vase sharply downward onto the stone floor -> shatter!
+    const releaseHand = makeHand({
+      pos: startCenter.clone().add(new THREE.Vector3(0, 0.9, 0)),
+      aimDir: new THREE.Vector3(0, -1, 0),
+      gripDown: true,
+      triggerPressed: true,
+    });
+    manager.update(1 / 60, makeInput(headPos, releaseHand), headPos, director, haptics, false);
+    expect(manager.getHeldPropId()).toBeNull();
+
+    // Step physics until impact triggers ceramic shatter into 5 shards + bonus coins
+    for (let step = 0; step < 60; step++) {
+      physics.step(1 / 60);
+      manager.update(
+        1 / 60,
+        makeInput(headPos, makeHand({ pos: headPos })),
+        headPos,
+        director,
+        haptics,
+        false
+      );
+      if (sound.shatters.length > 0) break;
+    }
+
+    expect(sound.shatters.length).toBeGreaterThanOrEqual(1);
+    expect(manager.getActiveCounts().shards).toBe(5);
+    expect(director.getNodeState(director.startNodeId).brokenIds[heldId!]).toBe(true);
+
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("swings hanging forged iron chain links physically when brushed by a hand and reports clank speed", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    try {
+      const chain = buildHangingChainProp(mats, { linkCount: 6 });
+      chain.root.position.set(0, 2.0, 0);
+      const ctrl = new PendulumChainController(chain.root, chain.sockets.links);
+
+      const restTipX = chain.sockets.links[5]!.position.x;
+      // Brush the lower links sharply along +X
+      const brushRes = ctrl.update(1 / 60, [
+        {
+          worldPos: new THREE.Vector3(-0.04, 1.58, 0),
+          worldVel: new THREE.Vector3(2.2, 0, 0),
+          radius: 0.1,
+          handSide: "right",
+        },
+      ]);
+
+      expect(brushRes.maxContactSpeed).toBeGreaterThan(0.5);
+      expect(brushRes.touchedHand).toBe("right");
+      expect(chain.sockets.links[5]!.position.x).toBeGreaterThan(restTipX + 0.005);
+
+      chain.dispose();
+    } finally {
+      mats.dispose();
+    }
+  });
+});

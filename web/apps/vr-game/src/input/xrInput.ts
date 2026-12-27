@@ -1,8 +1,97 @@
 import * as THREE from "three";
-import type { FrameInput } from "../core/types.js";
+import type { FrameInput, HandState } from "../core/types.js";
 import { WebXrAnchorService, type AnchorPose } from "./xrAnchorProvider.js";
 
 export type XrFrameInput = FrameInput;
+
+class HandTracker {
+  private prevPos: THREE.Vector3 | null = null;
+  private readonly vel = new THREE.Vector3();
+  private squeezeEventDown = false;
+  private prevGripDown = false;
+  private triggerEventDown = false;
+  private prevTriggerDown = false;
+
+  setSqueeze(down: boolean): void {
+    this.squeezeEventDown = down;
+  }
+
+  setTrigger(down: boolean): void {
+    this.triggerEventDown = down;
+  }
+
+  reset(): void {
+    this.prevPos = null;
+    this.vel.set(0, 0, 0);
+    this.squeezeEventDown = false;
+    this.prevGripDown = false;
+    this.triggerEventDown = false;
+    this.prevTriggerDown = false;
+  }
+
+  sample(
+    ctrl: THREE.XRTargetRaySpace | null,
+    src: XRInputSource | null,
+    dt: number
+  ): HandState {
+    if (!ctrl) {
+      this.prevPos = null;
+      this.vel.set(0, 0, 0);
+      return {
+        pos: null,
+        quat: null,
+        aimDir: null,
+        linearVel: new THREE.Vector3(),
+        gripDown: false,
+        gripPressed: false,
+        gripReleased: false,
+        triggerDown: false,
+        triggerPressed: false,
+        triggerReleased: false,
+      };
+    }
+
+    const pos = ctrl.getWorldPosition(new THREE.Vector3());
+    const quat = ctrl.getWorldQuaternion(new THREE.Quaternion());
+    const aimDir = new THREE.Vector3(0, 0, -1).applyQuaternion(quat).normalize();
+
+    const safeDt = Math.max(0.004, Math.min(0.1, dt));
+    if (this.prevPos) {
+      const inst = pos.clone().sub(this.prevPos).divideScalar(safeDt);
+      if (inst.length() > 12) inst.setLength(12);
+      this.vel.lerp(inst, 0.48);
+    } else {
+      this.vel.set(0, 0, 0);
+    }
+    this.prevPos = pos.clone();
+
+    const gp = src?.gamepad;
+    const analogGrip = (gp?.buttons?.[1]?.value ?? 0) > 0.55 || Boolean(gp?.buttons?.[1]?.pressed);
+    const analogTrig = (gp?.buttons?.[0]?.value ?? 0) > 0.55 || Boolean(gp?.buttons?.[0]?.pressed);
+    const gripDown = this.squeezeEventDown || analogGrip;
+    const triggerDown = this.triggerEventDown || analogTrig;
+
+    const gripPressed = gripDown && !this.prevGripDown;
+    const gripReleased = !gripDown && this.prevGripDown;
+    const triggerPressed = triggerDown && !this.prevTriggerDown;
+    const triggerReleased = !triggerDown && this.prevTriggerDown;
+    this.prevGripDown = gripDown;
+    this.prevTriggerDown = triggerDown;
+
+    return {
+      pos,
+      quat,
+      aimDir,
+      linearVel: this.vel.clone(),
+      gripDown,
+      gripPressed,
+      gripReleased,
+      triggerDown,
+      triggerPressed,
+      triggerReleased,
+    };
+  }
+}
 
 /**
  * WebXR controller, tracking-boundary & persistent-anchor manager:
@@ -24,6 +113,8 @@ export class XrInput {
   private rightController: THREE.XRTargetRaySpace | null = null;
   private leftInputSource: XRInputSource | null = null;
   private rightInputSource: XRInputSource | null = null;
+  private readonly leftTracker = new HandTracker();
+  private readonly rightTracker = new HandTracker();
   private triggerDown = false;
   private pendingSelect = false;
   private pendingRelease = false;
@@ -71,11 +162,13 @@ export class XrInput {
         if (this.leftController === ctrl) {
           this.leftController = null;
           this.leftInputSource = null;
+          this.leftTracker.reset();
         }
         if (this.rightController === ctrl) {
           ctrl.remove(this.pointerLine);
           this.rightController = null;
           this.rightInputSource = null;
+          this.rightTracker.reset();
           if (this.triggerDown) {
             this.triggerDown = false;
             this.pendingRelease = true;
@@ -84,19 +177,37 @@ export class XrInput {
       });
 
       ctrl.addEventListener("selectstart", () => {
+        if (ctrl === this.leftController) {
+          this.leftTracker.setTrigger(true);
+        }
         if (ctrl === this.rightController || this.rightController === null) {
+          this.rightTracker.setTrigger(true);
           this.triggerDown = true;
           this.pendingSelect = true;
         }
       });
 
       ctrl.addEventListener("selectend", () => {
+        if (ctrl === this.leftController) {
+          this.leftTracker.setTrigger(false);
+        }
         if (ctrl === this.rightController || this.rightController === null) {
+          this.rightTracker.setTrigger(false);
           if (this.triggerDown) {
             this.triggerDown = false;
             this.pendingRelease = true;
           }
         }
+      });
+
+      ctrl.addEventListener("squeezestart", () => {
+        if (ctrl === this.leftController) this.leftTracker.setSqueeze(true);
+        if (ctrl === this.rightController) this.rightTracker.setSqueeze(true);
+      });
+
+      ctrl.addEventListener("squeezeend", () => {
+        if (ctrl === this.leftController) this.leftTracker.setSqueeze(false);
+        if (ctrl === this.rightController) this.rightTracker.setSqueeze(false);
       });
     }
   }
@@ -168,6 +279,8 @@ export class XrInput {
 
   onSessionEnded(): void {
     this.anchorService.detachSession();
+    this.leftTracker.reset();
+    this.rightTracker.reset();
     this.triggerDown = false;
     this.pendingSelect = false;
     this.pendingRelease = false;
@@ -212,7 +325,7 @@ export class XrInput {
     }
   }
 
-  update(camera: THREE.Camera, showPointer: boolean): XrFrameInput {
+  update(camera: THREE.Camera, showPointer: boolean, dt = 1 / 72): XrFrameInput {
     const xrCam = this.renderer.xr.getCamera();
     const headPos = new THREE.Vector3();
     xrCam.getWorldPosition(headPos);
@@ -232,13 +345,11 @@ export class XrInput {
     const stickX = Math.abs(rawStickX) > 0.16 ? rawStickX : 0;
     const stickY = Math.abs(rawStickY) > 0.16 ? rawStickY : 0;
 
-    // Track live world positions of both VR controllers for direct physical touch interactables
-    const leftHandPos = this.leftController
-      ? this.leftController.getWorldPosition(new THREE.Vector3())
-      : null;
-    const rightHandPos = this.rightController
-      ? this.rightController.getWorldPosition(new THREE.Vector3())
-      : null;
+    // Sample full per-hand pose, aim, throw velocity, grip & trigger states
+    const leftHand = this.leftTracker.sample(this.leftController, this.leftInputSource, dt);
+    const rightHand = this.rightTracker.sample(this.rightController, this.rightInputSource, dt);
+    const leftHandPos = leftHand.pos;
+    const rightHandPos = rightHand.pos;
 
     // Lantern follows left controller (falls back to chest-left offset if controller not yet tracked)
     const lanternTargetPos = new THREE.Vector3();
@@ -272,6 +383,8 @@ export class XrInput {
       lanternTargetPos,
       leftHandPos,
       rightHandPos,
+      leftHand,
+      rightHand,
       uiRaycaster: this.raycaster,
       uiTriggerDown: this.triggerDown,
       uiTriggerPressed,

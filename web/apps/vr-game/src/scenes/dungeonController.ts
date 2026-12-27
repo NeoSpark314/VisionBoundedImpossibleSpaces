@@ -29,6 +29,8 @@ export class DungeonController implements GamePhaseController {
     this.active = true;
     this.debugNote = "";
     s.reconciler.root.visible = true;
+    s.worldProps.root.visible = true;
+    s.worldProps.sync(director, s.guard.getActiveNodeId(), s.getDecoOverrides());
     s.lobby.root.visible = false;
     s.lighting.applyDungeonMode(
       director.transform.tileSize,
@@ -213,7 +215,20 @@ export class DungeonController implements GamePhaseController {
     );
     if (res.activeNodeChanged) {
       s.reconciler.sync(director, res.activeNodeId, s.getDecoOverrides());
+      s.worldProps.sync(director, res.activeNodeId, s.getDecoOverrides());
     }
+
+    s.worldProps.update(
+      dt,
+      input,
+      lanternPos,
+      director,
+      {
+        pulseLeftHaptic: (str, ms) => runtime.pulseLeftHaptic(str, ms),
+        pulseRightHaptic: (str, ms) => runtime.pulseRightHaptic(str, ms),
+      },
+      pauseOpen
+    );
 
     if (runtime.isEmulator) {
       if (s.debug.debugMode) {
@@ -226,16 +241,21 @@ export class DungeonController implements GamePhaseController {
         : res.lanternOffPath
           ? "Return lantern to the glowing seal"
           : "";
+      const coins = s.worldProps.getTotalCoins();
+      const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
       if (s.debug.debugMode) {
         const dbgTag = `${DEPTH_TIER_LABELS[s.debug.tierOverride]}${s.debug.inspectorLight ? " [LIGHT]" : ""}`;
         s.desktopHud.setText(
-          `EMULATOR DEV · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()} · ${dbgTag} · Q/E reach · L light · G map · M menu${warn ? ` · ${warn}` : ""}`,
+          `EMULATOR DEV · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()} · ${dbgTag} · RMB/F Grab & Force-Pull${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
         s.desktopHud.setText(
-          warn || (pauseOpen ? "Paused · Press M or Resume" : "WASD Move · Q/E Lantern · M Menu · F2 Dev Drawer")
+          warn ||
+            (pauseOpen
+              ? "Paused · Press M or Resume"
+              : `Coins: ${coins} · WASD Move · RMB/F Grab & Coin Pull${heldTag} · M Menu`)
         );
       }
     }
@@ -247,6 +267,8 @@ export class DungeonController implements GamePhaseController {
     const runtime = s.getRuntime();
     const dir = s.getDirector();
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
+    s.worldProps.clear(true);
+    s.worldProps.root.visible = false;
     s.pauseMenu.setOpen(false, runtime.getHeadPose(), dir, this.makePauseCallbacks());
     s.debugPanel.setVisible(false);
     s.minimap.setVisible(false);
@@ -265,6 +287,7 @@ export class DungeonController implements GamePhaseController {
     const pos = gridToWorld(node.tile, director.transform, 0);
     s.guard.reset(targetNodeId, director.transform.tileSize);
     s.reconciler.sync(director, targetNodeId, s.getDecoOverrides());
+    s.worldProps.sync(director, targetNodeId, s.getDecoOverrides());
 
     const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
     if (firstNbrId !== undefined && nodes[firstNbrId]) {
