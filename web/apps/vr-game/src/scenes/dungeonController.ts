@@ -199,7 +199,13 @@ export class DungeonController implements GamePhaseController {
     }
 
     const lanternPos = s.lantern.getWorldPosition();
-    const res = s.guard.update(director, input.headPos, lanternPos, dt);
+    const res = s.guard.update(
+      director,
+      input.headPos,
+      lanternPos,
+      dt,
+      input.leftHandPos ?? input.lanternTargetPos
+    );
     if (res.activeNodeChanged) {
       s.reconciler.sync(director, res.activeNodeId, s.getDecoOverrides());
     }

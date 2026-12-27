@@ -42,6 +42,7 @@ import {
   HEAD_FADE_FULL,
   HEAD_FADE_START,
   ProgressionGuard,
+  RETURN_MARKER_OUTSIDE_THRESHOLD,
   SEAM_HYSTERESIS,
   slideDesktopPosition,
 } from "../src/world/progressionGuard.js";
@@ -368,7 +369,13 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(offRes.activeNodeId).toBe(visitedId); // progression frozen!
     expect(guard.beaconGroup.visible).toBe(true);
 
-    // 4. Test distance-locked proximity head blackout (100% black BEFORE clipping wall + un-fogged beacon)
+    // Return lantern cleanly back inside valid tile so fixed return latch resets before wall-lean test
+    guard.update(director, new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z), fwdPos, 1 / 60, fwdPos);
+    expect(guard.beaconGroup.visible).toBe(false);
+    expect(guard.getFixedReturnAnchor()).toBeNull();
+
+    // 4. Test distance-locked proximity head blackout (100% black BEFORE clipping wall)
+    //    AND verify return marker stays OFF on casual wall leans, then latches FIXED at exit spot!
     guard.beaconGroup.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
         expect((obj.material as THREE.Material & { fog?: boolean }).fog).toBe(false);
@@ -376,7 +383,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     });
     expect((guard.blackoutSphere.material as THREE.MeshBasicMaterial).fog).toBe(false);
 
-    // Find a closed wall on the current tile and approach it smoothly
+    // Find a closed wall on the current tile and test casual lean vs genuine exit past wall
     const curVisWall = director.getVisibleWorld(visitedId);
     const curCellWall = curVisWall.cells.find((c) => c.virtualNodeId === visitedId)!;
     const halfS = director.transform.tileSize * 0.5;
@@ -390,31 +397,57 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         return new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z + d);
       };
 
-      // Mid-fade (~8.5cm from wall): partial darkness immediately on 1st frame
-      const midRes = guard.update(director, offsetFor(midDist), fwdPos, 1 / 90);
+      // Mid-fade (~8.5cm from wall): partial comfort darkness, NO noisy return marker
+      const midRes = guard.update(director, offsetFor(midDist), fwdPos, 1 / 90, fwdPos);
       expect(midRes.blackoutAlpha).toBeCloseTo(0.5, 1);
+      expect(midRes.returnMarkerActive).toBe(false);
+      expect(guard.beaconGroup.visible).toBe(false);
 
-      // 5.5cm from wall (still before 5cm camera near-plane clips stone): 100% black immediately!
-      const fullRes = guard.update(director, offsetFor(HEAD_FADE_FULL - 0.005), fwdPos, 1 / 90);
+      // 5.5cm inside wall (accidental wall lean): 100% comfort blackout, STILL no early return marker!
+      const fullRes = guard.update(director, offsetFor(HEAD_FADE_FULL - 0.005), fwdPos, 1 / 90, fwdPos);
       expect(fullRes.blackoutAlpha).toBe(1.0);
       expect(fullRes.headOutOfBounds).toBe(true);
       expect(guard.blackoutSphere.visible).toBe(true);
-      expect(guard.beaconGroup.visible).toBe(true);
+      expect(fullRes.returnMarkerActive).toBe(false);
+      expect(guard.beaconGroup.visible).toBe(false);
     }
 
-    // Out-of-bounds head is immediately 100% black
-    const outHead = new THREE.Vector3(9.5, 1.62, 9.5);
-    const outRes = guard.update(director, outHead, fwdPos, 1 / 60);
+    // Genuinely stepping far outside valid play area -> latches FIXED return anchor at exit spot
+    const outHead1 = new THREE.Vector3(
+      fwdPos.x + halfS + RETURN_MARKER_OUTSIDE_THRESHOLD + 0.4,
+      1.62,
+      fwdPos.z + 1.2
+    );
+    const outHand1 = new THREE.Vector3(outHead1.x, 1.05, outHead1.z);
+    const outRes = guard.update(director, outHead1, fwdPos, 1 / 60, outHand1);
     expect(outRes.headOutOfBounds).toBe(true);
     expect(outRes.blackoutAlpha).toBe(1.0);
+    expect(outRes.returnMarkerActive).toBe(true);
     expect(guard.blackoutSphere.visible).toBe(true);
+    expect(guard.beaconGroup.visible).toBe(true);
+    const latchedAnchor = guard.getFixedReturnAnchor();
+    expect(latchedAnchor).not.toBeNull();
 
-    // Return head inside valid tile -> blackout clears smoothly
+    // Walking even further away outside valid play area MUST NOT move the latched exit anchor!
+    const outHead2 = new THREE.Vector3(9.5, 1.62, 9.5);
+    const outHand2 = new THREE.Vector3(9.3, 1.02, 9.4);
+    guard.update(director, outHead2, fwdPos, 1 / 60, outHand2);
+    const anchorAfterWalk = guard.getFixedReturnAnchor()!;
+    expect(anchorAfterWalk.x).toBeCloseTo(latchedAnchor!.x, 6);
+    expect(anchorAfterWalk.y).toBeCloseTo(latchedAnchor!.y, 6);
+    expect(anchorAfterWalk.z).toBeCloseTo(latchedAnchor!.z, 6);
+
+    // Return head & lantern hand cleanly inside valid tile -> blackout & return marker clear smoothly
     let alpha = outRes.blackoutAlpha;
+    let markerActive = true;
     for (let f = 0; f < 60; f++) {
-      alpha = guard.update(director, new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z), fwdPos, 1 / 60).blackoutAlpha;
+      const r = guard.update(director, new THREE.Vector3(fwdPos.x, 1.62, fwdPos.z), fwdPos, 1 / 60, fwdPos);
+      alpha = r.blackoutAlpha;
+      markerActive = r.returnMarkerActive;
     }
     expect(alpha).toBeLessThan(0.05);
+    expect(markerActive).toBe(false);
+    expect(guard.getFixedReturnAnchor()).toBeNull();
 
     // 4b. Test Desktop wall-sliding prevents accidental wall clipping AND respects barred gates
     const curVis = director.getVisibleWorld(visitedId);
