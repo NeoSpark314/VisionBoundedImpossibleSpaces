@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { DELVER_LORE_PLATES, LORE_COLUMNS, LORE_HEIGHT, LORE_ROWS, LORE_WIDTH } from "../generators/core/delverLore.js";
 import { toRomanNumeral } from "../generators/core/uvTools.js";
 import {
   GpuTextureBaker,
@@ -499,6 +500,7 @@ export class MaterialLibrary {
     // Pre-warm the first 12 Roman depth plaques (V .. LX) during elevator descent too
     // so walking past milestone markers never allocates a canvas mid-exploration!
     if (typeof document !== "undefined") {
+      this.warmupQueue.push({ label: "delver inscriptions", run: () => this.getLorePlateMaterial() });
       for (let step = 5; step <= 60; step += 5) {
         const roman = toRomanNumeral(step);
         this.warmupQueue.push({
@@ -582,6 +584,40 @@ export class MaterialLibrary {
       fz = anchorCenter.z + Math.max(-maxOffset, Math.min(maxOffset, fz - anchorCenter.z));
     }
     this.lanternXZUniform.value.set(fx, fz);
+  }
+
+  /** One mipmapped atlas for every inscription, shared across streamed tiles. */
+  getLorePlateMaterial(): THREE.MeshStandardMaterial {
+    const key = "delver-atlas";
+    const cached = this.plaqueCache.get(key);
+    if (cached) return cached;
+    const mat = this.createFoggedShell({ color: 0xffffff, metalness: 0.18, roughness: 0.79 });
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      const w = LORE_WIDTH, h = LORE_HEIGHT;
+      canvas.width = w * LORE_COLUMNS;
+      canvas.height = h * LORE_ROWS;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#392b22";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const [i, entry] of DELVER_LORE_PLATES.entries()) {
+        ctx.save();
+        ctx.translate((i % LORE_COLUMNS + 0.5) * w, Math.floor(i / LORE_COLUMNS) * h);
+        ctx.font = "bold 30px Georgia, serif";
+        ctx.fillStyle = "#e5ad60";
+        ctx.fillText(entry.title, 0, 36, w - 42);
+        ctx.fillRect(-168, 64, 336, 3);
+        ctx.font = "bold 37px Georgia, serif";
+        ctx.fillStyle = "#ffe7ad";
+        entry.lines.forEach((line, j) => ctx.fillText(line, 0, 100 + j * 54, w - 36));
+        ctx.restore();
+      }
+      mat.map = configureCanvasTexture(new THREE.CanvasTexture(canvas), true);
+    }
+    this.plaqueCache.set(key, mat);
+    return mat;
   }
 
   /**

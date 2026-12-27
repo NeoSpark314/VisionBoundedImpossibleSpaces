@@ -75,6 +75,7 @@ function createMockMaterials(): MaterialLibrary {
     collectibleMetal: mat,
     lanternGlass: mat,
     trimStone: mat,
+    getLorePlateMaterial: () => mat,
     getRomanPlaqueMaterial: () => mat,
     applyDungeonFog: vi.fn(),
   } as unknown as MaterialLibrary;

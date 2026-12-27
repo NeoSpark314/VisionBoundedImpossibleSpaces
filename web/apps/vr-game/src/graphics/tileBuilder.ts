@@ -6,7 +6,7 @@ import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/regis
 import { CORNER_POST_SIZE, type Cardinal, type WallSlot } from "../generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js";
-import { emitDoorwayArchLintel } from "../generators/structures/doorwayArches.js";
+import { emitDoorwayArchLintel, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import {
   computeNodeDecoration,
   type DecorationOverrides,
@@ -33,6 +33,7 @@ export interface TileBuildInput {
   readonly backboneIndex: number | null;
   /** Open faces that transition between corridor <-> room or corridor <-> spur (framed with arch lintels). */
   readonly doorwayArches: readonly Cardinal[];
+  readonly doorwayMarks?: Partial<Record<Cardinal, DoorwayMark>>;
   /** Optional per-wall gameplay slots (levers, plaques, wall buttons) kept clear of 3D masonry. */
   readonly wallSlots?: Partial<Record<Cardinal, WallSlot>>;
   /** Optional sliced multi-tile wall spans (`length >= 2`) planned across contiguous collinear walls. */
@@ -212,7 +213,7 @@ export function buildTileAssembly(
   for (const f of WALL_FACES) {
     if (!cell.walls[f.dir] && archSet.has(f.dir)) {
       batcher.withTransform(f.angleY, 0, 0, 0, () => {
-        emitDoorwayArchLintel(batcher, s, tf.ceilingHeight, h, deco.cornerStyle, mats);
+        emitDoorwayArchLintel(batcher, s, tf.ceilingHeight, h, deco.cornerStyle, mats, input.doorwayMarks?.[f.dir]);
       });
     }
   }

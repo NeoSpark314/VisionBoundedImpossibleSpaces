@@ -335,6 +335,7 @@ function buildDioramaTiles(
         virtualCoord: [0, 0],
         backboneIndex: 30,
         doorwayArches: ["N"],
+        doorwayMarks: { N: "forward" },
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
         forcedDecoration: makeDeco(depthTier, {
           wallKits: { W: "brick_plain" },
@@ -843,7 +844,7 @@ function bootstrapStudio(): void {
         }
         const spanLen =
           spec.supportedSpanLengths && spec.supportedSpanLengths.length > 0
-            ? Math.max(...spec.supportedSpanLengths)
+            ? spec.supportedSpanLengths.find(n => n === Number(params.get("span"))) ?? Math.max(...spec.supportedSpanLengths)
             : 1;
         const tf: GridTransform = {
           width: spanLen,
@@ -894,7 +895,7 @@ function bootstrapStudio(): void {
         const over = totalTris > guide.targetTriangles * spanLen;
         const statusTag = spec.artStatus === "placeholder" ? " [PLACEHOLDER]" : "";
         const spanTag =
-          spanLen >= 2 ? ` · span: ${spec.supportedSpanLengths!.join("/")} tiles` : "";
+          spanLen >= 2 ? ` · span: ${spanLen} tiles` : "";
         p.title = `${spec.label ?? spec.id}${statusTag}`;
         p.subtitle = `id: ${spec.id}${spanTag} · recess ${(spec.recessHalfWidthRatio + spec.recessDepthRatio).toFixed(2)} ≤ 0.46${spec.artBrief ? ` · ${spec.artBrief}` : ""}`;
         p.drawCalls = totalDraws;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { tileKey } from "@vision-spaces/engine";
+import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
+import { tileKey, type PlacedRoom, type VirtualNode } from "@vision-spaces/engine";
 import type { Cardinal } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
@@ -9,6 +10,21 @@ import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileColliders } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
+
+/** Room interiors have no reliable backbone index. The engine records room
+ * doors in traversal order, with only an exit at the start and an entry at the end. */
+export function doorwayMark(
+  from: VirtualNode, to: VirtualNode, rooms: readonly PlacedRoom[]
+): DoorwayMark | undefined {
+  if (from.kind === "corridor" && to.kind === "spur") return "spur";
+  if (from.kind === "spur" || to.kind === "spur" || from.kind === to.kind) return;
+  const entering = to.kind === "room";
+  const door = entering ? to : from;
+  const room = door.roomId === null ? undefined : rooms[door.roomId];
+  if (!room || (entering ? room.role === "start" : room.role === "final")) return;
+  const doors = room.doorNodeIds;
+  if (doors[entering ? 0 : doors.length - 1] === door.id) return "forward";
+}
 
 interface MountedTile {
   readonly signature: string;
@@ -43,6 +59,7 @@ export class TileReconciler {
     }
     const vis = director.getVisibleWorld(activeNodeId);
     const nodes = director.session.getNodes();
+    const rooms = director.session.getRooms();
     const desiredKeys = new Set<string>();
     const ovTag = `${overrides?.tierOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
 
@@ -54,15 +71,15 @@ export class TileReconciler {
       const node = nodes[cell.virtualNodeId]!;
       // Identify open faces transitioning between corridor <-> room or corridor <-> spur
       const doorwayArches: Cardinal[] = [];
+      const doorwayMarks: Partial<Record<Cardinal, DoorwayMark>> = {};
       for (const nbrId of director.session.getNeighbors(cell.virtualNodeId)) {
         const nbr = nodes[nbrId]!;
         if (nbr.kind !== node.kind) {
           const dx = nbr.tile[0] - node.tile[0];
           const dy = nbr.tile[1] - node.tile[1];
-          if (dy === 1) doorwayArches.push("N");
-          else if (dy === -1) doorwayArches.push("S");
-          else if (dx === 1) doorwayArches.push("E");
-          else if (dx === -1) doorwayArches.push("W");
+          const dir = dy === 1 ? "N" : dy === -1 ? "S" : dx === 1 ? "E" : "W";
+          doorwayArches.push(dir);
+          doorwayMarks[dir] = doorwayMark(node, nbr, rooms);
         }
       }
       doorwayArches.sort();
@@ -80,7 +97,8 @@ export class TileReconciler {
             .join(",")
         : "";
 
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}:${spanTag}:${ovTag}`;
+      const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
+      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${ovTag}`;
       const existing = this.mounted.get(key);
       if (existing && existing.signature === sig) continue;
 
@@ -96,6 +114,7 @@ export class TileReconciler {
           virtualCoord: node.virtualCoord,
           backboneIndex: node.backboneIndex,
           doorwayArches,
+          doorwayMarks,
           wallSpans,
         },
         director.worldSeed,

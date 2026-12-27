@@ -84,14 +84,18 @@ Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic
 ### Diegetic Guidance, Lore & Sensory Decor (`src/generators/props/decor/` · Guide: `≤ 3` draws / `≤ 2,000` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |
 |---|---|---|---|---|
-| **PLACEHOLDER** | `lore_plate` | `decor/lorePlate.ts` | `plateFace` | Notched antique-bronze cartouche plaque + 4 corner rivets + inscription bed |
-| **PLACEHOLDER** | `wayfinder_trim` | `decor/wayfinderTrim.ts` | `chevronMount` | Recessed mason's compass chevron relief with burnished brass inlay |
+| **POLISHED** | `lore_plate` | `decor/lorePlate.ts` | `plateFace` | Notched antique-bronze cartouche plaque + 4 corner rivets + inscription bed |
+| **POLISHED** | `wayfinder_trim` | `decor/wayfinderTrim.ts` | `chevronMount` | Recessed mason's compass chevron relief with burnished brass inlay |
 | **POLISHED** | `wall_sconce` | `decor/wallSconce.ts` | `flameOrigin` | Scrolled wrought-iron bracket, fleur backplate and unlit beeswax candle |
 | **PLACEHOLDER** | `dripping_water` | `decor/drippingWater.ts` | `dripOrigin`, `puddleCenter` | Irregular glossy wet stone puddle film + animated teardrop & concentric ripples |
 | **PLACEHOLDER** | `cobweb` | `decor/cobweb.ts` | `webRoot` | Sagging translucent dusty corner silk strands catching warm amber rim light |
 | **POLISHED** | `chamber_brazier` | `decor/chamberBrazier.ts` | `emberBed` | Clawed forged tripod legs, riveted fire-cage ribs & fog-bounded ember bed |
 
 ---
+
+[Lore plates](http://localhost:5174/preview.html?mode=props&prop=lore_plate&seed=7&sockets=0) use seeds 0–7 for the eight inscriptions in `src/generators/core/delverLore.ts`. Studio shows every entry. Live guild walls select only the candle, navigation and flavor entries. The plate face and bronze lettering share the same horizontal lantern cutoff as the wall.
+
+[Wayfinder trim](http://localhost:5174/preview.html?mode=props&prop=wayfinder_trim&sockets=0) points along local +X. Forward room transitions carry the brass mark on the keystone and floor of the approach tile. An iron strip marks a side path. The reverse face carries no new arrow.
 
 ## Architectural Kits (`preview.html?mode=walls` & `?mode=tiles`)
 
@@ -101,6 +105,7 @@ All **11 wall kits** (9 single-tile + 2 sliced multi-tile spans under `src/gener
 | Status | Wall Kit ID | Spans | File | Sculpting Brief |
 |---|---|---|---|---|
 | **PLACEHOLDER** | `grand_arch_alcove` | `2` tiles (`1.0 m`) | `walls/multiTileWalls.ts` | Continuous 2-tile vaulted sarcophagus/ossuary alcove bay: side pilasters, spanning voussoir arch, recessed stone shelf & iron rail (`emissive = 0`) |
-| **PLACEHOLDER** | `guild_relief_wall` | `2–3` tiles (`1.0–1.5 m`) | `walls/multiTileWalls.ts` | Sweeping 2–3-tile Mason's Guild carved frieze with outer pilasters, molded entablature rails & non-emissive antique-brass geometric inlay |
+| **POLISHED** | `guild_relief_wall` | `2–3` tiles (`1.0–1.5 m`) | `walls/multiTileWalls.ts` | Sweeping 2–3-tile Mason's Guild carved frieze with outer pilasters, molded entablature rails & non-emissive antique-brass geometric inlay |
 
+- Inspect the [two-tile](http://localhost:5174/preview.html?mode=walls&page=2&panel=2&span=2) or [three-tile](http://localhost:5174/preview.html?mode=walls&page=2&panel=2&span=3) guild frieze. The shared span seed picks one inscription bay. Gameplay mounts take priority over carving.
 - Multi-tile walls slice cleanly along tile boundaries (`ctx.span.index = 0 .. length - 1` along local `+X`) so `TileReconciler` can stream tiles in/out of $V_\square$ with zero pop and `WallSpanPlanner` automatically places them on contiguous room perimeters and straight corridor walls.

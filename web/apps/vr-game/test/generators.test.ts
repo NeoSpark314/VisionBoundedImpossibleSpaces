@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { GeometryBatcher } from "../src/generators/core/geometryBatcher.js";
-import { createSpaceSession, makeRectMask } from "@vision-spaces/engine";
+import { DELVER_LORE_PLATES } from "../src/generators/core/delverLore.js";
+import { doorwayMark } from "../src/world/tileReconciler.js";
+import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
+import { createSpaceSession, makeRectMask, type VirtualNode, type PlacedRoom } from "@vision-spaces/engine";
 import {
   getPropGenerator,
   getWallKit,
@@ -44,6 +47,7 @@ function createMockMaterials(): MaterialLibrary {
     embers: new THREE.MeshBasicMaterial({ vertexColors: true }),
     lanternGlass: mat,
     trimStone: mat,
+    getLorePlateMaterial: () => mat,
     getRomanPlaqueMaterial: () => mat,
     applyDungeonFog: vi.fn(),
   } as unknown as MaterialLibrary;
@@ -334,6 +338,89 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     } finally {
       lib.dispose();
     }
+  });
+
+  it("keeps all inscriptions on distinct regions of the same fogged material", () => {
+    const lib = new MaterialLibrary(undefined, 128);
+    const atlas = lib.getLorePlateMaterial();
+    const seen = new Set<string>();
+    for (const [seed] of DELVER_LORE_PLATES.entries()) {
+      const plate = getPropGenerator("lore_plate").build(lib, undefined, seed);
+      const text = plate.root.children.find(n => n instanceof THREE.Mesh && n.material === atlas) as THREE.Mesh;
+      const uv = text.geometry.getAttribute("uv");
+      expect(uv.count).toBe(4);
+      seen.add(Array.from(uv.array).join(","));
+      plate.dispose();
+    }
+    expect(seen.size).toBe(DELVER_LORE_PLATES.length);
+    expect(lib.getLorePlateMaterial()).toBe(atlas);
+    lib.dispose();
+  });
+
+  it.each([2, 3])("keeps a %i-tile guild relief inside independent, flush slices", length => {
+    const kit = getWallKit("guild_relief_wall");
+    const lib = new MaterialLibrary(undefined, 128);
+    const atlas = lib.getLorePlateMaterial();
+    for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
+      const half = tileSize / 2;
+      for (const blocked of [false, true]) {
+        let plates = 0;
+        for (let index = 0; index < length; index++) {
+          const g = new THREE.Group();
+          const batch = new GeometryBatcher();
+          kit.emit({
+            mats: lib, tileSize, wallHeight: 2.35, depthTier: "deep", cardinal: "N",
+            virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
+            romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
+            span: { length, index, spanSeed: 43, isRoomWall: true },
+            slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.24, centerY: 1.34 } : undefined,
+          }, batch, g);
+          batch.flushToGroup(g);
+          const box = new THREE.Box3().setFromObject(g);
+          expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
+          expect(box.max.x).toBeLessThanOrEqual(half + 1e-6);
+          expect(box.min.z).toBeGreaterThanOrEqual(-half - 1e-6);
+          expect(box.max.z + half).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize + 1e-6);
+          if (blocked) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.34, 0), new THREE.Vector3(0, 0, -1));
+            expect(ray.intersectObject(g)[0]!.distance).toBeCloseTo(half, 5);
+          }
+          // Check the brass rails themselves, not just the wall shell.
+          const metal = g.children.find(n => n instanceof THREE.Mesh && n.material === lib.collectibleMetal)!;
+          const rail = new THREE.Box3().setFromObject(metal);
+          if (index > 0) expect(rail.min.x).toBeCloseTo(-half, 6);
+          if (index < length - 1) expect(rail.max.x).toBeCloseTo(half, 6);
+          plates += g.children.filter(n => n instanceof THREE.Mesh && n.material === atlas).length;
+          disposeOwnedGeometries(g);
+        }
+        expect(plates).toBe(blocked ? 0 : 1);
+      }
+    }
+    lib.dispose();
+  });
+
+  it("marks the approach to each forward doorway and distinguishes side spurs", () => {
+    const corridor: VirtualNode = {
+      id: 0, kind: "corridor", roomId: null, backboneIndex: 5, tile: [0, 0], virtualCoord: [0, 0],
+    };
+    const entry: VirtualNode = { ...corridor, id: 1, kind: "room", roomId: 0, backboneIndex: 6 };
+    const exit: VirtualNode = { ...entry, id: 2, backboneIndex: null };
+    const room: PlacedRoom = {
+      id: 0, role: "passthrough", doorNodeIds: [1, 2], nodeIds: [1, 2], origin: [0, 0], width: 2, height: 1,
+    };
+    expect(doorwayMark(corridor, entry, [room])).toBe("forward");
+    expect(doorwayMark(entry, corridor, [room])).toBeUndefined();
+    expect(doorwayMark(exit, corridor, [room])).toBe("forward");
+    expect(doorwayMark(corridor, exit, [room])).toBeUndefined();
+    const start = { ...room, role: "start" as const, doorNodeIds: [1] };
+    const end = { ...room, role: "final" as const, doorNodeIds: [1] };
+    expect(doorwayMark(entry, corridor, [start])).toBe("forward");
+    expect(doorwayMark(corridor, entry, [start])).toBeUndefined();
+    expect(doorwayMark(corridor, entry, [end])).toBe("forward");
+    expect(doorwayMark(entry, corridor, [end])).toBeUndefined();
+    const spur: VirtualNode = { ...corridor, kind: "spur", backboneIndex: null };
+    expect(doorwayMark(corridor, spur, [])).toBe("spur");
+    expect(doorwayMark(spur, corridor, [])).toBeUndefined();
   });
 
   it("plans deterministic, frontier-safe multi-tile wall spans across contiguous room and corridor walls", () => {
