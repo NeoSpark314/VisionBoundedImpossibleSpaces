@@ -17,6 +17,7 @@ export class DungeonController implements GamePhaseController {
 
   private readonly services: GameServices;
   private debugNote = "";
+  private active = false;
 
   constructor(services: GameServices) {
     this.services = services;
@@ -25,6 +26,7 @@ export class DungeonController implements GamePhaseController {
   enter(): void {
     const s = this.services;
     const director = s.getDirector();
+    this.active = true;
     this.debugNote = "";
     s.reconciler.root.visible = true;
     s.lobby.root.visible = false;
@@ -186,6 +188,7 @@ export class DungeonController implements GamePhaseController {
   }
 
   update(dt: number, input: FrameInput): void {
+    if (!this.active) return;
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
@@ -193,8 +196,10 @@ export class DungeonController implements GamePhaseController {
 
     if (pauseOpen) {
       s.pauseMenu.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+      if (!this.active) return;
       if (s.debug.debugMode && s.debugPanel.panel.mesh.visible) {
         s.debugPanel.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+        if (!this.active) return;
       }
     }
 
@@ -237,9 +242,12 @@ export class DungeonController implements GamePhaseController {
   }
 
   exit(): void {
+    this.active = false;
     const s = this.services;
     const runtime = s.getRuntime();
-    s.pauseMenu.setOpen(false, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
+    const dir = s.getDirector();
+    s.guard.reset(dir.startNodeId, dir.transform.tileSize);
+    s.pauseMenu.setOpen(false, runtime.getHeadPose(), dir, this.makePauseCallbacks());
     s.debugPanel.setVisible(false);
     s.minimap.setVisible(false);
   }

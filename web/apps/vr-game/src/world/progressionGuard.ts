@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { tileEq, tileKey, type VisibleTileCell } from "@vision-spaces/engine";
+import { tileEq, tileKey, type Tile, type VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, gridBasisXZ, worldToContinuousGrid, worldToTile, type GridTransform } from "../core/types.js";
 import { THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -59,36 +59,6 @@ export function distanceOutsideValidFloor(
 }
 
 /**
- * Clamp a world XZ position safely inside a valid floor tile (with wall margin) so the latched
- * return beacon always rests cleanly in open walkable space near where the player exited.
- */
-function clampInsideTile(
-  worldPos: THREE.Vector3,
-  cell: VisibleTileCell,
-  tf: GridTransform,
-  wallMargin = 0.09
-): THREE.Vector3 {
-  const { fx, fy } = worldToContinuousGrid(worldPos, tf);
-  const [gx, gy] = cell.tile;
-  const marginNorm = Math.min(0.38, wallMargin / tf.tileSize);
-  const minX = gx - (cell.walls.W ? 0.5 - marginNorm : 0.48);
-  const maxX = gx + (cell.walls.E ? 0.5 - marginNorm : 0.48);
-  const minY = gy - (cell.walls.S ? 0.5 - marginNorm : 0.48);
-  const maxY = gy + (cell.walls.N ? 0.5 - marginNorm : 0.48);
-  const cx = Math.max(minX, Math.min(maxX, fx));
-  const cy = Math.max(minY, Math.min(maxY, fy));
-  const tileCenter = gridToWorld(cell.tile, tf, 0);
-  const { east, north } = gridBasisXZ(tf);
-  const offE = (cx - gx) * tf.tileSize;
-  const offN = (cy - gy) * tf.tileSize;
-  return new THREE.Vector3(
-    tileCenter.x + east.x * offE + north.x * offN,
-    Math.max(0.85, Math.min(1.25, worldPos.y)),
-    tileCenter.z + east.z * offE + north.z * offN
-  );
-}
-
-/**
  * Enforces the two core VR spatial invariants:
  * 1. Linear lantern progression: `activeNodeId` advances ONLY when the left-hand lantern
  *    steps cleanly into a direct unblocked neighbor of `activeNodeId` (or open same-room tile).
@@ -112,10 +82,10 @@ export class ProgressionGuard {
   private blackoutAlpha = 0;
   private pulseTime = 0;
 
-  /** Continuously updated valid position (at lantern height) while cleanly inside the play area. */
-  private lastValidExitPos = new THREE.Vector3(0, 1.05, 0);
-  private hasLastValidPos = false;
-  /** Latched rock-solid exit point frozen the moment the player leaves valid space. */
+  /** Most recent valid tile (and lantern height) while cleanly inside the play area. */
+  private lastValidReturnTile: Tile | null = null;
+  private lastValidLanternY = 1.05;
+  /** Latched rock-solid tile-center return point frozen the moment the player leaves valid space. */
   private fixedReturnAnchor: THREE.Vector3 | null = null;
 
   constructor() {
@@ -209,7 +179,8 @@ export class ProgressionGuard {
     this.blackoutSphere.visible = false;
     this.beaconGroup.visible = false;
     this.fixedReturnAnchor = null;
-    this.hasLastValidPos = false;
+    this.lastValidReturnTile = null;
+    this.lastValidLanternY = 1.05;
 
     const scale = tileSize / 0.5;
     this.beaconRing.scale.set(scale, 1, scale);
@@ -400,25 +371,19 @@ export class ProgressionGuard {
     const handPos = lanternHandWorldPos ?? lanternWorldPos;
     const handOutsideDist = distanceOutsideValidFloor(handPos, tf, validFloor);
 
-    // Track the most recent valid lantern position inside open walkable floor so we can freeze it
-    // the instant the player actually steps outside the play area.
+    // Track the most recent valid tile while cleanly inside open walkable floor so we can latch
+    // the exact center of that tile the moment the player genuinely exits the play area.
     if (this.fixedReturnAnchor === null) {
       const refSample = worldToTile(lanternWorldPos, tf);
       const refCell = refSample ? validFloor.get(tileKey(refSample.tile)) : undefined;
       if (refCell && !lanternOffPath) {
-        this.lastValidExitPos.copy(clampInsideTile(lanternWorldPos, refCell, tf));
-        this.hasLastValidPos = true;
+        this.lastValidReturnTile = refCell.tile;
+        this.lastValidLanternY = Math.max(0.85, Math.min(1.25, lanternWorldPos.y));
       } else if (headSample) {
         const headCell = validFloor.get(tileKey(headSample.tile));
         if (headCell) {
-          this.lastValidExitPos.copy(
-            clampInsideTile(
-              new THREE.Vector3(headWorldPos.x, Math.max(0.95, lanternWorldPos.y), headWorldPos.z),
-              headCell,
-              tf
-            )
-          );
-          this.hasLastValidPos = true;
+          this.lastValidReturnTile = headCell.tile;
+          this.lastValidLanternY = Math.max(0.85, Math.min(1.25, lanternWorldPos.y));
         }
       }
     }
@@ -437,12 +402,8 @@ export class ProgressionGuard {
       !lanternOffPath;
 
     if (this.fixedReturnAnchor === null && genuinelyLeftPlayArea) {
-      if (this.hasLastValidPos) {
-        this.fixedReturnAnchor = this.lastValidExitPos.clone();
-      } else {
-        const fallback = gridToWorld(nodes[this.activeNodeId]!.tile, tf, 1.05);
-        this.fixedReturnAnchor = fallback;
-      }
+      const returnTile = this.lastValidReturnTile ?? nodes[this.activeNodeId]!.tile;
+      this.fixedReturnAnchor = gridToWorld(returnTile, tf, this.lastValidLanternY);
     } else if (this.fixedReturnAnchor !== null && cleanlyBackInside) {
       this.fixedReturnAnchor = null;
     }

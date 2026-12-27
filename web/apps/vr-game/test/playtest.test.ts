@@ -412,7 +412,8 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       expect(guard.beaconGroup.visible).toBe(false);
     }
 
-    // Genuinely stepping far outside valid play area -> latches FIXED return anchor at exit spot
+    // Genuinely stepping far outside valid play area -> latches FIXED return anchor at EXACT center of exit tile
+    const expectedTileCenter = gridToWorld(nodes()[visitedId]!.tile, director.transform, 0);
     const outHead1 = new THREE.Vector3(
       fwdPos.x + halfS + RETURN_MARKER_OUTSIDE_THRESHOLD + 0.4,
       1.62,
@@ -427,6 +428,8 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(guard.beaconGroup.visible).toBe(true);
     const latchedAnchor = guard.getFixedReturnAnchor();
     expect(latchedAnchor).not.toBeNull();
+    expect(latchedAnchor!.x).toBeCloseTo(expectedTileCenter.x, 5);
+    expect(latchedAnchor!.z).toBeCloseTo(expectedTileCenter.z, 5);
 
     // Walking even further away outside valid play area MUST NOT move the latched exit anchor!
     const outHead2 = new THREE.Vector3(9.5, 1.62, 9.5);

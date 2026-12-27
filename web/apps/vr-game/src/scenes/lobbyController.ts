@@ -22,6 +22,7 @@ export class LobbyController implements GamePhaseController {
   private readonly router = new PointerInteractionRouter();
 
   private mode: LobbyMode = "ready";
+  private active = false;
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
@@ -102,6 +103,7 @@ export class LobbyController implements GamePhaseController {
 
   /** Enter Lobby (always starting cleanly in Ready Mode, never moving the player). */
   enter(notice = "", preserveMenuTransform = false): void {
+    this.active = true;
     this.mode = "ready";
     this.debugNotice = "";
     this.lastOnElevatorTile = false;
@@ -267,6 +269,7 @@ export class LobbyController implements GamePhaseController {
   }
 
   update(dt: number, input: FrameInput): void {
+    if (!this.active) return;
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
@@ -282,10 +285,12 @@ export class LobbyController implements GamePhaseController {
     let closestUiDist = Infinity;
     if (!this.router.isDragging()) {
       const mainHit = s.lobby.menuPanel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+      if (!this.active) return;
       if (mainHit.hit) closestUiDist = Math.min(closestUiDist, mainHit.distance);
 
       if (s.debug.debugMode && s.debugPanel.panel.mesh.visible) {
         const dbgHit = s.debugPanel.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+        if (!this.active) return;
         if (dbgHit.hit) closestUiDist = Math.min(closestUiDist, dbgHit.distance);
       }
     } else {
@@ -295,6 +300,7 @@ export class LobbyController implements GamePhaseController {
 
     // 2. Route 3D interactables (Lift Pedestal button in Ready Mode; Move/Rotate handles in Adjust Mode)
     this.router.update(input, closestUiDist);
+    if (!this.active) return;
 
     // Optional controller right-thumbstick fine-tune in Adjust Mode
     if (this.mode === "adjust") {
@@ -328,6 +334,7 @@ export class LobbyController implements GamePhaseController {
       input.rightHandPos,
       this.mode === "ready"
     );
+    if (!this.active) return;
 
     if (onElevatorTile !== this.lastOnElevatorTile) {
       this.lastOnElevatorTile = onElevatorTile;
@@ -369,6 +376,7 @@ export class LobbyController implements GamePhaseController {
   }
 
   exit(): void {
+    this.active = false;
     this.router.cancelDrag();
     this.services.lobby.menuPanel.clearHover();
     this.services.debugPanel.setVisible(false);
