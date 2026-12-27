@@ -31,8 +31,9 @@ import {
 } from "../src/graphics/biomeGrammar.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { listWallKits } from "../src/generators/core/registry.js";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
-import { WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
@@ -495,14 +496,15 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
   });
 
   it("enforces the r = 1 corner-safe recess envelope on all WallKitSpecs and coherent biome progression", () => {
-    for (const [id, spec] of Object.entries(WALL_KIT_REGISTRY)) {
+    ensureGeneratorsRegistered();
+    for (const spec of listWallKits()) {
       expect(
         spec.recessHalfWidthRatio + spec.recessDepthRatio,
-        `WallKit ${id} violates corner-safe recess bound`
+        `WallKit ${spec.id} violates corner-safe recess bound`
       ).toBeLessThanOrEqual(MAX_CORNER_SAFE_RECESS_SUM + 1e-9);
       expect(
         spec.maxChestProtrusionRatio,
-        `WallKit ${id} exceeds chest-height protrusion budget`
+        `WallKit ${spec.id} exceeds chest-height protrusion budget`
       ).toBeLessThanOrEqual(0.07 + 1e-9);
     }
 
@@ -692,9 +694,10 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const s = dir.transform.tileSize;
     const halfS = s * 0.5;
     // Non-recessed kits must stay strictly inside [-halfS, +halfS]^2 (zero outward protrusion into solid tile W)
-    const nonRecessKits = (Object.keys(WALL_KIT_REGISTRY) as Array<keyof typeof WALL_KIT_REGISTRY>).filter(
-      (k) => WALL_KIT_REGISTRY[k].recessDepthRatio === 0
-    );
+    ensureGeneratorsRegistered();
+    const nonRecessKits = listWallKits()
+      .filter((k) => k.recessDepthRatio === 0)
+      .map((k) => k.id);
 
     for (const kitId of nonRecessKits) {
       const built = buildTileAssembly(
