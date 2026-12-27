@@ -357,6 +357,65 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     lib.dispose();
   });
 
+  it.each(["grand_arch_alcove", "sluice_works", "urn_gallery"])(
+    "keeps %s sealed, flush at the sill and inside each streamed tile", id => {
+      const kit = getWallKit(id);
+      const lib = new MaterialLibrary(undefined, 128);
+      const sill = id === "grand_arch_alcove" ? 0.79 : id === "sluice_works" ? 0.61 : 0.81;
+      const sizes = [0.45, 0.5, 0.65, 0.8];
+      const variations = new Set<string>();
+      for (const length of kit.supportedSpanLengths!) {
+        for (const tileSize of sizes) {
+          const half = tileSize / 2;
+          for (const spanSeed of [0, 7, 42, -13]) {
+            for (let index = 0; index < length; index++) {
+              const blocked = spanSeed === -13 && index === 0;
+              const g = new THREE.Group();
+              const batch = new GeometryBatcher();
+              kit.emit({
+                mats: lib, tileSize, wallHeight: 2.35, depthTier: "deep", cardinal: "N",
+                virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
+                romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
+                span: { length, index, spanSeed, isRoomWall: true },
+                slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.24, centerY: 1.34 } : undefined,
+              }, batch, g);
+              batch.flushToGroup(g);
+              if (!index && !blocked && tileSize === 0.5 && length === 2) {
+                const metal = g.children.find(n => n instanceof THREE.Mesh && n.material === lib.collectibleMetal) as THREE.Mesh;
+                variations.add(metal.geometry.getAttribute("position").array.join(","));
+              }
+              const box = new THREE.Box3().setFromObject(g);
+              expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
+              expect(box.max.x).toBeLessThanOrEqual(half + 1e-6);
+              expect(box.min.z).toBeGreaterThanOrEqual(-half - kit.recessDepthRatio * tileSize - 1e-6);
+              expect(box.max.z + half).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize + 1e-6);
+              const distance = (x: number, y: number) => new THREE.Raycaster(
+                new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, -1)
+              ).intersectObject(g)[0]?.distance;
+              if (blocked) {
+                expect(distance(0, 1.34)).toBeCloseTo(half, 5);
+              } else {
+                const seam = (index ? -1 : 1) * (half - 0.0001);
+                expect(distance(seam, sill - 0.014)).toBeCloseTo(half - 0.03, 5);
+                for (const y of [0.96, 1.34, 1.59, 1.74, 1.83]) {
+                  expect(distance(seam, y)).toBeDefined();
+                  expect(distance(0, y)).toBeDefined();
+                }
+                if (id === "grand_arch_alcove") {
+                  expect(distance(seam, 1.8)).toBeCloseTo(half + kit.recessDepthRatio * tileSize, 5);
+                  expect(distance(0, 1.8)).toBeLessThanOrEqual(half + 1e-6);
+                }
+              }
+              disposeOwnedGeometries(g);
+            }
+          }
+        }
+      }
+      expect(variations.size).toBeGreaterThan(1);
+      lib.dispose();
+    }
+  );
+
   it.each([2, 3])("keeps a %i-tile guild relief inside independent, flush slices", length => {
     const kit = getWallKit("guild_relief_wall");
     const lib = new MaterialLibrary(undefined, 128);

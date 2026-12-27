@@ -23,7 +23,9 @@ export type BuiltinWallKitId =
   | "concave_niche"
   | "roman_plaque"
   | "grand_arch_alcove"
-  | "guild_relief_wall";
+  | "guild_relief_wall"
+  | "sluice_works"
+  | "urn_gallery";
 
 export type WallKitId = BuiltinWallKitId | (string & {});
 

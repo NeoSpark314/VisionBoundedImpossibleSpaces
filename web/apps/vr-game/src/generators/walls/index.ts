@@ -1,6 +1,7 @@
 import { registerWallKit } from "../core/registry.js";
 import { drainageVentKit, sconceWallKit, timberBracedKit } from "./featureWalls.js";
-import { grandArchAlcoveKit, guildReliefWallKit } from "./multiTileWalls.js";
+import { guildReliefWallKit } from "./multiTileWalls.js";
+import { grandArchAlcoveKit, sluiceKit, urnGalleryKit } from "./vaultBays.js";
 import { concaveNicheKit, romanPlaqueKit } from "./slotWalls.js";
 import {
   brickCrackedKit,
@@ -21,4 +22,6 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(romanPlaqueKit);
   registerWallKit(grandArchAlcoveKit);
   registerWallKit(guildReliefWallKit);
+  registerWallKit(sluiceKit);
+  registerWallKit(urnGalleryKit);
 }

@@ -31,7 +31,6 @@ interface StudioPanel {
   readonly dirLight: THREE.DirectionalLight;
   readonly baseTarget: THREE.Vector3;
   readonly baseCamPos: THREE.Vector3;
-  readonly isOrtho: boolean;
   readonly orthoHalfH: number;
   propRadius?: number;
   releaseProp?: () => void;
@@ -193,7 +192,6 @@ function createPanel(
     dirLight,
     baseTarget: baseTarget.clone(),
     baseCamPos: baseCamPos.clone(),
-    isOrtho,
     orthoHalfH,
     worldRoot,
     drawCalls: 0,
@@ -499,7 +497,7 @@ function bootstrapStudio(): void {
     : "all";
   let catalogPage = Math.max(0, Number(params.get("page")) || 0);
   const initialSeed = Number(params.get("seed") ?? 42);
-  let propSeed = Number.isFinite(initialSeed) ? Math.trunc(initialSeed) : 42;
+  let catalogSeed = Number.isFinite(initialSeed) ? Math.trunc(initialSeed) : 42;
   let showSockets = params.get("sockets") !== "0";
   const deepLinkPropId = params.get("prop");
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
@@ -507,6 +505,9 @@ function bootstrapStudio(): void {
   let wireframe = params.get("wire") === "1";
   let jitter = params.get("jitter") === "1";
   let sweepLight = params.get("sweep") === "1";
+  const views = ["Overview", "Left", "Center", "Right"];
+  let wallView = Math.max(0, views.findIndex(v => v.toLowerCase() === params.get("view")));
+  const wallCamera = new THREE.PerspectiveCamera(82, 1, 0.02, 25);
   ensureGeneratorsRegistered();
 
   if (deepLinkPropId) {
@@ -646,8 +647,11 @@ function bootstrapStudio(): void {
       </select>
     </label>
     <span id="prop-controls" style="align-items:center;gap:4px">
-      <label>Seed <input type="number" id="prop-seed" value="${propSeed}" style="width:54px"></label>
+      <label>Seed <input type="number" id="prop-seed" value="${catalogSeed}" style="width:54px"></label>
       <button id="btn-sockets" class="${showSockets ? "active" : ""}">Sockets</button>
+      <select id="wall-view" aria-label="Wall inspection position">
+        ${views.map((v, i) => `<option ${wallView === i ? "selected" : ""}>${v}</option>`).join("")}
+      </select>
     </span>
     <span id="wrap-pager" style="display:${studioMode === "tiles" ? "none" : "inline-flex"};align-items:center;gap:3px;">
       <button id="btn-prev-page" title="Previous 4 catalog items">◀</button>
@@ -754,7 +758,9 @@ function bootstrapStudio(): void {
     const wrapPager = toolbar.querySelector<HTMLElement>("#wrap-pager");
     const lblPage = toolbar.querySelector<HTMLElement>("#lbl-page");
     toolbar.querySelector<HTMLElement>("#wrap-wear")!.style.display = studioMode === "props" ? "none" : "inline-flex";
-    toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = studioMode === "props" ? "inline-flex" : "none";
+    toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = studioMode === "tiles" ? "none" : "inline-flex";
+    toolbar.querySelector<HTMLElement>("#btn-sockets")!.hidden = studioMode !== "props";
+    toolbar.querySelector<HTMLElement>("#wall-view")!.hidden = studioMode !== "walls";
     if (wrapCat) wrapCat.style.display = studioMode === "props" ? "inline-flex" : "none";
     if (wrapPager) wrapPager.style.display = studioMode === "tiles" ? "none" : "inline-flex";
     const total = Math.max(1, currentCatalogItemsCount());
@@ -790,7 +796,7 @@ function bootstrapStudio(): void {
           p.triangles = 0;
           continue;
         }
-        const built = spec.build(mats, undefined, propSeed);
+        const built = spec.build(mats, undefined, catalogSeed);
         const size = built.bounds.getSize(new THREE.Vector3());
         const center = built.bounds.getCenter(new THREE.Vector3());
         const radius = Math.max(0.01, Math.max(size.x, size.y, size.z) * 0.78);
@@ -875,13 +881,13 @@ function bootstrapStudio(): void {
                         kitId: spec.id,
                         index: i,
                         length: spanLen,
-                        spanSeed: 42,
+                        spanSeed: catalogSeed,
                         isRoomWall: true,
                       },
                     }
                   : undefined,
             },
-            42,
+            catalogSeed,
             tf,
             mats
           );
@@ -891,6 +897,13 @@ function bootstrapStudio(): void {
         }
         p.baseTarget.set(0, 1.12, -tileSize * 0.45);
         p.baseCamPos.set(0.55 + (spanLen - 1) * 0.28, 1.25, 1.35 + (spanLen - 1) * 0.45);
+        if (wallView) {
+          const x = (wallView - 2) * (spanLen - 1) * tileSize / 2;
+          p.baseCamPos.set(x, 1.51, 0);
+          p.baseTarget.set(x, 1.32, -tileSize / 2);
+          p.lanternBasePos.set(x - tileSize * 0.22, 1.16, -tileSize * 0.09);
+          p.bulb.visible = false;
+        }
         const guide = GENERATOR_BUDGET_GUIDELINES.tileTotal;
         const over = totalTris > guide.targetTriangles * spanLen;
         const statusTag = spec.artStatus === "placeholder" ? " [PLACEHOLDER]" : "";
@@ -956,10 +969,16 @@ function bootstrapStudio(): void {
     orbitZoom = 1.0;
     rebuildAllPanels();
   });
+  toolbar.querySelector("#wall-view")?.addEventListener("change", (e) => {
+    wallView = (e.target as HTMLSelectElement).selectedIndex;
+    orbitYaw = orbitPitch = 0;
+    orbitZoom = 1;
+    rebuildAllPanels();
+  });
   toolbar.querySelector("#prop-seed")?.addEventListener("change", (e) => {
     const input = e.target as HTMLInputElement;
-    propSeed = Math.trunc(input.valueAsNumber) || 0;
-    input.value = String(propSeed);
+    catalogSeed = Math.trunc(input.valueAsNumber) || 0;
+    input.value = String(catalogSeed);
     rebuildAllPanels();
   });
   toolbar.querySelector("#btn-sockets")?.addEventListener("click", (e) => {
@@ -1077,36 +1096,37 @@ function bootstrapStudio(): void {
       rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
       const rightAxis = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
       rel.applyAxisAngle(rightAxis, orbitPitch);
-      if (!p.isOrtho) {
+      const camera = studioMode === "walls" && wallView ? wallCamera : p.camera;
+      if (camera instanceof THREE.PerspectiveCamera) {
         rel.multiplyScalar(orbitZoom);
       }
       if (p.propRadius) {
-        p.camera.setViewOffset(pw, ph, 0, -Math.min(31, ph * 0.09), pw, ph);
-      } else if (p.camera.view?.enabled) {
-        p.camera.clearViewOffset();
+        camera.setViewOffset(pw, ph, 0, -Math.min(31, ph * 0.09), pw, ph);
+      } else if (camera.view?.enabled) {
+        camera.clearViewOffset();
       }
-      p.camera.position.copy(p.baseTarget).add(rel);
-      p.camera.position.z += jOff;
-      p.camera.lookAt(p.baseTarget);
+      camera.position.copy(p.baseTarget).add(rel);
+      camera.position.z += jOff;
+      camera.lookAt(p.baseTarget);
 
-      if (p.camera instanceof THREE.OrthographicCamera) {
+      if (camera instanceof THREE.OrthographicCamera) {
         const hh = (p.propRadius ? p.propRadius / Math.min(1, aspect) : p.orthoHalfH) * orbitZoom;
-        p.camera.left = -hh * aspect;
-        p.camera.right = hh * aspect;
-        p.camera.top = hh;
-        p.camera.bottom = -hh;
-        p.camera.updateProjectionMatrix();
+        camera.left = -hh * aspect;
+        camera.right = hh * aspect;
+        camera.top = hh;
+        camera.bottom = -hh;
+        camera.updateProjectionMatrix();
       } else {
-        p.camera.zoom = p.propRadius
-          ? p.baseCamPos.distanceTo(p.baseTarget) * Math.tan(THREE.MathUtils.degToRad(p.camera.fov / 2)) * Math.min(1, aspect) / p.propRadius
+        camera.zoom = p.propRadius
+          ? p.baseCamPos.distanceTo(p.baseTarget) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, aspect) / p.propRadius
           : 1;
-        p.camera.aspect = aspect;
-        p.camera.updateProjectionMatrix();
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
       }
 
       renderer.setViewport(vx, vy, pw, ph);
       renderer.setScissor(vx, vy, pw, ph);
-      renderer.render(p.scene, p.camera);
+      renderer.render(p.scene, camera);
     });
   });
 }

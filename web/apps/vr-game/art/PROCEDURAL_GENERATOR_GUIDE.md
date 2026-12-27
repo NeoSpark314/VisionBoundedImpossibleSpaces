@@ -152,11 +152,11 @@ To upgrade a placeholder into final *"Sculpted Tabletop Realism"* art:
    npm test
    npm run build
    ```
-   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (28 props + 11 wall kits incl. multi-tile spans + 3 floor kits + 4 ceiling kits, plus the universal zero-lights / zero-self-illuminating-walls $r = 1$ fog contract).
+   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (28 props + 13 wall kits incl. multi-tile spans + 3 floor kits + 4 ceiling kits, plus the universal zero-lights / zero-self-illuminating-walls $r = 1$ fog contract).
 2. **Visual & Lighting Inspection in Generator Studio (`preview.html`)**:
    - Start dev server (`npm run dev` in `web/apps/vr-game`) and open:
      - `http://localhost:5174/preview.html?mode=props` — change the **Seed** for variants, toggle **Sockets** for an unobstructed view, browse all 28 props by category (`Cat`) and page (`◀ / ▶`), or jump straight to one prop with `?mode=props&prop=treasure_chest` to inspect `[PLACEHOLDER]` / `[POLISHED]` status, live socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory budget badge.
-     - `http://localhost:5174/preview.html?mode=walls` — page through all 11 wall kits (single-tile AND assembled 2–3-tile multi-tile wall spans!) across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
+     - `http://localhost:5174/preview.html?mode=walls` — page through all 13 wall kits (single-tile AND assembled 2–3-tile multi-tile wall spans!) across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
      - `http://localhost:5174/preview.html?mode=tiles` — inspect full 4-panel corridor/chamber cutaways with `Jitter` enabled to verify zero coplanar z-fighting.
 3. **Repo Hygiene & Local Commit**:
    - Run `python build.py check` from the repository root and create a clean local commit once all checks pass.

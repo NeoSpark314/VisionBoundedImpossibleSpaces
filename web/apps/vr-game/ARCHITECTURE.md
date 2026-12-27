@@ -52,7 +52,7 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/graphics/tileBuilder.ts` | Slim registry-driven visual tile composer merging registered floor, ceiling, wall, corner pilaster, and doorway arch generators into ~3–6 draw calls per tile via `GeometryBatcher`. |
 | `src/graphics/lighting.ts` | Warm left-hand `PointLight`, `tileSize`-coupled $r = 1$ horizontal lantern fog falloff, and live passthrough pit occlusion blending. |
 | `src/generators/core/` | 100% procedural geometry engine (`types.ts`, `geometryBatcher.ts` with `addBufferGeometry()`, `uvTools.ts`, `masonryRelief.ts`, `registry.ts` self-registering catalogs). Zero imports from `world/`, `physics/`, `input/`, or `scenes/`. |
-| `src/generators/walls/` | Modular self-registered wall kits (`shared.ts`, `stoneWalls.ts`, `featureWalls.ts`, `slotWalls.ts`, `multiTileWalls.ts`) with universal `WallSlot` keep-outs, `2–3`-tile sliced span support (`ctx.span`), zero self-illumination (`emissive = 0`), and corner-safe recess bounds (`<= 0.46`). |
+| `src/generators/walls/` | Modular self-registered wall kits (`shared.ts`, `stoneWalls.ts`, `featureWalls.ts`, `slotWalls.ts`, `multiTileWalls.ts`, `vaultBays.ts`) with universal `WallSlot` keep-outs, `2–3`-tile sliced span support (`ctx.span`), zero self-illumination (`emissive = 0`), and corner-safe recess bounds (`<= 0.46`). |
 | `src/generators/floors/` | Modular self-registered floor kits (`stoneFloors.ts`: `flagstone`/`cobble`, `ironGrateFloor.ts`: `iron_grate`). |
 | `src/generators/ceilings/` | Modular self-registered ceiling kits (`ceilingKits.ts`: `slab`, `timber_rafters`, `room_vault`, `shaft`). |
 | `src/generators/structures/` | Reusable architectural structures (`cornerPilasters.ts`, `doorwayArches.ts`). |

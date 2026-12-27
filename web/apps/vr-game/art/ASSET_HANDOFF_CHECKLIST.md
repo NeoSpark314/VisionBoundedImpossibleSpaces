@@ -99,13 +99,17 @@ Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic
 
 ## Architectural Kits (`preview.html?mode=walls` & `?mode=tiles`)
 
-All **11 wall kits** (9 single-tile + 2 sliced multi-tile spans under `src/generators/walls/`), 3 floor kits (`src/generators/floors/`), and 4 ceiling kits (`src/generators/ceilings/`) are active and auto-validated by `test/generators.test.ts` (enforcing zero self-illumination, universal `WallSlot` keep-outs, and the $r = 1$ corner-safe recess bound `<= 0.46`).
+All **13 wall kits** (9 single-tile + 4 sliced multi-tile spans under `src/generators/walls/`), 3 floor kits (`src/generators/floors/`), and 4 ceiling kits (`src/generators/ceilings/`) are active and auto-validated by `test/generators.test.ts` (enforcing zero self-illumination, universal `WallSlot` keep-outs, and the $r = 1$ corner-safe recess bound `<= 0.46`).
 
-### Multi-Tile Wall Spans (`src/generators/walls/multiTileWalls.ts` · Previewed assembled in `preview.html?mode=walls`)
+### Multi-Tile Wall Spans (`src/generators/walls/` · Previewed assembled in `preview.html?mode=walls`)
 | Status | Wall Kit ID | Spans | File | Sculpting Brief |
 |---|---|---|---|---|
-| **PLACEHOLDER** | `grand_arch_alcove` | `2` tiles (`1.0 m`) | `walls/multiTileWalls.ts` | Continuous 2-tile vaulted sarcophagus/ossuary alcove bay: side pilasters, spanning voussoir arch, recessed stone shelf & iron rail (`emissive = 0`) |
+| **POLISHED** | [`grand_arch_alcove`](http://localhost:5174/preview.html?mode=walls&page=2&panel=1) | 2 tiles | `walls/vaultBays.ts` | Vaulted tomb with a segmented stone arch, bronze sun seal, funerary urns and uneven spear rail |
+| **POLISHED** | [`sluice_works`](http://localhost:5174/preview.html?mode=walls&page=2&panel=3) | 2–3 tiles | `walls/vaultBays.ts` | Sealed timber sluice with a worn cog and staggered iron weights |
+| **POLISHED** | [`urn_gallery`](http://localhost:5174/preview.html?mode=walls&page=3&panel=0) | 2–3 tiles | `walls/vaultBays.ts` | Uneven shelves of sealed jade and terracotta vessels with a tall central or outer bay |
 | **POLISHED** | `guild_relief_wall` | `2–3` tiles (`1.0–1.5 m`) | `walls/multiTileWalls.ts` | Sweeping 2–3-tile Mason's Guild carved frieze with outer pilasters, molded entablature rails & non-emissive antique-brass geometric inlay |
 
+- Select **Left**, **Center** or **Right** in the wall catalog for a perspective view half a tile from the face. Try [the tomb under lantern fog](http://localhost:5174/preview.html?mode=walls&page=2&panel=1&view=center&light=fog&seed=7). Change **Seed** to move the focal detail and vary wear. Use `&span=2` to inspect shorter runs.
+- The wheel, weights and urns are static wall details. A reserved mount overlapping the opening replaces that slice with solid masonry and closes the exposed sides.
 - Inspect the [two-tile](http://localhost:5174/preview.html?mode=walls&page=2&panel=2&span=2) or [three-tile](http://localhost:5174/preview.html?mode=walls&page=2&panel=2&span=3) guild frieze. The shared span seed picks one inscription bay. Gameplay mounts take priority over carving.
 - Multi-tile walls slice cleanly along tile boundaries (`ctx.span.index = 0 .. length - 1` along local `+X`) so `TileReconciler` can stream tiles in/out of $V_\square$ with zero pop and `WallSpanPlanner` automatically places them on contiguous room perimeters and straight corridor walls.
