@@ -1,4 +1,4 @@
-import { registerWallKit } from "../core/registry.js";
+import { registerWallKit, type WallKitSpec } from "../core/registry.js";
 import { drainageVentKit, sconceWallKit, timberBracedKit } from "./featureWalls.js";
 import { guildReliefWallKit } from "./multiTileWalls.js";
 import { grandArchAlcoveKit, sluiceKit, urnGalleryKit } from "./vaultBays.js";
@@ -10,16 +10,28 @@ import {
   irregularStonesKit,
 } from "./stoneWalls.js";
 
+// A through-going brace, plaque or grille cannot be cut in half for a lever.
+// Keep the backing and the planned slot, dropping only the competing feature.
+function reserveMount(kit: WallKitSpec): WallKitSpec {
+  return {
+    ...kit,
+    emit(ctx, batch, host) {
+      const wall = ctx.slot && ctx.slot.kind !== "none" ? brickPlainKit : kit;
+      wall.emit(ctx, batch, host);
+    },
+  };
+}
+
 export function registerBuiltinWallKits(): void {
   registerWallKit(brickPlainKit);
   registerWallKit(sconceWallKit);
   registerWallKit(brickCrackedKit);
   registerWallKit(irregularStonesKit);
-  registerWallKit(buttressWallKit);
-  registerWallKit(drainageVentKit);
-  registerWallKit(timberBracedKit);
+  registerWallKit(reserveMount(buttressWallKit));
+  registerWallKit(reserveMount(drainageVentKit));
+  registerWallKit(reserveMount(timberBracedKit));
   registerWallKit(concaveNicheKit);
-  registerWallKit(romanPlaqueKit);
+  registerWallKit(reserveMount(romanPlaqueKit));
   registerWallKit(grandArchAlcoveKit);
   registerWallKit(guildReliefWallKit);
   registerWallKit(sluiceKit);

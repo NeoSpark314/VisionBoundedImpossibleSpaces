@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
-import type { GeometryBatcher, RgbColor } from "./geometryBatcher.js";
+import type { BeveledStoneOptions, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
 import type { DepthTier, MasonryReliefStyle, WallKeepOutRect } from "./types.js";
 
 function hashStone(a: number, b: number, seed: number): number {
@@ -104,8 +104,8 @@ function subtractKeepOuts(
  */
 function stoneTone(col: number, row: number, seed: number, tier: DepthTier, yCenter: number): RgbColor {
   const baseShift = tier === "deep" ? 0.93 : tier === "damp" ? 0.96 : 1.0;
-  const luma = (0.82 + hashStone(col, row, seed + 3) * 0.3) * baseShift;
-  const temp = (hashStone(col, row, seed + 11) - 0.5) * 0.1;
+  const luma = (0.69 + hashStone(col, row, seed + 3) * 0.43) * baseShift;
+  const temp = (hashStone(col, row, seed + 11) - 0.5) * 0.17;
   let r = luma + temp * 0.8;
   let g = luma + temp * 0.2;
   let b = luma - temp * 0.85;
@@ -122,6 +122,79 @@ function stoneTone(col: number, row: number, seed: number, tier: DepthTier, yCen
   }
 
   return [r, g, b];
+}
+
+/** Cut four unequal corners into a whole stone. Keep the rectangular path
+ * for seam pieces so either neighbor can be rebuilt independently. */
+function emitChippedBlock(batch: GeometryBatcher, mat: THREE.Material, o: BeveledStoneOptions, seed: number) {
+  const { x0, x1, y0, y1, depth, zBase, tone = [1, 1, 1] } = o;
+  const w = x1 - x0, h = y1 - y0;
+  const rand = (i: number) => hashStone(i, 61, seed);
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+  const rim = (front: boolean) => corners.flatMap(([x, y], i) => {
+    const bevel = front ? o.bevel * (0.72 + rand(i) * 0.6) : 0;
+    const dx = (0.045 + rand(4 + i) * 0.2) * w;
+    const dy = (0.05 + rand(8 + i) * 0.22) * h;
+    const z = front ? zBase + depth * (0.85 + rand(12 + i) * 0.22) : zBase;
+    const at = (u: number, v: number) => [
+      x ? x1 - u - bevel : x0 + u + bevel,
+      y ? y1 - v - bevel : y0 + v + bevel, z,
+    ] as const;
+    return x === y ? [at(0, dy), at(dx, 0)] : [at(dx, 0), at(0, dy)];
+  });
+  const points = [...rim(false), ...rim(true)];
+  const uv = points.map(([x, y]) => [x + o.uvPhaseX, y + o.uvPhaseY] as const);
+  const colors = points.map((_, i) => {
+    const ao = i < 8 ? 0.43 : (o.aoFace ?? 1) * (0.89 + rand(16 + i) * 0.14);
+    return [tone[0] * ao, tone[1] * ao, tone[2] * ao] as const;
+  });
+  const quad = (a: number, b: number, c: number, d: number) =>
+    batch.addQuad(mat, points[a]!, points[b]!, points[c]!, points[d]!,
+      uv[a]!, uv[b]!, uv[c]!, uv[d]!, colors[a]!, colors[b]!, colors[c]!, colors[d]!);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    quad(i, j, j + 8, i + 8);
+  }
+  for (let i = 9; i < 15; i += 2) quad(8, i, i + 1, i + 2);
+}
+
+/** Two fracture faces follow the same stepped break down to the mortar.
+ * Work inside a single unobstructed block so the crack cannot cross a slot. */
+function emitFracture(batch: GeometryBatcher, mat: THREE.Material, o: BeveledStoneOptions, seed: number) {
+  const { x0, x1, y0, y1, depth, zBase, tone = [1, 1, 1], bevel } = o;
+  const w = x1 - x0;
+  const split = x0 + w * (0.36 + hashStone(seed, 9, 0) * 0.28);
+  const tilt = (hashStone(seed, 3, 5) > 0.5 ? 1 : -1) * Math.min(0.024, w * 0.15);
+  const edge: RgbColor = [tone[0] * 0.43, tone[1] * 0.43, tone[2] * 0.43];
+  const point = (x: number, y: number, z: number) => [x, y, z] as const;
+  type P = ReturnType<typeof point>;
+  const uv = ([x, y]: P) => [x + o.uvPhaseX, y] as const;
+  const quad = (a: P, b: P, c: P, d: P, shade = tone) =>
+    batch.addQuad(mat, a, b, c, d, uv(a), uv(b), uv(c), uv(d), shade, shade, tone, tone);
+  for (const sign of [-1, 1]) {
+    const z = zBase + depth * (sign < 0 ? 1 : 0.76);
+    const rows = [0, 0.4, 0.57, 1].map((t, i) => {
+      const cut = split + tilt * [-1, 0.36, -0.29, 1][i]!;
+      const y = y0 + (y1 - y0) * t;
+      const frontY = y + (i === 0 ? bevel : i === 3 ? -bevel : 0);
+      const left = sign < 0 ? x0 : cut + 0.001;
+      const right = sign < 0 ? cut - 0.001 : x1;
+      return {
+        l: point(left, y, zBase), r: point(right, y, zBase),
+        a: point(left + (sign < 0 ? bevel : 0.002), frontY, z),
+        b: point(right - (sign < 0 ? 0.002 : bevel), frontY, z),
+      };
+    });
+    const first = rows[0]!, last = rows[3]!;
+    quad(first.l, first.r, first.b, first.a, edge);
+    quad(last.r, last.l, last.a, last.b, edge);
+    for (let i = 0; i < 3; i++) {
+      const p = rows[i]!, q = rows[i + 1]!;
+      quad(p.a, p.b, q.b, q.a);
+      quad(p.r, q.r, q.b, p.b, edge);
+      quad(q.l, p.l, p.a, q.a, edge);
+    }
+  }
 }
 
 export interface MasonryReliefInput {
@@ -182,7 +255,9 @@ export function emitMasonryRelief(
     // Organic subtle row-height irregularity even on standard walls (authentic hand-cut courses!)
     const rowVarAmp = isAshlar ? 0.022 : isField ? 0.052 : 0.032;
     const rowJitter = (hashStone(row, 17, input.seed) - 0.5) * rowVarAmp;
-    let nextY = curY + baseRowH + rowJitter;
+    // Occasional narrow packing courses span a whole wall line.
+    const packing = !isAshlar && hashStone(row, 36, input.seed) < (isField ? 0.24 : 0.1);
+    let nextY = curY + baseRowH * (packing ? 0.57 : 1) + rowJitter;
     if (input.yMax - nextY < baseRowH * 0.48) {
       nextY = input.yMax;
     }
@@ -246,43 +321,37 @@ export function emitMasonryRelief(
         const straddlesTileL = input.insetL === 0 && rawX0 < -halfS - 0.002;
         const straddlesTileR = input.insetR === 0 && rawX1 > halfS + 0.002;
 
-        const pieces: Array<{ x0: number; x1: number; dOff: number; flushL: boolean; flushR: boolean }> = [];
-        if (shouldCrack) {
-          const splitFrac = 0.36 + hashStone(col, row, input.seed + 137) * 0.28;
-          const splitX = clippedX0 + (clippedX1 - clippedX0) * splitFrac;
-          const crackGap = 0.0045;
-          pieces.push(
-            { x0: clippedX0, x1: splitX - crackGap * 0.5, dOff: 0, flushL: straddlesTileL, flushR: false },
-            { x0: splitX + crackGap * 0.5, x1: clippedX1, dOff: -0.0018, flushL: false, flushR: straddlesTileR }
-          );
-        } else {
-          pieces.push({ x0: clippedX0, x1: clippedX1, dOff: 0, flushL: straddlesTileL, flushR: straddlesTileR });
-        }
-
-        for (const piece of pieces) {
-          const spans = subtractKeepOuts(piece.x0, piece.x1, y0, y1, input.keepOuts);
-          for (const sp of spans) {
-            if (sp.x1 - sp.x0 < 0.014) continue;
-            const flushLeft = piece.flushL && Math.abs(sp.x0 - piece.x0) < 1e-4;
-            const flushRight = piece.flushR && Math.abs(sp.x1 - piece.x1) < 1e-4;
-            batcher.addBeveledStone(stoneMat, {
-              x0: sp.x0,
-              x1: sp.x1,
-              y0,
-              y1,
-              zBase,
-              depth: Math.max(0.0032, depth + piece.dOff),
-              bevel,
-              uvPhaseX,
-              uvPhaseY: 0,
-              metersPerRepeat: 1.0,
-              tone,
-              aoBase,
-              aoFace,
-              flushLeft,
-              flushRight,
-              cornerJitter,
-            });
+        const spans = subtractKeepOuts(clippedX0, clippedX1, y0, y1, input.keepOuts);
+        for (const sp of spans) {
+          if (sp.x1 - sp.x0 < 0.014) continue;
+          const flushLeft = straddlesTileL && Math.abs(sp.x0 - clippedX0) < 1e-4;
+          const flushRight = straddlesTileR && Math.abs(sp.x1 - clippedX1) < 1e-4;
+          const block: BeveledStoneOptions = {
+            x0: sp.x0,
+            x1: sp.x1,
+            y0,
+            y1,
+            zBase,
+            depth,
+            bevel,
+            uvPhaseX,
+            uvPhaseY: 0,
+            metersPerRepeat: 1.0,
+            tone,
+            aoBase,
+            aoFace,
+            flushLeft,
+            flushRight,
+            cornerJitter,
+          };
+          const chipped = isField || hashStone(col, row, input.seed + 67) < (isCracked ? 0.53 : 0.16);
+          const whole = !flushLeft && !flushRight && sp.x1 - sp.x0 > 0.078 && y1 - y0 > 0.061;
+          if (shouldCrack && whole) {
+            emitFracture(batcher, stoneMat, block, input.seed + row * 137 + col * 27);
+          } else if (chipped && whole) {
+            emitChippedBlock(batcher, stoneMat, block, input.seed + row * 137 + col * 27);
+          } else {
+            batcher.addBeveledStone(stoneMat, block);
           }
         }
       }

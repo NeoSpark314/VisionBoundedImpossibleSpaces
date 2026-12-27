@@ -25,6 +25,7 @@ import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../src/graphics/wallSpanPlanner.js";
+import { buildShowcase, shots } from "../src/preview/showcase.js";
 
 function createMockMaterials(): MaterialLibrary {
   const mat = new THREE.MeshStandardMaterial();
@@ -555,6 +556,70 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     } finally {
       lib.dispose();
     }
+  });
+
+  it("keeps single-tile variants in bounds with clear gameplay mounts", () => {
+    const lib = new MaterialLibrary(undefined, 128);
+    for (const kit of listWallKits().filter(k => !k.supportedSpanLengths)) {
+      for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
+        const half = tileSize / 2;
+        const variants = new Set<number>();
+        for (const seed of [1, 7, 42, -1]) {
+          const batch = new GeometryBatcher();
+          const g = new THREE.Group();
+          const blocked = seed === -1;
+          kit.emit({
+            mats: lib, tileSize, wallHeight: 2.35, cardinal: "N", depthTier: "deep",
+            faceSeed: seed, worldSeed: seed, virtualCoord: [1, 0], nodeId: 1,
+            insetL: 0.0812, insetR: 0.0812, romanLabel: "VI",
+            slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.26, centerY: 1.4 } : undefined,
+          }, batch, g);
+          batch.flushToGroup(g);
+          const box = new THREE.Box3().setFromObject(g);
+          expect(box.min.x, kit.id).toBeGreaterThanOrEqual(-half - 1e-6);
+          expect(box.max.x, kit.id).toBeLessThanOrEqual(half + 1e-6);
+          expect(box.min.z, kit.id).toBeGreaterThanOrEqual(-half - tileSize * kit.recessDepthRatio - 1e-6);
+          let sum = 0;
+          g.traverse(n => {
+            if (!(n instanceof THREE.Mesh)) return;
+            const pos = n.geometry.getAttribute("position");
+            let front = 0;
+            for (let i = 0; i < pos.count; i++) {
+              const y = pos.getY(i);
+              sum += pos.getX(i) + y + pos.getZ(i);
+              if (y > 0.4 && y < 1.95) front = Math.max(front, pos.getZ(i) + half);
+            }
+            expect(front, kit.id).toBeLessThanOrEqual(tileSize * kit.maxChestProtrusionRatio + 1e-6);
+          });
+          if (!blocked) variants.add(sum);
+          else for (const x of [-0.079, 0, 0.079]) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(x, 1.4, 0), new THREE.Vector3(0, 0, -1));
+            expect(ray.intersectObject(g)[0]?.distance, kit.id).toBeCloseTo(half, 5);
+          }
+          disposeOwnedGeometries(g);
+        }
+        expect(variants.size, kit.id).toBeGreaterThan(1);
+      }
+    }
+    lib.dispose();
+  });
+
+  it.each(shots)("isolates the $name preview lights from its dungeon assets", shot => {
+    const lib = new MaterialLibrary(undefined, 128);
+    const set = buildShowcase(shot, "upper", 0.5, 42, lib);
+    expect(set.rig.children.some(n => n instanceof THREE.Light)).toBe(true);
+    set.rig.visible = false;
+    let meshes = 0;
+    set.group.traverseVisible(n => {
+      expect(n).not.toBeInstanceOf(THREE.Light);
+      if (!(n instanceof THREE.Mesh)) return;
+      meshes++;
+      expect(n.material.userData.hasLanternXzFog).toBe(true);
+    });
+    expect(meshes).toBeGreaterThan(shot.width * shot.length);
+    set.release();
+    disposeOwnedGeometries(set.group);
+    lib.dispose();
   });
 
   it("keeps the corridor candle clear of players and yields to gameplay mounts", () => {

@@ -17,6 +17,7 @@ import {
 
 export const brickPlainKit: WallKitSpec = {
   id: "brick_plain",
+  artStatus: "polished",
   label: "Coursed Masonry",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
@@ -45,6 +46,7 @@ export const brickPlainKit: WallKitSpec = {
 
 export const brickCrackedKit: WallKitSpec = {
   id: "brick_cracked",
+  artStatus: "polished",
   label: "Cracked Masonry & Dado",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
@@ -83,27 +85,20 @@ export const brickCrackedKit: WallKitSpec = {
       keepOuts,
     });
 
-    batcher.addBox(ctx.mats.trimStone, {
-      cx: centerX,
-      cy: dadoY,
-      cz: -s / 2 + 0.009,
-      sx: width,
-      sy: dadoH,
-      sz: 0.018,
-      metersPerRepeat: 1.0,
-      uvPhaseX: worldU0 + ctx.insetL,
-      uvPhaseY: dadoY,
-      omitBack: true,
-      aoFront: 0.96,
-      aoSide: 0.86,
-      aoBack: 0.66,
-    });
+    if (!keepOuts.some(k => k.minY < dadoY + dadoH / 2 && k.maxY > dadoY - dadoH / 2)) {
+      batcher.addBeveledStone(ctx.mats.trimStone, {
+        x0: centerX - width / 2, x1: centerX + width / 2, y0: dadoY - dadoH / 2, y1: dadoY + dadoH / 2,
+        zBase: -s / 2, depth: 0.017, bevel: 0.005, uvPhaseX: worldU0 + s / 2, uvPhaseY: 0,
+        flushLeft: !ctx.insetL, flushRight: !ctx.insetR,
+      });
+    }
     emitSocketTrimBands(batcher, ctx, worldU0, false);
   },
 };
 
 export const irregularStonesKit: WallKitSpec = {
   id: "irregular_stones",
+  artStatus: "polished",
   label: "Irregular Fieldstone",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
@@ -149,6 +144,7 @@ export const irregularStonesKit: WallKitSpec = {
 
 export const buttressWallKit: WallKitSpec = {
   id: "buttress_wall",
+  artStatus: "polished",
   label: "Reinforced Buttress & Iron Straps",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
@@ -158,7 +154,9 @@ export const buttressWallKit: WallKitSpec = {
     const h = ctx.wallHeight;
     const zFace = -s / 2;
     const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-    const { width, centerX } = clearSpan(ctx);
+    const { width, centerX: mid } = clearSpan(ctx);
+    const rand = (i: number) => deterministicRand(ctx.faceSeed, i);
+    const centerX = mid + (rand(1) < 0.5 ? -1 : 1) * width * (0.08 + rand(2) * 0.13);
 
     const colW = Math.min(0.11, width * 0.28);
     const colD = Math.min(0.03, s * 0.06);
@@ -190,114 +188,40 @@ export const buttressWallKit: WallKitSpec = {
     });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
-    batcher.addBox(ctx.mats.trimStone, {
-      cx: centerX,
-      cy: PLINTH_HEIGHT + baseH * 0.5,
-      cz: zFace + (colD + 0.004) * 0.5,
-      sx: baseW,
-      sy: baseH,
-      sz: colD + 0.004,
-      omitBack: true,
-      aoFront: 0.94,
-      aoSide: 0.84,
-      aoBack: 0.66,
-    });
-
-    const courses = 6;
-    const stepH = (shaftTop - shaftBot) / courses;
-    for (let i = 0; i < courses; i++) {
-      const y0 = shaftBot + i * stepH;
-      const shade = 0.92 + deterministicRand(ctx.faceSeed, 20 + i) * 0.12;
-      batcher.addBox(ctx.mats.trimStone, {
-        cx: centerX,
-        cy: y0 + stepH * 0.5,
-        cz: zFace + colD * 0.5,
-        sx: colW,
-        sy: stepH - 0.004,
-        sz: colD,
-        uvPhaseY: y0,
-        omitBack: true,
-        tone: [shade, shade, shade],
-        aoFront: 0.98,
-        aoSide: 0.87,
-        aoBack: 0.66,
+    const stone = (y0: number, y1: number, w: number, d: number, shade = 1) =>
+      batcher.addBeveledStone(ctx.mats.trimStone, {
+        x0: centerX - w / 2, x1: centerX + w / 2, y0, y1, depth: d,
+        bevel: 0.008, zBase: zFace, uvPhaseX: worldU0 + s / 2, uvPhaseY: 0,
+        tone: [shade, shade * 0.96, shade * 0.87],
       });
+    const rim = Math.min(0.033, 0.068 * s);
+    stone(PLINTH_HEIGHT, shaftBot, baseW, rim);
+    stone(shaftTop, shaftTop + capH, baseW, rim);
+    const courses = 6 + Math.floor(rand(3) * 3);
+    let y = shaftBot;
+    for (let i = 1; i <= courses; i++) {
+      const next = shaftBot + (shaftTop - shaftBot) * i / courses + (i < courses ? (rand(5 + i) - 0.5) * 0.084 : 0);
+      stone(y, next - 0.003, colW, colD - rand(i + 15) * 0.004, 0.8 + rand(25 + i) * 0.31);
+      y = next;
     }
 
-    batcher.addBox(ctx.mats.trimStone, {
-      cx: centerX,
-      cy: shaftTop + capH * 0.5,
-      cz: zFace + (colD + 0.004) * 0.5,
-      sx: baseW,
-      sy: capH,
-      sz: colD + 0.004,
-      omitBack: true,
-      aoFront: 0.96,
-      aoSide: 0.86,
-      aoBack: 0.66,
-    });
-
-    const strapY = 1.32;
-    const strapH = 0.044;
-    const strapD = 0.008;
-    const strapZ = zFace + 0.012 + strapD * 0.5;
-    const leftEdge = centerX - width * 0.5;
-    const rightEdge = centerX + width * 0.5;
-    const leftSpan = centerX - colW * 0.5 - leftEdge;
-    const rightSpan = rightEdge - (centerX + colW * 0.5);
-
-    if (leftSpan > 0.03) {
-      const lx = leftEdge + leftSpan * 0.5;
-      batcher.addBox(ctx.mats.ironGrate, {
-        cx: lx,
-        cy: strapY,
-        cz: strapZ,
-        sx: leftSpan,
-        sy: strapH,
-        sz: strapD,
-        omitBack: true,
+    // Forged repairs run to different heights on either side of the pier.
+    for (const sign of [-1, 1]) {
+      const from = centerX + sign * (colW / 2 - 0.006);
+      const to = mid + sign * (width / 2 - 0.009);
+      const strapY = 1.17 + rand(40 + sign) * 0.48;
+      const arm = Math.abs(to - from);
+      if (arm < 0.036) continue;
+      batcher.addBeveledStone(ctx.mats.ironGrate, {
+        x0: Math.min(from, to), x1: Math.max(from, to), y0: strapY - 0.024, y1: strapY + 0.024,
+        depth: 0.016, zBase: zFace + 0.006, bevel: 0.004, uvPhaseX: 0, uvPhaseY: 0,
       });
-      for (const frac of [0.25, 0.72]) {
+      const n = Math.max(1, Math.floor(arm / 0.07));
+      for (let i = 0; i < n; i++) {
         batcher.addBox(ctx.mats.ironGrate, {
-          cx: leftEdge + leftSpan * frac,
-          cy: strapY,
-          cz: strapZ + strapD * 0.5 + 0.003,
-          sx: 0.011,
-          sy: 0.011,
-          sz: 0.006,
-          omitBack: true,
-        });
-      }
-    }
-    if (rightSpan > 0.03) {
-      const rx = centerX + colW * 0.5 + rightSpan * 0.5;
-      batcher.addBox(ctx.mats.ironGrate, {
-        cx: rx,
-        cy: strapY,
-        cz: strapZ,
-        sx: rightSpan,
-        sy: strapH,
-        sz: strapD,
-        omitBack: true,
-      });
-      batcher.addBox(ctx.mats.ironGrate, {
-        cx: rx,
-        cy: strapY - 0.015,
-        cz: strapZ + 0.003,
-        sx: 0.016,
-        sy: 0.145,
-        sz: 0.008,
-        omitBack: true,
-      });
-      for (const ry of [-0.055, 0.045]) {
-        batcher.addBox(ctx.mats.ironGrate, {
-          cx: rx,
-          cy: strapY - 0.015 + ry,
-          cz: strapZ + 0.009,
-          sx: 0.01,
-          sy: 0.01,
-          sz: 0.005,
-          omitBack: true,
+          cx: from + (to - from) * (i + 0.5) / n, cy: strapY, cz: zFace + 0.025,
+          sx: 0.014, sy: 0.014, sz: 0.008, rotZ: rand(45 + i) * 1.6, omitBack: true,
+          tone: [1.32, 1.12, 0.84],
         });
       }
     }

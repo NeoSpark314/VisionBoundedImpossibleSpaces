@@ -78,9 +78,11 @@ function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: number,
   if (!vaulted) block(m.trimStone, a, b, top, top + 0.08, 0, 0.027);
   else {
     block(m.trimStone, a, b, top + 0.058, top + 0.08, 0, 0.022);
-    const x = first ? l + 0.048 : r - 0.048;
-    const boss = new THREE.OctahedronGeometry(1).scale(0.038, 0.041, 0.024);
-    batch.addBufferGeometry(m.collectibleMetal, boss.translate(x, top - 0.028, face), { tone: bronze });
+    if (length > 1) {
+      const x = first ? l + 0.048 : r - 0.048;
+      const boss = new THREE.OctahedronGeometry(1).scale(0.038, 0.041, 0.024);
+      batch.addBufferGeometry(m.collectibleMetal, boss.translate(x, top - 0.028, face), { tone: bronze });
+    }
   }
   return { m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, reveal, u: u + half };
 }
@@ -140,6 +142,38 @@ function urn({ batch, m, face, depth }: Bay, x: number, y: number, h: number, ja
   const band = new THREE.CylinderGeometry(radius * 1.012, radius, 0.011, segments, 1, true);
   batch.addBufferGeometry(m.collectibleMetal, band.translate(x, y + h * belly - 0.005, z), { tone: bronze });
 }
+
+export const concaveNicheKit: WallKitSpec = {
+  id: "concave_niche", label: "Shuttered Votive Niche", artStatus: "polished", ...recess,
+  emit(ctx, batch) {
+    const bay = buildBay(ctx, batch, 0.965, 1.65, true);
+    if (!bay) return;
+    const { l, r, m, block, rand, depth, face } = bay;
+    vault({ ...bay, first: true, r: 0 });
+    vault({ ...bay, first: false, l: 0 });
+    const side = rand(12) < 0.5 ? -1 : 1;
+    const shelf = 1.135 + rand(13) * 0.083;
+    block(m.trimStone, l + 0.003, r - 0.003, shelf - 0.033, shelf, -depth + 0.003, 0.006);
+    for (const x of [l + 0.023, r - 0.023]) {
+      block(m.trimStone, x - 0.014, x + 0.014, shelf - 0.084, shelf - 0.027, -depth + 0.002, -0.02);
+    }
+    urn(bay, -side * r * 0.42, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55);
+    // One surviving shutter, fastened to its jamb by two iron hinges.
+    const w = r * (0.65 + rand(16) * 0.28);
+    const x = side * (r - w / 2);
+    for (let i = 0; i < 3; i++) {
+      const px = x - w / 2 + w * i / 3;
+      block(m.timberWood, px, px + w / 3 - 0.001, 0.975 + 0.032 * rand(18 + i), 1.475, 0.004, 0.018);
+    }
+    for (const y of [1.052, 1.41]) {
+      block(m.ironGrate, x - w / 2, x + w / 2, y - 0.014, y + 0.014, 0.015, 0.023);
+      const pin = new THREE.CylinderGeometry(0.008, 0.008, 0.047, 8);
+      batch.addBufferGeometry(m.ironGrate, pin.translate(side * r, y, face + 0.02));
+      const stud = new THREE.OctahedronGeometry(0.007);
+      batch.addBufferGeometry(m.collectibleMetal, stud.translate(x - side * w * 0.26, y, face + 0.023), { tone: bronze });
+    }
+  },
+};
 
 export const grandArchAlcoveKit: WallKitSpec = {
   id: "grand_arch_alcove", label: "Grand Sarcophagus Alcove", artStatus: "polished",

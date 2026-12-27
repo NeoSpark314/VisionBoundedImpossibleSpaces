@@ -1,20 +1,20 @@
 import * as THREE from "three";
-import type { VisibleTileCell } from "@vision-spaces/engine";
+import { makeCell, makeDeco } from "./fixtures.js";
+import { buildShowcase, shots } from "./showcase.js";
 import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
-import type { Cardinal, CornerStyle, DepthTier, PropCategory } from "../generators/core/types.js";
+import type { DepthTier, PropCategory } from "../generators/core/types.js";
 import {
   GENERATOR_BUDGET_GUIDELINES,
   guidelineForPropCategory,
 } from "../generators/core/types.js";
 import { listPropGenerators, listWallKits } from "../generators/core/registry.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
-import type { NodeDecoration } from "../graphics/biomeGrammar.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
 
 type LightMode = "lantern" | "fog" | "studio" | "normal";
-type StudioMode = "tiles" | "props" | "walls";
+type StudioMode = "full" | "tiles" | "props" | "walls";
 type PanelFilter = "all" | "0" | "1" | "2" | "3";
 
 interface StudioPanel {
@@ -47,52 +47,6 @@ const DEPTH_TIER_NAMES: Readonly<Record<DepthTier, string>> = {
   damp: "Damp Lower",
   deep: "Deep Ancient",
 };
-
-function cornerStyleForTier(_tier: DepthTier): CornerStyle {
-  return "stone_quoin";
-}
-
-function makeCell(
-  gx: number,
-  gy: number,
-  nodeId: number,
-  kind: "corridor" | "room" | "spur",
-  walls: { N: boolean; E: boolean; S: boolean; W: boolean },
-  roomId: number | null = null
-): VisibleTileCell {
-  return {
-    tile: [gx, gy],
-    isFloor: true,
-    isBlocked: false,
-    virtualNodeId: nodeId,
-    kind,
-    roomId,
-    walls,
-  };
-}
-
-function makeDeco(
-  depthTier: DepthTier,
-  partial: Partial<Omit<NodeDecoration, "wallKits">> & {
-    wallKits?: Partial<Record<Cardinal, NodeDecoration["wallKits"][Cardinal]>>;
-  }
-): NodeDecoration {
-  const defaultKit = depthTier === "damp" ? "irregular_stones" : "brick_plain";
-  return {
-    depthTier,
-    cornerStyle: partial.cornerStyle ?? cornerStyleForTier(depthTier),
-    wallKits: {
-      N: partial.wallKits?.N ?? defaultKit,
-      E: partial.wallKits?.E ?? defaultKit,
-      S: partial.wallKits?.S ?? defaultKit,
-      W: partial.wallKits?.W ?? defaultKit,
-    },
-    romanLabel: partial.romanLabel ?? null,
-    floorKit: partial.floorKit ?? "flagstone",
-    ceilingKit: partial.ceilingKit ?? "slab",
-    roomCornerPillar: partial.roomCornerPillar ?? false,
-  };
-}
 
 function injectStyles(): void {
   const style = document.createElement("style");
@@ -485,7 +439,7 @@ function bootstrapStudio(): void {
   )
     ? (params.get("panel") as PanelFilter)
     : "all";
-  let studioMode: StudioMode = (["tiles", "props", "walls"] as const).includes(
+  let studioMode: StudioMode = (["full", "tiles", "props", "walls"] as const).includes(
     params.get("mode") as StudioMode
   )
     ? (params.get("mode") as StudioMode)
@@ -507,6 +461,9 @@ function bootstrapStudio(): void {
   let sweepLight = params.get("sweep") === "1";
   const views = ["Overview", "Left", "Center", "Right"];
   let wallView = Math.max(0, views.findIndex(v => v.toLowerCase() === params.get("view")));
+  let shot = shots.find(item => item.id === params.get("shot")) ?? shots[0];
+  const fullCamera = new THREE.PerspectiveCamera(62, 1, 0.035, 30);
+  let rig: THREE.Group | undefined;
   const wallCamera = new THREE.PerspectiveCamera(82, 1, 0.02, 25);
   ensureGeneratorsRegistered();
 
@@ -521,11 +478,13 @@ function bootstrapStudio(): void {
     }
   }
 
+  if (studioMode === "full" && !params.has("light")) lightMode = "studio";
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     preserveDrawingBuffer: true, // allows clean PNG export & automated screenshot capture
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.setScissorTest(true);
@@ -634,11 +593,15 @@ function bootstrapStudio(): void {
     <span class="brand">Generator Studio</span>
     <label>Mode
       <select id="sel-mode">
+        <option value="full" ${studioMode === "full" ? "selected" : ""}>Full Preview</option>
         <option value="tiles" ${studioMode === "tiles" ? "selected" : ""}>Tiles (4-Up)</option>
         <option value="props" ${studioMode === "props" ? "selected" : ""}>Props (Catalog)</option>
         <option value="walls" ${studioMode === "walls" ? "selected" : ""}>Wall Kits (Catalog)</option>
       </select>
     </label>
+    <select id="shot" aria-label="Dungeon scene">
+      ${shots.map(item => `<option value="${item.id}" ${shot === item ? "selected" : ""}>${item.name}</option>`).join("")}
+    </select>
     <label id="wrap-cat" style="display:${studioMode === "props" ? "inline-flex" : "none"}">Cat
       <select id="sel-cat">
         ${(["all", "hero", "interactive", "dynamic", "collectible", "decor"] as const)
@@ -700,15 +663,18 @@ function bootstrapStudio(): void {
   }
 
   function applyLightingToPanels(): void {
+    const staged = studioMode === "full" && lightMode === "studio";
+    if (rig) rig.visible = staged;
+    renderer.shadowMap.enabled = staged;
     for (const p of panels) {
       applyMaterialDiagnosticOverrides(p.worldRoot);
       if (lightMode === "studio") {
         p.scene.background = new THREE.Color(0x181c24);
         p.scene.fog = null;
-        p.hemiLight.intensity = 1.35;
+        p.hemiLight.intensity = staged ? 0.31 : 1.35;
         p.ambientLight.intensity = 0.45;
-        p.dirLight.intensity = 0.9;
-        p.lanternLight.intensity = 1.2;
+        p.dirLight.intensity = staged ? 0.08 : 0.9;
+        p.lanternLight.intensity = staged ? 0.37 : studioMode === "walls" && wallView ? 0.52 : 1.2;
       } else if (lightMode === "normal") {
         p.scene.background = new THREE.Color(0x14171d);
         p.scene.fog = null;
@@ -762,7 +728,8 @@ function bootstrapStudio(): void {
     toolbar.querySelector<HTMLElement>("#btn-sockets")!.hidden = studioMode !== "props";
     toolbar.querySelector<HTMLElement>("#wall-view")!.hidden = studioMode !== "walls";
     if (wrapCat) wrapCat.style.display = studioMode === "props" ? "inline-flex" : "none";
-    if (wrapPager) wrapPager.style.display = studioMode === "tiles" ? "none" : "inline-flex";
+    toolbar.querySelector<HTMLElement>("#shot")!.hidden = studioMode !== "full";
+    if (wrapPager) wrapPager.style.display = studioMode === "tiles" || studioMode === "full" ? "none" : "inline-flex";
     const total = Math.max(1, currentCatalogItemsCount());
     const totalPages = Math.max(1, Math.ceil(total / 4));
     catalogPage = Math.max(0, Math.min(totalPages - 1, catalogPage));
@@ -774,6 +741,7 @@ function bootstrapStudio(): void {
     const allProps = listPropGenerators(propCategory === "all" ? undefined : propCategory);
     const allWalls = listWallKits();
     const pageOffset = catalogPage * 4;
+    rig = undefined;
 
     for (const p of panels) {
       p.releaseProp?.();
@@ -787,7 +755,17 @@ function bootstrapStudio(): void {
       p.baseTarget.copy(def.target);
       p.advisoryText = "";
 
-      if (studioMode === "props") {
+      if (studioMode === "full") {
+        if (p.id !== 0) continue;
+        const set = buildShowcase(shot, depthTier, tileSize, catalogSeed, mats);
+        p.worldRoot.add(set.group);
+        p.releaseProp = set.release;
+        p.bulb.visible = false;
+        p.baseCamPos.copy(set.camera);
+        p.baseTarget.copy(set.target);
+        p.lanternBasePos.copy(set.lantern);
+        rig = set.rig;
+      } else if (studioMode === "props") {
         const spec = allProps[pageOffset + p.id];
         if (!spec) {
           p.title = "—";
@@ -899,9 +877,11 @@ function bootstrapStudio(): void {
         p.baseCamPos.set(0.55 + (spanLen - 1) * 0.28, 1.25, 1.35 + (spanLen - 1) * 0.45);
         if (wallView) {
           const x = (wallView - 2) * (spanLen - 1) * tileSize / 2;
-          p.baseCamPos.set(x, 1.51, 0);
-          p.baseTarget.set(x, 1.32, -tileSize / 2);
-          p.lanternBasePos.set(x - tileSize * 0.22, 1.16, -tileSize * 0.09);
+          const focus = spec.id === "sconce_wall" ? 1.56 : spec.id === "roman_plaque" ? 1.41
+            : spec.id === "drainage_vent" ? (wallView === 1 ? 0.33 : 1.74) : 1.32;
+          p.baseCamPos.set(x, focus + 0.115, 0);
+          p.baseTarget.set(x, focus, -tileSize / 2);
+          p.lanternBasePos.set(x - tileSize * 0.22, focus - 0.13, -tileSize * 0.09);
           p.bulb.visible = false;
         }
         const guide = GENERATOR_BUDGET_GUIDELINES.tileTotal;
@@ -928,6 +908,7 @@ function bootstrapStudio(): void {
   }
 
   function visiblePanels(): StudioPanel[] {
+    if (studioMode === "full") return [panels[0]!];
     if (panelFilter === "all") return panels;
     return [panels[Number(panelFilter)]!];
   }
@@ -935,6 +916,7 @@ function bootstrapStudio(): void {
   function renderBadges(): void {
     const active = visiblePanels();
     labelsLayer.innerHTML = "";
+    if (studioMode === "full") return;
     const w = window.innerWidth;
     const h = window.innerHeight - 42;
     const cols = active.length === 1 ? 1 : 2;
@@ -962,11 +944,21 @@ function bootstrapStudio(): void {
 
   toolbar.querySelector("#sel-mode")?.addEventListener("change", (e) => {
     studioMode = (e.target as HTMLSelectElement).value as StudioMode;
+    if (studioMode === "full") {
+      lightMode = "studio";
+      toolbar.querySelector<HTMLSelectElement>("#sel-light")!.value = lightMode;
+    }
     catalogPage = 0;
     panelFilter = "all";
     orbitYaw = 0;
     orbitPitch = 0;
     orbitZoom = 1.0;
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#shot")?.addEventListener("change", (e) => {
+    shot = shots[(e.target as HTMLSelectElement).selectedIndex]!;
+    orbitYaw = orbitPitch = 0;
+    orbitZoom = 1;
     rebuildAllPanels();
   });
   toolbar.querySelector("#wall-view")?.addEventListener("change", (e) => {
@@ -1037,11 +1029,32 @@ function bootstrapStudio(): void {
     panelFilter = "all";
     renderBadges();
   });
+  const capture = document.createElement("dialog");
+  capture.setAttribute("aria-label", "Frame export");
+  capture.innerHTML = `
+    <img alt="Captured frame" style="max-width:90vw;max-height:78vh;display:block;margin-bottom:12px">
+    <a style="color:#f0d399">Save PNG</a>
+    <button style="float:right;padding:3px 12px">Close</button>`;
+  capture.style.cssText = "margin:auto;padding:14px;background:#14161a;border:1px solid #87704c";
+  document.body.appendChild(capture);
+  const save = capture.querySelector("a")!;
+  const image = capture.querySelector("img")!;
+  capture.querySelector("button")!.onclick = () => capture.close();
+  capture.onclose = () => {
+    URL.revokeObjectURL(save.href);
+    save.removeAttribute("href");
+    image.removeAttribute("src");
+  };
   toolbar.querySelector("#btn-export")?.addEventListener("click", () => {
-    const a = document.createElement("a");
-    a.download = `tile_studio_${depthTier}_${lightMode}.png`;
-    a.href = renderer.domElement.toDataURL("image/png");
-    a.click();
+    const filename = studioMode === "full"
+      ? `descent_${shot.id}_${depthTier}_${catalogSeed}_${lightMode}.png`
+      : `tile_studio_${depthTier}_${lightMode}.png`;
+    renderer.domElement.toBlob(blob => {
+      if (!blob || capture.open) return;
+      save.download = filename;
+      save.href = image.src = URL.createObjectURL(blob);
+      capture.showModal();
+    }, "image/png");
   });
 
   function resize(): void {
@@ -1096,18 +1109,24 @@ function bootstrapStudio(): void {
       rel.applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
       const rightAxis = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), orbitYaw);
       rel.applyAxisAngle(rightAxis, orbitPitch);
-      const camera = studioMode === "walls" && wallView ? wallCamera : p.camera;
-      if (camera instanceof THREE.PerspectiveCamera) {
-        rel.multiplyScalar(orbitZoom);
-      }
+      const camera = studioMode === "full" ? fullCamera : studioMode === "walls" && wallView ? wallCamera : p.camera;
+      if (camera instanceof THREE.PerspectiveCamera) rel.multiplyScalar(orbitZoom);
       if (p.propRadius) {
         camera.setViewOffset(pw, ph, 0, -Math.min(31, ph * 0.09), pw, ph);
       } else if (camera.view?.enabled) {
         camera.clearViewOffset();
       }
-      camera.position.copy(p.baseTarget).add(rel);
+      // In an enclosed set, orbiting can take the lens through a wall.
+      if (camera === fullCamera) {
+        camera.position.copy(p.baseCamPos);
+        camera.lookAt(p.baseTarget);
+        camera.rotateY(orbitYaw);
+        camera.rotateX(orbitPitch);
+      } else {
+        camera.position.copy(p.baseTarget).add(rel);
+        camera.lookAt(p.baseTarget);
+      }
       camera.position.z += jOff;
-      camera.lookAt(p.baseTarget);
 
       if (camera instanceof THREE.OrthographicCamera) {
         const hh = (p.propRadius ? p.propRadius / Math.min(1, aspect) : p.orthoHalfH) * orbitZoom;
@@ -1117,7 +1136,7 @@ function bootstrapStudio(): void {
         camera.bottom = -hh;
         camera.updateProjectionMatrix();
       } else {
-        camera.zoom = p.propRadius
+        camera.zoom = camera === fullCamera ? 1 / orbitZoom : p.propRadius
           ? p.baseCamPos.distanceTo(p.baseTarget) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(1, aspect) / p.propRadius
           : 1;
         camera.aspect = aspect;
