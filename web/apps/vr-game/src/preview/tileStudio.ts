@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { VisibleTileCell } from "@vision-spaces/engine";
 import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
-import type { Cardinal, CornerStyle, DepthTier } from "../generators/core/types.js";
+import type { Cardinal, CornerStyle, DepthTier, PropCategory } from "../generators/core/types.js";
 import {
   GENERATOR_BUDGET_GUIDELINES,
   guidelineForPropCategory,
@@ -487,12 +487,30 @@ function bootstrapStudio(): void {
   )
     ? (params.get("mode") as StudioMode)
     : "tiles";
+  let propCategory: "all" | PropCategory = (
+    ["all", "hero", "interactive", "dynamic", "collectible", "decor"] as const
+  ).includes(params.get("cat") as "all" | PropCategory)
+    ? (params.get("cat") as "all" | PropCategory)
+    : "all";
+  let catalogPage = Math.max(0, Number(params.get("page")) || 0);
+  const deepLinkPropId = params.get("prop");
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
   tileSize = Math.max(0.45, Math.min(1.0, tileSize));
   let wireframe = params.get("wire") === "1";
   let jitter = params.get("jitter") === "1";
   let sweepLight = params.get("sweep") === "1";
   ensureGeneratorsRegistered();
+
+  if (deepLinkPropId) {
+    studioMode = "props";
+    propCategory = "all";
+    const allProps = listPropGenerators();
+    const idx = allProps.findIndex((p) => p.id === deepLinkPropId);
+    if (idx >= 0) {
+      catalogPage = Math.floor(idx / 4);
+      panelFilter = String(idx % 4) as PanelFilter;
+    }
+  }
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -608,10 +626,22 @@ function bootstrapStudio(): void {
     <label>Mode
       <select id="sel-mode">
         <option value="tiles" ${studioMode === "tiles" ? "selected" : ""}>Tiles (4-Up)</option>
-        <option value="props" ${studioMode === "props" ? "selected" : ""}>Props (Auto)</option>
-        <option value="walls" ${studioMode === "walls" ? "selected" : ""}>Wall Kits (Auto)</option>
+        <option value="props" ${studioMode === "props" ? "selected" : ""}>Props (Catalog)</option>
+        <option value="walls" ${studioMode === "walls" ? "selected" : ""}>Wall Kits (Catalog)</option>
       </select>
     </label>
+    <label id="wrap-cat" style="display:${studioMode === "props" ? "inline-flex" : "none"}">Cat
+      <select id="sel-cat">
+        ${(["all", "hero", "interactive", "dynamic", "collectible", "decor"] as const)
+          .map((c) => `<option value="${c}" ${c === propCategory ? "selected" : ""}>${c}</option>`)
+          .join("")}
+      </select>
+    </label>
+    <span id="wrap-pager" style="display:${studioMode === "tiles" ? "none" : "inline-flex"};align-items:center;gap:3px;">
+      <button id="btn-prev-page" title="Previous 4 catalog items">◀</button>
+      <span id="lbl-page" style="color:#d9b87a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;">1/1</span>
+      <button id="btn-next-page" title="Next 4 catalog items">▶</button>
+    </span>
     <label>Wear
       <select id="sel-tier">
         ${DEPTH_TIERS.map((t) => `<option value="${t}" ${t === depthTier ? "selected" : ""}>${DEPTH_TIER_NAMES[t]}</option>`).join("")}
@@ -696,9 +726,33 @@ function bootstrapStudio(): void {
     target: p.baseTarget.clone(),
   }));
 
+  function currentCatalogItemsCount(): number {
+    if (studioMode === "props") {
+      return listPropGenerators(propCategory === "all" ? undefined : propCategory).length;
+    }
+    if (studioMode === "walls") {
+      return listWallKits().length;
+    }
+    return 4;
+  }
+
+  function syncCatalogToolbar(): void {
+    const wrapCat = toolbar.querySelector<HTMLElement>("#wrap-cat");
+    const wrapPager = toolbar.querySelector<HTMLElement>("#wrap-pager");
+    const lblPage = toolbar.querySelector<HTMLElement>("#lbl-page");
+    if (wrapCat) wrapCat.style.display = studioMode === "props" ? "inline-flex" : "none";
+    if (wrapPager) wrapPager.style.display = studioMode === "tiles" ? "none" : "inline-flex";
+    const total = Math.max(1, currentCatalogItemsCount());
+    const totalPages = Math.max(1, Math.ceil(total / 4));
+    catalogPage = Math.max(0, Math.min(totalPages - 1, catalogPage));
+    if (lblPage) lblPage.textContent = `${catalogPage + 1}/${totalPages} (${total})`;
+  }
+
   function rebuildAllPanels(): void {
-    const allProps = listPropGenerators();
+    syncCatalogToolbar();
+    const allProps = listPropGenerators(propCategory === "all" ? undefined : propCategory);
     const allWalls = listWallKits();
+    const pageOffset = catalogPage * 4;
 
     for (const p of panels) {
       disposeGroup(p.worldRoot);
@@ -708,7 +762,14 @@ function bootstrapStudio(): void {
       p.advisoryText = "";
 
       if (studioMode === "props") {
-        const spec = allProps[p.id % allProps.length]!;
+        const spec = allProps[pageOffset + p.id];
+        if (!spec) {
+          p.title = "—";
+          p.subtitle = "End of catalog page";
+          p.drawCalls = 0;
+          p.triangles = 0;
+          continue;
+        }
         const built = spec.build(mats, undefined, 42);
         const size = built.bounds.getSize(new THREE.Vector3());
         const center = built.bounds.getCenter(new THREE.Vector3());
@@ -735,13 +796,21 @@ function bootstrapStudio(): void {
         const guide = guidelineForPropCategory(spec.category);
         const over =
           built.stats.drawCalls > guide.maxDrawCalls || built.stats.triangles > guide.targetTriangles;
-        p.title = `${spec.label} [${spec.category}]`;
-        p.subtitle = `id: ${spec.id} · sockets: ${spec.requiredSockets.join(", ")}`;
+        const statusTag = spec.artStatus === "polished" ? "[POLISHED]" : "[PLACEHOLDER]";
+        p.title = `${spec.label} ${statusTag}`;
+        p.subtitle = `id: ${spec.id} (${spec.category}) · sockets: ${spec.requiredSockets.join(", ")}${spec.artBrief ? ` · brief: ${spec.artBrief}` : ""}`;
         p.drawCalls = built.stats.drawCalls;
         p.triangles = built.stats.triangles;
         p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls}d / ≤${guide.targetTriangles}t`;
       } else if (studioMode === "walls") {
-        const spec = allWalls[p.id % allWalls.length]!;
+        const spec = allWalls[pageOffset + p.id];
+        if (!spec) {
+          p.title = "—";
+          p.subtitle = "End of wall kit catalog";
+          p.drawCalls = 0;
+          p.triangles = 0;
+          continue;
+        }
         const tf: GridTransform = { width: 1, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
         const built = buildTileAssembly(
           {
@@ -814,9 +883,28 @@ function bootstrapStudio(): void {
 
   toolbar.querySelector("#sel-mode")?.addEventListener("change", (e) => {
     studioMode = (e.target as HTMLSelectElement).value as StudioMode;
+    catalogPage = 0;
+    panelFilter = "all";
     orbitYaw = 0;
     orbitPitch = 0;
     orbitZoom = 1.0;
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#sel-cat")?.addEventListener("change", (e) => {
+    propCategory = (e.target as HTMLSelectElement).value as "all" | PropCategory;
+    catalogPage = 0;
+    panelFilter = "all";
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#btn-prev-page")?.addEventListener("click", () => {
+    catalogPage = Math.max(0, catalogPage - 1);
+    panelFilter = "all";
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#btn-next-page")?.addEventListener("click", () => {
+    const totalPages = Math.max(1, Math.ceil(currentCatalogItemsCount() / 4));
+    catalogPage = Math.min(totalPages - 1, catalogPage + 1);
+    panelFilter = "all";
     rebuildAllPanels();
   });
   toolbar.querySelector("#sel-tier")?.addEventListener("change", (e) => {

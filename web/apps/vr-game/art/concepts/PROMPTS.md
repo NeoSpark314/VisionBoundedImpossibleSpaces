@@ -49,10 +49,10 @@ When generated, save each 16:9 PNG into this folder (`web/apps/vr-game/art/conce
 > Clean, professional 3D game architectural concept art sheet (16:9 landscape) on a solid dark warm charcoal studio background (#14110f) for a VR dark-fantasy dungeon crawler. Art style: "Sculpted Tabletop Realism" (Legend of Grimrock dungeon weight × Demeo chunky beveled craft). Every brick, chamfered block, carved plinth, iron bracket, rivet, and arch stone has bold chunky 3D beveled edges catching warm amber grazing lantern light from upper-left.
 >
 > Four tall, evenly spaced rectangular modular dungeon wall panels side-by-side in slight 3/4 view to showcase real 3D relief depth and deep recesses, with minimal clean labels below each:
-> 1. "WALL SCONCE": Irregular chunky 3D beveled ashlar stone courses, carved stepped stone plinth and cornice, compact forged wrought-iron wall torch bracket mounted on a riveted iron backplate.
-> 2. "ARCHED ALCOVE": Deep recessed stone niche framed by sculpted side pilasters, 5 chunky angled voussoir arch stones with proud central keystone, interior corbeled stone shelf holding a small weathered skull and melted wax candle stub.
-> 3. "REINFORCED BUTTRESS": Heavy stepped stone pilaster column protruding forward, bound by thick bolted horizontal wrought-iron reinforcement straps with chunky domed rivets and a hanging forged iron chain clasp.
-> 4. "DRAINAGE & CHAINS": Recessed low wrought-iron barred drainage culvert near the base with a subtle glistening trickle of dark water and glossy wet stone below, high narrow barred ventilation slit near the top, and heavy forged iron wall rings with short dangling iron chains.
+> 1. "IGNITABLE SCONCE & WAYFINDER": Irregular chunky 3D beveled ashlar stone courses, carved stepped stone plinth and cornice, scrolled wrought-iron wall sconce holding a chunky beeswax candle stub, and an engraved antique-bronze delver wall plate + subtle brass keystone chevron inlay.
+> 2. "SHUTTERED ARCHED ALCOVE": Deep recessed stone niche framed by sculpted side pilasters, 5 chunky angled voussoir arch stones with proud central keystone, a small hinged slatted oak-and-iron cupboard shutter swung half open to reveal an interior corbeled shelf holding a weathered skull, terracotta jar, and glowing emerald potion vial.
+> 3. "REINFORCED BUTTRESS & SECRET BRICK": Heavy stepped stone pilaster column protruding forward, bound by thick bolted horizontal wrought-iron reinforcement straps with domed rivets, a hanging forged iron chain clasp, and one slightly proud beveled loose limestone push-brick dusted with mortar.
+> 4. "DRAINAGE & HANGING CHAINS": Recessed low wrought-iron barred drainage culvert near the base with a subtle glistening trickle of dark water and glossy wet stone below, high narrow barred ventilation slit near the top, and heavy forged iron wall rings with swinging hanging chains.
 
 ---
 
@@ -61,12 +61,13 @@ When generated, save each 16:9 PNG into this folder (`web/apps/vr-game/art/conce
 
 > Clean, professional 3D game-art prop design concept sheet (16:9 landscape) on a uniform dark warm obsidian studio background (#14110f) for a VR dark-fantasy dungeon crawler. Art style: "Sculpted Tabletop Realism" (Legend of Grimrock heavy medieval engineering × Demeo chunky hand-carved tactile craft). Strong warm amber rim light highlighting thick 5–10 mm chamfered bevels, hammered dark wrought iron, carved aged stone, dry oak timber, and burnished antique brass interactive accents.
 >
-> Five distinct, weighty, grab-able and pushable medieval dungeon mechanisms neatly arranged in crisp 3/4 views with minimal clean labels:
+> Six distinct, weighty, grab-able and pushable medieval dungeon mechanisms neatly arranged in crisp 3/4 views with minimal clean labels:
 > 1. "HERO BRASS LANTERN": Ornate octagonal antique-brass frame, hammered conical chimney cap, chunky top bail ring, protective corner struts, glowing warm amber glass core.
 > 2. "LIFT PEDESTAL": Waist-high fluted wrought-iron and octagonal carved-stone pedestal topped with a tilted antique-brass console housing a glowing amber rune push-button.
-> 3. "KEYED IRON-BOUND DOOR": Heavy thick oak plank door banded in riveted wrought-iron straps with a prominent burnished-brass keyhole lock escutcheon at waist height.
-> 4. "FORGED WALL LEVER & SECRET PUSH-BRICK": Heavy iron wall backplate with toothed ratchet quadrant and oak-and-brass pull lever; beside it a subtle beveled stone wall brick push-button and a raised square floor stone pressure plate with 4 brass corner guide pins.
-> 5. "HINGED TREASURE CHEST": Chunky curved oak-and-iron dungeon chest shown slightly open on sturdy iron hinges, revealing a warm golden glint inside.
+> 3. "KEYED IRON-BOUND DOOR & PORTCULLIS": Heavy thick oak plank door banded in riveted wrought-iron straps with a prominent burnished-brass keyhole lock escutcheon at waist height, paired beside a spiked forged iron portcullis gate.
+> 4. "FORGED WALL LEVER & CEILING PULL-CHAIN": Heavy iron wall backplate with toothed ratchet quadrant and oak-and-brass pull lever; beside it a hanging forged iron ceiling ratchet pull-chain ending in a weighted burnished-brass pull ring.
+> 5. "SECRET PUSH-BRICK & PRESSURE PLATE": A slightly proud chiseled stone wall push-brick dusted with mortar and a raised square floor stone pressure plate with 4 antique-brass corner guide pins.
+> 6. "HINGED TREASURE CHEST": Chunky curved oak-and-iron dungeon chest shown slightly open on sturdy iron hinges with a flipped brass clasp, revealing a glowing pile of chunky octagonal gold coins inside.
 
 ---
 

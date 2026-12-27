@@ -1,0 +1,51 @@
+import * as THREE from "three";
+import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
+import { GeometryBatcher } from "../../core/geometryBatcher.js";
+import type { PropGeneratorSpec } from "../../core/registry.js";
+import type { PropBuildResult } from "../../core/types.js";
+import { disposeOwnedGeometries } from "../../core/uvTools.js";
+
+export interface SmallCrateSockets extends Record<string, unknown> {
+  readonly centerOfMass: THREE.Object3D;
+}
+
+/**
+ * Procedural placeholder for a Breakable Iron-Banded Wooden Supply Crate.
+ */
+export function buildSmallCrateProp(mats: MaterialLibrary): PropBuildResult<SmallCrateSockets> {
+  const root = new THREE.Group();
+  root.name = "prop_small_crate";
+
+  const s = 0.26;
+  const batcher = new GeometryBatcher();
+  batcher.addBox(mats.timberWood, { cx: 0, cy: s * 0.5, cz: 0, sx: s, sy: s, sz: s, tone: [0.95, 0.88, 0.78], aoFront: 0.9 });
+  // Iron corner hoops
+  for (const yRatio of [0.16, 0.84]) {
+    batcher.addBox(mats.ironGrate, { cx: 0, cy: s * yRatio, cz: 0, sx: s + 0.012, sy: 0.026, sz: s + 0.012, aoFront: 0.86 });
+  }
+  const stats = batcher.flushToGroup(root);
+
+  const centerOfMass = new THREE.Object3D();
+  centerOfMass.name = "socket_centerOfMass";
+  centerOfMass.position.set(0, s * 0.5, 0);
+  root.add(centerOfMass);
+
+  return {
+    root,
+    sockets: { centerOfMass },
+    bounds: new THREE.Box3().setFromObject(root),
+    colliderHint: { kind: "box", center: [0, s * 0.5, 0], halfExtents: [s * 0.52, s * 0.52, s * 0.52] },
+    stats,
+    dispose: () => disposeOwnedGeometries(root),
+  };
+}
+
+export const smallCratePropSpec: PropGeneratorSpec<SmallCrateSockets> = {
+  id: "small_crate",
+  label: "Splintering Wooden Crate",
+  category: "dynamic",
+  artStatus: "placeholder",
+  artBrief: "Sculpt recessed slat panels, diagonal oak cross-bracing, iron corner brackets & splinter plank debris.",
+  requiredSockets: ["centerOfMass"],
+  build: (mats) => buildSmallCrateProp(mats),
+};

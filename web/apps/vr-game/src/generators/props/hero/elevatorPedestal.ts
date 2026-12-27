@@ -196,6 +196,7 @@ export const elevatorPedestalPropSpec: PropGeneratorSpec<
   id: "elevator_pedestal",
   label: "Brass Lift Pedestal",
   category: "hero",
+  artStatus: "polished",
   requiredSockets: ["buttonMount", "haloMat"],
   build: (mats, params) => buildElevatorPedestalProp(mats, params),
 };

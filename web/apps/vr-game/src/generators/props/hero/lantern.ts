@@ -119,6 +119,7 @@ export const lanternPropSpec: PropGeneratorSpec<LanternPropSockets, LanternPropP
   id: "lantern",
   label: "Medieval Brass Lantern",
   category: "hero",
+  artStatus: "polished",
   requiredSockets: ["flameOrigin", "flameMesh", "gripPivot"],
   build: (mats, params) => buildLanternProp(mats, params),
 };

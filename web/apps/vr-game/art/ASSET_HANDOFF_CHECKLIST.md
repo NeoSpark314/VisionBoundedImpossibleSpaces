@@ -1,0 +1,88 @@
+# Art Team Asset Handoff & Placeholder Replacement Checklist
+
+Every locked-in prop for **Impossible Descent** (*"The Sunken Mason's Vault"*) now exists as a **registered, real-scale procedural generator** with its exact final file path, locked `sockets`, and `colliderHint`.
+
+The art & procedural-geometry team can upgrade **one file at a time** from `artStatus: "placeholder"` → `"polished"` **without touching any gameplay, physics, or world code**.
+
+---
+
+## How to Upgrade Any Placeholder to Final Sculpted Art (4 Steps)
+
+1. **Open it live in Generator Studio**:
+   ```powershell
+   Set-Location web\apps\vr-game
+   npm run dev
+   ```
+   Open `http://localhost:5174/preview.html?mode=props&prop=<prop_id>` (or use the **Cat** filter + **◀ / ▶** pager).
+   - Check the **3D `AxesHelper`** markers—these show every required socket's exact origin & orientation.
+   - Toggle **Lantern / Studio / Normals / Wire / Sweep** to inspect 3D bevel highlights at realistic grazing angles.
+2. **Edit ONLY that prop's file** (`src/generators/props/<folder>/<file>.ts`):
+   - Keep `id`, `category`, `requiredSockets`, socket local pivot conventions (e.g., `lidPivot` along rear hinge, `doorLeafPivot` along left jamb), and `colliderHint` scale intact.
+   - Sculpt chunky `4–10 mm` 3D beveled forms using `GeometryBatcher` (`addBox`, `addBeveledStone`, `addBufferGeometry`) and shared `MaterialLibrary` materials (see [ART_DIRECTION.md](./ART_DIRECTION.md) & [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md)).
+   - Flip `artStatus: "placeholder"` → `artStatus: "polished"`.
+3. **Verify Automatically**:
+   ```powershell
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+   `test/generators.test.ts` automatically validates sockets, bounds, determinism, and disposal across all 27 props.
+4. **Check Advisory VR Guidelines** (shown live on the Generator Studio badge — soft targets, not hard failures) and commit locally.
+
+---
+
+## Master Prop Status Tracker (27 Registered Props)
+
+### Hero Props (`src/generators/props/hero/` · Guide: `≤ 6` draws / `≤ 4,000` tris)
+| Status | Prop ID | File | Locked Sockets | Studio Deep Link |
+|---|---|---|---|---|
+| **POLISHED** | `lantern` | `hero/lantern.ts` | `flameOrigin`, `flameMesh`, `gripPivot` | `preview.html?mode=props&prop=lantern` |
+| **POLISHED** | `elevator_pedestal` | `hero/elevatorPedestal.ts` | `buttonMount`, `haloMat` | `preview.html?mode=props&prop=elevator_pedestal` |
+
+### Interactive Mechanisms (`src/generators/props/interactive/` · Guide: `≤ 5` draws / `≤ 2,800` tris)
+| Status | Prop ID | File | Locked Sockets | Sculpting Brief |
+|---|---|---|---|---|
+| **POLISHED** | `push_button` | `interactive/pushButton.ts` | `plungerGroup`, `capMat`, `runeRingMat` | Lift pedestal & reusable plunger |
+| **POLISHED** | `move_handle` | `interactive/floorHandles.ts` | `brassMat`, `glowMat` | Lobby floor move compass |
+| **POLISHED** | `rotate_handle` | `interactive/floorHandles.ts` | `brassMat`, `glowMat` | Lobby floor rotation handle |
+| **PLACEHOLDER** | `treasure_chest` | `interactive/treasureChest.ts` | `lidPivot`, `claspPivot`, `lootAnchor` | Arched slatted barrel-lid, riveted iron straps, rear hinges & ornate brass clasp |
+| **PLACEHOLDER** | `alcove_shutter` | `interactive/alcoveShutter.ts` | `shutterPivot`, `latchSocket` | Slatted oak-and-iron grate cupboard door for wall recesses + brass pull ring |
+| **PLACEHOLDER** | `wall_lever` | `interactive/wallLever.ts` | `handlePivot`, `ratchetWheel` | Riveted iron backplate, toothed ratchet quadrant, turned oak-and-brass grip |
+| **PLACEHOLDER** | `pull_chain` | `interactive/pullChain.ts` | `anchorTop`, `ringHandle` | Forged ceiling ratchet collar, hammered oval iron links & heavy brass pull ring |
+| **PLACEHOLDER** | `portcullis_gate` | `interactive/portcullisGate.ts` | `gateLeaf`, `winchMount` | Spiked octagonal iron bars, riveted cross-rails & overhead winch drum |
+| **PLACEHOLDER** | `keyed_door` | `interactive/keyedDoor.ts` | `doorLeafPivot`, `lockSocket` | Individual beveled oak planks, domed rivets, recessed brass keyhole & pull rings |
+| **PLACEHOLDER** | `secret_brick` | `interactive/secretBrick.ts` | `plungerGroup` | Chiseled proud limestone block, faint mason glyph & dusty mortar lip |
+| **PLACEHOLDER** | `pressure_plate` | `interactive/pressurePlate.ts` | `plateGroup` | Carved rune stone medallion slab + 4 antique-brass corner guide pins |
+
+### Dynamic Physics Toys (`src/generators/props/dynamic/` · Guide: `≤ 3` draws / `≤ 2,000` tris)
+| Status | Prop ID | File | Locked Sockets | Sculpting Brief |
+|---|---|---|---|---|
+| **PLACEHOLDER** | `hanging_chain` | `dynamic/hangingChain.ts` | `anchorTop`, `tipSocket`, `links` | Hammered octagonal-section links with weld seams & bolted ring mount |
+| **PLACEHOLDER** | `clay_vase` | `dynamic/clayVase.ts` | `centerOfMass` | 3 lathe variants (amphora, urn, jar) + ear handles, shoulder ribs & fracture shards |
+| **PLACEHOLDER** | `crypt_skull` | `dynamic/cryptSkull.ts` | `centerOfMass` | Chunky beveled brow ridge, zygomatic arches, nasal cavity & notched teeth |
+| **PLACEHOLDER** | `potion_vial` | `dynamic/potionVial.ts` | `centerOfMass`, `corkSocket` | Octagonal thick glass flask, inner glowing liquid core, brass collar & wax cork |
+| **PLACEHOLDER** | `rubble_stone` | `dynamic/rubbleStone.ts` | `centerOfMass` | Fractured ashlar corner chunks with cleaved planes & mossy underside tint |
+| **PLACEHOLDER** | `small_crate` | `dynamic/smallCrate.ts` | `centerOfMass` | Recessed oak slat panels, diagonal bracing, iron hoops & splinter debris |
+
+### Collectibles (`src/generators/props/collectibles/` · Guide: `≤ 2` draws / `≤ 1,200` tris)
+| Status | Prop ID | File | Locked Sockets | Sculpting Brief |
+|---|---|---|---|---|
+| **PLACEHOLDER** | `gold_coin` | `collectibles/goldCoin.ts` | `centerOfMass` | Hand-struck beveled octagonal `~3.8 cm` coin with embossed mason emblem |
+| **PLACEHOLDER** | `dungeon_key` | `collectibles/dungeonKey.ts` | `gripPivot`, `bitTip` | 3 bow silhouettes (Brass Sun, Iron Cross, Verdigris Moon) + warded bits |
+| **PLACEHOLDER** | `crypt_relic` | `collectibles/cryptRelic.ts` | `centerOfMass`, `glowCore` | Engraved gimbaled brass astrolabe/chalice with glowing faceted amber core |
+
+### Diegetic Guidance, Lore & Sensory Decor (`src/generators/props/decor/` · Guide: `≤ 3` draws / `≤ 2,000` tris)
+| Status | Prop ID | File | Locked Sockets | Sculpting Brief |
+|---|---|---|---|---|
+| **PLACEHOLDER** | `lore_plate` | `decor/lorePlate.ts` | `plateFace` | Notched antique-bronze cartouche plaque + 4 corner rivets + inscription bed |
+| **PLACEHOLDER** | `wayfinder_trim` | `decor/wayfinderTrim.ts` | `chevronMount` | Recessed mason's compass chevron relief with burnished brass inlay |
+| **PLACEHOLDER** | `wall_sconce` | `decor/wallSconce.ts` | `flameOrigin` | Scrolled wrought-iron bracket, fleur backplate, drip pan & melted beeswax candle |
+| **PLACEHOLDER** | `dripping_water` | `decor/drippingWater.ts` | `dripOrigin`, `puddleCenter` | Irregular glossy wet stone puddle film + animated teardrop & concentric ripples |
+| **PLACEHOLDER** | `cobweb` | `decor/cobweb.ts` | `webRoot` | Sagging translucent dusty corner silk strands catching warm amber rim light |
+| **PLACEHOLDER** | `chamber_brazier` | `decor/chamberBrazier.ts` | `emberBed` | Clawed forged tripod legs, riveted fire-cage ribs & glowing charcoal ember mound |
+
+---
+
+## Architectural Kits (`preview.html?mode=walls` & `?mode=tiles`)
+
+All 9 wall kits (`src/generators/walls/`), 3 floor kits (`src/generators/floors/`), and 4 ceiling kits (`src/generators/ceilings/`) are active and auto-validated by `test/generators.test.ts` (including universal `WallSlot` keep-outs and the $r = 1$ corner-safe recess bound `<= 0.46`).

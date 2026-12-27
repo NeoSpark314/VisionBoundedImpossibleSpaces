@@ -186,9 +186,13 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
 
   it("validates every registered PropGenerator for required sockets, finite bounds, determinism, and clean disposal", () => {
     const props = listPropGenerators();
-    expect(props.length).toBeGreaterThanOrEqual(5);
+    expect(props.length).toBeGreaterThanOrEqual(27);
 
     for (const spec of props) {
+      expect(
+        spec.artStatus === "placeholder" || spec.artStatus === "polished",
+        `Prop ${spec.id} must declare artStatus ("placeholder" | "polished")`
+      ).toBe(true);
       const builtA = spec.build(mats, undefined, 42);
       const builtB = spec.build(mats, undefined, 42);
 

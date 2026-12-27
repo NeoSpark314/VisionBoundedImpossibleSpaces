@@ -157,6 +157,7 @@ export const moveHandlePropSpec: PropGeneratorSpec<FloorHandleSockets> = {
   id: "move_handle",
   label: "Play Space Move Compass",
   category: "interactive",
+  artStatus: "polished",
   requiredSockets: ["brassMat", "glowMat"],
   build: (mats) => buildMoveHandleProp(mats),
 };
@@ -165,6 +166,7 @@ export const rotateHandlePropSpec: PropGeneratorSpec<FloorHandleSockets> = {
   id: "rotate_handle",
   label: "Play Space Rotate Handle",
   category: "interactive",
+  artStatus: "polished",
   requiredSockets: ["brassMat", "glowMat"],
   build: (mats) => buildRotateHandleProp(mats),
 };

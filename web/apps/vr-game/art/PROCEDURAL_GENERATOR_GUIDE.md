@@ -126,7 +126,19 @@ registerPropGenerator(clayVasePropSpec);
 
 ---
 
-## 5. Mandatory Verification Workflow After Every Generator Change
+## 5. Upgrading a Placeholder Prop to Final Sculpted Art
+
+Every prop in [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md) already exists as a registered, real-scale placeholder (`artStatus: "placeholder"`) with its final `id`, `category`, `requiredSockets`, and `colliderHint`.
+
+To upgrade a placeholder into final *"Sculpted Tabletop Realism"* art:
+1. Open `http://localhost:5174/preview.html?mode=props&prop=<prop_id>` to inspect its live `AxesHelper` sockets and advisory Quest VR budget.
+2. Replace the placeholder geometry inside its single file (`src/generators/props/<category>/<file>.ts`), preserving every socket name, pivot axis (e.g. `lidPivot` along rear hinge, `doorLeafPivot` along left jamb), and approximate physical scale.
+3. Change `artStatus: "placeholder"` to `artStatus: "polished"` and update [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md).
+4. Run `npm run typecheck && npm test && npm run build` (no edits to gameplay, physics, or `preview.html` needed!).
+
+---
+
+## 6. Mandatory Verification Workflow After Every Generator Change
 
 1. **Automated Contract & Playtest Suite**:
    ```powershell
@@ -135,11 +147,11 @@ registerPropGenerator(clayVasePropSpec);
    npm test
    npm run build
    ```
-   `test/generators.test.ts` automatically discovers and validates your newly registered wall, floor, ceiling, or prop generator!
+   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (27 props + 9 wall kits + 3 floor kits + 4 ceiling kits).
 2. **Visual & Lighting Inspection in Generator Studio (`preview.html`)**:
    - Start dev server (`npm run dev` in `web/apps/vr-game`) and open:
-     - `http://localhost:5174/preview.html?mode=props` — inspect your prop on a turntable with named socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory draw-call/triangle badge.
-     - `http://localhost:5174/preview.html?mode=walls` — inspect individual wall kits across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
+     - `http://localhost:5174/preview.html?mode=props` — browse all 27 props by category (`Cat`) and page (`◀ / ▶`), or jump straight to one prop with `?mode=props&prop=treasure_chest` to inspect `[PLACEHOLDER]` / `[POLISHED]` status, live socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory budget badge.
+     - `http://localhost:5174/preview.html?mode=walls` — page through all 9 wall kits across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
      - `http://localhost:5174/preview.html?mode=tiles` — inspect full 4-panel corridor/chamber cutaways with `Jitter` enabled to verify zero coplanar z-fighting.
 3. **Repo Hygiene & Local Commit**:
    - Run `python build.py check` from the repository root and create a clean local commit once all checks pass.

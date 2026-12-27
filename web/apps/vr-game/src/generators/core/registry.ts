@@ -7,6 +7,7 @@ import type {
   CeilingKitId,
   DepthTier,
   FloorKitId,
+  PropArtStatus,
   PropBuildResult,
   PropCategory,
   WallKitId,
@@ -82,6 +83,10 @@ export interface PropGeneratorSpec<
   readonly id: string;
   readonly label: string;
   readonly category: PropCategory;
+  /** Art production status (`"placeholder"` until upgraded by the art/geometry pass). */
+  readonly artStatus?: PropArtStatus;
+  /** Short 1-line sculpting brief shown to the art team in Generator Studio (`preview.html`). */
+  readonly artBrief?: string;
   /** Required named socket keys validated by automated generator contract tests. */
   readonly requiredSockets: readonly (keyof TSockets & string)[];
   readonly build: (mats: MaterialLibrary, params?: TParams, seed?: number) => PropBuildResult<TSockets>;

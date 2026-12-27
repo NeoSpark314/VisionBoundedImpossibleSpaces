@@ -7,10 +7,20 @@ import {
 } from "@vision-spaces/engine";
 import { DEFAULT_CEILING_HEIGHT, type GridTransform, type PlayAreaFit } from "../core/types.js";
 
-/** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, loot). */
+/** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, sconces, loot). */
 export interface NodeGameplayState {
   visited: boolean;
   discoveredAtMs: number | null;
+  /** Persistent player-lit wall sconce / brazier breadcrumb for this virtual tile. */
+  sconceLit: boolean;
+  /** Instance IDs of collected coins/keys/relics on this tile. */
+  collectedIds: Record<string, boolean>;
+  /** Instance IDs of shattered vases/vials/crates/burned cobwebs on this tile. */
+  brokenIds: Record<string, boolean>;
+  /** Instance IDs of opened chests/doors/alcove shutters on this tile. */
+  openedIds: Record<string, boolean>;
+  /** Instance IDs of pulled levers/chains/pressed bricks on this tile. */
+  triggeredIds: Record<string, boolean>;
   flags: Record<string, boolean>;
 }
 
@@ -113,7 +123,16 @@ export class DungeonDirector {
   getNodeState(nodeId: number): NodeGameplayState {
     let st = this.nodeStates.get(nodeId);
     if (!st) {
-      st = { visited: false, discoveredAtMs: null, flags: {} };
+      st = {
+        visited: false,
+        discoveredAtMs: null,
+        sconceLit: false,
+        collectedIds: {},
+        brokenIds: {},
+        openedIds: {},
+        triggeredIds: {},
+        flags: {},
+      };
       this.nodeStates.set(nodeId, st);
     }
     return st;

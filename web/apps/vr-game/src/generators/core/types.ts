@@ -118,6 +118,9 @@ export function slotKeepOutRect(slot: WallSlot | undefined, padding = 0): WallKe
  */
 export type PropCategory = "hero" | "interactive" | "dynamic" | "collectible" | "decor";
 
+/** Production readiness tag shown in `preview.html` and `art/ASSET_HANDOFF_CHECKLIST.md`. */
+export type PropArtStatus = "placeholder" | "polished";
+
 /**
  * Pure data physics collider hint returned by procedural prop generators so `src/physics/`
  * can construct matching Rapier rigidbodies/colliders without generators ever importing Rapier.

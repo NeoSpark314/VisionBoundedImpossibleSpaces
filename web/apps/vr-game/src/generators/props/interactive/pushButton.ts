@@ -144,6 +144,7 @@ export const pushButtonPropSpec: PropGeneratorSpec<PushButtonSockets, PushButton
   id: "push_button",
   label: "Brass Rune Push Button",
   category: "interactive",
+  artStatus: "polished",
   requiredSockets: ["plungerGroup", "capMat", "runeRingMat"],
   build: (mats, params) => buildPushButtonProp(mats, params),
 };
