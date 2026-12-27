@@ -2,7 +2,7 @@
 
 This document defines the module boundaries, coordinate conventions, and extension points for **Impossible Descent** so humans and future coding agents can extend graphics, physics, puzzles, or rooms without touching the core mathematical theory.
 
-> **Art & Procedural Asset Authoring:** See [`art/ART_DIRECTION.md`](./art/ART_DIRECTION.md) for the *"Sculpted Tabletop Realism"* visual direction & concept backlog, [`art/PROCEDURAL_GENERATOR_GUIDE.md`](./art/PROCEDURAL_GENERATOR_GUIDE.md) for the step-by-step procedural geometry & verification playbook, and [`art/concepts/PROMPTS.md`](./art/concepts/PROMPTS.md) for the style-locked concept sheet prompts.
+> **Art, Interactive Scope & Procedural Asset Authoring:** See [`art/ART_DIRECTION.md`](./art/ART_DIRECTION.md) for the *"Sculpted Tabletop Realism"* visual direction, [`art/INTERACTIVE_WORLD_PLAN.md`](./art/INTERACTIVE_WORLD_PLAN.md) for the locked-in interactive object roster, VR primitives & diegetic guidance plan, [`art/PROCEDURAL_GENERATOR_GUIDE.md`](./art/PROCEDURAL_GENERATOR_GUIDE.md) for the procedural geometry & verification playbook, and [`art/concepts/PROMPTS.md`](./art/concepts/PROMPTS.md) for the style-locked concept sheet prompts.
 
 ---
 
