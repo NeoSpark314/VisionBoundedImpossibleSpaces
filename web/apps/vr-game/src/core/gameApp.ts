@@ -1,0 +1,401 @@
+import * as THREE from "three";
+import { SoundEngine } from "../audio/soundEngine.js";
+import { loadDebugConfig, saveDebugConfig, type DebugConfig } from "./debugConfig.js";
+import type { GameServices } from "./phaseController.js";
+import { PlaySpaceManager } from "./playSpaceStorage.js";
+import { DEFAULT_TILE_SIZE, gridToWorld, type GamePhase } from "./types.js";
+import { AssetRegistry } from "../graphics/assetRegistry.js";
+import { LightingRig } from "../graphics/lighting.js";
+import { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { DesktopInput } from "../input/desktopInput.js";
+import { XrInput } from "../input/xrInput.js";
+import { DesktopXrEmulator, WebXrRuntime, type IXrRuntime } from "../input/xrRuntime.js";
+import { LanternRig } from "../physics/lanternRig.js";
+import { PhysicsWorld } from "../physics/physicsWorld.js";
+import { DescentController } from "../scenes/descentController.js";
+import { DungeonController } from "../scenes/dungeonController.js";
+import { ElevatorRig } from "../scenes/elevatorRig.js";
+import { LobbyController } from "../scenes/lobbyController.js";
+import { LobbyScene } from "../scenes/lobbyScene.js";
+import { PauseMenu } from "../scenes/pauseMenu.js";
+import { DesktopHud, mountCornerControls, type CornerControlsHandle } from "../ui/bootOverlay.js";
+import { DebugMinimap } from "../ui/debugMinimap.js";
+import { DebugPanel } from "../ui/debugPanel.js";
+import type { DungeonDirector } from "../world/dungeonDirector.js";
+import type { DecorationOverrides } from "../world/nodeMetadata.js";
+import { ProgressionGuard } from "../world/progressionGuard.js";
+import { TileReconciler } from "../world/tileReconciler.js";
+
+/**
+ * Top-level VR-First game application container & phase state machine.
+ *
+ * Swaps cleanly between `WebXrRuntime` (real WebXR headset) and `DesktopXrEmulator`
+ * (Desktop testing emulator) behind a single `IXrRuntime` interface so all gameplay
+ * controllers execute one identical, zero-teleport VR codepath.
+ */
+export class GameApp {
+  private readonly services: GameServices;
+  private readonly desktopInput: DesktopInput;
+  private readonly xrInput: XrInput;
+  private readonly emulatorRuntime: DesktopXrEmulator;
+  private readonly webXrRuntime: WebXrRuntime;
+  private readonly lobbyCtrl: LobbyController;
+  private readonly descentCtrl: DescentController;
+  private readonly dungeonCtrl: DungeonController;
+
+  private activeRuntime: IXrRuntime;
+  private phase: GamePhase = "lobby";
+  private director!: DungeonDirector;
+  private worldSeed = 42;
+  private cornerControls: CornerControlsHandle | null = null;
+  private prevTime = performance.now();
+
+  private constructor(
+    services: GameServices,
+    desktopInput: DesktopInput,
+    xrInput: XrInput,
+    emulatorRuntime: DesktopXrEmulator,
+    webXrRuntime: WebXrRuntime
+  ) {
+    this.services = services;
+    this.desktopInput = desktopInput;
+    this.xrInput = xrInput;
+    this.emulatorRuntime = emulatorRuntime;
+    this.webXrRuntime = webXrRuntime;
+    this.activeRuntime = emulatorRuntime;
+
+    this.lobbyCtrl = new LobbyController(services);
+    this.descentCtrl = new DescentController(services);
+    this.dungeonCtrl = new DungeonController(services);
+
+    // Wire tactile hover audio + XR micro-haptics onto all SpatialPanels
+    const onPanelHover = (): void => {
+      this.services.sound.playUiHover();
+      this.activeRuntime.pulseRightHaptic(0.12, 14);
+    };
+    this.services.lobby.menuPanel.setHoverCallback(onPanelHover);
+    this.services.pauseMenu.panel.setHoverCallback(onPanelHover);
+    this.services.debugPanel.panel.setHoverCallback(onPanelHover);
+  }
+
+  static async create(bootOverlay: HTMLElement, hudOverlay: HTMLElement): Promise<GameApp> {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 40);
+
+    const physics = await PhysicsWorld.create();
+    const sound = new SoundEngine();
+    const mats = new MaterialLibrary(renderer, 1024);
+    const assets = new AssetRegistry();
+    const lighting = new LightingRig(scene, renderer);
+
+    const desktopInput = new DesktopInput(camera, renderer.domElement);
+    scene.add(desktopInput.playerRig);
+    const xrInput = new XrInput(renderer, desktopInput.playerRig);
+
+    const emulatorRuntime = new DesktopXrEmulator(desktopInput, renderer.domElement);
+    const webXrRuntime = new WebXrRuntime(xrInput, camera);
+
+    const lantern = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, DEFAULT_TILE_SIZE);
+    scene.add(lantern.group);
+    scene.add(lantern.handLagGroup);
+
+    const reconciler = new TileReconciler(physics, mats, assets);
+    scene.add(reconciler.root);
+
+    const guard = new ProgressionGuard();
+    scene.add(guard.beaconGroup);
+    scene.add(guard.blackoutSphere);
+
+    const lobby = new LobbyScene();
+    scene.add(lobby.root);
+
+    const elevator = new ElevatorRig();
+    scene.add(elevator.root);
+
+    const pauseMenu = new PauseMenu();
+    scene.add(pauseMenu.panel.mesh);
+
+    const debugPanel = new DebugPanel();
+    scene.add(debugPanel.panel.mesh);
+
+    const minimap = new DebugMinimap();
+    hudOverlay.appendChild(minimap.element);
+    const desktopHud = new DesktopHud(hudOverlay);
+
+    const debug: DebugConfig = loadDebugConfig();
+    const playSpace = new PlaySpaceManager(emulatorRuntime.anchorService);
+
+    let appRef!: GameApp;
+    lantern.setHapticCallback((strength) => appRef?.activeRuntime.pulseLeftHaptic(strength));
+
+    const services: GameServices = {
+      renderer,
+      scene,
+      camera,
+      physics,
+      sound,
+      mats,
+      assets,
+      lighting,
+      lantern,
+      reconciler,
+      guard,
+      lobby,
+      elevator,
+      pauseMenu,
+      debugPanel,
+      minimap,
+      desktopHud,
+      playSpace,
+      debug,
+      getRuntime: () => appRef.activeRuntime,
+      getCornerControls: () => appRef.cornerControls,
+      getDirector: () => appRef.director,
+      setDirector: (d) => {
+        appRef.director = d;
+      },
+      getWorldSeed: () => appRef.worldSeed,
+      setWorldSeed: (seed) => {
+        appRef.worldSeed = seed;
+      },
+      getDecoOverrides: (): DecorationOverrides => ({
+        tierOverride: debug.debugMode ? debug.tierOverride : "auto",
+        showcaseKits: debug.debugMode && debug.showcaseKits,
+      }),
+      toggleDebugMode: () => appRef.toggleDebugMode(),
+      enterLobby: (notice = "", preserve = false) => appRef.enterLobby(notice, preserve),
+      beginDescent: (skip) => appRef.beginDescent(skip),
+      finishDescent: () => appRef.finishDescent(),
+    };
+
+    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime);
+    await appRef.initBindings(bootOverlay);
+    return appRef;
+  }
+
+  private async initBindings(bootOverlay: HTMLElement): Promise<void> {
+    const s = this.services;
+
+    const unlockOnce = (): void => {
+      s.sound.unlock();
+      window.removeEventListener("pointerdown", unlockOnce);
+      window.removeEventListener("keydown", unlockOnce);
+    };
+    window.addEventListener("pointerdown", unlockOnce, { passive: true });
+    window.addEventListener("keydown", unlockOnce, { passive: true });
+
+    this.desktopInput.setCallbacks(
+      () => {
+        if (this.phase === "dungeon") this.dungeonCtrl.togglePause();
+      },
+      () => {
+        if (this.phase === "dungeon" && s.debug.debugMode) {
+          s.minimap.toggle();
+          s.minimap.render(this.director, s.guard.getActiveNodeId(), false, false);
+        }
+      },
+      () => {
+        if (this.phase === "dungeon") {
+          this.dungeonCtrl.toggleInspectorLightShortcut();
+        }
+      },
+      () => {
+        if (this.phase === "dungeon" && !this.dungeonCtrl.isPauseOpen() && this.activeRuntime.isEmulator) {
+          this.dungeonCtrl.togglePause(true);
+        }
+      },
+      () => this.toggleDebugMode()
+    );
+
+    this.xrInput.setPauseCallback(() => {
+      if (this.phase === "dungeon") this.dungeonCtrl.togglePause();
+    });
+
+    this.xrInput.setRecenterCallback(() => {
+      if (this.phase === "lobby") {
+        const poly = this.activeRuntime.readBoundaryPolygon();
+        if (poly && poly.length >= 3 && !s.playSpace.getState().isManual) {
+          s.playSpace.autoFit(poly);
+          this.lobbyCtrl.rebuild("", false);
+        }
+        this.lobbyCtrl.requestMenuAlign();
+      }
+    });
+
+    this.cornerControls = await mountCornerControls(bootOverlay, {
+      onEnterVr: async () => {
+        s.sound.unlock();
+        try {
+          const res = await this.xrInput.startSession(true);
+          this.desktopInput.resetForXr();
+          this.activeRuntime = this.webXrRuntime;
+          s.playSpace.setAnchorService(this.activeRuntime.anchorService);
+          await s.playSpace.initializeFromBoundary(res.polygon);
+          this.lobbyCtrl.requestMenuAlign();
+          this.cornerControls?.setInXr(true);
+          s.desktopHud.setVisible(false);
+          s.minimap.setVisible(false);
+          this.enterLobby();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          alert(`Could not start WebXR session: ${msg}`);
+        }
+      },
+    });
+
+    s.renderer.xr.addEventListener("sessionend", () => {
+      this.xrInput.onSessionEnded();
+      this.activeRuntime = this.emulatorRuntime;
+      s.playSpace.setAnchorService(this.activeRuntime.anchorService);
+      void s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon()).then(() => {
+        this.cornerControls?.setInXr(false);
+        s.desktopHud.setVisible(true);
+        this.enterLobby();
+      });
+    });
+
+    window.addEventListener("resize", () => {
+      s.camera.aspect = window.innerWidth / window.innerHeight;
+      s.camera.updateProjectionMatrix();
+      s.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Boot cleanly via the exact same boundary initialization flow as WebXR
+    await s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon());
+    s.desktopHud.setVisible(true);
+    this.enterLobby();
+
+    // URL convenience `?debug=1&skip=1` in Desktop Emulator Mode only
+    if (s.debug.debugMode && s.debug.skipElevator && this.activeRuntime.emulatorWarpTo) {
+      const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
+      const nodes = this.director.session.getNodes();
+      const firstNbr = this.director.session.getNeighbors(this.director.startNodeId)[0];
+      if (firstNbr !== undefined && nodes[firstNbr]) {
+        const nbrPos = gridToWorld(nodes[firstNbr]!.tile, this.director.transform, 0);
+        this.activeRuntime.emulatorWarpTo(elevPos.x, elevPos.z, nbrPos.x, nbrPos.z);
+      } else {
+        this.activeRuntime.emulatorWarpTo(elevPos.x, elevPos.z);
+      }
+      this.beginDescent(true);
+    }
+
+    this.prevTime = performance.now();
+    s.renderer.setAnimationLoop((now, xrFrame) => this.tick(now, xrFrame ?? null));
+  }
+
+  private toggleDebugMode(): void {
+    const s = this.services;
+    s.debug.debugMode = !s.debug.debugMode;
+    saveDebugConfig(s.debug);
+    s.sound.playDebugToggle(s.debug.debugMode);
+    this.activeRuntime.pulseRightHaptic(0.28, 30);
+
+    if (this.phase === "lobby") {
+      this.lobbyCtrl.refreshDebugDrawer();
+    } else if (this.phase === "dungeon") {
+      this.dungeonCtrl.onDebugModeChanged();
+    }
+  }
+
+  private enterLobby(notice = "", preserveMenuTransform = false): void {
+    if (this.phase === "dungeon") this.dungeonCtrl.exit();
+    if (this.phase === "descending") this.descentCtrl.exit();
+    this.phase = "lobby";
+    this.lobbyCtrl.enter(notice, preserveMenuTransform);
+  }
+
+  /**
+   * Strict VR-first physical descent rule:
+   * Players MUST be standing on the Brass Lift Seal (both in VR and in Desktop Emulator)
+   * unless an explicit Emulator-only dev shortcut already positioned the simulated avatar there.
+   */
+  private beginDescent(skipAnimation: boolean): void {
+    if (this.director.capabilities.dominantSccSize === 0) return;
+
+    const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
+    const headPos = this.activeRuntime.getHeadPose().pos;
+    const onSeal =
+      Math.hypot(headPos.x - elevPos.x, headPos.z - elevPos.z) <
+      this.director.transform.tileSize * 0.48;
+
+    if (!onSeal) {
+      this.lobbyCtrl.rebuild("Walk onto the Brass Seal first to descend.", true);
+      return;
+    }
+
+    this.lobbyCtrl.exit();
+    this.phase = "descending";
+    this.descentCtrl.enter(skipAnimation);
+  }
+
+  private finishDescent(): void {
+    this.phase = "dungeon";
+    this.dungeonCtrl.enter();
+  }
+
+  private tick(now: number, xrFrame: XRFrame | null): void {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.prevTime) / 1000));
+    this.prevTime = now;
+
+    const s = this.services;
+    const runtime = this.activeRuntime;
+
+    // Poll Tier 1 WebXR Persistent Anchor pose while in Lobby (never shifts dungeon mid-run)
+    if (xrFrame) {
+      const anchorPose = runtime.tickAnchor(xrFrame);
+      if (anchorPose && this.phase === "lobby" && !this.lobbyCtrl.isDraggingHandle()) {
+        if (s.playSpace.applyTrackedAnchorPose(anchorPose)) {
+          this.lobbyCtrl.rebuild("", true);
+        }
+      }
+    }
+
+    const pauseOpen = this.phase === "dungeon" && this.dungeonCtrl.isPauseOpen();
+    const showUiPointer = this.phase === "lobby" || pauseOpen;
+    const input = runtime.update(dt, {
+      showUiPointer,
+      allowEmulatorLocomotion:
+        !pauseOpen && this.phase !== "descending" && !this.lobbyCtrl.isDraggingHandle(),
+      dungeonExploreActive: this.phase === "dungeon" && !pauseOpen,
+      emulatorWallSlide:
+        this.phase === "dungeon"
+          ? (fx, fz, tx, tz) => this.dungeonCtrl.slideEmulator(fx, fz, tx, tz)
+          : undefined,
+    });
+
+    s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
+    s.physics.step(dt);
+    s.lantern.syncVisual(this.phase !== "lobby");
+
+    const lanternPos = s.lantern.getWorldPosition();
+    if (this.phase === "dungeon") {
+      const activeNode = this.director.session.getNodes()[s.guard.getActiveNodeId()];
+      if (activeNode) {
+        const anchor = gridToWorld(activeNode.tile, this.director.transform, 0);
+        s.mats.setLanternFogPosition(lanternPos, anchor, this.director.transform.tileSize * 0.54);
+      } else {
+        s.mats.setLanternFogPosition(lanternPos);
+      }
+    } else {
+      s.mats.setLanternFogPosition(lanternPos);
+    }
+
+    if (this.phase === "lobby") {
+      this.lobbyCtrl.update(dt, input);
+    } else if (this.phase === "descending") {
+      this.descentCtrl.update(dt, input);
+    } else if (this.phase === "dungeon") {
+      this.dungeonCtrl.update(dt, input);
+    }
+
+    s.renderer.render(s.scene, s.camera);
+  }
+}

@@ -1,0 +1,66 @@
+import type * as THREE from "three";
+import type { SoundEngine } from "../audio/soundEngine.js";
+import type { DebugConfig } from "./debugConfig.js";
+import type { PlaySpaceManager } from "./playSpaceStorage.js";
+import type { FrameInput, GamePhase } from "./types.js";
+import type { AssetRegistry } from "../graphics/assetRegistry.js";
+import type { LightingRig } from "../graphics/lighting.js";
+import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import type { IXrRuntime } from "../input/xrRuntime.js";
+import type { LanternRig } from "../physics/lanternRig.js";
+import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import type { ElevatorRig } from "../scenes/elevatorRig.js";
+import type { LobbyScene } from "../scenes/lobbyScene.js";
+import type { PauseMenu } from "../scenes/pauseMenu.js";
+import type { CornerControlsHandle, DesktopHud } from "../ui/bootOverlay.js";
+import type { DebugMinimap } from "../ui/debugMinimap.js";
+import type { DebugPanel } from "../ui/debugPanel.js";
+import type { DungeonDirector } from "../world/dungeonDirector.js";
+import type { DecorationOverrides } from "../world/nodeMetadata.js";
+import type { ProgressionGuard } from "../world/progressionGuard.js";
+import type { TileReconciler } from "../world/tileReconciler.js";
+
+/**
+ * Shared VR-first engine services injected into phase controllers.
+ * Controllers interact ONLY with `getRuntime(): IXrRuntime` — never with raw Desktop vs XR drivers.
+ */
+export interface GameServices {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly physics: PhysicsWorld;
+  readonly sound: SoundEngine;
+  readonly mats: MaterialLibrary;
+  readonly assets: AssetRegistry;
+  readonly lighting: LightingRig;
+  readonly lantern: LanternRig;
+  readonly reconciler: TileReconciler;
+  readonly guard: ProgressionGuard;
+  readonly lobby: LobbyScene;
+  readonly elevator: ElevatorRig;
+  readonly pauseMenu: PauseMenu;
+  readonly debugPanel: DebugPanel;
+  readonly minimap: DebugMinimap;
+  readonly desktopHud: DesktopHud;
+  readonly playSpace: PlaySpaceManager;
+  readonly debug: DebugConfig;
+  getRuntime(): IXrRuntime;
+  getCornerControls(): CornerControlsHandle | null;
+  getDirector(): DungeonDirector;
+  setDirector(director: DungeonDirector): void;
+  getWorldSeed(): number;
+  setWorldSeed(seed: number): void;
+  getDecoOverrides(): DecorationOverrides;
+  toggleDebugMode(): void;
+  enterLobby(notice?: string, preserveMenuTransform?: boolean): void;
+  /** Begin physical descent (strictly requires standing on the Brass Lift Seal). */
+  beginDescent(skipAnimation: boolean): void;
+  finishDescent(): void;
+}
+
+/** Uniform VR-first lifecycle contract implemented by each phase controller. */
+export interface GamePhaseController {
+  readonly phase: GamePhase;
+  update(dt: number, input: FrameInput): void;
+  exit(): void;
+}

@@ -1,0 +1,283 @@
+import * as THREE from "three";
+import { DEPTH_TIER_LABELS, nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
+import type { GamePhaseController, GameServices } from "../core/phaseController.js";
+import { gridToWorld, type FrameInput } from "../core/types.js";
+import { slideDesktopPosition } from "../world/progressionGuard.js";
+import type { PauseMenuCallbacks } from "./pauseMenu.js";
+
+/**
+ * Unified VR-First Dungeon Exploration Phase Controller:
+ * - Drives `ProgressionGuard` & `TileReconciler` identically across real WebXR and Desktop Emulator
+ * - NEVER teleports the player in VR; `Steer Final` steers the frontier <= 5 real steps ahead
+ * - Docks the isolated `DebugPanel` Dev Drawer beside `PauseMenu` when `debugMode === true`,
+ *   exposing warp shortcuts ONLY when `runtime.supportsEmulatorTesting()` is true
+ */
+export class DungeonController implements GamePhaseController {
+  readonly phase = "dungeon" as const;
+
+  private readonly services: GameServices;
+  private debugNote = "";
+
+  constructor(services: GameServices) {
+    this.services = services;
+  }
+
+  enter(): void {
+    const s = this.services;
+    const director = s.getDirector();
+    this.debugNote = "";
+    s.reconciler.root.visible = true;
+    s.lobby.root.visible = false;
+    s.lighting.applyDungeonMode(
+      director.transform.tileSize,
+      s.debug.debugMode && s.debug.inspectorLight
+    );
+    s.sound.setDungeonAmbience(0.065);
+    s.debugPanel.setVisible(false);
+  }
+
+  isPauseOpen(): boolean {
+    return this.services.pauseMenu.isOpen();
+  }
+
+  togglePause(force?: boolean, debugNote = ""): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const nextOpen = force !== undefined ? force : !s.pauseMenu.isOpen();
+    if (debugNote) this.debugNote = debugNote;
+
+    s.pauseMenu.setOpen(nextOpen, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
+    this.refreshDebugDrawer();
+    runtime.emulatorSetUiOverlayOpen?.(nextOpen);
+  }
+
+  refreshDebugDrawer(): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const showDebug = s.debug.debugMode && s.pauseMenu.isOpen();
+    s.debugPanel.setVisible(showDebug);
+    if (!showDebug) return;
+
+    const emulatorSupported = runtime.supportsEmulatorTesting();
+    s.debugPanel.dockBeside(s.pauseMenu.panel.mesh, 0.64);
+    s.debugPanel.refreshDungeon(
+      s.getDirector(),
+      s.guard.getActiveNodeId(),
+      s.debug,
+      emulatorSupported,
+      {
+        onCycleTier: () => {
+          s.sound.playUiClick();
+          s.debug.tierOverride = nextDepthTierOverride(s.debug.tierOverride);
+          saveDebugConfig(s.debug);
+          s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
+          this.debugNote = `Wear: ${DEPTH_TIER_LABELS[s.debug.tierOverride]}`;
+          this.refreshDebugDrawer();
+        },
+        onToggleShowcase: () => {
+          s.sound.playUiClick();
+          s.debug.showcaseKits = !s.debug.showcaseKits;
+          saveDebugConfig(s.debug);
+          s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
+          this.debugNote = `Showcase ${s.debug.showcaseKits ? "ON" : "OFF"}`;
+          this.refreshDebugDrawer();
+        },
+        onToggleInspectorLight: () => {
+          s.sound.playUiClick();
+          s.debug.inspectorLight = !s.debug.inspectorLight;
+          saveDebugConfig(s.debug);
+          s.lighting.applyDungeonMode(
+            s.getDirector().transform.tileSize,
+            s.debug.debugMode && s.debug.inspectorLight
+          );
+          this.refreshDebugDrawer();
+        },
+        onSteerFinal: () => {
+          s.sound.playUiClick();
+          const res = s.getDirector().steerToFinalRoom();
+          if (res) {
+            // VR-safe: link Final Chamber ahead on the frontier so the player walks there physically!
+            s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
+            this.debugNote = `Final Chamber linked ${res.stepsTaken} step(s) ahead.`;
+          } else {
+            this.debugNote = "Final chamber already linked or unsupported.";
+          }
+          this.refreshDebugDrawer();
+        },
+        onCloseDebug: () => {
+          s.toggleDebugMode();
+        },
+        onEmulatorJumpSteps: emulatorSupported
+          ? (delta) => {
+              s.sound.playUiClick();
+              const target = s.getDirector().findForwardStepNode(s.guard.getActiveNodeId(), delta);
+              this.emulatorWarpToNode(target);
+              this.togglePause(false);
+            }
+          : undefined,
+        onEmulatorJumpNextRoom: emulatorSupported
+          ? () => {
+              s.sound.playUiClick();
+              const target = s.getDirector().findNextRoomNode(s.guard.getActiveNodeId());
+              if (target !== null) {
+                this.emulatorWarpToNode(target);
+                this.togglePause(false);
+              } else {
+                this.debugNote = "No extra rigid room supported on this grid.";
+                this.refreshDebugDrawer();
+              }
+            }
+          : undefined,
+        onEmulatorJumpNearestSpur: emulatorSupported
+          ? () => {
+              s.sound.playUiClick();
+              const target = s.getDirector().findNearestSpurNode(s.guard.getActiveNodeId());
+              if (target !== null) {
+                this.emulatorWarpToNode(target);
+                this.togglePause(false);
+              } else {
+                this.debugNote = "No dead-end spur generated yet.";
+                this.refreshDebugDrawer();
+              }
+            }
+          : undefined,
+        onEmulatorReplayElevator: emulatorSupported
+          ? () => {
+              s.sound.playUiClick();
+              const dir = s.getDirector();
+              const elevPos = gridToWorld(dir.startTile, dir.transform, 0);
+              runtime.emulatorWarpTo?.(elevPos.x, elevPos.z);
+              this.togglePause(false);
+              s.beginDescent(false);
+            }
+          : undefined,
+      },
+      this.debugNote
+    );
+  }
+
+  /** Called when Debug Mode toggles on/off while inside the dungeon. */
+  onDebugModeChanged(): void {
+    const s = this.services;
+    const director = s.getDirector();
+    s.lighting.applyDungeonMode(
+      director.transform.tileSize,
+      s.debug.debugMode && s.debug.inspectorLight
+    );
+    s.reconciler.sync(director, s.guard.getActiveNodeId(), s.getDecoOverrides());
+    if (!s.debug.debugMode) {
+      s.minimap.setVisible(false);
+    }
+    this.refreshDebugDrawer();
+  }
+
+  toggleInspectorLightShortcut(): void {
+    const s = this.services;
+    if (!s.debug.debugMode) return;
+    s.debug.inspectorLight = !s.debug.inspectorLight;
+    saveDebugConfig(s.debug);
+    s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, s.debug.inspectorLight);
+    if (s.pauseMenu.isOpen()) this.refreshDebugDrawer();
+  }
+
+  slideEmulator(fromX: number, fromZ: number, toX: number, toZ: number): { x: number; z: number } {
+    const s = this.services;
+    return slideDesktopPosition(s.getDirector(), s.guard.getActiveNodeId(), fromX, fromZ, toX, toZ);
+  }
+
+  update(dt: number, input: FrameInput): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+    const pauseOpen = s.pauseMenu.isOpen();
+
+    if (pauseOpen) {
+      s.pauseMenu.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+      if (s.debug.debugMode && s.debugPanel.panel.mesh.visible) {
+        s.debugPanel.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
+      }
+    }
+
+    const lanternPos = s.lantern.getWorldPosition();
+    const res = s.guard.update(director, input.headPos, lanternPos, dt);
+    if (res.activeNodeChanged) {
+      s.reconciler.sync(director, res.activeNodeId, s.getDecoOverrides());
+    }
+
+    if (runtime.isEmulator) {
+      if (s.debug.debugMode) {
+        s.minimap.render(director, res.activeNodeId, res.lanternOffPath, res.headOutOfBounds);
+      }
+      s.desktopHud.setCrosshairVisible(Boolean(runtime.emulatorIsPointerLocked?.()) && !pauseOpen);
+
+      const warn = res.headOutOfBounds
+        ? "Step back into the corridor"
+        : res.lanternOffPath
+          ? "Return lantern to the glowing seal"
+          : "";
+
+      if (s.debug.debugMode) {
+        const dbgTag = `${DEPTH_TIER_LABELS[s.debug.tierOverride]}${s.debug.inspectorLight ? " [LIGHT]" : ""}`;
+        s.desktopHud.setText(
+          `EMULATOR DEV · Node #${res.activeNodeId} · Visited ${director.getVisitedCount()} · ${dbgTag} · Q/E reach · L light · G map · M menu${warn ? ` · ${warn}` : ""}`,
+          true
+        );
+      } else {
+        s.desktopHud.setText(
+          warn || (pauseOpen ? "Paused · Press M or Resume" : "WASD Move · Q/E Lantern · M Menu · F2 Dev Drawer")
+        );
+      }
+    }
+  }
+
+  exit(): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    s.pauseMenu.setOpen(false, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
+    s.debugPanel.setVisible(false);
+    s.minimap.setVisible(false);
+  }
+
+  /** Strictly Emulator-only warp helper (guarded by `runtime.emulatorWarpTo` — no-op in real VR). */
+  private emulatorWarpToNode(targetNodeId: number): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    if (!runtime.emulatorWarpTo) return;
+
+    const director = s.getDirector();
+    const nodes = director.session.getNodes();
+    const node = nodes[targetNodeId];
+    if (!node) return;
+    const pos = gridToWorld(node.tile, director.transform, 0);
+    s.guard.reset(targetNodeId, director.transform.tileSize);
+    s.reconciler.sync(director, targetNodeId, s.getDecoOverrides());
+
+    const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
+    if (firstNbrId !== undefined && nodes[firstNbrId]) {
+      const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, director.transform, 0);
+      runtime.emulatorWarpTo(pos.x, pos.z, nbrPos.x, nbrPos.z);
+    } else {
+      runtime.emulatorWarpTo(pos.x, pos.z);
+    }
+    s.lantern.teleport(new THREE.Vector3(pos.x, 1.18, pos.z));
+    s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
+  }
+
+  private makePauseCallbacks(): PauseMenuCallbacks {
+    const s = this.services;
+    return {
+      onResume: () => {
+        s.sound.playUiClick();
+        this.togglePause(false);
+      },
+      onReturnLobby: () => {
+        s.sound.playUiClick();
+        s.getRuntime().emulatorSetUiOverlayOpen?.(true);
+        s.enterLobby();
+      },
+      onVersionStampTripleTap: () => {
+        s.toggleDebugMode();
+      },
+    };
+  }
+}

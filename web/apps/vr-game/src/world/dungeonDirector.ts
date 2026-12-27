@@ -44,6 +44,7 @@ export class DungeonDirector {
       ceilingHeight: DEFAULT_CEILING_HEIGHT,
       originOffsetX: fit.originOffsetX,
       originOffsetZ: fit.originOffsetZ,
+      rotationYaw: fit.rotationYaw,
     };
 
     const capsProbe = createSpaceSession({

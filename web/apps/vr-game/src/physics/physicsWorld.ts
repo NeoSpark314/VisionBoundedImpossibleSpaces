@@ -4,6 +4,8 @@ import * as THREE from "three";
 export interface BoxColliderSpec {
   readonly center: THREE.Vector3;
   readonly halfExtents: THREE.Vector3;
+  /** Optional counter-clockwise Y-axis rotation (radians) matching the play-space yaw. */
+  readonly rotationYaw?: number;
 }
 
 export type ContactCallback = (handleA: number, handleB: number, forceMagnitude: number) => void;
@@ -49,6 +51,10 @@ export class PhysicsWorld {
         .setRestitution(0.25)
         .setFriction(0.6)
         .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
+      if (b.rotationYaw) {
+        const half = b.rotationYaw * 0.5;
+        desc.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+      }
       created.push(this.world.createCollider(desc));
     }
     this.tileColliders.set(key, created);

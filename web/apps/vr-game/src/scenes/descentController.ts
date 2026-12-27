@@ -1,0 +1,93 @@
+import type { GamePhaseController, GameServices } from "../core/phaseController.js";
+import { gridToWorld, type FrameInput } from "../core/types.js";
+
+/**
+ * Unified VR-First Elevator Descent Phase Controller:
+ * - NEVER teleports or moves the player's physical rig — assumes the player is already
+ *   physically standing on the Brass Lift Seal (enforced identically in VR & Desktop Emulator).
+ * - Drives the seamless 5.4 s physical masonry shaft descent while pre-baking
+ *   GPU floor PBR materials at 1 task/frame so exploration has zero texture hitches.
+ */
+export class DescentController implements GamePhaseController {
+  readonly phase = "descending" as const;
+  private readonly services: GameServices;
+
+  constructor(services: GameServices) {
+    this.services = services;
+  }
+
+  enter(skipAnimation: boolean): boolean {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+    if (director.capabilities.dominantSccSize === 0) return false;
+
+    if (skipAnimation) {
+      s.lobby.root.visible = false;
+    } else {
+      s.lobby.menuPanel.mesh.visible = false;
+      s.lobby.handles.setVisible(false);
+    }
+    s.debugPanel.setVisible(false);
+    s.getCornerControls()?.setLobbyControlsVisible(false);
+    runtime.emulatorSetUiOverlayOpen?.(false);
+
+    const elevPos = gridToWorld(director.startTile, director.transform, 0);
+    s.lantern.teleport(elevPos.clone().setY(1.15));
+    s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
+    s.guard.reset(director.startNodeId, director.transform.tileSize);
+    s.mats.prepareFloor(1);
+    s.reconciler.sync(director, director.startNodeId, s.getDecoOverrides());
+
+    if (skipAnimation) {
+      s.mats.ensureFloorReady();
+      s.elevator.stop();
+      s.finishDescent();
+      return true;
+    }
+
+    s.reconciler.root.visible = false;
+    s.elevator.start(
+      elevPos,
+      director.transform.tileSize,
+      director.transform.ceilingHeight,
+      s.mats,
+      director.transform.rotationYaw ?? 0
+    );
+    s.sound.playElevatorDescent(s.elevator.duration);
+    return true;
+  }
+
+  update(dt: number, _input: FrameInput): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+
+    // Pre-bake 1 GPU 1024x1024 floor material (or depth plaque) per frame during the ride
+    s.mats.stepFloorWarmup(1);
+    const res = s.elevator.update(dt);
+    if (res.shaftEnclosed) s.lobby.root.visible = false;
+    if (res.revealDungeon) {
+      s.mats.ensureFloorReady();
+      s.reconciler.root.visible = true;
+    }
+    s.lighting.applyDescentBlend(
+      res.progress,
+      director.transform.tileSize,
+      runtime.isPassthrough(),
+      res.skylightFactor
+    );
+    if (res.finished) {
+      s.finishDescent();
+      return;
+    }
+    if (runtime.isEmulator) {
+      s.desktopHud.setCrosshairVisible(false);
+      s.desktopHud.setText(`Descending into the crypt (${Math.round(res.progress * 100)}%)...`);
+    }
+  }
+
+  exit(): void {
+    this.services.elevator.stop();
+  }
+}

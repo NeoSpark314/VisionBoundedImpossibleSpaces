@@ -1,11 +1,7 @@
 import * as THREE from "three";
+import type { FrameInput } from "../core/types.js";
 
-export interface DesktopFrameInput {
-  readonly headPos: THREE.Vector3;
-  readonly lanternTargetPos: THREE.Vector3;
-  readonly uiRaycaster: THREE.Raycaster;
-  readonly uiTriggerPressed: boolean;
-}
+export type DesktopFrameInput = FrameInput;
 
 /**
  * Full Desktop test & debug controller:
@@ -26,13 +22,16 @@ export class DesktopInput {
   private eyeHeight = 1.62;
   private lanternReach = 0.22;
   private lateralOffset = 0.095; // scaled to tileSize so lantern clears narrow 45-50cm corridor walls
+  private leftDown = false;
   private pendingClick = false;
+  private pendingRelease = false;
   private pointerLocked = false;
   private suppressNextUnlockCb = false;
   private rightDragging = false;
   private onTogglePause: (() => void) | null = null;
   private onToggleMinimap: (() => void) | null = null;
   private onToggleInspectorLight: (() => void) | null = null;
+  private onToggleDebug: (() => void) | null = null;
   private onPointerLockExit: (() => void) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
@@ -52,6 +51,10 @@ export class DesktopInput {
       }
       if (e.code === "KeyL") {
         this.onToggleInspectorLight?.();
+      }
+      if (e.code === "F2" || e.code === "Backquote") {
+        e.preventDefault();
+        this.onToggleDebug?.();
       }
     });
 
@@ -87,12 +90,17 @@ export class DesktopInput {
       if (e.button === 2) {
         this.rightDragging = true;
       } else if (e.button === 0) {
+        this.leftDown = true;
         this.pendingClick = true;
       }
     });
 
     window.addEventListener("mouseup", (e) => {
       if (e.button === 2) this.rightDragging = false;
+      if (e.button === 0 && this.leftDown) {
+        this.leftDown = false;
+        this.pendingRelease = true;
+      }
     });
 
     domElement.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -110,12 +118,14 @@ export class DesktopInput {
     onTogglePause: () => void,
     onToggleMinimap: () => void,
     onToggleInspectorLight?: () => void,
-    onPointerLockExit?: () => void
+    onPointerLockExit?: () => void,
+    onToggleDebug?: () => void
   ): void {
     this.onTogglePause = onTogglePause;
     this.onToggleMinimap = onToggleMinimap;
     this.onToggleInspectorLight = onToggleInspectorLight ?? null;
     this.onPointerLockExit = onPointerLockExit ?? null;
+    this.onToggleDebug = onToggleDebug ?? null;
   }
 
   /** Scale lateral lantern offset to tileSize so walking centered never scrapes narrow corridor walls. */
@@ -229,8 +239,19 @@ export class DesktopInput {
     this.raycaster.setFromCamera(ndc, this.camera);
 
     const uiTriggerPressed = this.pendingClick;
+    const uiTriggerReleased = this.pendingRelease;
     this.pendingClick = false;
+    this.pendingRelease = false;
 
-    return { headPos, lanternTargetPos, uiRaycaster: this.raycaster, uiTriggerPressed };
+    return {
+      headPos,
+      lanternTargetPos,
+      uiRaycaster: this.raycaster,
+      uiTriggerDown: this.leftDown,
+      uiTriggerPressed,
+      uiTriggerReleased,
+      stickX: 0,
+      stickY: 0,
+    };
   }
 }

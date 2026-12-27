@@ -12,17 +12,61 @@ export interface GridTransform {
   readonly originOffsetX?: number;
   /** Physical world-space center Z (meters) of the discretized play area (non-zero for off-center XR bounds). */
   readonly originOffsetZ?: number;
+  /** Counter-clockwise Y-axis rotation (radians) aligning grid East/North with the physical room. */
+  readonly rotationYaw?: number;
 }
 
-export const GAME_VERSION = "v0.1";
+export const GAME_VERSION = "v0.2";
 export const DEFAULT_TILE_SIZE = 0.5; // 50 cm default
 export const MIN_TILE_SIZE = 0.45;
 export const MAX_TILE_SIZE = 1.0;
 export const DEFAULT_CEILING_HEIGHT = 2.35;
 
+/** Rotate a grid-local XZ offset `(lx, lz)` into world XZ using Three.js right-handed Y-up yaw `θ`. */
+export function rotateLocalXZ(lx: number, lz: number, yaw = 0): { x: number; z: number } {
+  if (yaw === 0) return { x: lx, z: lz };
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return {
+    x: lx * c + lz * s,
+    z: -lx * s + lz * c,
+  };
+}
+
+/** Inverse-rotate a world XZ point `(wx, wz)` into grid-local XZ relative to `(ox, oz)` and `yaw`. */
+export function worldToLocalXZ(
+  wx: number,
+  wz: number,
+  ox = 0,
+  oz = 0,
+  yaw = 0
+): { lx: number; lz: number } {
+  const dx = wx - ox;
+  const dz = wz - oz;
+  if (yaw === 0) return { lx: dx, lz: dz };
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return {
+    lx: dx * c - dz * s,
+    lz: dx * s + dz * c,
+  };
+}
+
+/** Unit world-space East (+gx) and North (+gy, local -Z) basis vectors for a possibly rotated grid. */
+export function gridBasisXZ(tf: GridTransform): {
+  east: { x: number; z: number };
+  north: { x: number; z: number };
+} {
+  const yaw = tf.rotationYaw ?? 0;
+  return {
+    east: rotateLocalXZ(1, 0, yaw),
+    north: rotateLocalXZ(0, -1, yaw),
+  };
+}
+
 /**
  * Convert engine grid coordinate (gx, gy) to Three.js world-space center (x, y, z).
- * Grid North (+gy) maps to World -Z (standard forward in Three.js/WebXR).
+ * Grid North (+gy) maps to local World -Z, rotated by `rotationYaw` around `(originOffsetX, originOffsetZ)`.
  */
 export function gridToWorld(
   tile: Tile,
@@ -31,9 +75,11 @@ export function gridToWorld(
 ): THREE.Vector3 {
   const ox = tf.originOffsetX ?? 0;
   const oz = tf.originOffsetZ ?? 0;
-  const x = ox + (tile[0] - (tf.width - 1) / 2) * tf.tileSize;
-  const z = oz - (tile[1] - (tf.height - 1) / 2) * tf.tileSize;
-  return new THREE.Vector3(x, y, z);
+  const yaw = tf.rotationYaw ?? 0;
+  const lx = (tile[0] - (tf.width - 1) / 2) * tf.tileSize;
+  const lz = -(tile[1] - (tf.height - 1) / 2) * tf.tileSize;
+  const rot = rotateLocalXZ(lx, lz, yaw);
+  return new THREE.Vector3(ox + rot.x, y, oz + rot.z);
 }
 
 /**
@@ -46,8 +92,10 @@ export function worldToContinuousGrid(
 ): { fx: number; fy: number } {
   const ox = tf.originOffsetX ?? 0;
   const oz = tf.originOffsetZ ?? 0;
-  const fx = (pos.x - ox) / tf.tileSize + (tf.width - 1) / 2;
-  const fy = -(pos.z - oz) / tf.tileSize + (tf.height - 1) / 2;
+  const yaw = tf.rotationYaw ?? 0;
+  const { lx, lz } = worldToLocalXZ(pos.x, pos.z, ox, oz, yaw);
+  const fx = lx / tf.tileSize + (tf.width - 1) / 2;
+  const fy = -lz / tf.tileSize + (tf.height - 1) / 2;
   return { fx, fy };
 }
 
@@ -74,14 +122,31 @@ export interface PlayAreaFit {
   readonly tileSize: number;
   readonly originOffsetX: number;
   readonly originOffsetZ: number;
+  readonly rotationYaw: number;
   readonly polygonMeters: readonly (readonly [number, number])[];
 }
 
-/** Extension interface for future levers, doors, buttons, and grab-able props. */
+/** Unified per-frame input snapshot produced identically by WebXR and Desktop input drivers. */
+export interface FrameInput {
+  readonly headPos: THREE.Vector3;
+  readonly lanternTargetPos: THREE.Vector3;
+  readonly uiRaycaster: THREE.Raycaster;
+  readonly uiTriggerDown: boolean;
+  readonly uiTriggerPressed: boolean;
+  readonly uiTriggerReleased: boolean;
+  /** Optional right-thumbstick horizontal/vertical axes (-1..1) for XR fine adjustment. */
+  readonly stickX: number;
+  readonly stickY: number;
+}
+
+/** Extension interface for 3D handles, levers, doors, buttons, and grab-able props. */
 export interface IInteractable {
   readonly id: string;
   readonly label: string;
   readonly mesh: THREE.Object3D;
-  onHover?(hovering: boolean): void;
+  onHover?(hovering: boolean, hit?: THREE.Intersection): void;
+  onPress?(raycaster: THREE.Raycaster, hit: THREE.Intersection): void;
+  onDrag?(raycaster: THREE.Raycaster): void;
+  onRelease?(raycaster: THREE.Raycaster): void;
   onActivate?(): void;
 }

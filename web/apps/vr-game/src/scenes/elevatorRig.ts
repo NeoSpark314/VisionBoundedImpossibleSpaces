@@ -80,7 +80,8 @@ export class ElevatorRig {
     worldCenter: THREE.Vector3,
     tileSize: number,
     ceilingHeight: number,
-    mats: MaterialLibrary
+    mats: MaterialLibrary,
+    rotationYaw = 0
   ): void {
     this.clearAll();
     this.ceilingHeight = ceilingHeight;
@@ -89,6 +90,7 @@ export class ElevatorRig {
     this.totalTravel = SHAFT_TOTAL_HEIGHT + vaultHeight + 0.15;
 
     this.root.position.set(worldCenter.x, 0, worldCenter.z);
+    this.root.rotation.y = rotationYaw;
     this.elapsed = 0;
     this.active = true;
     this.root.visible = true;

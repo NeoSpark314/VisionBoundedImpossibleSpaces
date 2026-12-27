@@ -1,21 +1,21 @@
 import * as THREE from "three";
+import type { FrameInput } from "../core/types.js";
+import { WebXrAnchorService, type AnchorPose } from "./xrAnchorProvider.js";
 
-export interface XrFrameInput {
-  readonly headPos: THREE.Vector3;
-  readonly lanternTargetPos: THREE.Vector3;
-  readonly uiRaycaster: THREE.Raycaster;
-  readonly uiTriggerPressed: boolean;
-}
+export type XrFrameInput = FrameInput;
 
 /**
- * WebXR controller & tracking-boundary manager:
+ * WebXR controller, tracking-boundary & persistent-anchor manager:
  * - Supports `immersive-ar` passthrough (preferred) with automatic fallback to `immersive-vr`
+ * - Requests optional `anchors` feature for Tier 1 persistent room anchoring (`anchorService`)
  * - Reads `XRBoundedReferenceSpace.boundsGeometry` for real room-scale floor discretization
  * - Left controller drives the physical lantern (+ haptics on wall clank)
- * - Right controller provides a clean brass laser pointer for unified 3D SpatialPanel UI
+ * - Right controller provides a clean brass laser pointer, continuous trigger drag, thumbstick
+ *   fine-nudge, and subtle tactile haptics for Lobby handles & SpatialPanels
  */
 export class XrInput {
   readonly pointerLine: THREE.Line;
+  readonly anchorService = new WebXrAnchorService();
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly raycaster = new THREE.Raycaster();
@@ -23,7 +23,10 @@ export class XrInput {
   private leftController: THREE.XRTargetRaySpace | null = null;
   private rightController: THREE.XRTargetRaySpace | null = null;
   private leftInputSource: XRInputSource | null = null;
+  private rightInputSource: XRInputSource | null = null;
+  private triggerDown = false;
   private pendingSelect = false;
+  private pendingRelease = false;
   private lastMenuPressed = false;
   private isArPassthrough = false;
   private onTogglePause: (() => void) | null = null;
@@ -32,14 +35,14 @@ export class XrInput {
   constructor(renderer: THREE.WebGLRenderer, rigParent: THREE.Object3D) {
     this.renderer = renderer;
 
-    // Brass laser pointer line attached dynamically to the right controller
-    // fog:false & depthTest:false ensure crisp visibility in dark corridors and over the Pause Menu
+    // Warm antique-brass laser pointer line attached dynamically to the right controller
+    // fog:false & depthTest:false ensure crisp visibility in dark corridors and over menus
     const lineGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(0, 0, -2.2),
+      new THREE.Vector3(0, 0, -2.6),
     ]);
     const lineMat = new THREE.LineBasicMaterial({
-      color: 0xe6be73,
+      color: 0xecc97e,
       fog: false,
       depthTest: false,
       depthWrite: false,
@@ -59,6 +62,7 @@ export class XrInput {
           this.leftInputSource = src;
         } else {
           this.rightController = ctrl;
+          this.rightInputSource = src;
           ctrl.add(this.pointerLine);
         }
       });
@@ -71,12 +75,27 @@ export class XrInput {
         if (this.rightController === ctrl) {
           ctrl.remove(this.pointerLine);
           this.rightController = null;
+          this.rightInputSource = null;
+          if (this.triggerDown) {
+            this.triggerDown = false;
+            this.pendingRelease = true;
+          }
         }
       });
 
       ctrl.addEventListener("selectstart", () => {
         if (ctrl === this.rightController || this.rightController === null) {
+          this.triggerDown = true;
           this.pendingSelect = true;
+        }
+      });
+
+      ctrl.addEventListener("selectend", () => {
+        if (ctrl === this.rightController || this.rightController === null) {
+          if (this.triggerDown) {
+            this.triggerDown = false;
+            this.pendingRelease = true;
+          }
         }
       });
     }
@@ -123,7 +142,7 @@ export class XrInput {
     }
 
     const session = await xr.requestSession(chosenMode, {
-      optionalFeatures: ["bounded-floor", "local-floor", "hand-tracking"],
+      optionalFeatures: ["anchors", "bounded-floor", "local-floor", "hand-tracking"],
     });
     this.isArPassthrough = chosenMode === "immersive-ar";
 
@@ -134,6 +153,7 @@ export class XrInput {
       this.renderer.xr.setReferenceSpaceType("local-floor");
     }
     await this.renderer.xr.setSession(session);
+    this.anchorService.attachSession(session);
 
     const refSpace = this.renderer.xr.getReferenceSpace();
     if (refSpace) {
@@ -144,6 +164,19 @@ export class XrInput {
 
     const polygon = this.readBoundaryPolygon();
     return { mode: this.isArPassthrough ? "ar" : "vr", polygon };
+  }
+
+  onSessionEnded(): void {
+    this.anchorService.detachSession();
+    this.triggerDown = false;
+    this.pendingSelect = false;
+    this.pendingRelease = false;
+  }
+
+  /** Poll active persistent anchor pose on the current XRFrame. */
+  tickAnchor(xrFrame: XRFrame | null): AnchorPose | null {
+    const refSpace = this.renderer.xr.getReferenceSpace();
+    return this.anchorService.tickFrame(xrFrame, refSpace);
   }
 
   /** Read `XRBoundedReferenceSpace.boundsGeometry` if provided by the headset runtime. */
@@ -160,13 +193,22 @@ export class XrInput {
   }
 
   /** Trigger subtle haptic pulse on left lantern hand when clanking against a wall. */
-  pulseLeftHaptic(strength: number): void {
-    const gp = this.leftInputSource?.gamepad as
+  pulseLeftHaptic(strength: number, durationMs = 45): void {
+    this.pulseInputSource(this.leftInputSource, strength, durationMs);
+  }
+
+  /** Trigger crisp micro-haptic pulse on right UI pointer hand (hover/snap feedback). */
+  pulseRightHaptic(strength: number, durationMs = 24): void {
+    this.pulseInputSource(this.rightInputSource, strength, durationMs);
+  }
+
+  private pulseInputSource(src: XRInputSource | null, strength: number, durationMs: number): void {
+    const gp = src?.gamepad as
       | (Gamepad & { hapticActuators?: Array<{ pulse?: (v: number, ms: number) => Promise<boolean> }> })
       | undefined;
     const act = gp?.hapticActuators?.[0];
     if (act && typeof act.pulse === "function") {
-      void act.pulse(Math.min(0.85, Math.max(0.1, strength)), 45);
+      void act.pulse(Math.min(0.85, Math.max(0.06, strength)), durationMs);
     }
   }
 
@@ -182,6 +224,13 @@ export class XrInput {
       this.onTogglePause?.();
     }
     this.lastMenuPressed = menuDown;
+
+    // Right controller thumbstick axes (standard WebXR xr-standard mapping: axes[2], axes[3])
+    const rgp = this.rightInputSource?.gamepad;
+    const rawStickX = rgp?.axes && rgp.axes.length >= 4 ? rgp.axes[2]! : rgp?.axes?.[0] ?? 0;
+    const rawStickY = rgp?.axes && rgp.axes.length >= 4 ? rgp.axes[3]! : rgp?.axes?.[1] ?? 0;
+    const stickX = Math.abs(rawStickX) > 0.16 ? rawStickX : 0;
+    const stickY = Math.abs(rawStickY) > 0.16 ? rawStickY : 0;
 
     // Lantern follows left controller (falls back to chest-left offset if controller not yet tracked)
     const lanternTargetPos = new THREE.Vector3();
@@ -206,8 +255,19 @@ export class XrInput {
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
 
     const uiTriggerPressed = this.pendingSelect;
+    const uiTriggerReleased = this.pendingRelease;
     this.pendingSelect = false;
+    this.pendingRelease = false;
 
-    return { headPos, lanternTargetPos, uiRaycaster: this.raycaster, uiTriggerPressed };
+    return {
+      headPos,
+      lanternTargetPos,
+      uiRaycaster: this.raycaster,
+      uiTriggerDown: this.triggerDown,
+      uiTriggerPressed,
+      uiTriggerReleased,
+      stickX,
+      stickY,
+    };
   }
 }

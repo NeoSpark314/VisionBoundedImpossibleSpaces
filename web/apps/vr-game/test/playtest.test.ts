@@ -5,11 +5,23 @@ import type { SoundEngine } from "../src/audio/soundEngine.js";
 import { loadDebugConfig, nextDepthTierOverride } from "../src/core/debugConfig.js";
 import {
   DESKTOP_ROOM_PRESETS,
+  areBoundarySignaturesSameRoom,
+  computeBoundarySignature,
   fitPlayAreaFromPolygon,
   fitPlayAreaFromPreset,
   fitPlayAreaManualGrid,
 } from "../src/core/playArea.js";
-import { gridToWorld, worldToTile } from "../src/core/types.js";
+import { PlaySpaceManager } from "../src/core/playSpaceStorage.js";
+import { gridBasisXZ, gridToWorld, rotateLocalXZ, worldToTile } from "../src/core/types.js";
+import type { AnchorPose, IXrAnchorService } from "../src/input/xrAnchorProvider.js";
+import { buildSimulatedRoomPolygon, WebXrRuntime } from "../src/input/xrRuntime.js";
+import type { XrInput } from "../src/input/xrInput.js";
+import {
+  applyMagneticAngleSnap,
+  computeDragMove,
+  computeDragRotate,
+} from "../src/scenes/playSpaceHandles.js";
+import { MultiTapTrigger } from "../src/ui/theme.js";
 import { AssetRegistry } from "../src/graphics/assetRegistry.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
@@ -834,5 +846,274 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     lib.ensureFloorReady();
     expect(lib.getWarmupStatus().ready).toBe(true);
     lib.dispose();
+  });
+
+  it("supports arbitrary play-space rotationYaw across coordinates, Rapier colliders, wall sliding, and oriented auto-fit", async () => {
+    const yaw = (37 * Math.PI) / 180;
+    const fit = fitPlayAreaManualGrid(6, 6, 0.5, 0.75, -0.4, yaw);
+    const dir = new DungeonDirector(fit, 42);
+    expect(dir.transform.rotationYaw).toBeCloseTo(yaw, 6);
+
+    // 1. Exact round-trip gridToWorld <-> worldToTile across all tiles at arbitrary yaw
+    for (let gx = 0; gx < 6; gx++) {
+      for (let gy = 0; gy < 6; gy++) {
+        const w = gridToWorld([gx, gy], dir.transform, 0);
+        const back = worldToTile(w, dir.transform);
+        expect(back?.tile).toEqual([gx, gy]);
+        expect(back?.localOffsetX).toBeCloseTo(0, 6);
+        expect(back?.localOffsetY).toBeCloseTo(0, 6);
+      }
+    }
+
+    // 2. Rotated Rapier wall collider stops the swinging lantern accurately at 37°
+    const physics = await PhysicsWorld.create();
+    const sound = createMockSound();
+    const mats = createMockMaterials();
+    const assets = new AssetRegistry();
+    const built = buildTileAssembly(
+      {
+        cell: {
+          tile: [2, 2],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 10,
+          kind: "corridor",
+          roomId: null,
+          walls: { N: false, E: true, S: false, W: false },
+        },
+        virtualCoord: [2, 2],
+        backboneIndex: 2,
+        doorwayArches: [],
+      },
+      42,
+      dir.transform,
+      mats,
+      assets
+    );
+    expect(built.group.rotation.y).toBeCloseTo(yaw, 6);
+    physics.setTileColliders("2,2", built.colliders);
+
+    const tileCenter = gridToWorld([2, 2], dir.transform, 1.15);
+    const { east } = gridBasisXZ(dir.transform);
+    const lantern = new LanternRig(
+      physics,
+      sound,
+      new THREE.MeshStandardMaterial(),
+      new THREE.MeshStandardMaterial(),
+      0.5
+    );
+    lantern.teleport(tileCenter);
+    // Push lantern 0.45 m along the rotated grid-East direction straight through the East wall
+    const pushTarget = new THREE.Vector3(
+      tileCenter.x + east.x * 0.45,
+      1.15,
+      tileCenter.z + east.z * 0.45
+    );
+    for (let f = 0; f < 45; f++) {
+      lantern.updateTarget(pushTarget, 1 / 90, false);
+      physics.step(1 / 90);
+      lantern.syncVisual(true);
+    }
+    const finalPos = lantern.getWorldPosition();
+    const finalLocalEast =
+      (finalPos.x - tileCenter.x) * east.x + (finalPos.z - tileCenter.z) * east.z;
+    // Must stop strictly before the inner East wall face at +0.25 m
+    expect(finalLocalEast).toBeLessThan(0.23);
+    expect(sound.playLanternClank).toHaveBeenCalled();
+
+    // 3. Rotated Desktop wall-sliding glides along rotated walls without getting stuck
+    const startId = dir.startNodeId;
+    const vis = dir.getVisibleWorld(startId);
+    const startCell = vis.cells.find((c) => c.virtualNodeId === startId)!;
+    const startW = gridToWorld(startCell.tile, dir.transform, 0);
+    if (startCell.walls.W) {
+      // Pushing diagonally into the rotated West wall + North should slide smoothly along North!
+      const { north } = gridBasisXZ(dir.transform);
+      const slid = slideDesktopPosition(
+        dir,
+        startId,
+        startW.x,
+        startW.z,
+        startW.x - east.x * 0.35 + north.x * 0.12,
+        startW.z - east.z * 0.35 + north.z * 0.12
+      );
+      const slidSample = worldToTile(new THREE.Vector3(slid.x, 0, slid.z), dir.transform);
+      expect(slidSample).not.toBeNull();
+      expect(slidSample!.localOffsetX).toBeGreaterThan(-0.35);
+    }
+
+    // 4. Oriented auto-fit recovers rotated Guardian polygon orientation & full 6x6 tile count
+    const roomYaw = (32 * Math.PI) / 180;
+    const hw = 1.62;
+    const hh = 1.62;
+    const rotatedPoly: [number, number][] = [
+      [-hw, hh],
+      [hw, hh],
+      [hw, -hh],
+      [-hw, -hh],
+    ].map(([lx, lz]) => {
+      const r = rotateLocalXZ(lx!, lz!, roomYaw);
+      return [0.4 + r.x, -0.3 + r.z];
+    });
+    const autoFit = fitPlayAreaFromPolygon(rotatedPoly, 0.5);
+    const walkable = autoFit.mask.width * autoFit.mask.height - autoFit.mask.blocked.length;
+    expect(walkable).toBe(36);
+    expect(Math.abs(autoFit.originOffsetX - 0.4)).toBeLessThan(0.05);
+    expect(Math.abs(autoFit.originOffsetZ - -0.3)).toBeLessThan(0.05);
+    // Recovered yaw equals roomYaw modulo 90 degrees
+    const angleMod90 = Math.abs(((autoFit.rotationYaw - roomYaw) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2));
+    expect(Math.min(angleMod90, Math.PI / 2 - angleMod90)).toBeLessThan(0.03);
+  });
+
+  it("manages 3-tier PlaySpace persistence (WebXR Persistent Anchor -> Boundary Fingerprint -> Dimensions) and handle math", async () => {
+    // Simple in-memory Storage mock
+    const backing = new Map<string, string>();
+    const mockStorage = {
+      get length() {
+        return backing.size;
+      },
+      clear: () => backing.clear(),
+      getItem: (k: string) => backing.get(k) ?? null,
+      key: (i: number) => [...backing.keys()][i] ?? null,
+      removeItem: (k: string) => backing.delete(k),
+      setItem: (k: string, v: string) => backing.set(k, v),
+    } as unknown as Storage;
+
+    // Mock persistent anchor service tracking created & deleted UUIDs
+    let seq = 0;
+    const createdHandles: string[] = [];
+    const deletedHandles: string[] = [];
+    const restoredHandles: string[] = [];
+    const mockAnchorSvc: IXrAnchorService = {
+      isSupported: () => true,
+      isPersistentSupported: () => true,
+      hasActiveAnchor: () => createdHandles.length > 0,
+      restorePersistentAnchor: async (uuid: string) => {
+        restoredHandles.push(uuid);
+        return createdHandles.includes(uuid) && !deletedHandles.includes(uuid);
+      },
+      createPersistentAnchor: async () => {
+        const id = `anchor-${++seq}`;
+        createdHandles.push(id);
+        return id;
+      },
+      deletePersistentAnchor: async (uuid: string) => {
+        deletedHandles.push(uuid);
+      },
+      clearActiveAnchor: () => {},
+      tickFrame: () => null,
+    };
+
+    const roomAPoly: [number, number][] = [
+      [-1.7, 1.7],
+      [1.7, 1.7],
+      [1.7, -1.7],
+      [-1.7, -1.7],
+    ];
+    const roomAJittered: [number, number][] = [
+      [-1.71, 1.69],
+      [1.71, 1.71],
+      [1.69, -1.71],
+      [-1.69, -1.69],
+    ];
+    const roomBPoly: [number, number][] = [
+      [-2.3, 1.4],
+      [2.3, 1.4],
+      [2.3, -1.4],
+      [-2.3, -1.4],
+    ];
+    expect(
+      areBoundarySignaturesSameRoom(
+        computeBoundarySignature(roomAPoly),
+        computeBoundarySignature(roomAJittered)
+      )
+    ).toBe(true);
+    expect(
+      areBoundarySignaturesSameRoom(
+        computeBoundarySignature(roomAPoly),
+        computeBoundarySignature(roomBPoly)
+      )
+    ).toBe(false);
+
+    // Tier 1: Save with persistent anchor, re-save deletes old anchor handle, fresh manager restores it
+    const mgr1 = new PlaySpaceManager(mockAnchorSvc, mockStorage);
+    await mgr1.initializeFromBoundary(roomAPoly);
+    mgr1.adjustGridSize(1, 0);
+    mgr1.setPose(0.25, -0.15, 0.4);
+    expect(await mgr1.persistCurrent()).toBe("persistent_anchor");
+    expect(createdHandles).toEqual(["anchor-1"]);
+
+    mgr1.setPose(0.35, -0.25, 0.5);
+    expect(await mgr1.persistCurrent()).toBe("persistent_anchor");
+    expect(createdHandles).toEqual(["anchor-1", "anchor-2"]);
+    expect(deletedHandles).toEqual(["anchor-1"]);
+
+    const mgr2 = new PlaySpaceManager(mockAnchorSvc, mockStorage);
+    await mgr2.initializeFromBoundary(null);
+    expect(restoredHandles).toContain("anchor-2");
+    expect(mgr2.getState().tier).toBe("persistent_anchor");
+    const trackedPose: AnchorPose = { x: 0.35, z: -0.25, yaw: 0.5 };
+    expect(mgr2.applyTrackedAnchorPose(trackedPose)).toBe(true);
+    expect(mgr2.getState().originOffsetX).toBeCloseTo(0.35, 5);
+    expect(mgr2.getState().rotationYaw).toBeCloseTo(0.5, 5);
+
+    // Tier 2: Without persistent anchor support, same room restores saved pose; different room auto-refits
+    const noPersistSvc: IXrAnchorService = { ...mockAnchorSvc, isPersistentSupported: () => false };
+    const mgrRoomA = new PlaySpaceManager(noPersistSvc, mockStorage);
+    await mgrRoomA.initializeFromBoundary(roomAJittered);
+    expect(mgrRoomA.getState().tier).toBe("boundary_saved");
+    expect(mgrRoomA.getState().originOffsetX).toBeCloseTo(0.35, 5);
+
+    const mgrRoomB = new PlaySpaceManager(noPersistSvc, mockStorage);
+    await mgrRoomB.initializeFromBoundary(roomBPoly);
+    expect(mgrRoomB.getState().tier).toBe("boundary_auto");
+
+    // Tier 3: local-floor without bounds restores saved WxD & tileSize centered at (0,0,0)
+    const mgrLocal = new PlaySpaceManager(noPersistSvc, mockStorage);
+    await mgrLocal.initializeFromBoundary(null);
+    expect(mgrLocal.getState().tier).toBe("saved_dimensions");
+    expect(mgrLocal.getState().originOffsetX).toBe(0);
+    expect(mgrLocal.getState().originOffsetZ).toBe(0);
+    expect(mgrLocal.getState().rotationYaw).toBe(0);
+
+    // VR-first architectural invariant: WebXrRuntime never exposes emulator warp/teleport hooks,
+    // and simulated room polygons feed the exact same PlaySpaceManager boundary pipeline.
+    const webXrRt = new WebXrRuntime(
+      { anchorService: mockAnchorSvc } as unknown as XrInput,
+      new THREE.PerspectiveCamera()
+    );
+    expect(webXrRt.isEmulator).toBe(false);
+    expect(webXrRt.supportsEmulatorTesting()).toBe(false);
+    expect("emulatorWarpTo" in webXrRt).toBe(false);
+
+    const simPoly = buildSimulatedRoomPolygon(DESKTOP_ROOM_PRESETS[3]!);
+    expect(simPoly.length).toBe(6); // L-shaped room polygon
+    const simMgr = new PlaySpaceManager(noPersistSvc, null);
+    const simFit = await simMgr.initializeFromBoundary(simPoly);
+    expect(simFit.mask.blocked.length).toBeGreaterThan(0);
+
+    // Handle drag math & magnetic snap checks
+    const near90 = applyMagneticAngleSnap((87 * Math.PI) / 180);
+    expect(near90.snapped).toBe(true);
+    expect(near90.yaw).toBeCloseTo(Math.PI / 2, 5);
+    const free25 = applyMagneticAngleSnap((25 * Math.PI) / 180);
+    expect(free25.snapped).toBe(false);
+    expect(free25.yaw).toBeCloseTo((25 * Math.PI) / 180, 5);
+
+    const moved = computeDragMove(1.2, -0.8, 0.2, -0.3);
+    expect(moved.x).toBeCloseTo(1.0, 5);
+    expect(moved.z).toBeCloseTo(-0.5, 5);
+
+    const rotated = computeDragRotate(1.0, 0.0, 0.0, 0.0, 0.0);
+    expect(rotated.snapped).toBe(true);
+    expect(rotated.yaw).toBeCloseTo(Math.PI / 2, 5);
+
+    // Triple-tap hidden version stamp trigger
+    const tapper = new MultiTapTrigger(3, 1500);
+    expect(tapper.recordTap(100)).toBe(false);
+    expect(tapper.recordTap(400)).toBe(false);
+    expect(tapper.recordTap(2500)).toBe(false); // first two expired!
+    expect(tapper.recordTap(2800)).toBe(false);
+    expect(tapper.recordTap(3100)).toBe(true); // 3 rapid taps trigger cleanly
   });
 });

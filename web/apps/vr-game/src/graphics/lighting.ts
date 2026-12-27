@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { THEME } from "../ui/theme.js";
 
 /**
  * Strict pop-free horizontal fog bounds relative to `tileSize`:
@@ -54,7 +55,7 @@ export class LightingRig {
     this.lobbyHemi.intensity = 1.35;
     this.dungeonAmbient.intensity = 0.05;
     this.scene.fog = null;
-    this.scene.background = isArPassthrough ? null : new THREE.Color(0x14171c);
+    this.scene.background = isArPassthrough ? null : new THREE.Color(THEME.hex.bgFallback);
     this.renderer?.setClearAlpha(isArPassthrough ? 0.0 : 1.0);
     this.voidMat.transparent = true;
     this.voidMat.opacity = 0.0;

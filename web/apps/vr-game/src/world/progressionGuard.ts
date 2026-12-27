@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { tileEq, tileKey, type VisibleTileCell } from "@vision-spaces/engine";
-import { gridToWorld, worldToTile } from "../core/types.js";
+import { gridBasisXZ, gridToWorld, worldToTile } from "../core/types.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 
 export interface GuardUpdateResult {
@@ -384,9 +384,28 @@ export function slideDesktopPosition(
   };
 
   if (isInsideWalkable(toX, toZ)) return { x: toX, z: toZ };
+
+  // Slide independently along the rotated grid's East and North basis vectors so
+  // Desktop WASD glides smoothly along arbitrarily rotated corridor walls.
+  const { east, north } = gridBasisXZ(tf);
+  const dx = toX - fromX;
+  const dz = toZ - fromZ;
+  const projE = dx * east.x + dz * east.z;
+  const projN = dx * north.x + dz * north.z;
+
   let x = fromX;
   let z = fromZ;
-  if (isInsideWalkable(toX, fromZ)) x = toX;
-  if (isInsideWalkable(x, toZ)) z = toZ;
+  const stepEX = x + east.x * projE;
+  const stepEZ = z + east.z * projE;
+  if (isInsideWalkable(stepEX, stepEZ)) {
+    x = stepEX;
+    z = stepEZ;
+  }
+  const stepNX = x + north.x * projN;
+  const stepNZ = z + north.z * projN;
+  if (isInsideWalkable(stepNX, stepNZ)) {
+    x = stepNX;
+    z = stepNZ;
+  }
   return { x, z };
 }

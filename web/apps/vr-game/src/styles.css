@@ -11,8 +11,8 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0d0f12;
-  color: #f2ece1;
+  background: #13100e;
+  color: #f4ecdc;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -34,44 +34,80 @@ canvas {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  padding: 7px 12px;
+  padding: 7px 13px;
   font-size: 12px;
   font-weight: 500;
-  color: #d8cfc0;
+  letter-spacing: 0.01em;
+  color: #d6c8b2;
   text-decoration: none;
-  background: rgba(18, 20, 24, 0.84);
-  border: 1px solid rgba(184, 150, 90, 0.45);
-  transition: background 140ms ease, border-color 140ms ease;
+  background: rgba(23, 19, 16, 0.86);
+  border: 1px solid rgba(200, 155, 75, 0.42);
+  border-radius: 6px;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .corner-back-link:hover {
-  background: rgba(34, 38, 46, 0.94);
-  border-color: #d9a95c;
-  color: #f6f0e4;
+  background: rgba(44, 35, 27, 0.94);
+  border-color: #ecc97e;
+  color: #f4ecdc;
+}
+
+.emulator-banner {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 16px;
+  background: rgba(23, 19, 16, 0.84);
+  border: 1px solid rgba(200, 155, 75, 0.44);
+  border-radius: 7px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  text-align: center;
+}
+
+.emulator-banner-tag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ecc97e;
+}
+
+.emulator-banner-sub {
+  font-size: 11px;
+  color: #b8ab96;
 }
 
 .corner-vr-btn {
   position: fixed;
-  right: 18px;
-  bottom: 18px;
+  right: 20px;
+  bottom: 20px;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 11px 18px;
-  font-size: 14px;
+  padding: 12px 22px;
+  font-family: Georgia, "Palatino Linotype", serif;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  color: #12100c;
-  background: #c29345;
-  border: 1px solid #f0d399;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  transition: background 140ms ease, transform 120ms ease;
+  color: #17120c;
+  background: linear-gradient(180deg, #d9ab5b 0%, #ae7f34 100%);
+  border: 1px solid #ecc97e;
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 245, 214, 0.4);
+  transition: background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
 }
 
 .corner-vr-btn:hover {
-  background: #d6a452;
+  background: linear-gradient(180deg, #ecc476 0%, #c49343 100%);
   transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6), 0 0 16px rgba(236, 201, 126, 0.25);
 }
 
 #hud-overlay {
@@ -86,13 +122,20 @@ canvas {
   bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(16, 18, 22, 0.86);
-  border: 1px solid rgba(184, 150, 90, 0.45);
-  padding: 6px 14px;
+  background: rgba(22, 18, 15, 0.84);
+  border: 1px solid rgba(200, 155, 75, 0.36);
+  border-radius: 6px;
+  padding: 6px 15px;
   font-size: 12px;
-  color: #d8cfc0;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: #cfc1ab;
+  font-family: Inter, system-ui, sans-serif;
   white-space: nowrap;
+}
+
+.hud-bar.hud-debug {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  border-color: rgba(236, 201, 126, 0.55);
+  color: #e8d9be;
 }
 
 .hud-crosshair {
@@ -103,27 +146,29 @@ canvas {
   height: 6px;
   margin: -3px 0 0 -3px;
   border-radius: 50%;
-  background: rgba(246, 220, 168, 0.8);
+  background: rgba(236, 201, 126, 0.82);
 }
 
 #debug-minimap {
   position: fixed;
   top: 14px;
   right: 14px;
-  background: rgba(16, 18, 22, 0.92);
-  border: 1px solid rgba(184, 150, 90, 0.55);
-  padding: 8px 10px;
+  background: rgba(22, 18, 15, 0.94);
+  border: 1px solid rgba(200, 155, 75, 0.55);
+  border-radius: 7px;
+  padding: 9px 11px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 11px;
-  color: #e2d9c8;
+  color: #e8d9be;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
 .mm-head {
   margin-bottom: 6px;
-  color: #d6b67a;
+  color: #ecc97e;
 }
 
 .mm-foot {
   margin-top: 4px;
-  color: #b8b0a0;
+  color: #b8ab96;
 }

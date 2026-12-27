@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
-import { gridToWorld, type GridTransform } from "../core/types.js";
+import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
 import type { BoxColliderSpec } from "../physics/physicsWorld.js";
 import {
   computeNodeDecoration,
@@ -64,8 +64,10 @@ export function buildTileAssembly(
 
   const s = tf.tileSize;
   const halfS = s * 0.5;
+  const yaw = tf.rotationYaw ?? 0;
   const center = gridToWorld(cell.tile, tf, 0);
   group.position.copy(center);
+  group.rotation.y = yaw;
 
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
     return { group, colliders, stats: { drawCalls: 0, triangles: 0 } };
@@ -107,6 +109,7 @@ export function buildTileAssembly(
   colliders.push({
     center: new THREE.Vector3(center.x, -0.04, center.z),
     halfExtents: new THREE.Vector3(halfS, 0.04, halfS),
+    rotationYaw: yaw,
   });
 
   // --- 2. Ceiling Kit ---
@@ -199,13 +202,19 @@ export function buildTileAssembly(
     // Exact static Rapier wall collider recessed strictly outside walkable tile boundary
     const halfX = f.nx === 0 ? halfS : WALL_THICKNESS * 0.5;
     const halfZ = f.nz === 0 ? halfS : WALL_THICKNESS * 0.5;
+    const wallOffset = rotateLocalXZ(
+      f.nx * (halfS + WALL_THICKNESS * 0.5),
+      f.nz * (halfS + WALL_THICKNESS * 0.5),
+      yaw
+    );
     colliders.push({
       center: new THREE.Vector3(
-        center.x + f.nx * (halfS + WALL_THICKNESS * 0.5),
+        center.x + wallOffset.x,
         h * 0.5,
-        center.z + f.nz * (halfS + WALL_THICKNESS * 0.5)
+        center.z + wallOffset.z
       ),
       halfExtents: new THREE.Vector3(halfX, h * 0.5, halfZ),
+      rotationYaw: yaw,
     });
   }
 

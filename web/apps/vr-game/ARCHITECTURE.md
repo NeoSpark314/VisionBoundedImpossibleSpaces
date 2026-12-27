@@ -17,11 +17,12 @@ This document defines the module boundaries, coordinate conventions, and extensi
 
 - **Engine Grid Coordinates `(gx, gy)`**: integers with `0 <= gx < width`, `0 <= gy < height`.
 - **Three.js / WebXR World Coordinates `(x, y, z)`** (right-handed, Y-up, meters):
-  - Tile `(gx, gy)` center sits at:
-    - `x = originOffsetX + (gx - (width - 1) / 2) * tileSize`
+  - Tile `(gx, gy)` center sits at grid-local `(lx, lz)` rotated counter-clockwise by `rotationYaw` around the physical room origin `(originOffsetX, originOffsetZ)`:
+    - `lx = (gx - (width - 1) / 2) * tileSize`, `lz = -((gy - (height - 1) / 2) * tileSize)`
+    - `x = originOffsetX + lx * cos(yaw) + lz * sin(yaw)`
     - `y = 0` (floor plane)
-    - `z = originOffsetZ - ((gy - (height - 1) / 2) * tileSize)` (so Grid North `+gy` maps to World `-Z`, standard forward in Three.js/WebXR, centered on the real tracking polygon center `(originOffsetX, originOffsetZ)`).
-  - Grid walls map directly: `N -> -Z`, `S -> +Z`, `E -> +X`, `W -> -X`.
+    - `z = originOffsetZ - lx * sin(yaw) + lz * cos(yaw)` (at `yaw = 0`, Grid North `+gy` maps to World `-Z`).
+  - Grid walls map in grid-local coordinates (`N -> -Z`, `S -> +Z`, `E -> +X`, `W -> -X`) and rotate cleanly with `rotationYaw` across Three.js tiles, `ElevatorRig`, Rapier wall colliders, and `slideDesktopPosition`.
   - Default `tileSize = 0.50 m` (configurable `0.45 m .. 1.00 m` in the passthrough lobby).
   - Ceiling height defaults to `2.35 m`.
 - **Persistence Key**: Every virtual tile has a permanent integer `virtualNodeId` from `@vision-spaces/engine`. All deterministic procedural variation (`nodeMetadata.ts`) and mutable gameplay state (`NodeGameplayState`) are keyed by `virtualNodeId` so backtracking is 100% consistent.
@@ -32,9 +33,12 @@ This document defines the module boundaries, coordinate conventions, and extensi
 
 | Folder / File | Responsibility |
 |---|---|
-| `src/core/types.ts` | Grid $\leftrightarrow$ world coordinate transforms, shared state & interactable interfaces. |
+| `src/core/types.ts` | Rotation-aware Grid $\leftrightarrow$ world coordinate transforms (`rotationYaw`, `gridBasisXZ`), unified `FrameInput`, and `IInteractable` contract. |
+| `src/core/gameApp.ts` | Top-level application container & phase state machine owning shared services and dispatching `LobbyController`, `DescentController`, and `DungeonController`. |
+| `src/core/phaseController.ts` | Shared `GameServices` dependency contract and `GamePhaseController` lifecycle interface. |
 | `src/core/debugConfig.ts` | Permanent Debug/Sandbox config (`localStorage` + `?debug=1&skip=1&tier=...&showcase=1&light=1` URL params). |
-| `src/core/playArea.ts` | Converts WebXR `XRBoundedReferenceSpace` polygons (or Desktop simulated rooms) into a `WalkableMask` at `tileSize`. |
+| `src/core/playArea.ts` | Oriented auto-fit (`fitPlayAreaFromPolygon` edge-angle search), boundary fingerprinting, Desktop presets, and rotated manual `W × D` grids. |
+| `src/core/playSpaceStorage.ts` | Three-tier `PlaySpaceManager` persistence: Tier 1 WebXR Persistent Anchor (`IXrAnchorService`) → Tier 2 Boundary-Fingerprinted `localStorage` → Tier 3 saved dimensions/prefs. |
 | `src/world/dungeonDirector.ts` | Owns `SpaceSession`, streams corridors/spurs/rooms ahead of `activeNodeId`, and stores mutable per-node gameplay state (future locks/levers/items). |
 | `src/world/nodeMetadata.ts` | Unified weathered-stone crypt depth progression (`upper` → `damp` → `deep` wear tiers) and deterministic per-`virtualNodeId` kit assignment (irregular stone, wall sconce, arched alcove, reinforced buttress, drainage grate & vent, timber bracing, Roman plaques, grates, shafts). |
 | `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts 3D tile meshes + doorway transitions + Rapier static colliders in lockstep. |
@@ -49,13 +53,19 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/physics/physicsWorld.ts` | Rapier3D WASM world, static wall/floor collider registry, dynamic bodies, and contact-impulse callbacks. |
 | `src/physics/lanternRig.ts` | Rapier3D spherical pendulum-joint lantern (`gripBody` bail hook + full-gravity dynamic lantern body); swings organically with inertia, tilts/clanks on wall & floor contact, and keeps its flame upright. |
 | `src/audio/soundEngine.ts` | Procedural Web Audio synthesizer (velocity-scaled metallic clank, elevator descent rumble/chime, subtle stone ambience, UI clicks). |
-| `src/ui/bootOverlay.ts` | Non-blocking corner controls (bottom-right Enter VR button when WebXR is detected + top-left Explorer link) and memoized Desktop-only HUD bar & crosshair. |
-| `src/ui/spatialPanel.ts` | Unified 3D Canvas UI quad intersected identically by VR controller rays and Desktop mouse rays (with `layoutButtonRows`). |
+| `src/ui/theme.ts` | Centralized Demeo-inspired visual design tokens (warm obsidian, burnished antique brass, parchment typography) and `MultiTapTrigger` for hidden version-stamp debug activation. |
+| `src/ui/bootOverlay.ts` | Flat-screen Desktop VR Test Emulator banner, bottom-right antique-brass Enter VR button (when WebXR is detected), top-left Explorer link, and emulator-only HUD bar (auto-hidden inside WebXR). |
+| `src/ui/spatialPanel.ts` | Carved dark-stone & brass-filigree 3D Spatial UI plaque (`layoutButtonRows`, status badges, subtle bottom-right version-stamp hotspot) intersected identically by VR controller rays and Desktop mouse rays. |
+| `src/ui/debugPanel.ts` | Strictly isolated floating Dev Drawer (`SpatialPanel`) docked beside Lobby or Pause plaques ONLY when Debug Mode is active (`?debug=1`, `F2`/`` ` ``, or triple-tap version stamp). |
 | `src/preview/tileStudio.ts` | Dev-only 4-panel Tile Preview Studio (`preview.html`): semi-open orthographic cutaways, grazing lantern close-up, normal-map inspector, z-fight jitter, and PNG export (excluded from prod game bundle). |
-| `src/scenes/lobbyScene.ts` | Passthrough main menu (`immersive-ar` / fallback grid room): un-fogged live tiled floor preview, `tileSize` & `W/D ±` override, in-place VR menu editing, Brass Elevator Tile with facing chevron & 3D radial charge-up ring, and declarative `layoutButtonRows` UI (`v0.1`). |
-| `src/scenes/pauseMenu.ts` | Floating 3D Pause & Debug Sandbox menu (`SpatialPanel` + `layoutButtonRows`): Depth Wear Override, Kit Showcase, Inspector Light, Jump +10 / Next Room / Spur / Final, Replay Lift. |
-| `src/scenes/elevatorRig.ts` | Seamless 5.4 s physical shaft descent: gates close, 7.8 m masonry shaft rises slowly from floor level with receding top skylight, transitions to lantern-only deep shaft, and lifts off above the vaulted Start Chamber ceiling. |
-| `src/input/` | Unified input controller (`desktopInput.ts` WASD + mouse + lantern reach + optional `G` god-view debug overlay; `xrInput.ts` WebXR controllers + haptics + bounds). |
+| `src/scenes/lobbyScene.ts` | Clean player-first passthrough Lobby (`Ready` + `Adjust Play Space` modes, zero math jargon/debug chrome), etched brass-and-slate floor blueprint, ornate Brass Lift Seal with directional chevron & 3D radial charge ring. |
+| `src/scenes/playSpaceHandles.ts` | Two tactile 3D brass floor handles (`Move Medallion` + `Rotation Compass Handle` with magnetic 90° snap) for effortless far-field VR laser & Desktop mouse play-space alignment. |
+| `src/scenes/lobbyController.ts` | Lobby phase controller managing `Ready`/`Adjust` states, `PointerInteractionRouter` ray/drag dispatch, XR thumbstick fine-nudge, and lift seal auto-descent. |
+| `src/scenes/descentController.ts` | Elevator descent phase controller orchestrating `ElevatorRig`, GPU texture warmup, and AR-to-VR lighting blend. |
+| `src/scenes/dungeonController.ts` | Exploration phase controller orchestrating `ProgressionGuard`, `TileReconciler`, player `PauseMenu`, and optional docked `DebugPanel`. |
+| `src/scenes/pauseMenu.ts` | Clean player-first floating 3D Pause plaque (`Resume`, `Return to Lobby`, subtle version-stamp hotspot). |
+| `src/scenes/elevatorRig.ts` | Seamless 5.4 s physical shaft descent aligned to `rotationYaw`: gates close, 7.8 m masonry shaft rises slowly from floor level with receding top skylight, transitions to lantern-only deep shaft, and lifts off above the vaulted Start Chamber ceiling. |
+| `src/input/` | Unified VR-first runtime & interaction layer: `xrRuntime.ts` (`IXrRuntime` with `WebXrRuntime` for real headsets and `DesktopXrEmulator` for flat-screen testing), `xrInput.ts`, `desktopInput.ts`, `xrAnchorProvider.ts` (WebXR Persistent Anchors), and `interactionRouter.ts` (unified ray/drag router). |
 
 ---
 
@@ -91,4 +101,4 @@ Follow these rules when extending `vr-game/` so the codebase stays principled, f
    - Keep `SpaceSession.getVisibleWorld()` and incremental verification `O(1)` per frame/step, cached by `(activeNodeId, graphVersion)` in `DungeonDirector`.
    - Never generate procedural textures during active `phase === "dungeon"` exploration: bake Lobby/Elevator assets at boot, and pre-bake all floor textures + milestone plaques on GPU via `MaterialLibrary.stepFloorWarmup(1)` during the elevator descent (or `ensureFloorReady()` before instant-enter).
    - Never dispose shared template geometries (`userData.sharedGeometry = true` on `AssetRegistry` overrides), reuse materials across lobby rebuilds, and memoize DOM updates (`DebugMinimap`, `DesktopHud`).
-7. **Single source of truth for gameplay state & UI layout:** Drive barred gates, Rapier colliders, VR progression, and Desktop wall-sliding from `DungeonDirector` state; use `layoutButtonRows(...)` in `src/ui/spatialPanel.ts` when authoring new 3D menus instead of hand-coding normalized coordinates.
+7. **Single source of truth for gameplay state, UI layout & VR-first physicality:** Drive barred gates, Rapier colliders, VR progression, and emulator wall-sliding from `DungeonDirector` state; use `layoutButtonRows(...)` in `src/ui/spatialPanel.ts` when authoring new 3D menus; keep all gameplay phases talking strictly to `IXrRuntime` (never branching on VR vs. Desktop or teleporting the player's physical rig—desktop testing is encapsulated strictly inside `DesktopXrEmulator`, and warp shortcuts live only in emulator-gated Dev Drawer tools).
