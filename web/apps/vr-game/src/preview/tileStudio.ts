@@ -25,6 +25,7 @@ interface StudioPanel {
   readonly camera: THREE.OrthographicCamera | THREE.PerspectiveCamera;
   readonly lanternLight: THREE.PointLight;
   readonly lanternBasePos: THREE.Vector3;
+  readonly bulb: THREE.Mesh;
   readonly hemiLight: THREE.HemisphereLight;
   readonly ambientLight: THREE.AmbientLight;
   readonly dirLight: THREE.DirectionalLight;
@@ -32,6 +33,8 @@ interface StudioPanel {
   readonly baseCamPos: THREE.Vector3;
   readonly isOrtho: boolean;
   readonly orthoHalfH: number;
+  propRadius?: number;
+  releaseProp?: () => void;
   readonly worldRoot: THREE.Group;
   drawCalls: number;
   triangles: number;
@@ -115,7 +118,7 @@ function injectStyles(): void {
     #studio-toolbar label {
       display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; color: #cbc2b2;
     }
-    #studio-toolbar select, #studio-toolbar button {
+    #studio-toolbar select, #studio-toolbar button, #studio-toolbar input {
       background: #1e222a; color: #f2ece1; border: 1px solid rgba(184, 150, 90, 0.55);
       padding: 2px 6px; font-size: 11px; cursor: pointer; white-space: nowrap;
     }
@@ -184,6 +187,7 @@ function createPanel(
     camera,
     lanternLight,
     lanternBasePos: lanternBasePos.clone(),
+    bulb,
     hemiLight,
     ambientLight,
     dirLight,
@@ -493,6 +497,9 @@ function bootstrapStudio(): void {
     ? (params.get("cat") as "all" | PropCategory)
     : "all";
   let catalogPage = Math.max(0, Number(params.get("page")) || 0);
+  const initialSeed = Number(params.get("seed") ?? 42);
+  let propSeed = Number.isFinite(initialSeed) ? Math.trunc(initialSeed) : 42;
+  let showSockets = params.get("sockets") !== "0";
   const deepLinkPropId = params.get("prop");
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
   tileSize = Math.max(0.45, Math.min(1.0, tileSize));
@@ -637,12 +644,16 @@ function bootstrapStudio(): void {
           .join("")}
       </select>
     </label>
+    <span id="prop-controls" style="align-items:center;gap:4px">
+      <label>Seed <input type="number" id="prop-seed" value="${propSeed}" style="width:54px"></label>
+      <button id="btn-sockets" class="${showSockets ? "active" : ""}">Sockets</button>
+    </span>
     <span id="wrap-pager" style="display:${studioMode === "tiles" ? "none" : "inline-flex"};align-items:center;gap:3px;">
       <button id="btn-prev-page" title="Previous 4 catalog items">◀</button>
       <span id="lbl-page" style="color:#d9b87a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;">1/1</span>
       <button id="btn-next-page" title="Next 4 catalog items">▶</button>
     </span>
-    <label>Wear
+    <label id="wrap-wear">Wear
       <select id="sel-tier">
         ${DEPTH_TIERS.map((t) => `<option value="${t}" ${t === depthTier ? "selected" : ""}>${DEPTH_TIER_NAMES[t]}</option>`).join("")}
       </select>
@@ -723,6 +734,7 @@ function bootstrapStudio(): void {
     title: p.title,
     subtitle: p.subtitle,
     cam: p.baseCamPos.clone(),
+    light: p.lanternBasePos.clone(),
     target: p.baseTarget.clone(),
   }));
 
@@ -740,6 +752,8 @@ function bootstrapStudio(): void {
     const wrapCat = toolbar.querySelector<HTMLElement>("#wrap-cat");
     const wrapPager = toolbar.querySelector<HTMLElement>("#wrap-pager");
     const lblPage = toolbar.querySelector<HTMLElement>("#lbl-page");
+    toolbar.querySelector<HTMLElement>("#wrap-wear")!.style.display = studioMode === "props" ? "none" : "inline-flex";
+    toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = studioMode === "props" ? "inline-flex" : "none";
     if (wrapCat) wrapCat.style.display = studioMode === "props" ? "inline-flex" : "none";
     if (wrapPager) wrapPager.style.display = studioMode === "tiles" ? "none" : "inline-flex";
     const total = Math.max(1, currentCatalogItemsCount());
@@ -755,8 +769,13 @@ function bootstrapStudio(): void {
     const pageOffset = catalogPage * 4;
 
     for (const p of panels) {
+      p.releaseProp?.();
+      p.releaseProp = undefined;
+      p.propRadius = undefined;
       disposeGroup(p.worldRoot);
       const def = defaultPanelMeta[p.id]!;
+      p.lanternBasePos.copy(def.light);
+      p.bulb.visible = studioMode !== "props";
       p.baseCamPos.copy(def.cam);
       p.baseTarget.copy(def.target);
       p.advisoryText = "";
@@ -770,16 +789,25 @@ function bootstrapStudio(): void {
           p.triangles = 0;
           continue;
         }
-        const built = spec.build(mats, undefined, 42);
+        const built = spec.build(mats, undefined, propSeed);
         const size = built.bounds.getSize(new THREE.Vector3());
         const center = built.bounds.getCenter(new THREE.Vector3());
-        const radius = Math.max(0.18, size.length() * 0.55);
+        const radius = Math.max(0.01, Math.max(size.x, size.y, size.z) * 0.78);
+        p.propRadius = radius;
 
         built.root.position.set(-center.x, -built.bounds.min.y, -center.z);
         p.worldRoot.add(built.root);
-        for (const sock of Object.values(built.sockets)) {
+        const axes: THREE.AxesHelper[] = [];
+        p.releaseProp = () => {
+          for (const ax of axes) ax.dispose();
+          built.root.removeFromParent();
+          built.dispose();
+        };
+        for (const sock of Object.values(built.sockets).flat()) {
           if (sock instanceof THREE.Object3D) {
             const ax = new THREE.AxesHelper(Math.min(0.12, radius * 0.4));
+            ax.visible = showSockets;
+            axes.push(ax);
             sock.add(ax);
           }
         }
@@ -792,7 +820,9 @@ function bootstrapStudio(): void {
 
         const midY = size.y * 0.5;
         p.baseTarget.set(0, midY, 0);
-        p.baseCamPos.set(radius * 2.1, midY + radius * 1.1, radius * 2.2);
+        const distance = Math.max(0.2, radius * 1.85);
+        p.baseCamPos.set(distance * 0.45, midY + distance * 0.34, distance);
+        p.lanternBasePos.set(-0.25, midY + 0.28, 0.25);
         const guide = guidelineForPropCategory(spec.category);
         const over =
           built.stats.drawCalls > guide.maxDrawCalls || built.stats.triangles > guide.targetTriangles;
@@ -889,6 +919,19 @@ function bootstrapStudio(): void {
     orbitPitch = 0;
     orbitZoom = 1.0;
     rebuildAllPanels();
+  });
+  toolbar.querySelector("#prop-seed")?.addEventListener("change", (e) => {
+    const input = e.target as HTMLInputElement;
+    propSeed = Math.trunc(input.valueAsNumber) || 0;
+    input.value = String(propSeed);
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#btn-sockets")?.addEventListener("click", (e) => {
+    showSockets = !showSockets;
+    (e.currentTarget as HTMLElement).classList.toggle("active", showSockets);
+    for (const p of panels) p.worldRoot.traverse((obj) => {
+      if (obj instanceof THREE.AxesHelper) obj.visible = showSockets;
+    });
   });
   toolbar.querySelector("#sel-cat")?.addEventListener("change", (e) => {
     propCategory = (e.target as HTMLSelectElement).value as "all" | PropCategory;
@@ -1001,18 +1044,26 @@ function bootstrapStudio(): void {
       if (!p.isOrtho) {
         rel.multiplyScalar(orbitZoom);
       }
+      if (p.propRadius) {
+        p.camera.setViewOffset(pw, ph, 0, -Math.min(31, ph * 0.09), pw, ph);
+      } else if (p.camera.view?.enabled) {
+        p.camera.clearViewOffset();
+      }
       p.camera.position.copy(p.baseTarget).add(rel);
       p.camera.position.z += jOff;
       p.camera.lookAt(p.baseTarget);
 
       if (p.camera instanceof THREE.OrthographicCamera) {
-        const hh = p.orthoHalfH * orbitZoom;
+        const hh = (p.propRadius ? p.propRadius / Math.min(1, aspect) : p.orthoHalfH) * orbitZoom;
         p.camera.left = -hh * aspect;
         p.camera.right = hh * aspect;
         p.camera.top = hh;
         p.camera.bottom = -hh;
         p.camera.updateProjectionMatrix();
       } else {
+        p.camera.zoom = p.propRadius
+          ? p.baseCamPos.distanceTo(p.baseTarget) * Math.tan(THREE.MathUtils.degToRad(p.camera.fov / 2)) * Math.min(1, aspect) / p.propRadius
+          : 1;
         p.camera.aspect = aspect;
         p.camera.updateProjectionMatrix();
       }

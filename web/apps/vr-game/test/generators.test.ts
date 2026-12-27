@@ -13,6 +13,8 @@ import {
   guidelineForPropCategory,
   MAX_CORNER_SAFE_RECESS_SUM,
 } from "../src/generators/core/types.js";
+import { buildClayVaseProp, buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
+import { hangingChainPropSpec } from "../src/generators/props/dynamic/hangingChain.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
@@ -29,6 +31,9 @@ function createMockMaterials(): MaterialLibrary {
     ironGrate: mat,
     brass: mat,
     collectibleMetal: new THREE.MeshStandardMaterial({ vertexColors: true }),
+    firedClay: mat,
+    glazedClay: mat,
+    agedBone: mat,
     lanternGlass: mat,
     trimStone: mat,
     getRomanPlaqueMaterial: () => mat,
@@ -222,6 +227,54 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       expect(guide.maxDrawCalls).toBeGreaterThan(0);
       expect(guide.targetTriangles).toBeGreaterThan(0);
     }
+  });
+
+  it.each([0, 1, 2])("fits the fracture pieces to pottery variant %i", (seed) => {
+    const vase = buildClayVaseProp(mats, seed);
+    const pieces = buildClayVaseShards(mats, seed);
+    try {
+      expect(pieces).toHaveLength(5);
+      const bounds = new THREE.Box3();
+      for (const piece of pieces) {
+        expect(piece.colliderHint?.kind).toBe("box");
+        expect(piece.bounds.containsPoint(piece.sockets.centerOfMass.position)).toBe(true);
+        bounds.union(piece.bounds);
+      }
+      expect(bounds.min.distanceTo(vase.bounds.min)).toBeLessThan(1e-6);
+      expect(bounds.max.distanceTo(vase.bounds.max)).toBeLessThan(1e-6);
+      expect(vase.bounds.max.y).toBeCloseTo([0.28, 0.208, 0.24][seed]!, 5);
+    } finally {
+      pieces.forEach((piece) => piece.dispose());
+      vase.dispose();
+    }
+  });
+
+  it.each([3, 6, 10])("drives %i forged links from independent pivots", (linkCount) => {
+    const chain = hangingChainPropSpec.build(mats, { linkCount });
+    const { links, tipSocket } = chain.sockets;
+    const mesh = chain.root.children.find((child) => child instanceof THREE.InstancedMesh) as THREE.InstancedMesh;
+    const disposed = vi.fn();
+    mesh.addEventListener("dispose", disposed);
+    try {
+      expect(links).toHaveLength(linkCount);
+      expect(mesh.count).toBe(linkCount);
+      const version = mesh.instanceMatrix.version;
+      chain.root.updateMatrixWorld(true);
+      expect(mesh.instanceMatrix.version).toBe(version);
+      const last = links[linkCount - 1]!;
+      const before = tipSocket.getWorldPosition(new THREE.Vector3());
+      last.position.x += 0.12;
+      chain.root.updateMatrixWorld(true);
+      const transform = new THREE.Matrix4();
+      mesh.getMatrixAt(linkCount - 1, transform);
+      expect(transform.elements[12]).toBeCloseTo(last.position.x);
+      expect(tipSocket.getWorldPosition(new THREE.Vector3()).x - before.x).toBeCloseTo(0.12);
+      expect(mesh.boundingBox!.max.x).toBeGreaterThan(0.12);
+      expect(mesh.instanceMatrix.version).toBeGreaterThan(version);
+    } finally {
+      chain.dispose();
+    }
+    expect(disposed).toHaveBeenCalledOnce();
   });
 
   it("cycles through distinct key silhouettes without moving the grip or bit", () => {

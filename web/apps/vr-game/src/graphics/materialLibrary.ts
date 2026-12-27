@@ -214,6 +214,9 @@ export class MaterialLibrary {
   readonly brass: THREE.MeshStandardMaterial;
   /** Neutral alloy for batched pickups with per-vertex patina and crevice shading. */
   readonly collectibleMetal: THREE.MeshStandardMaterial;
+  readonly firedClay: THREE.MeshStandardMaterial;
+  readonly glazedClay: THREE.MeshStandardMaterial;
+  readonly agedBone: THREE.MeshStandardMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -293,6 +296,10 @@ export class MaterialLibrary {
       metalness: 0.82,
       vertexColors: true,
     });
+
+    this.firedClay = this.createFoggedShell({ color: 0xffffff, roughness: 0.84, vertexColors: true });
+    this.glazedClay = this.createFoggedShell({ color: 0xffffff, roughness: 0.29, vertexColors: true });
+    this.agedBone = this.createFoggedShell({ color: 0xffefd1, roughness: 0.71, vertexColors: true });
 
     this.lanternGlass = new THREE.MeshStandardMaterial({
       color: 0xffe4aa,
@@ -643,6 +650,9 @@ export class MaterialLibrary {
   dispose(): void {
     this.gpuBaker?.dispose();
     this.collectibleMetal.dispose();
+    this.firedClay.dispose();
+    this.glazedClay.dispose();
+    this.agedBone.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();

@@ -9,89 +9,143 @@ export interface ClayVaseSockets extends Record<string, unknown> {
   readonly centerOfMass: THREE.Object3D;
 }
 
-const VASE_PROFILES: readonly (readonly (readonly [number, number])[])[] = [
-  // 0: Tall Terracotta Amphora
+// Radius, height (mm), and baked shading. Follow the outside up over the
+// rolled lip, then return down the interior to the raised floor.
+type Row = readonly [number, number, number];
+const profiles: readonly (readonly Row[])[] = [
   [
-    [0.0, 0.0],
-    [0.048, 0.0],
-    [0.082, 0.10],
-    [0.076, 0.18],
-    [0.038, 0.23],
-    [0.052, 0.275],
-    [0.042, 0.28],
-    [0.032, 0.235],
+    [0,0,.5], [44,0,.6], [50,4,.9], [50,10,1], [43,15,.64],
+    [54,32,.8], [75,85,.93], [82,128,1], [80,158,1], [76,173,.76],
+    [78,177,1], [75,181,.74], [72,190,.93], [57,209,1], [38,222,.78],
+    [36,235,.82], [39,263,.87], [49,266,.66], [53,271,1], [51,278,1],
+    [45,280,1], [34,278,.92], [31,271,.66], [28,232,.44], [31,217,.4],
+    [62,188,.42], [72,152,.48], [73,126,.46], [66,86,.39], [37,14,.32], [0,14,.32],
   ],
-  // 1: Squat Dark-Glazed Urn
   [
-    [0.0, 0.0],
-    [0.062, 0.0],
-    [0.102, 0.085],
-    [0.092, 0.145],
-    [0.055, 0.18],
-    [0.068, 0.205],
-    [0.056, 0.208],
-    [0.046, 0.178],
+    [0,0,.45], [59,0,.65], [64,5,1], [63,12,.93], [58,15,.62],
+    [83,38,.85], [99,73,1], [102,104,1], [99,127,.85], [101,131,1],
+    [99,135,.57], [96,140,.86], [98,144,1], [95,148,.65], [85,159,.98],
+    [55,175,.83], [51,185,.72], [56,194,.63], [67,196,.92], [69,202,1],
+    [64,208,1], [52,208,.91], [46,202,.68], [42,184,.48], [46,168,.38],
+    [80,151,.37], [90,127,.43], [93,100,.46], [90,76,.4], [50,14,.32], [0,14,.32],
   ],
-  // 2: Cracked Storage Jar
   [
-    [0.0, 0.0],
-    [0.065, 0.0],
-    [0.088, 0.075],
-    [0.086, 0.17],
-    [0.062, 0.215],
-    [0.072, 0.238],
-    [0.062, 0.24],
-    [0.054, 0.21],
+    [0,0,.55], [61,0,.7], [67,6,1], [67,13,.83], [64,16,.68],
+    [82,49,.9], [90,113,1], [88,159,1], [84,178,.76], [86,182,1],
+    [83,186,.81], [77,196,1], [61,212,.82], [59,222,.68], [70,226,.9],
+    [73,232,1], [69,240,1], [58,240,.94], [52,235,.73], [50,219,.54],
+    [53,207,.45], [73,183,.42], [79,157,.47], [81,111,.45], [73,52,.41],
+    [55,14,.35], [0,14,.35],
   ],
 ];
+const tones = [[.66,.215,.082], [.13,.078,.054], [.76,.425,.21]] as const;
+const shardCount = 5;
+const segments = 20;
 
-/**
- * Procedural placeholder for Breakable Terracotta Clay Vases & Amphorae (3 silhouettes via `seed % 3`).
- */
-export function buildClayVaseProp(
-  mats: MaterialLibrary,
-  seed = 0
-): PropBuildResult<ClayVaseSockets> {
+function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuildResult<ClayVaseSockets> {
+  const variant = Math.abs(Math.trunc(seed)) % profiles.length;
+  const rows = profiles[variant]!;
+  const tone = tones[variant]!;
+  const material = variant === 1 ? mats.glazedClay : mats.firedClay;
+  const batch = new GeometryBatcher();
+  const arc = 2 * Math.PI / shardCount;
+  const start = piece === undefined ? -arc / 2 : (piece - 0.5) * arc;
+  const span = piece === undefined ? 2 * Math.PI : arc;
+  const profile = rows.map(([r, y]) => new THREE.Vector2(r, y));
+  const body = new THREE.LatheGeometry(profile, piece === undefined ? segments : segments / shardCount, start, span);
+
+  // Offset each course equally on both sides of a break. Adjacent shards
+  // therefore meet on the same zigzag even when generated independently.
+  function point(r: number, y: number, angle: number): THREE.Vector3 {
+    const turn = angle + 0.076 * Math.sin(y * 0.057) + 0.036 * Math.sin(y * 0.13);
+    const chip = variant === 2 && y > 222 && Math.cos(angle) > 0.999 ? (y - 222) * 0.74 : 0;
+    return new THREE.Vector3(Math.sin(turn) * r, y - chip, Math.cos(turn) * r);
+  }
+  const pos = body.getAttribute("position");
+  const colors: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const [r, y, ao] = rows[i % rows.length]!;
+    const angle = start + Math.floor(i / rows.length) * 2 * Math.PI / segments;
+    const v = point(r, y, angle);
+    pos.setXYZ(i, v.x, v.y, v.z);
+    const shade = ao * (0.97 + 0.03 * Math.cos(angle * 3 + y / 80));
+    colors.push(shade, shade, shade);
+  }
+  body.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  batch.addBufferGeometry(material, body.scale(.001, .001, .001), { tone });
+
+  if (piece !== undefined) {
+    // Cap the exposed clay cross-sections with a lighter, unglazed fracture.
+    const faces = THREE.ShapeUtils.triangulateShape(profile, []);
+    for (const side of [0, 1]) {
+      const cut: number[] = [];
+      for (const face of faces) {
+        for (const index of side ? face : face.slice().reverse()) {
+          const [r, y] = rows[index]!;
+          cut.push(...point(r, y, start + side * arc).toArray());
+        }
+      }
+      const cap = new THREE.BufferGeometry();
+      cap.setAttribute("position", new THREE.Float32BufferAttribute(cut, 3));
+      batch.addBufferGeometry(mats.firedClay, cap.scale(.001, .001, .001), { tone: [.79,.43,.22] });
+    }
+  }
+
+  if (variant !== 2) {
+    for (const sign of [-1, 1]) {
+      if (piece !== undefined && piece !== (sign > 0 ? 1 : 4)) continue;
+      const path: [number, number][] = variant === 0
+        ? [[35,253], [64,262], [86,247], [88,213], [73,181]]
+        : [[51,187], [76,194], [97,181], [96,163], [85,153]];
+      const curve = new THREE.CatmullRomCurve3(path.map(([x, y]) => new THREE.Vector3(sign * x, y, 0)));
+      const handle = new THREE.TubeGeometry(curve, 12, 9, 8);
+      batch.addBufferGeometry(material, handle.scale(.001, .001, .001), { tone, ao: .93 });
+    }
+  }
+
+  if (variant === 2 && (piece === undefined || piece === 0)) {
+    // Hairline fracture running down from the chipped lip along the front course.
+    const crack = rows.slice(6, 18).map(([r, y]) => point(r + .3, y, 0));
+    for (let i = 1; i < crack.length; i++) {
+      const segment = new THREE.LineCurve3(crack[i - 1]!, crack[i]!);
+      const groove = new THREE.TubeGeometry(segment, 1, i === 1 ? .65 : 1.05, 5);
+      batch.addBufferGeometry(material, groove.scale(.001, .001, .001), { tone, ao: .12 });
+    }
+  }
+
   const root = new THREE.Group();
-  root.name = "prop_clay_vase";
-
-  const variant = Math.abs(seed) % VASE_PROFILES.length;
-  const pts = VASE_PROFILES[variant]!.map(([r, y]) => new THREE.Vector2(r, y));
-  const tone: readonly [number, number, number] =
-    variant === 1 ? [0.54, 0.48, 0.44] : variant === 2 ? [0.84, 0.62, 0.46] : [0.92, 0.56, 0.38];
-
-  const batcher = new GeometryBatcher();
-  batcher.addBufferGeometry(mats.trimStone, new THREE.LatheGeometry(pts, 12), { tone, ao: 0.94 });
-  const stats = batcher.flushToGroup(root);
-
+  root.name = piece === undefined ? "prop_clay_vase" : `prop_clay_shard_${piece}`;
+  const stats = batch.flushToGroup(root);
   const bounds = new THREE.Box3().setFromObject(root);
   const centerOfMass = new THREE.Object3D();
   centerOfMass.name = "socket_centerOfMass";
   bounds.getCenter(centerOfMass.position);
   root.add(centerOfMass);
-
-  const size = bounds.getSize(new THREE.Vector3());
+  const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+  const center = centerOfMass.position.toArray();
   return {
-    root,
-    sockets: { centerOfMass },
-    bounds,
-    colliderHint: {
-      kind: "cylinder",
-      center: [0, size.y * 0.5, 0],
-      radius: Math.max(size.x, size.z) * 0.48,
-      halfHeight: size.y * 0.5,
-    },
-    stats,
+    root, sockets: { centerOfMass }, bounds, stats,
+    colliderHint: piece === undefined
+      ? { kind: "cylinder", center, radius: half.z, halfHeight: half.y }
+      : { kind: "box", center, halfExtents: half.toArray() },
     dispose: () => disposeOwnedGeometries(root),
   };
+}
+
+export function buildClayVaseProp(mats: MaterialLibrary, seed = 0): PropBuildResult<ClayVaseSockets> {
+  return pottery(mats, seed);
+}
+
+/** Generate on impact only. Each piece starts in the intact vessel's local frame. */
+export function buildClayVaseShards(mats: MaterialLibrary, seed = 0): PropBuildResult<ClayVaseSockets>[] {
+  return Array.from({ length: shardCount }, (_, index) => pottery(mats, seed, index));
 }
 
 export const clayVasePropSpec: PropGeneratorSpec<ClayVaseSockets> = {
   id: "clay_vase",
   label: "Breakable Clay Vase / Amphora",
   category: "dynamic",
-  artStatus: "placeholder",
-  artBrief: "Add sculpted twin ceramic ear handles, ribbed shoulder bands, beveled rim & chunky fracture shard sub-generator.",
+  artStatus: "polished",
   requiredSockets: ["centerOfMass"],
   build: (mats, _params, seed) => buildClayVaseProp(mats, seed ?? 0),
 };

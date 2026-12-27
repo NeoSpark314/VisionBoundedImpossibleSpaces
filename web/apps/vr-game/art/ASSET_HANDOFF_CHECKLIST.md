@@ -57,12 +57,18 @@ The art & procedural-geometry team can upgrade **one file at a time** from `artS
 ### Dynamic Physics Toys (`src/generators/props/dynamic/` · Guide: `≤ 3` draws / `≤ 2,000` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |
 |---|---|---|---|---|
-| **PLACEHOLDER** | `hanging_chain` | `dynamic/hangingChain.ts` | `anchorTop`, `tipSocket`, `links` | Hammered octagonal-section links with weld seams & bolted ring mount |
-| **PLACEHOLDER** | `clay_vase` | `dynamic/clayVase.ts` | `centerOfMass` | 3 lathe variants (amphora, urn, jar) + ear handles, shoulder ribs & fracture shards |
-| **PLACEHOLDER** | `crypt_skull` | `dynamic/cryptSkull.ts` | `centerOfMass` | Chunky beveled brow ridge, zygomatic arches, nasal cavity & notched teeth |
+| **POLISHED** | `hanging_chain` | `dynamic/hangingChain.ts` | `anchorTop`, `tipSocket`, `links` | Hammered octagonal-section links with weld seams & bolted ring mount |
+| **POLISHED** | `clay_vase` | `dynamic/clayVase.ts` | `centerOfMass` | 3 lathe variants (amphora, urn, jar) + ear handles, shoulder ribs & fracture shards |
+| **POLISHED** | `crypt_skull` | `dynamic/cryptSkull.ts` | `centerOfMass` | Chunky beveled brow ridge, zygomatic arches, nasal cavity & notched teeth |
 | **PLACEHOLDER** | `potion_vial` | `dynamic/potionVial.ts` | `centerOfMass`, `corkSocket` | Octagonal thick glass flask, inner glowing liquid core, brass collar & wax cork |
 | **PLACEHOLDER** | `rubble_stone` | `dynamic/rubbleStone.ts` | `centerOfMass` | Fractured ashlar corner chunks with cleaved planes & mossy underside tint |
 | **PLACEHOLDER** | `small_crate` | `dynamic/smallCrate.ts` | `centerOfMass` | Recessed oak slat panels, diagonal bracing, iron hoops & splinter debris |
+
+Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic&sockets=0) to inspect the first three dynamic props. Switch **Seed** between 0 (amphora), 1 (glazed urn), and 2 (chipped storage jar). **Sockets** shows the pivots, including individual chain links.
+
+- Call `buildClayVaseShards(mats, seed)` only when a vase breaks. The five pieces share the intact vessel's local coordinate frame. Each owns its geometry and provides a box hint and center of mass.
+- The chain accepts `{ linkCount }` from 3 to 10. Drive the link pivots relative to the root. The mesh applies alternating quarter turns and `tipSocket` follows the last link. The cylinder hint covers the resting assembly.
+- These generators provide geometry and attachment points. Gameplay still needs to trigger fractures and drive the link pivots.
 
 ### Collectibles (`src/generators/props/collectibles/` · Guide: `≤ 2` draws / `≤ 1,200` tris)
 | Status | Prop ID | File | Locked Sockets | Sculpting Brief |

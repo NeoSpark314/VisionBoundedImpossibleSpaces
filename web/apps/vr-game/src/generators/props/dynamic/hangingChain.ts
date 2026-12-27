@@ -12,74 +12,138 @@ export interface HangingChainSockets extends Record<string, unknown> {
   readonly links: readonly THREE.Group[];
 }
 
-/**
- * Procedural placeholder for an Articulated Hanging Iron Chain (ambient clanking VR toy).
- * Each link sits in its own `THREE.Group` under `sockets.links` so physics drives natural sway & clank.
- */
+interface ChainParams {
+  readonly linkCount?: number;
+}
+
+// Two semicircles joined by long straight shanks. Stretching a torus would
+// also stretch the stock at the bends and make adjacent links intersect.
+function forgedLink(mats: MaterialLibrary): THREE.BufferGeometry {
+  const ring = new THREE.TorusGeometry(0.019, 0.006, 8, 10);
+  const position = ring.getAttribute("position");
+  const normal = ring.getAttribute("normal");
+  for (let i = 0; i < position.count; i++) {
+    const section = (i % 11) % 10;
+    const angle = (section % 5) * Math.PI / 4 + (section < 5 ? 0 : Math.PI);
+    const roll = Math.floor(i / 11) * Math.PI / 4;
+    const x = Math.cos(angle), y = Math.sin(angle);
+    const radius = 0.019 + 0.006 * Math.cos(roll);
+    position.setXYZ(i, radius * x, radius * y + (section < 5 ? 0.021 : -0.021), 0.006 * Math.sin(roll));
+    normal.setXYZ(i, x * Math.cos(roll), y * Math.cos(roll), Math.sin(roll));
+  }
+  const batch = new GeometryBatcher();
+  const iron = [0.19, 0.16, 0.14] as const;
+  batch.addBufferGeometry(mats.collectibleMetal, ring, { tone: iron });
+  // The ends of the upset weld taper into the bar.
+  const weld = new THREE.CylinderGeometry(0.0056, 0.0056, 0.009, 6, 2, true);
+  const vertices = weld.getAttribute("position");
+  for (let i = 7; i < 14; i++) {
+    vertices.setXYZ(i, vertices.getX(i) * 1.4, 0, vertices.getZ(i) * 1.4);
+  }
+  weld.computeVertexNormals();
+  batch.addBufferGeometry(mats.collectibleMetal, weld.translate(0.019, 0, 0), { tone: iron, ao: 0.62 });
+  const group = new THREE.Group();
+  batch.flushToGroup(group);
+  return (group.children[0] as THREE.Mesh).geometry;
+}
+
+/** Keep physics-facing local pivots independent of the single instanced draw. */
+class ChainRoot extends THREE.Group {
+  private readonly previous: THREE.Matrix4[];
+  private readonly quarterTurn = new THREE.Matrix4().makeRotationY(Math.PI / 2);
+  private readonly transform = new THREE.Matrix4();
+  constructor(private readonly pivots: THREE.Group[], private readonly mesh: THREE.InstancedMesh) {
+    super();
+    this.previous = pivots.map(() => new THREE.Matrix4());
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.add(...pivots, mesh);
+  }
+
+  override updateMatrixWorld(force?: boolean): void {
+    super.updateMatrixWorld(force);
+    let dirty = false;
+    for (let i = 0; i < this.pivots.length; i++) {
+      const current = this.pivots[i]!.matrix;
+      if (current.equals(this.previous[i]!)) continue;
+      this.previous[i]!.copy(current);
+      // The alternating rest orientation belongs to the visual link.
+      // Physics can replace each pivot quaternion without losing that offset.
+      this.transform.copy(current);
+      if (i % 2) this.transform.multiply(this.quarterTurn);
+      this.mesh.setMatrixAt(i, this.transform);
+      dirty = true;
+    }
+    if (dirty) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+      this.mesh.computeBoundingSphere();
+      this.mesh.computeBoundingBox();
+    }
+  }
+}
+
 export function buildHangingChainProp(
   mats: MaterialLibrary,
-  params?: { readonly linkCount?: number }
+  params?: ChainParams
 ): PropBuildResult<HangingChainSockets> {
-  const root = new THREE.Group();
+  const requested = Math.trunc(params?.linkCount ?? 6);
+  const count = THREE.MathUtils.clamp(Number.isFinite(requested) ? requested : 6, 3, 10);
+  // 80 mm between bend centres minus two 6 mm stock radii at contact.
+  const links = Array.from({ length: count }, (_, i) => {
+    const pivot = new THREE.Group();
+    pivot.name = `socket_link_${i}`;
+    pivot.position.y = -0.087 - i * 0.068;
+    return pivot;
+  });
+  const mesh = new THREE.InstancedMesh(forgedLink(mats), mats.collectibleMetal, count);
+  const root = new ChainRoot(links, mesh);
   root.name = "prop_hanging_chain";
-
-  const count = Math.max(3, Math.min(10, params?.linkCount ?? 6));
-  const linkStep = 0.068;
-
   const anchorTop = new THREE.Object3D();
   anchorTop.name = "socket_anchorTop";
   root.add(anchorTop);
 
-  // Wall/ceiling forged mounting ring
-  const mountBatch = new GeometryBatcher();
-  mountBatch.addBox(mats.ironGrate, { cx: 0, cy: -0.012, cz: 0, sx: 0.065, sy: 0.024, sz: 0.065, aoFront: 0.85 });
-  let drawCalls = 0;
-  let triangles = 0;
-  const mountStats = mountBatch.flushToGroup(root);
-  drawCalls += mountStats.drawCalls;
-  triangles += mountStats.triangles;
-
-  const links: THREE.Group[] = [];
-  for (let i = 0; i < count; i++) {
-    const linkGroup = new THREE.Group();
-    linkGroup.name = `socket_link_${i}`;
-    linkGroup.position.set(0, -0.045 - i * linkStep, 0);
-    root.add(linkGroup);
-
-    const lb = new GeometryBatcher();
-    const torus = new THREE.TorusGeometry(0.024, 0.007, 6, 10);
-    const m = new THREE.Matrix4()
-      .makeRotationY((i % 2) * (Math.PI * 0.5))
-      .multiply(new THREE.Matrix4().makeScale(0.75, 1.38, 1.0));
-    lb.addBufferGeometry(mats.ironGrate, torus, { matrix: m, ao: 0.9 });
-    const st = lb.flushToGroup(linkGroup);
-    drawCalls += st.drawCalls;
-    triangles += st.triangles;
-    links.push(linkGroup);
+  const mount = new GeometryBatcher();
+  const iron = [0.16, 0.135, 0.12] as const;
+  mount.addBufferGeometry(mats.collectibleMetal,
+    new THREE.CylinderGeometry(0.043, 0.036, 0.013, 8).translate(0, -0.0065, 0), { tone: iron });
+  // Embed the upper ends of the staple inside the plate.
+  const staple = new THREE.TorusGeometry(0.023, 0.006, 6, 8, Math.PI);
+  const ends = staple.getAttribute("position");
+  for (let i = 0; i < ends.count; i++) {
+    if (i % 9 === 0 || i % 9 === 8) ends.setY(i, -0.015);
   }
-
-  const totalLen = 0.045 + count * linkStep;
+  mount.addBufferGeometry(mats.collectibleMetal,
+    staple.rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, -0.024, 0), { tone: iron });
+  for (const x of [-0.023, 0.023]) {
+    for (const z of [-0.018, 0.018]) {
+      mount.addBufferGeometry(mats.collectibleMetal,
+        new THREE.OctahedronGeometry(0.008).translate(x, -0.013, z), { tone: iron, ao: 0.65 });
+    }
+  }
+  const mountStats = mount.flushToGroup(root);
   const tipSocket = new THREE.Object3D();
   tipSocket.name = "socket_tipSocket";
-  tipSocket.position.set(0, -totalLen, 0);
-  root.add(tipSocket);
-
+  tipSocket.position.y = -0.046;
+  links[count - 1]!.add(tipSocket);
+  root.updateMatrixWorld(true);
+  const totalLen = -links[count - 1]!.position.y + 0.046;
   return {
     root,
     sockets: { anchorTop, tipSocket, links },
     bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "cylinder", center: [0, -totalLen * 0.5, 0], radius: 0.036, halfHeight: totalLen * 0.5 },
-    stats: { drawCalls, triangles },
-    dispose: () => disposeOwnedGeometries(root),
+    colliderHint: { kind: "cylinder", center: [0, -totalLen / 2, 0], radius: 0.043, halfHeight: totalLen / 2 },
+    stats: { drawCalls: mountStats.drawCalls + 1, triangles: mountStats.triangles + count * mesh.geometry.getIndex()!.count / 3 },
+    dispose: () => {
+      mesh.dispose();
+      disposeOwnedGeometries(root);
+    },
   };
 }
 
-export const hangingChainPropSpec: PropGeneratorSpec<HangingChainSockets> = {
+export const hangingChainPropSpec: PropGeneratorSpec<HangingChainSockets, ChainParams> = {
   id: "hanging_chain",
   label: "Hanging Forged Iron Chain",
   category: "dynamic",
-  artStatus: "placeholder",
-  artBrief: "Sculpt hammered octagonal-section iron links with forged weld seams and heavy bolted ceiling/wall bracket.",
+  artStatus: "polished",
   requiredSockets: ["anchorTop", "tipSocket", "links"],
-  build: (mats) => buildHangingChainProp(mats),
+  build: (mats, params) => buildHangingChainProp(mats, params),
 };
