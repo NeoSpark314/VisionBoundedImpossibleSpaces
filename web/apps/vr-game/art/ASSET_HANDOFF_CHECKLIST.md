@@ -2,6 +2,9 @@
 
 Every locked-in prop for **Impossible Descent** (*"The Sunken Mason's Vault"*) now exists as a **registered, real-scale procedural generator** with its exact final file path, locked `sockets`, and `colliderHint`.
 
+> **CRITICAL $r = 1$ LIGHTING RULE (Enforced by `test/generators.test.ts`):**
+> **Zero self-illuminating walls and zero `THREE.Light`s in any wall kit or dungeon prop.** The lit wall candles in concept sheets `A1` / `B1` are mood-only references—in-engine, all wall sconces MUST remain **unlit (`emissive = 0`)** and every dungeon wall/prop material MUST use horizontal $r = 1$ lantern fog (`fog: true` + `hasLanternXzFog: true`) so nothing ever glows past the player's lantern cutoff!
+
 The art & procedural-geometry team can upgrade **one file at a time** from `artStatus: "placeholder"` → `"polished"` **without touching any gameplay, physics, or world code**.
 
 ---
@@ -92,4 +95,12 @@ Use [Generator Studio](http://localhost:5174/preview.html?mode=props&cat=dynamic
 
 ## Architectural Kits (`preview.html?mode=walls` & `?mode=tiles`)
 
-All 9 wall kits (`src/generators/walls/`), 3 floor kits (`src/generators/floors/`), and 4 ceiling kits (`src/generators/ceilings/`) are active and auto-validated by `test/generators.test.ts` (including universal `WallSlot` keep-outs and the $r = 1$ corner-safe recess bound `<= 0.46`).
+All **11 wall kits** (9 single-tile + 2 sliced multi-tile spans under `src/generators/walls/`), 3 floor kits (`src/generators/floors/`), and 4 ceiling kits (`src/generators/ceilings/`) are active and auto-validated by `test/generators.test.ts` (enforcing zero self-illumination, universal `WallSlot` keep-outs, and the $r = 1$ corner-safe recess bound `<= 0.46`).
+
+### Multi-Tile Wall Spans (`src/generators/walls/multiTileWalls.ts` · Previewed assembled in `preview.html?mode=walls`)
+| Status | Wall Kit ID | Spans | File | Sculpting Brief |
+|---|---|---|---|---|
+| **PLACEHOLDER** | `grand_arch_alcove` | `2` tiles (`1.0 m`) | `walls/multiTileWalls.ts` | Continuous 2-tile vaulted sarcophagus/ossuary alcove bay: side pilasters, spanning voussoir arch, recessed stone shelf & iron rail (`emissive = 0`) |
+| **PLACEHOLDER** | `guild_relief_wall` | `2–3` tiles (`1.0–1.5 m`) | `walls/multiTileWalls.ts` | Sweeping 2–3-tile Mason's Guild carved frieze with outer pilasters, molded entablature rails & non-emissive antique-brass geometric inlay |
+
+- Multi-tile walls slice cleanly along tile boundaries (`ctx.span.index = 0 .. length - 1` along local `+X`) so `TileReconciler` can stream tiles in/out of $V_\square$ with zero pop and `WallSpanPlanner` automatically places them on contiguous room perimeters and straight corridor walls.

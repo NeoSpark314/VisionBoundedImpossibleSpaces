@@ -318,15 +318,18 @@ export class MaterialLibrary {
       new THREE.MeshBasicMaterial({ vertexColors: true }), this.lanternXZUniform
     );
 
-    this.lanternGlass = new THREE.MeshStandardMaterial({
-      color: 0xffe4aa,
-      emissive: 0xffa73b,
-      emissiveIntensity: 1.35,
-      roughness: 0.2,
-      metalness: 0.0,
-      transparent: true,
-      opacity: 0.82,
-    });
+    this.lanternGlass = applyHorizontalLanternFog(
+      new THREE.MeshStandardMaterial({
+        color: 0xffe4aa,
+        emissive: 0xffa73b,
+        emissiveIntensity: 1.35,
+        roughness: 0.2,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.82,
+      }),
+      this.lanternXZUniform
+    );
 
     // 2. BOOT STAGE: Immediately bake ONLY the elevator shaft masonry needed from frame 0
     this.bakeIntoMaterial(

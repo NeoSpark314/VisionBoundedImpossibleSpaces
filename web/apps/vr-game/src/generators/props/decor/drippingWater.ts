@@ -26,7 +26,7 @@ export function buildDrippingWaterProp(mats: MaterialLibrary): PropBuildResult<D
     ao: 0.9,
   });
   const ripple = new THREE.TorusGeometry(0.055, 0.003, 6, 16);
-  batcher.addBufferGeometry(mats.lanternGlass, ripple, {
+  batcher.addBufferGeometry(mats.vialGlass, ripple, {
     matrix: new THREE.Matrix4()
       .makeTranslation(0, 0.006, 0)
       .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
@@ -34,7 +34,7 @@ export function buildDrippingWaterProp(mats: MaterialLibrary): PropBuildResult<D
     ao: 1.0,
   });
   // Suspended droplet placeholder
-  batcher.addBufferGeometry(mats.lanternGlass, new THREE.OctahedronGeometry(0.012, 0), {
+  batcher.addBufferGeometry(mats.vialGlass, new THREE.OctahedronGeometry(0.012, 0), {
     matrix: new THREE.Matrix4().makeTranslation(0, 0.45, 0).multiply(new THREE.Matrix4().makeScale(0.7, 1.45, 0.7)),
     tone: [0.75, 0.9, 1.0],
     ao: 1.0,

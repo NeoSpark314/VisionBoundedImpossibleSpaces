@@ -5,6 +5,7 @@ import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
+import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileColliders } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -26,6 +27,8 @@ export class TileReconciler {
   private readonly mounted = new Map<string, MountedTile>();
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
+  private spanPlanner: WallSpanPlanner | null = null;
+  private spanPlannerSeed: number | null = null;
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary) {
     this.physics = physics;
@@ -34,6 +37,10 @@ export class TileReconciler {
   }
 
   sync(director: DungeonDirector, activeNodeId: number, overrides?: DecorationOverrides): void {
+    if (this.spanPlanner === null || this.spanPlannerSeed !== director.worldSeed) {
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed);
+      this.spanPlannerSeed = director.worldSeed;
+    }
     const vis = director.getVisibleWorld(activeNodeId);
     const nodes = director.session.getNodes();
     const desiredKeys = new Set<string>();
@@ -60,7 +67,20 @@ export class TileReconciler {
       }
       doorwayArches.sort();
 
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}:${ovTag}`;
+      const wallSpans = overrides?.showcaseKits
+        ? undefined
+        : this.spanPlanner.getTileSpans(director.session, cell.virtualNodeId, cell.walls);
+      const spanTag = wallSpans
+        ? (["N", "E", "S", "W"] as const)
+            .map((d) => {
+              const sp = wallSpans[d];
+              return sp ? `${d}:${sp.kitId}@${sp.index}/${sp.length}` : "";
+            })
+            .filter(Boolean)
+            .join(",")
+        : "";
+
+      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${doorwayArches.join("")}:${spanTag}:${ovTag}`;
       const existing = this.mounted.get(key);
       if (existing && existing.signature === sig) continue;
 
@@ -76,6 +96,7 @@ export class TileReconciler {
           virtualCoord: node.virtualCoord,
           backboneIndex: node.backboneIndex,
           doorwayArches,
+          wallSpans,
         },
         director.worldSeed,
         director.transform,
@@ -105,5 +126,8 @@ export class TileReconciler {
       this.physics.removeTileColliders(key);
     }
     this.mounted.clear();
+    this.spanPlanner?.clear();
+    this.spanPlanner = null;
+    this.spanPlannerSeed = null;
   }
 }

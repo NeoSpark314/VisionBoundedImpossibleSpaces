@@ -11,6 +11,7 @@ When regenerating any sheet, save each 16:9 image into this folder (`web/apps/vr
 - **Style:** *"Sculpted Tabletop Realism"* — heavy, ancient medieval dungeon architecture with chunky `4–10 mm` 3D chamfered edges, deep recessed mortar joints, clean low-frequency micro-grain (no noisy photographic grunge), and rich dark crevice shadows.
 - **Material Roughness Contrast:** Chalky matte weathered limestone (`roughness ~0.85`) vs. hammered dark wrought iron (`roughness ~0.42`) vs. burnished antique brass (`roughness ~0.32`) vs. dry split oak (`roughness ~0.78`) vs. warm matte terracotta clay vs. wet glossy water streaks/puddles (`roughness ~0.22`).
 - **Color & Lighting Discipline:** ~85% dark quarry stone & forged iron; ~15% warm amber lantern light (`#ffb454`), burnished antique brass (`#c89b4b`), muted olive moss, oxidized verdigris, terracotta, wax, and stamped gold.
+- **In-Engine $r = 1$ Lighting Note:** Any lit wall candle shown in `A1`/`B1` is **mood-only concept illustration**. In-engine, walls and sconces are strictly **unlit (`emissive = 0`, zero wall `PointLight`s)** and 100% bound to horizontal lantern fog so the $r = 1$ impossible-space cutoff is never broken.
 - **Studio Background (Sheets A3, B1, D1, E1):** Solid warm dark obsidian (`#14110f`) with warm grazing amber studio key light from upper-left and subtle cool slate rim light.
 
 ---

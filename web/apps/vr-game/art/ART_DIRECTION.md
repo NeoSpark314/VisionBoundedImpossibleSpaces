@@ -19,6 +19,26 @@ Our corridors are intimate (`45–60 cm` tiles, eyes `20–30 cm` from walls) an
 
 ---
 
+## 1.5 Strict $r = 1$ Vision-Bounded Lighting Rule (Zero Self-Illuminating Walls!)
+
+> **CRITICAL MATHEMATICAL & VISUAL CONSTRAINT (Enforced by `test/generators.test.ts`):**
+> Our $r = 1$ Vision-Bounded Impossible Space relies on a strict horizontal blackness cutoff (`FOG_FAR_RATIO = 0.90 × tileSize`) centered exclusively on the **player's left-hand lantern**.
+>
+> - **NO self-illuminating walls, floors, or ceilings:** Every wall kit (`emissive = 0`), floor kit, and ceiling kit MUST be **100% unlit** and illuminated **only** by the player's lantern.
+> - **NO `THREE.PointLight` or independent light sources** inside any wall kit, sconce, brazier, or dungeon prop.
+> - **Concept art clarification (`A1` & `B1`):** The lit candle flame depicted on the right wall of `A1` and Panel 1 of `B1` is **artistic mood reference only**. In-engine, all wall sconces hold **unlit beeswax candle stubs** by default. Any future player-ignited breadcrumb or chamber brazier ember MUST use a strictly **horizontal lantern-fogged material (`applyHorizontalLanternFog`, zero `PointLight`)** so every pixel fades cleanly to `#000000` black before `FOG_FAR_RATIO × tileSize`—preventing distant pop-in across impossible-space boundaries.
+
+---
+
+## 1.6 Multi-Tile Architectural Wall Spans (`2–3` Tiles = `1.0–1.5 m`)
+
+To support larger, grander medieval structures (especially inside `2×2` / `3×3` vaulted chambers and straight corridor runs) without breaking per-tile $V_\square$ streaming:
+- Multi-tile walls are authored as **sliced per-tile wall kits** (`supportedSpanLengths: [2]` or `[2, 3]`) reading `ctx.span` (`index: 0..length-1` along local `+X`).
+- Tile `0` emits the **Left Cap**, interior tiles emit continuous **Center Bays**, and tile `length - 1` emits the **Right Cap**—joining flush at `±tileSize/2` with zero overhang.
+- Outer halves of the end tiles keep the proven $r = 1$ corner-safe recess bound (`recessHalfWidthRatio + recessDepthRatio <= 0.46`), while the interior seam between tiles can open into a continuous `~60–90 cm` wide vaulted niche, tomb bay, or sweeping guild relief frieze!
+
+---
+
 **Lighting constraint for the current game.** The handheld lantern is the only local light in the dungeon. Ignore lit wall candles in the reference sheets. Sconces have cold wicks, vials reflect the lantern, and brazier coals show a faint color within the lantern’s horizontal fog cutoff. None of these props casts light. Darkness must conceal space reconfiguration.
 
 ## 2. Generated Concept Art Reference Sheets

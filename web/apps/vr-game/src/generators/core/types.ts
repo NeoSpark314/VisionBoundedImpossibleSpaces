@@ -21,7 +21,9 @@ export type BuiltinWallKitId =
   | "drainage_vent"
   | "timber_braced"
   | "concave_niche"
-  | "roman_plaque";
+  | "roman_plaque"
+  | "grand_arch_alcove"
+  | "guild_relief_wall";
 
 export type WallKitId = BuiltinWallKitId | (string & {});
 
@@ -56,6 +58,22 @@ export interface WallKeepOutRect {
   readonly maxX: number;
   readonly minY: number;
   readonly maxY: number;
+}
+
+/**
+ * Sliced multi-tile wall run context (`length >= 2`) shared across contiguous collinear faces.
+ * Every tile emits only its own local `[-tileSize/2, +tileSize/2]` slice (never overhanging
+ * onto neighbor tiles) so `TileReconciler` can stream tiles in/out of V_box with zero pop.
+ */
+export interface WallSpanContext {
+  /** 0-based tile index along local +X of this wall face (`0` = left cap, `length - 1` = right cap). */
+  readonly index: number;
+  /** Total number of contiguous tiles in this wall span (`>= 2`). */
+  readonly length: number;
+  /** Deterministic seed shared across all slices of this span. */
+  readonly spanSeed: number;
+  /** True when this wall span sits along a room perimeter (`kind === "room"`). */
+  readonly isRoomWall: boolean;
 }
 
 /**

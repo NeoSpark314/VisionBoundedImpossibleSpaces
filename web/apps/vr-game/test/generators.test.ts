@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { GeometryBatcher } from "../src/generators/core/geometryBatcher.js";
+import { createSpaceSession, makeRectMask } from "@vision-spaces/engine";
 import {
   getPropGenerator,
   getWallKit,
   listCeilingKits,
   listFloorKits,
+  listMultiTileWallKits,
   listPropGenerators,
   listWallKits,
 } from "../src/generators/core/registry.js";
@@ -19,6 +21,7 @@ import { hangingChainPropSpec } from "../src/generators/props/dynamic/hangingCha
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { WallSpanPlanner } from "../src/graphics/wallSpanPlanner.js";
 
 function createMockMaterials(): MaterialLibrary {
   const mat = new THREE.MeshStandardMaterial();
@@ -232,6 +235,154 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       expect(guide.maxDrawCalls).toBeGreaterThan(0);
       expect(guide.targetTriangles).toBeGreaterThan(0);
     }
+  });
+
+  it("enforces the r = 1 Vision-Bounded Horizon rule: zero lights, zero self-illuminating walls/floors/ceilings, and 100% lantern fog across all dungeon kits and props", () => {
+    const lib = new MaterialLibrary(undefined, 128);
+    const tileSize = 0.5;
+    // Lobby/UI un-fogged props & the player's own lantern are explicitly exempt from dungeon wall fog
+    const nonDungeonPropIds = new Set([
+      "lantern",
+      "elevator_pedestal",
+      "push_button",
+      "move_handle",
+      "rotate_handle",
+    ]);
+
+    try {
+      // 1. Every WallKit (single-tile and every slice of multi-tile kits) must emit zero Lights,
+      //    zero self-illuminating emissive pixels, and 100% horizontal lantern-fogged materials.
+      for (const kit of listWallKits()) {
+        const spanLen =
+          kit.supportedSpanLengths && kit.supportedSpanLengths.length > 0
+            ? Math.max(...kit.supportedSpanLengths)
+            : 1;
+        for (let idx = 0; idx < spanLen; idx++) {
+          const g = new THREE.Group();
+          const batcher = new GeometryBatcher();
+          const propHost = new THREE.Group();
+          kit.emit(
+            {
+              tileSize,
+              wallHeight: 2.35,
+              depthTier: "upper",
+              cardinal: "N",
+              virtualCoord: [idx, 0],
+              nodeId: 10 + idx,
+              worldSeed: 42,
+              faceSeed: 100 + idx,
+              romanLabel: "X",
+              insetL: 0,
+              insetR: 0,
+              span:
+                spanLen >= 2
+                  ? { index: idx, length: spanLen, spanSeed: 42, isRoomWall: true }
+                  : undefined,
+              mats: lib,
+            },
+            batcher,
+            propHost
+          );
+          if (propHost.children.length > 0) g.add(propHost);
+          batcher.flushToGroup(g);
+
+          g.traverse((node) => {
+            expect(node, `WallKit ${kit.id} must never spawn a THREE.Light`).not.toBeInstanceOf(
+              THREE.Light
+            );
+            if (!(node instanceof THREE.Mesh)) return;
+            const mat = node.material as THREE.MeshStandardMaterial;
+            expect(mat.fog, `WallKit ${kit.id} material must have fog=true`).toBe(true);
+            expect(
+              mat.userData.hasLanternXzFog,
+              `WallKit ${kit.id} material must use horizontal r=1 lantern fog`
+            ).toBe(true);
+            if ("emissive" in mat && mat.emissive instanceof THREE.Color) {
+              expect(
+                mat.emissive.getHex(),
+                `WallKit ${kit.id} must never be self-illuminating (emissive must be 0)`
+              ).toBe(0);
+            }
+          });
+          g.traverse((n) => {
+            if (n instanceof THREE.Mesh) n.geometry.dispose();
+          });
+        }
+      }
+
+      // 2. Every dungeon prop must emit zero Lights and stay 100% bound to horizontal lantern fog.
+      for (const spec of listPropGenerators()) {
+        if (nonDungeonPropIds.has(spec.id)) continue;
+        const prop = spec.build(lib, undefined, 0);
+        try {
+          prop.root.traverse((node) => {
+            expect(node, `Prop ${spec.id} must never spawn a THREE.Light`).not.toBeInstanceOf(
+              THREE.Light
+            );
+            if (!(node instanceof THREE.Mesh)) return;
+            const mat = node.material as THREE.Material & { fog?: boolean; emissive?: THREE.Color };
+            expect(mat.fog, `Prop ${spec.id} material must have fog=true`).toBe(true);
+            expect(
+              mat.userData.hasLanternXzFog,
+              `Prop ${spec.id} material must use horizontal r=1 lantern fog`
+            ).toBe(true);
+          });
+        } finally {
+          prop.dispose();
+        }
+      }
+    } finally {
+      lib.dispose();
+    }
+  });
+
+  it("plans deterministic, frontier-safe multi-tile wall spans across contiguous room and corridor walls", () => {
+    const multiKits = listMultiTileWallKits();
+    expect(multiKits.length).toBeGreaterThanOrEqual(2);
+
+    const session = createSpaceSession({
+      playArea: makeRectMask(5, 5),
+      maxWinding: 4,
+      straightness: 0.4,
+      revisitAvoidance: 12,
+      seed: 42,
+    });
+    session.startInRoom({ width: 2, height: 2 }, true);
+    session.advanceFrontier(18);
+    session.requestPassThroughRoom({ width: 2, height: 2 });
+    session.advanceFrontier(10);
+
+    const planner = new WallSpanPlanner(42);
+    const vis = session.getVisibleWorld(0);
+    const seenSpanKeys = new Map<string, string>();
+    let foundMultiTileSpan = false;
+
+    for (const cell of vis.cells) {
+      if (!cell.isFloor || cell.virtualNodeId === null) continue;
+      const spans = planner.getTileSpans(session, cell.virtualNodeId, cell.walls);
+      for (const [dir, sp] of Object.entries(spans)) {
+        if (!sp) continue;
+        foundMultiTileSpan = true;
+        expect(sp.length).toBeGreaterThanOrEqual(2);
+        expect(sp.index).toBeGreaterThanOrEqual(0);
+        expect(sp.index).toBeLessThan(sp.length);
+        seenSpanKeys.set(`${cell.virtualNodeId}:${dir}`, `${sp.kitId}@${sp.index}/${sp.length}`);
+      }
+    }
+
+    // Advance frontier further and confirm previously planned spans stay 100% frozen (pop-free)
+    session.advanceFrontier(12);
+    for (const cell of vis.cells) {
+      if (!cell.isFloor || cell.virtualNodeId === null) continue;
+      const spansAgain = planner.getTileSpans(session, cell.virtualNodeId, cell.walls);
+      for (const [key, expected] of seenSpanKeys.entries()) {
+        const [nidStr, dir] = key.split(":");
+        if (Number(nidStr) !== cell.virtualNodeId) continue;
+        const sp = spansAgain[dir as "N" | "E" | "S" | "W"];
+        expect(sp ? `${sp.kitId}@${sp.index}/${sp.length}` : "").toBe(expected);
+      }
+    }
+    expect(foundMultiTileSpan).toBe(true);
   });
 
   it("keeps the candle and vials non-emissive and all three props inside lantern fog", () => {

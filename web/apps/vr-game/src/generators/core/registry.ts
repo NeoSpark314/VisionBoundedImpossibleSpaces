@@ -12,6 +12,7 @@ import type {
   PropCategory,
   WallKitId,
   WallSlot,
+  WallSpanContext,
 } from "./types.js";
 
 export interface WallBuildContext {
@@ -30,12 +31,23 @@ export interface WallBuildContext {
   readonly insetR: number;
   /** Optional gameplay/architectural wall slot (lever mount, plaque, niche) kept clear of masonry. */
   readonly slot?: WallSlot;
+  /** Present when this face is one slice of a contiguous multi-tile wall structure (`length >= 2`). */
+  readonly span?: WallSpanContext;
   readonly mats: MaterialLibrary;
 }
 
 export interface WallKitSpec {
   readonly id: WallKitId;
   readonly label?: string;
+  /** Art production status (`"placeholder"` until upgraded by the art/geometry pass). */
+  readonly artStatus?: PropArtStatus;
+  /** Short 1-line sculpting brief shown in Generator Studio (`preview.html?mode=walls`). */
+  readonly artBrief?: string;
+  /**
+   * Supported contiguous tile span lengths (defaults to `[1]` for single-tile walls).
+   * Multi-tile kits declare e.g. `[2]` or `[2, 3]` and read `ctx.span` to emit Left/Center/Right slices.
+   */
+  readonly supportedSpanLengths?: readonly number[];
   /** Half-width of any outward recess as a fraction of tileSize (0 if solid). */
   readonly recessHalfWidthRatio: number;
   /** Outward recess depth as a fraction of tileSize (0 if solid). */
@@ -109,6 +121,15 @@ export function getWallKit(id: WallKitId): WallKitSpec {
 
 export function listWallKits(): readonly WallKitSpec[] {
   return [...wallKits.values()];
+}
+
+/** Return registered wall kits that support multi-tile spans (optionally filtered to `spanLength`). */
+export function listMultiTileWallKits(spanLength?: number): readonly WallKitSpec[] {
+  return [...wallKits.values()].filter((k) => {
+    const lens = k.supportedSpanLengths;
+    if (!lens || lens.length === 0) return false;
+    return spanLength === undefined ? lens.some((l) => l >= 2) : lens.includes(spanLength);
+  });
 }
 
 export function registerFloorKit(spec: FloorKitSpec): void {

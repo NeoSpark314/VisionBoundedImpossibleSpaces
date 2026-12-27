@@ -13,6 +13,7 @@ import {
   type NodeDecoration,
 } from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
+import type { WallSpanAssignment } from "./wallSpanPlanner.js";
 
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
@@ -34,6 +35,8 @@ export interface TileBuildInput {
   readonly doorwayArches: readonly Cardinal[];
   /** Optional per-wall gameplay slots (levers, plaques, wall buttons) kept clear of 3D masonry. */
   readonly wallSlots?: Partial<Record<Cardinal, WallSlot>>;
+  /** Optional sliced multi-tile wall spans (`length >= 2`) planned across contiguous collinear walls. */
+  readonly wallSpans?: Partial<Record<Cardinal, WallSpanAssignment>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
   readonly cutaway?: TileCutawayOptions;
   /** Dev-preview-only explicit decoration override for deterministic showcase dioramas. */
@@ -70,7 +73,16 @@ export function buildTileAssembly(
 ): BuiltTileAssembly {
   ensureGeneratorsRegistered();
 
-  const { cell, virtualCoord, backboneIndex, doorwayArches, wallSlots, cutaway, forcedDecoration } = input;
+  const {
+    cell,
+    virtualCoord,
+    backboneIndex,
+    doorwayArches,
+    wallSlots,
+    wallSpans,
+    cutaway,
+    forcedDecoration,
+  } = input;
   const group = new THREE.Group();
 
   const s = tf.tileSize;
@@ -147,7 +159,8 @@ export function buildTileAssembly(
 
     const propHost = new THREE.Group();
     propHost.rotation.y = f.angleY;
-    const kit = getWallKit(deco.wallKits[f.dir]);
+    const spanAssign = wallSpans?.[f.dir];
+    const kit = getWallKit(spanAssign ? spanAssign.kitId : deco.wallKits[f.dir]);
     batcher.withTransform(f.angleY, 0, 0, 0, () => {
       kit.emit(
         {
@@ -163,6 +176,14 @@ export function buildTileAssembly(
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
           slot: wallSlots?.[f.dir],
+          span: spanAssign
+            ? {
+                index: spanAssign.index,
+                length: spanAssign.length,
+                spanSeed: spanAssign.spanSeed,
+                isRoomWall: spanAssign.isRoomWall,
+              }
+            : undefined,
           mats,
         },
         batcher,

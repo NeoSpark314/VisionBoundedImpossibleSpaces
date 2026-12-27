@@ -841,30 +841,65 @@ function bootstrapStudio(): void {
           p.triangles = 0;
           continue;
         }
-        const tf: GridTransform = { width: 1, height: 1, tileSize, ceilingHeight: DEFAULT_CEILING_HEIGHT };
-        const built = buildTileAssembly(
-          {
-            cell: makeCell(0, 0, 100 + p.id, "corridor", { N: true, E: false, S: false, W: false }),
-            virtualCoord: [p.id, 0],
-            backboneIndex: 5,
-            doorwayArches: [],
-            cutaway: { hideCeiling: true },
-            forcedDecoration: makeDeco(depthTier, { wallKits: { N: spec.id }, romanLabel: "V" }),
-          },
-          42,
-          tf,
-          mats
-        );
-        p.worldRoot.add(built.group);
+        const spanLen =
+          spec.supportedSpanLengths && spec.supportedSpanLengths.length > 0
+            ? Math.max(...spec.supportedSpanLengths)
+            : 1;
+        const tf: GridTransform = {
+          width: spanLen,
+          height: 1,
+          tileSize,
+          ceilingHeight: DEFAULT_CEILING_HEIGHT,
+        };
+        let totalDraws = 0;
+        let totalTris = 0;
+        for (let i = 0; i < spanLen; i++) {
+          const built = buildTileAssembly(
+            {
+              cell: makeCell(i, 0, 100 + p.id * 10 + i, spanLen >= 2 ? "room" : "corridor", {
+                N: true,
+                E: false,
+                S: false,
+                W: false,
+              }),
+              virtualCoord: [i, 0],
+              backboneIndex: 5 + i,
+              doorwayArches: [],
+              cutaway: { hideCeiling: true },
+              forcedDecoration: makeDeco(depthTier, { wallKits: { N: spec.id }, romanLabel: "V" }),
+              wallSpans:
+                spanLen >= 2
+                  ? {
+                      N: {
+                        kitId: spec.id,
+                        index: i,
+                        length: spanLen,
+                        spanSeed: 42,
+                        isRoomWall: true,
+                      },
+                    }
+                  : undefined,
+            },
+            42,
+            tf,
+            mats
+          );
+          p.worldRoot.add(built.group);
+          totalDraws += built.stats.drawCalls;
+          totalTris += built.stats.triangles;
+        }
         p.baseTarget.set(0, 1.12, -tileSize * 0.45);
-        p.baseCamPos.set(0.55, 1.25, 1.35);
+        p.baseCamPos.set(0.55 + (spanLen - 1) * 0.28, 1.25, 1.35 + (spanLen - 1) * 0.45);
         const guide = GENERATOR_BUDGET_GUIDELINES.tileTotal;
-        const over = built.stats.triangles > guide.targetTriangles;
-        p.title = `${spec.label ?? spec.id} (${spec.id})`;
-        p.subtitle = `recess ${(spec.recessHalfWidthRatio + spec.recessDepthRatio).toFixed(2)} ≤ 0.46`;
-        p.drawCalls = built.stats.drawCalls;
-        p.triangles = built.stats.triangles;
-        p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls}d / ≤${guide.targetTriangles}t`;
+        const over = totalTris > guide.targetTriangles * spanLen;
+        const statusTag = spec.artStatus === "placeholder" ? " [PLACEHOLDER]" : "";
+        const spanTag =
+          spanLen >= 2 ? ` · span: ${spec.supportedSpanLengths!.join("/")} tiles` : "";
+        p.title = `${spec.label ?? spec.id}${statusTag}`;
+        p.subtitle = `id: ${spec.id}${spanTag} · recess ${(spec.recessHalfWidthRatio + spec.recessDepthRatio).toFixed(2)} ≤ 0.46${spec.artBrief ? ` · ${spec.artBrief}` : ""}`;
+        p.drawCalls = totalDraws;
+        p.triangles = totalTris;
+        p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls * spanLen}d / ≤${guide.targetTriangles * spanLen}t`;
       } else {
         p.title = def.title;
         p.subtitle = def.subtitle;
