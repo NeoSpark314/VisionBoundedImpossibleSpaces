@@ -44,7 +44,7 @@ interface LiveGrabbable {
   readonly id: string;
   readonly kind: GrabbableKind;
   readonly variantSeed: number;
-  readonly ownerNodeId: number;
+  ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly body: RAPIER.RigidBody;
   readonly colliderHandle: number;
@@ -52,6 +52,8 @@ interface LiveGrabbable {
   /** Grace window after spawn so settling onto shelves never falsely shatters vases. */
   armTimer: number;
   broken: boolean;
+  /** True once removed from the scene & Rapier world (prevents stale contact-event access). */
+  disposed: boolean;
   readonly grabLocalOffset: THREE.Vector3;
 }
 
@@ -135,10 +137,10 @@ export class WorldPropManager {
     this.unsubscribeContact = this.physics.onContactForce((hA, hB, impulse) => {
       const pA = this.grabbableByCollider.get(hA);
       const pB = this.grabbableByCollider.get(hB);
-      if (pA && !pA.held && !pA.broken && pA.armTimer <= 0) {
+      if (pA && !pA.held && !pA.broken && !pA.disposed && pA.armTimer <= 0) {
         this.pendingImpacts.push({ prop: pA, impulse });
       }
-      if (pB && !pB.held && !pB.broken && pB.armTimer <= 0) {
+      if (pB && !pB.held && !pB.broken && !pB.disposed && pB.armTimer <= 0) {
         this.pendingImpacts.push({ prop: pB, impulse });
       }
     });
@@ -198,7 +200,8 @@ export class WorldPropManager {
     lanternWorldPos: THREE.Vector3,
     director: DungeonDirector,
     haptics: PropHapticCallbacks,
-    pauseOpen = false
+    pauseOpen = false,
+    activeNodeId?: number
   ): void {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += stepDt;
@@ -213,7 +216,7 @@ export class WorldPropManager {
 
     // 1. Handle right-hand grab / release / throw / magnetic force-pull (disabled while pause menu open)
     if (!pauseOpen && rightHand?.pos) {
-      this.handleRightHandActions(rightHand, haptics);
+      this.handleRightHandActions(rightHand, haptics, activeNodeId);
     }
 
     // 2. Sync dynamic grabbables & process Rapier impact shatters
@@ -242,6 +245,7 @@ export class WorldPropManager {
     this.coins.clear();
 
     for (const g of this.grabbables.values()) {
+      g.disposed = true;
       this.root.remove(g.built.root);
       this.physics.removeDynamicBody(g.body);
       g.built.dispose();
@@ -574,6 +578,7 @@ export class WorldPropManager {
       held: false,
       armTimer: 0.45,
       broken: false,
+      disposed: false,
       grabLocalOffset,
     };
     this.grabbables.set(id, live);
@@ -609,12 +614,16 @@ export class WorldPropManager {
     }
     for (const [id, g] of [...this.grabbables.entries()]) {
       if (g.ownerNodeId === nodeId && !g.held) {
+        g.disposed = true;
         this.root.remove(g.built.root);
         this.physics.removeDynamicBody(g.body);
         this.grabbableByCollider.delete(g.colliderHandle);
         g.built.dispose();
         this.grabbables.delete(id);
       }
+    }
+    if (this.pendingImpacts.length > 0) {
+      this.pendingImpacts = this.pendingImpacts.filter((e) => !e.prop.disposed && !e.prop.broken);
     }
     for (const [id, ch] of [...this.chains.entries()]) {
       if (ch.ownerNodeId === nodeId && this.heldChainId !== id) {
@@ -637,28 +646,32 @@ export class WorldPropManager {
   // Right-Hand Grab, Throw, Chain Whip & Dungeons-of-Eternity Coin Force-Pull
   // ---------------------------------------------------------------------------
 
-  private handleRightHandActions(hand: HandState, haptics: PropHapticCallbacks): void {
+  private handleRightHandActions(
+    hand: HandState,
+    haptics: PropHapticCallbacks,
+    activeNodeId?: number
+  ): void {
     const handPos = hand.pos!;
     const aimDir = hand.aimDir;
 
     // A. Currently holding a grabbable prop (vase / skull / potion vial)
     if (this.heldPropId) {
       const prop = this.grabbables.get(this.heldPropId);
-      if (!prop || prop.broken) {
+      if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         this.heldPropId = null;
       } else if (hand.triggerPressed && aimDir) {
         // Quick forward toss (great for Desktop Emulator & rapid VR throws!)
         const q = hand.quat ?? new THREE.Quaternion();
         const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
         const tossVel = aimDir.clone().multiplyScalar(5.0).add(new THREE.Vector3(0, 1.15, 0));
-        this.releaseHeldProp(prop, releasePos, q, tossVel, haptics);
+        this.releaseHeldProp(prop, releasePos, q, tossVel, haptics, activeNodeId);
         return;
       } else if (hand.gripReleased || !hand.gripDown) {
         // Natural VR hand-velocity release with gentle 1.18x feel boost
         const q = hand.quat ?? new THREE.Quaternion();
         const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
         const throwVel = hand.linearVel.clone().multiplyScalar(1.18);
-        this.releaseHeldProp(prop, releasePos, q, throwVel, haptics);
+        this.releaseHeldProp(prop, releasePos, q, throwVel, haptics, activeNodeId);
         return;
       } else {
         return;
@@ -782,11 +795,16 @@ export class WorldPropManager {
     releasePos: THREE.Vector3,
     releaseQuat: THREE.Quaternion,
     linearVel: THREE.Vector3,
-    haptics: PropHapticCallbacks
+    haptics: PropHapticCallbacks,
+    activeNodeId?: number
   ): void {
     this.heldPropId = null;
     prop.held = false;
     prop.armTimer = 0.03;
+    if (activeNodeId !== undefined) {
+      prop.ownerNodeId = activeNodeId;
+    }
+    if (prop.disposed || !this.physics.isBodyAlive(prop.body)) return;
     prop.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
     prop.body.setTranslation({ x: releasePos.x, y: releasePos.y, z: releasePos.z }, true);
     prop.body.setRotation({ x: releaseQuat.x, y: releaseQuat.y, z: releaseQuat.z, w: releaseQuat.w }, true);
@@ -817,7 +835,7 @@ export class WorldPropManager {
   ): void {
     const targetPos = new THREE.Vector3();
     for (const g of this.grabbables.values()) {
-      if (g.broken) continue;
+      if (g.broken || g.disposed || !this.physics.isBodyAlive(g.body)) continue;
       if (g.armTimer > 0) g.armTimer = Math.max(0, g.armTimer - dt);
 
       if (g.held && rightHand?.pos) {
@@ -835,12 +853,12 @@ export class WorldPropManager {
       }
     }
 
-    // Drain contact-force events queued by Rapier step
+    // Drain contact-force events queued by Rapier step (strictly guarding disposed/unmounted bodies!)
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
       for (const { prop, impulse } of impacts) {
-        if (prop.broken || prop.held) continue;
+        if (prop.broken || prop.disposed || prop.held || !this.physics.isBodyAlive(prop.body)) continue;
         const lv = prop.body.linvel();
         const speed = Math.hypot(lv.x, lv.y, lv.z);
 
@@ -861,11 +879,14 @@ export class WorldPropManager {
     director: DungeonDirector,
     haptics: PropHapticCallbacks
   ): void {
-    if (prop.broken) return;
+    if (prop.broken || prop.disposed) return;
     prop.broken = true;
+    prop.disposed = true;
     const worldPos = prop.built.root.position.clone();
     const worldQuat = prop.built.root.quaternion.clone();
-    const inheritVel = prop.body.linvel();
+    const inheritVel = this.physics.isBodyAlive(prop.body)
+      ? prop.body.linvel()
+      : { x: 0, y: 0, z: 0 };
 
     director.getNodeState(prop.ownerNodeId).brokenIds[prop.id] = true;
     this.root.remove(prop.built.root);
@@ -942,8 +963,9 @@ export class WorldPropManager {
     director: DungeonDirector,
     haptics: PropHapticCallbacks
   ): void {
-    if (prop.broken) return;
+    if (prop.broken || prop.disposed) return;
     prop.broken = true;
+    prop.disposed = true;
     const worldPos = prop.built.root.position.clone().add(new THREE.Vector3(0, 0.06, 0));
 
     director.getNodeState(prop.ownerNodeId).brokenIds[prop.id] = true;
@@ -1101,7 +1123,7 @@ export class WorldPropManager {
     for (let i = this.shards.length - 1; i >= 0; i--) {
       const sh = this.shards[i]!;
       sh.age += dt;
-      if (sh.age >= sh.maxAge) {
+      if (sh.age >= sh.maxAge || !this.physics.isBodyAlive(sh.body)) {
         this.root.remove(sh.built.root);
         this.physics.removeDynamicBody(sh.body);
         sh.built.dispose();

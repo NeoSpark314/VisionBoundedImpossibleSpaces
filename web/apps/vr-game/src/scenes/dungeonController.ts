@@ -227,7 +227,8 @@ export class DungeonController implements GamePhaseController {
         pulseLeftHaptic: (str, ms) => runtime.pulseLeftHaptic(str, ms),
         pulseRightHaptic: (str, ms) => runtime.pulseRightHaptic(str, ms),
       },
-      pauseOpen
+      pauseOpen,
+      res.activeNodeId
     );
 
     if (runtime.isEmulator) {

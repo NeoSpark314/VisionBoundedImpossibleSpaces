@@ -9,6 +9,8 @@ import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { PendulumChainController } from "../src/physics/pendulumChain.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
+import { ProgressionGuard } from "../src/world/progressionGuard.js";
+import { TileReconciler } from "../src/world/tileReconciler.js";
 import { WorldPropManager } from "../src/world/worldPropManager.js";
 
 function createMockSound(): SoundEngine & {
@@ -221,5 +223,145 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     } finally {
       mats.dispose();
     }
+  });
+
+  it("never panics in Rapier WASM when a tile unmounts in the exact same frame a prop registers a contact impact", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42);
+    const reconciler = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+
+    reconciler.sync(director, director.startNodeId);
+    manager.sync(director, director.startNodeId);
+
+    const startCenter = gridToWorld(director.startTile, director.transform, 0);
+    const headPos = startCenter.clone().add(new THREE.Vector3(0, 1.6, 0));
+
+    // Advance past the 0.45s spawn armTimer so resting props emit live contact forces on floor/walls
+    for (let i = 0; i < 35; i++) {
+      physics.step(1 / 60);
+      manager.update(
+        1 / 60,
+        makeInput(headPos, makeHand({ pos: headPos })),
+        headPos,
+        director,
+        haptics,
+        false,
+        director.startNodeId
+      );
+    }
+
+    // Reproduce exact GameApp.tick() crash order:
+    // 1. physics.step() queues contact forces for props on startNodeId
+    // 2. reconciler.sync() + manager.sync() unmount startNodeId & delete its Rapier bodies
+    // 3. manager.update() drains pendingImpacts -> MUST NOT touch freed Rapier handles!
+    const farNode = director.session.getTimeline()[director.session.getTimeline().length - 1]!;
+    for (let burst = 0; burst < 6; burst++) {
+      physics.step(1 / 60);
+      const targetNode = burst % 2 === 0 ? farNode : director.startNodeId;
+      reconciler.sync(director, targetNode);
+      manager.sync(director, targetNode);
+      expect(() =>
+        manager.update(
+          1 / 60,
+          makeInput(headPos, makeHand({ pos: headPos })),
+          headPos,
+          director,
+          haptics,
+          false,
+          targetNode
+        )
+      ).not.toThrow();
+    }
+
+    reconciler.clear();
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("survives a full-loop 25-step dungeon walk + backtrack fuzz (TileReconciler + WorldPropManager + ProgressionGuard + Rapier)", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 99);
+    const reconciler = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    const guard = new ProgressionGuard();
+    guard.reset(director.startNodeId, director.transform.tileSize);
+
+    reconciler.sync(director, director.startNodeId);
+    manager.sync(director, director.startNodeId);
+
+    // Build a realistic forward + backtrack node route along the generated backbone
+    director.session.advanceFrontier(12);
+    const tl = director.session.getTimeline();
+    const nodes = director.session.getNodes();
+    const route: number[] = [];
+    const maxStep = Math.min(20, tl.length - 1);
+    for (let i = 0; i <= maxStep; i++) route.push(tl[i]!);
+    for (let i = maxStep - 1; i >= Math.max(0, maxStep - 8); i--) route.push(tl[i]!);
+
+    for (let r = 0; r < route.length; r++) {
+      const nid = route[r]!;
+      const node = nodes[nid]!;
+      const wp = gridToWorld(node.tile, director.transform, 0);
+      const headPos = wp.clone().add(new THREE.Vector3(0, 1.6, 0));
+      const lanternPos = wp.clone().add(new THREE.Vector3(-0.08, 1.18, 0));
+
+      // Simulate 6 frames per tile in exact GameApp.tick() order while grabbing, force-pulling, and tossing
+      for (let f = 0; f < 6; f++) {
+        physics.step(1 / 60);
+        const res = guard.update(director, headPos, lanternPos, 1 / 60, lanternPos);
+        if (res.activeNodeChanged) {
+          reconciler.sync(director, res.activeNodeId);
+          manager.sync(director, res.activeNodeId);
+        }
+
+        const rightHand = makeHand({
+          pos: wp.clone().add(new THREE.Vector3(0.12, 0.55 + (f % 3) * 0.2, -0.15)),
+          aimDir: new THREE.Vector3(Math.sin(r), -0.35, -Math.cos(r)).normalize(),
+          linearVel: new THREE.Vector3(0, 0.4, -2.5),
+          gripDown: f < 4,
+          gripPressed: f === 0,
+          gripReleased: f === 4,
+          triggerPressed: f === 3,
+        });
+        manager.update(
+          1 / 60,
+          makeInput(headPos, rightHand),
+          lanternPos,
+          director,
+          haptics,
+          false,
+          res.activeNodeId
+        );
+      }
+    }
+
+    // Verify all mounted prop transforms remain finite (no NaN physics blowups)
+    manager.root.traverse((obj) => {
+      expect(Number.isFinite(obj.position.x)).toBe(true);
+      expect(Number.isFinite(obj.position.y)).toBe(true);
+      expect(Number.isFinite(obj.position.z)).toBe(true);
+    });
+
+    // Clean lobby reset + re-enter cycle must also succeed cleanly
+    manager.clear(true);
+    reconciler.clear();
+    reconciler.sync(director, director.startNodeId);
+    manager.sync(director, director.startNodeId);
+    physics.step(1 / 60);
+
+    reconciler.clear();
+    manager.dispose();
+    mats.dispose();
   });
 });

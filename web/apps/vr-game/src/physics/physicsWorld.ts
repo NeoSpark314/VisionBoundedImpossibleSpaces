@@ -57,6 +57,16 @@ export class PhysicsWorld {
     };
   }
 
+  /** Check whether a Rapier RigidBody handle is still live in the WASM world (guards against use-after-free). */
+  isBodyAlive(body: RAPIER.RigidBody | null | undefined): boolean {
+    if (!body) return false;
+    try {
+      return this.world.getRigidBody(body.handle) !== null;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Create a dynamic Rapier rigidbody + collider from a pure procedural `PropColliderHint`.
    * The rigidbody origin matches `root.position` directly (the collider carries `hint.center` offset),
@@ -68,9 +78,18 @@ export class PhysicsWorld {
     quat: THREE.Quaternion,
     opts?: DynamicPropBodyOptions
   ): DynamicPropBodyHandle {
+    const safeNum = (v: number, fallback: number): number => (Number.isFinite(v) ? v : fallback);
+    const safeDim = (v: number, min: number): number => Math.max(min, safeNum(v, min));
+    const q = quat.clone();
+    if (!Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) || !Number.isFinite(q.w) || q.lengthSq() < 1e-6) {
+      q.identity();
+    } else {
+      q.normalize();
+    }
+
     const rbDesc = this.rapier.RigidBodyDesc.dynamic()
-      .setTranslation(pos.x, pos.y, pos.z)
-      .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w })
+      .setTranslation(safeNum(pos.x, 0), safeNum(pos.y, 0), safeNum(pos.z, 0))
+      .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
       .setLinearDamping(opts?.linearDamping ?? 0.35)
       .setAngularDamping(opts?.angularDamping ?? 0.65)
       .setCcdEnabled(opts?.ccd ?? true);
@@ -78,23 +97,27 @@ export class PhysicsWorld {
 
     let colDesc: RAPIER.ColliderDesc;
     if (hint.kind === "sphere") {
-      colDesc = this.rapier.ColliderDesc.ball(Math.max(0.012, hint.radius));
+      colDesc = this.rapier.ColliderDesc.ball(safeDim(hint.radius, 0.012));
     } else if (hint.kind === "cylinder") {
       colDesc = this.rapier.ColliderDesc.cylinder(
-        Math.max(0.008, hint.halfHeight),
-        Math.max(0.012, hint.radius)
+        safeDim(hint.halfHeight, 0.008),
+        safeDim(hint.radius, 0.012)
       );
     } else {
       colDesc = this.rapier.ColliderDesc.cuboid(
-        Math.max(0.008, hint.halfExtents[0]),
-        Math.max(0.008, hint.halfExtents[1]),
-        Math.max(0.008, hint.halfExtents[2])
+        safeDim(hint.halfExtents[0], 0.008),
+        safeDim(hint.halfExtents[1], 0.008),
+        safeDim(hint.halfExtents[2], 0.008)
       );
     }
 
     colDesc
-      .setTranslation(hint.center[0], hint.center[1], hint.center[2])
-      .setMass(opts?.mass ?? 0.5)
+      .setTranslation(
+        safeNum(hint.center[0], 0),
+        safeNum(hint.center[1], 0),
+        safeNum(hint.center[2], 0)
+      )
+      .setMass(safeDim(opts?.mass ?? 0.5, 0.02))
       .setRestitution(opts?.restitution ?? 0.25)
       .setFriction(opts?.friction ?? 0.65)
       .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
