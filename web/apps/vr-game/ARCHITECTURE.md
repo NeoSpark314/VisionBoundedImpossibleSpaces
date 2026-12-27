@@ -43,8 +43,10 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/core/playSpaceStorage.ts` | Three-tier `PlaySpaceManager` persistence: Tier 1 WebXR Persistent Anchor (`IXrAnchorService`) → Tier 2 Boundary-Fingerprinted `localStorage` → Tier 3 saved dimensions/prefs. |
 | `src/world/dungeonDirector.ts` | Owns `SpaceSession`, streams corridors/spurs/rooms ahead of `activeNodeId`, and stores mutable per-node gameplay state (future locks/levers/items). |
 | `src/world/interactables.ts` | Reusable physically-grounded 3D world interactables (`DiegeticPushButton` driving `push_button` generator sockets for direct VR hand pressing + far-field ray activation). |
-| `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts visual tile meshes (`tileBuilder.ts`) and independent Rapier static colliders (`tileColliders.ts`) in lockstep. |
-| `src/world/worldPropManager.ts` | Milestone 1 dynamic VR toybox & prop lifecycle manager: deterministic per-tile spawning synced to `V_box` & `NodeGameplayState`, Dungeons-of-Eternity magnetic coin force-pull, grab/throw with held-item carry-over across tiles, clay vase shattering (`buildClayVaseShards`) + bonus coin drops, glass vial pops, and articulated clanking chains (`PendulumChainController`). |
+| `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts visual tile meshes (`tileBuilder.ts`), static Rapier colliders (`tileColliders.ts`), `WallSlot` reservations, and geometric `WallMountAnchor`s in lockstep. |
+| `src/world/contentPlanner.ts` | Pure, engine- & renderer-independent level content planner producing deterministic `WallSlot` reservations and `PlannedProp` layouts (plus dynamic anchor-bound alcove shelf props) per `virtualNodeId`. |
+| `src/world/itemBehaviors.ts` | Declarative physical behavior registry (`massKg`, `restitution`, `breakImpulse`, `breakEffect`, `foley`, `breakLootCoins`) so adding new throwable/breakable items requires one data entry with zero `if/else` edits. |
+| `src/world/worldPropManager.ts` | Pure VR-first dynamic prop & physics interaction host consuming `DungeonContentPlanner`, `itemBehaviors.ts`, and `TileReconciler.getTileMountAnchors()` for force-pull coins, grab/throw/shatter, and clanking chains. |
 | `src/world/progressionGuard.ts` | Enforces linear lantern progression, calm wall-lean comfort blackout, fixed tile-center lantern Return Marker, and Desktop Emulator wall-sliding (`slideDesktopPosition`). |
 | `src/graphics/biomeGrammar.ts` | Deterministic visual style grammar mapping engine semantics (`worldSeed`, `virtualNodeId`, `kind`, `backboneIndex`, `walls`) to registered procedural generator IDs & depth wear tiers. |
 | `src/graphics/wallSpanPlanner.ts` | Pure, frontier-safe multi-tile wall span planner detecting contiguous `2–3`-tile collinear wall runs on rooms and corridors and freezing sliced `WallSpanAssignment`s per `(virtualNodeId, cardinal)` for pop-free $V_\square$ streaming. |
@@ -80,30 +82,13 @@ This document defines the module boundaries, coordinate conventions, and extensi
 
 ---
 
-## 4. Procedural Generator Contract & Agent Extension Recipes
+## 4. Independent Iteration Seams (Art · Gameplay · Level Generation)
 
-All 3D geometry is **100% procedural** and lives strictly inside `src/generators/`, with **zero imports** from `src/world/`, `src/physics/`, `src/input/`, or `src/scenes/`. Every registered generator is automatically validated by `test/generators.test.ts` and inspectable in `preview.html` (`Generator Studio` → `Tiles` / `Props` / `Wall Kits`).
+All 3D geometry is **100% procedural** under `src/generators/` (zero imports from `world/`, `physics/`, `input/`, or `scenes/`). Full invariants, Quest budget guidelines, and recipes live in [`art/PROCEDURAL_GENERATOR_GUIDE.md`](./art/PROCEDURAL_GENERATOR_GUIDE.md) and [`art/ASSET_HANDOFF_CHECKLIST.md`](./art/ASSET_HANDOFF_CHECKLIST.md).
 
-### Hard Architectural Invariants (Enforced by `test/generators.test.ts`)
-- **Corner-safe outward recess:** `recessHalfWidthRatio + recessDepthRatio <= 0.46` (guarantees perpendicular recesses around a 90° corridor bend never intersect inside solid tile $w$).
-- **Walkway clearance:** Chest-height (`0.8–1.8 m`) inward protrusion $\le 0.07 \cdot \text{tileSize}$ (`\le 3.5 cm` at `50 cm` tiles).
-- **Zero-overlap FrontSide shells & universal `WallSlot` keep-outs:** Visual wall mortar beds, cavities, floors, and ceilings are pure `FrontSide` shells; every wall kit passes `collectWallKeepOuts(ctx, ...)` into `emitMasonryRelief` so gameplay can mount wall buttons, levers, or plaques cleanly on any wall kit.
-- **Named Sockets + Pure Data `colliderHint`:** Every prop generator returns `PropBuildResult<TSockets>` (`{ root, sockets, bounds, colliderHint, stats, dispose }`) so physics/gameplay bind strictly to named `Object3D` sockets (e.g. `lidPivot`, `handlePivot`, `flameOrigin`, `buttonMount`) and pure data collider shapes without generators ever importing Rapier.
-
-### Advisory Quest VR Performance Guidelines (Soft Telemetry, Not Hard Build Failures)
-- **Wall / Floor / Ceiling Kit**: `0` extra draw calls (batched via shared `GeometryBatcher`), target `<= 1,400–1,600` tris (`<= 6,000` tris / `<= 8` draw calls per full tile).
-- **Props**: Use `GeometryBatcher.addBufferGeometry(...)` to merge sculpted primitives (`CylinderGeometry`, `LatheGeometry`, `TorusGeometry`, `ExtrudeGeometry`) per shared material. Target guidelines: Hero props `<= 6` draws / `4,000` tris; Interactive mechanisms `<= 5` draws / `2,800` tris; Dynamic throwables/breakables `<= 3` draws / `2,000` tris; Collectibles `<= 2` draws / `1,200` tris.
-
-### Extension Recipes for Geometry & Gameplay Agents
-1. **Add a new Wall / Floor / Ceiling Kit**: Create or extend a module in `src/generators/walls/`, `floors/`, or `ceilings/`, register it in that folder's `index.ts` (`registerWallKit(...)`), and optionally add it to `src/graphics/biomeGrammar.ts`. Zero edits to `tileBuilder.ts`, `tileReconciler.ts`, or `preview.html`!
-2. **Add a new Procedural Prop (1 file per prop by archetype)**:
-   - Place it in `src/generators/props/` under `hero/`, `interactive/` (chests, keyed doors, levers, wall buttons, pressure plates), `dynamic/` (breakable vases, skulls, throwable stones), `collectibles/` (coins, keys, relics), or `decor/` (sconces, candles, chains).
-   - Export a `PropGeneratorSpec` returning `{ root, sockets, bounds, colliderHint, stats, dispose }` and register it with 1 line in `src/generators/props/index.ts`.
-   - Inspect immediately in `preview.html?mode=props` (with live socket axes & advisory budget badge) and run `npm test`.
-3. **Wire Gameplay Mechanics (levers, keys, barred gates, breakables)**:
-   - Store mutable state in `DungeonDirector.getNodeState(virtualNodeId)`.
-   - Instantiate the prop generator, bind interaction logic (`IInteractable` / `DiegeticPushButton`) to its `sockets`, and create Rapier bodies from `colliderHint` in `src/physics/`.
-   - To bar a passage, toggle `DungeonDirector.setEdgeBlocked(u, v, true)` — `ProgressionGuard` and `slideDesktopPosition` enforce barred edges automatically.
+- **Iterate on Art independently:** Edit a wall/floor/ceiling kit or prop generator (`src/generators/`); physics auto-scales to `colliderHint` + `sockets` (including auto-measured chain link lengths in `PendulumChainController`), and props auto-snap to wall kit `ctx.addMountAnchor(...)` shelves. Verify with `preview.html` and `npm test`.
+- **Iterate on Item Behaviors independently:** Register a prop's mass, shatter threshold, foley, and loot drop in [`src/world/itemBehaviors.ts`](./src/world/itemBehaviors.ts); `WorldPropManager` picks it up automatically.
+- **Iterate on Level Layout & Puzzles independently:** Edit [`src/world/contentPlanner.ts`](./src/world/contentPlanner.ts) to adjust encounter beats, `WallSlot` reservations (levers/shutters/plaques), and prop/loot placement, using `DungeonDirector.setEdgeBlocked(u, v, true)` for barred gates and `DungeonDirector.getNodeState(virtualNodeId)` for persistent puzzle state.
 
 ---
 

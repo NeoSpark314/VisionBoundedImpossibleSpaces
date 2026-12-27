@@ -158,6 +158,15 @@ export const concaveNicheKit: WallKitSpec = {
       block(m.trimStone, x - 0.014, x + 0.014, shelf - 0.084, shelf - 0.027, -depth + 0.002, -0.02);
     }
     urn(bay, -side * r * 0.42, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55);
+    // Publish the exact open half of the procedural stone shelf so gameplay props snap flush
+    ctx.addMountAnchor?.({
+      kind: "alcove_shelf",
+      faceX: side * r * 0.34,
+      faceY: shelf + 0.002,
+      faceZ: face - depth * 0.45,
+      width: Math.max(0.08, r * 0.72),
+      depth,
+    });
     // One surviving shutter, fastened to its jamb by two iron hinges.
     const w = r * (0.65 + rand(16) * 0.28);
     const x = side * (r - w / 2);
@@ -193,6 +202,14 @@ export const grandArchAlcoveKit: WallKitSpec = {
       urn(bay, a + (b - a) * 0.7, 1.106, 0.139, false);
     } else {
       // Off-centre solar seal in the vault, anchored to the rear stone.
+      ctx.addMountAnchor?.({
+        kind: "alcove_shelf",
+        faceX: (a + b) * 0.5,
+        faceY: 1.108,
+        faceZ: face - depth * 0.48,
+        width: Math.max(0.12, (b - a) * 0.7),
+        depth,
+      });
       const y = 1.355, z = face - depth + 0.012;
       const hub = new THREE.CylinderGeometry(0.048, 0.058, 0.024, 10).rotateX(Math.PI / 2);
       batch.addBufferGeometry(m.collectibleMetal, hub.translate(x, y, z), { tone: bronze });

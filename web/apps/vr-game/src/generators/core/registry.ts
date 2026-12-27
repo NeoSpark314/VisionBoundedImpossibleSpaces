@@ -11,6 +11,7 @@ import type {
   PropBuildResult,
   PropCategory,
   WallKitId,
+  WallMountAnchor,
   WallSlot,
   WallSpanContext,
 } from "./types.js";
@@ -33,6 +34,15 @@ export interface WallBuildContext {
   readonly slot?: WallSlot;
   /** Present when this face is one slice of a contiguous multi-tile wall structure (`length >= 2`). */
   readonly span?: WallSpanContext;
+  /** Optional callback to publish geometric mount anchors (e.g., alcove shelf surface) in wall-face coordinates. */
+  readonly addMountAnchor?: (anchor: {
+    readonly kind: WallMountAnchor["kind"];
+    readonly faceX: number;
+    readonly faceY: number;
+    readonly faceZ: number;
+    readonly width: number;
+    readonly depth: number;
+  }) => void;
   readonly mats: MaterialLibrary;
 }
 

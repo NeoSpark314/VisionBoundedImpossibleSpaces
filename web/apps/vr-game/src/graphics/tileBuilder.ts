@@ -3,7 +3,12 @@ import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, type GridTransform } from "../core/types.js";
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
-import { CORNER_POST_SIZE, type Cardinal, type WallSlot } from "../generators/core/types.js";
+import {
+  CORNER_POST_SIZE,
+  type Cardinal,
+  type WallMountAnchor,
+  type WallSlot,
+} from "../generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js";
 import { emitDoorwayArchLintel, type DoorwayMark } from "../generators/structures/doorwayArches.js";
@@ -18,6 +23,8 @@ import type { WallSpanAssignment } from "./wallSpanPlanner.js";
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
   readonly stats: BatchBuildStats;
+  /** Geometric mount anchors (e.g., recessed alcove shelves) emitted by this tile's wall kits. */
+  readonly mountAnchors: readonly WallMountAnchor[];
 }
 
 export interface TileCutawayOptions {
@@ -93,7 +100,7 @@ export function buildTileAssembly(
   group.rotation.y = yaw;
 
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
-    return { group, stats: { drawCalls: 0, triangles: 0 } };
+    return { group, stats: { drawCalls: 0, triangles: 0 }, mountAnchors: [] };
   }
 
   const deco =
@@ -154,6 +161,7 @@ export function buildTileAssembly(
       }
     : cell.walls;
   const pilasterSize = deco.roomCornerPillar ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
+  const mountAnchors: WallMountAnchor[] = [];
 
   for (const f of WALL_FACES) {
     if (!cell.walls[f.dir] || hiddenWallSet?.has(f.dir)) continue;
@@ -162,6 +170,8 @@ export function buildTileAssembly(
     propHost.rotation.y = f.angleY;
     const spanAssign = wallSpans?.[f.dir];
     const kit = getWallKit(spanAssign ? spanAssign.kitId : deco.wallKits[f.dir]);
+    const cosY = Math.cos(f.angleY);
+    const sinY = Math.sin(f.angleY);
     batcher.withTransform(f.angleY, 0, 0, 0, () => {
       kit.emit(
         {
@@ -185,6 +195,19 @@ export function buildTileAssembly(
                 isRoomWall: spanAssign.isRoomWall,
               }
             : undefined,
+          addMountAnchor: (a) => {
+            // Rotate wall-face (faceX, faceY, faceZ) into tile-local space around Y by f.angleY
+            const lx = a.faceX * cosY + a.faceZ * sinY;
+            const lz = -a.faceX * sinY + a.faceZ * cosY;
+            mountAnchors.push({
+              kind: a.kind,
+              cardinal: f.dir,
+              localPos: [lx, a.faceY, lz],
+              localYaw: f.angleY,
+              width: a.width,
+              depth: a.depth,
+            });
+          },
           mats,
         },
         batcher,
@@ -219,5 +242,5 @@ export function buildTileAssembly(
   }
 
   const stats = batcher.flushToGroup(group);
-  return { group, stats };
+  return { group, stats, mountAnchors };
 }

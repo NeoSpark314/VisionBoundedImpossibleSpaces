@@ -63,6 +63,20 @@ export interface WallKeepOutRect {
 }
 
 /**
+ * Pure geometric mounting anchor emitted by procedural wall kits (e.g., an alcove shelf
+ * or shutter frame) in tile-local coordinates (`rotationYaw` applied at runtime by world systems).
+ * Eliminates hard-coded shelf heights/depths in gameplay code when art adjusts wall proportions.
+ */
+export interface WallMountAnchor {
+  readonly kind: "alcove_shelf" | "shutter_frame" | "wall_mount";
+  readonly cardinal: Cardinal;
+  readonly localPos: readonly [number, number, number];
+  readonly localYaw: number;
+  readonly width: number;
+  readonly depth: number;
+}
+
+/**
  * Sliced multi-tile wall run context (`length >= 2`) shared across contiguous collinear faces.
  * Every tile emits only its own local `[-tileSize/2, +tileSize/2]` slice (never overhanging
  * onto neighbor tiles) so `TileReconciler` can stream tiles in/out of V_box with zero pop.

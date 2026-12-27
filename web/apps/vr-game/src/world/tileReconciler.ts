@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type PlacedRoom, type VirtualNode } from "@vision-spaces/engine";
-import type { Cardinal } from "../generators/core/types.js";
+import type { Cardinal, WallMountAnchor, WallSlot } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -28,7 +28,9 @@ export function doorwayMark(
 
 interface MountedTile {
   readonly signature: string;
+  readonly virtualNodeId: number;
   readonly group: THREE.Group;
+  readonly mountAnchors: readonly WallMountAnchor[];
 }
 
 /**
@@ -41,6 +43,7 @@ interface MountedTile {
 export class TileReconciler {
   readonly root = new THREE.Group();
   private readonly mounted = new Map<string, MountedTile>();
+  private readonly anchorsByNodeId = new Map<number, readonly WallMountAnchor[]>();
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
   private spanPlanner: WallSpanPlanner | null = null;
@@ -52,7 +55,17 @@ export class TileReconciler {
     this.root.name = "dungeon_tiles_root";
   }
 
-  sync(director: DungeonDirector, activeNodeId: number, overrides?: DecorationOverrides): void {
+  /** Return live geometric mount anchors emitted by the wall kits mounted on `virtualNodeId`. */
+  getTileMountAnchors(virtualNodeId: number): readonly WallMountAnchor[] {
+    return this.anchorsByNodeId.get(virtualNodeId) ?? [];
+  }
+
+  sync(
+    director: DungeonDirector,
+    activeNodeId: number,
+    overrides?: DecorationOverrides,
+    getWallSlots?: (nodeId: number) => Partial<Record<Cardinal, WallSlot>> | undefined
+  ): void {
     if (this.spanPlanner === null || this.spanPlannerSeed !== director.worldSeed) {
       this.spanPlanner = new WallSpanPlanner(director.worldSeed);
       this.spanPlannerSeed = director.worldSeed;
@@ -97,8 +110,16 @@ export class TileReconciler {
             .join(",")
         : "";
 
+      const wallSlots = getWallSlots?.(cell.virtualNodeId);
+      const slotTag = wallSlots
+        ? (["N", "E", "S", "W"] as const)
+            .map((d) => (wallSlots[d] ? `${d}:${wallSlots[d]!.kind}` : ""))
+            .filter(Boolean)
+            .join(",")
+        : "";
+
       const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${ovTag}`;
+      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${slotTag}:${ovTag}`;
       const existing = this.mounted.get(key);
       if (existing && existing.signature === sig) continue;
 
@@ -106,6 +127,7 @@ export class TileReconciler {
         this.root.remove(existing.group);
         disposeOwnedGeometries(existing.group);
         this.physics.removeTileColliders(key);
+        this.anchorsByNodeId.delete(existing.virtualNodeId);
       }
 
       const built = buildTileAssembly(
@@ -115,6 +137,7 @@ export class TileReconciler {
           backboneIndex: node.backboneIndex,
           doorwayArches,
           doorwayMarks,
+          wallSlots,
           wallSpans,
         },
         director.worldSeed,
@@ -124,7 +147,13 @@ export class TileReconciler {
       );
       this.root.add(built.group);
       this.physics.setTileColliders(key, buildTileColliders(cell, director.transform));
-      this.mounted.set(key, { signature: sig, group: built.group });
+      this.mounted.set(key, {
+        signature: sig,
+        virtualNodeId: cell.virtualNodeId,
+        group: built.group,
+        mountAnchors: built.mountAnchors,
+      });
+      this.anchorsByNodeId.set(cell.virtualNodeId, built.mountAnchors);
     }
 
     // Remove tiles that left V_box
@@ -133,6 +162,7 @@ export class TileReconciler {
         this.root.remove(entry.group);
         disposeOwnedGeometries(entry.group);
         this.physics.removeTileColliders(key);
+        this.anchorsByNodeId.delete(entry.virtualNodeId);
         this.mounted.delete(key);
       }
     }
@@ -145,6 +175,7 @@ export class TileReconciler {
       this.physics.removeTileColliders(key);
     }
     this.mounted.clear();
+    this.anchorsByNodeId.clear();
     this.spanPlanner?.clear();
     this.spanPlanner = null;
     this.spanPlannerSeed = null;

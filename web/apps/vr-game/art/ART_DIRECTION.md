@@ -61,16 +61,7 @@ All 6 visual anchor sheets live in [`concepts/`](./concepts/) (with full style-l
 
 ---
 
-## 3. Full Production Backlog for Future Concept & Generator Iterations
-
-| Pack | Asset / Kit | Target Generator Path | Key Spatial / VR Notes |
-|---|---|---|---|
-| **Walls** | Coursed / Cracked / Fieldstone / Buttress | `src/generators/walls/stoneWalls.ts` | Chest protrusion `<= 0.07 × s` (`<= 3.5 cm` at `50 cm`) |
-| **Walls** | Sconce / Drainage + Culvert / Timber Shoring | `src/generators/walls/featureWalls.ts` | Recess `halfWidthRatio + depthRatio <= 0.46` |
-| **Walls** | Arched Alcove / Roman Plaque / Secret Brick / Hanging Chains Wall | `src/generators/walls/slotWalls.ts` | Honors universal `WallSlot` keep-outs |
-| **Floors / Ceilings** | 3D Flagstones / Wet Cobbles / Iron Grate + Flowing Sewer / Vaults / Shafts | `src/generators/floors/`, `ceilings/` | Pit recess below `y = 0`; cobwebs/arches above `y = 2.0 m` |
-| **Hero Props** | Brass Lantern, Lift Pedestal | `src/generators/props/hero/` | Sockets: `flameOrigin`, `gripPivot`, `buttonMount` |
-| **Interactive** | Push Button, Floor Handles, Wall Lever, Keyed Door, Portcullis, Pressure Plate, Treasure Chest | `src/generators/props/interactive/` | Sockets: `plungerGroup`, `handlePivot`, `doorLeafPivot`, `lockSocket`, `lidPivot` |
-| **Dynamic Toys** | Hanging Clanking Chains, Breakable Clay Vases (+ Shards), Throwable Skulls/Bones/Rubble, Splintering Crates | `src/generators/props/dynamic/` | Pure data `colliderHint` (zero Rapier imports in generator) |
-| **Collectibles** | Stamped Gold Coins, Forged Keys, Crypt Relics | `src/generators/props/collectibles/` | Oversized readable silhouettes (`~3.5–4 cm` coins) |
-| **Decor / Juice** | Dripping Water Droplet + Ripple Puddle, Alcove Candles, Potion Vials, Cobwebs, Roots, Chamber Braziers | `src/generators/props/decor/` | Low draw-call instancing/batching; glossy roughness on water |
+## 3. Asset Tracker & Gameplay Scope
+- **Live Asset Status & Sculpting Briefs:** [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md)
+- **VR Interactions, Guidance & Milestones:** [INTERACTIVE_WORLD_PLAN.md](./INTERACTIVE_WORLD_PLAN.md)
+- **Generator Engineering & Verification Rules:** [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md)

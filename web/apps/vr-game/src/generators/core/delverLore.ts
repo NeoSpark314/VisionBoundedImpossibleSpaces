@@ -59,7 +59,7 @@ export const DELVER_LORE_PLATES: readonly LorePlateEntry[] = [
 
 /** Keep hints for unimplemented interactions in Studio until those mechanics ship. */
 export const liveLoreIndices = DELVER_LORE_PLATES.flatMap((entry, i) =>
-  ["sconces", "navigation", "flavor"].includes(entry.hintTag) ? [i] : []
+  ["sconces", "navigation", "flavor", "force_pull", "breakables"].includes(entry.hintTag) ? [i] : []
 );
 export const LORE_WIDTH = 512;
 export const LORE_HEIGHT = 256;

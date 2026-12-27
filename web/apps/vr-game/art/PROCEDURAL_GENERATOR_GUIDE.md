@@ -59,10 +59,12 @@ This guide is the technical contract for humans and coding agents authoring proc
    - **Chest-height walkway clearance**: `maxChestProtrusionRatio <= 0.07` (`<= 3.5 cm` at `50 cm` tiles).
    - **Non-recessed walls**: strictly inside `[-tileSize/2, +tileSize/2]^2` (zero outward backing slabs poking into neighbor tiles → zero convex-corner z-fighting).
    - **Multi-tile slicing (`ctx.span`)**: Multi-tile wall kits declare `supportedSpanLengths: [2]` or `[2, 3]` and emit ONLY their own `[-tileSize/2, +tileSize/2]` slice for `ctx.span.index` (`0` = Left Cap, `length - 1` = Right Cap, ordered along local `+X`). Never overhang geometry onto neighbor tiles—`TileReconciler` mounts tiles individually as they enter $V_\square$.
+   - **Geometric mount anchors (`ctx.addMountAnchor`)**: When a wall kit builds a shelf or recessed niche surface (e.g., `concave_niche`, `grand_arch_alcove`), call `ctx.addMountAnchor?.({ kind: "alcove_shelf", faceX, faceY, faceZ, width, depth })` so gameplay props snap flush automatically even if art changes shelf heights or depths!
    - **Universal `WallSlot` keep-outs**: always call `collectWallKeepOuts(ctx, ...)` and pass it into `emitMasonryRelief(...)` so gameplay can mount wall buttons/levers/plaques cleanly on any wall kit.
    - **Vertex AO**: every batched mesh must carry a `color` attribute.
 3. **Prop Generators**:
    - Must return a valid `PropBuildResult<TSockets>` with non-empty `root`, finite `bounds`, accurate `stats`, `artStatus` (`"placeholder" | "polished"`), and safe `dispose()` (disposing only owned geometries via `disposeOwnedGeometries(root)`—never shared materials).
+   - **Auto-scaling physics**: `WorldPropManager` reads `colliderHint` + `sockets.centerOfMass`, and `PendulumChainController` auto-measures rest link lengths from `sockets.links[i].position`—so art can freely iterate on scale and chunkiness without touching physics code.
    - Every key listed in `spec.requiredSockets` must be defined on `result.sockets`.
    - Must be **deterministic**: calling `spec.build(mats, params, seed)` twice with the same seed produces identical triangle counts.
 
@@ -131,32 +133,19 @@ registerPropGenerator(clayVasePropSpec);
 
 ---
 
-## 5. Upgrading a Placeholder Prop to Final Sculpted Art
+## 5. Upgrading a Placeholder & Verifying Changes
 
-Every prop in [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md) already exists as a registered, real-scale placeholder (`artStatus: "placeholder"`) with its final `id`, `category`, `requiredSockets`, and `colliderHint`.
+For the live asset tracker and 4-step placeholder replacement checklist, see [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md). After **every** generator edit:
 
-To upgrade a placeholder into final *"Sculpted Tabletop Realism"* art:
-1. Open `http://localhost:5174/preview.html?mode=props&prop=<prop_id>` to inspect its live `AxesHelper` sockets and advisory Quest VR budget.
-2. Replace the placeholder geometry inside its single file (`src/generators/props/<category>/<file>.ts`), preserving every socket name, pivot axis (e.g. `lidPivot` along rear hinge, `doorLeafPivot` along left jamb), and approximate physical scale.
-3. Change `artStatus: "placeholder"` to `artStatus: "polished"` and update [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md).
-4. Run `npm run typecheck && npm test && npm run build` (no edits to gameplay, physics, or `preview.html` needed!).
-
----
-
-## 6. Mandatory Verification Workflow After Every Generator Change
-
-1. **Automated Contract & Playtest Suite**:
+1. **Automated Contract & Playtest Suite** (`test/generators.test.ts` auto-validates all 28 props, 13 wall kits incl. multi-tile spans, 3 floor kits, 4 ceiling kits, and the zero-lights / zero-self-illuminating-walls $r = 1$ fog contract):
    ```powershell
    Set-Location web\apps\vr-game
    npm run typecheck
    npm test
    npm run build
    ```
-   `test/generators.test.ts` automatically discovers and validates every registered wall, floor, ceiling, and prop generator (28 props + 13 wall kits incl. multi-tile spans + 3 floor kits + 4 ceiling kits, plus the universal zero-lights / zero-self-illuminating-walls $r = 1$ fog contract).
 2. **Visual & Lighting Inspection in Generator Studio (`preview.html`)**:
-   - Start dev server (`npm run dev` in `web/apps/vr-game`) and open:
-     - `http://localhost:5174/preview.html?mode=props` — change the **Seed** for variants, toggle **Sockets** for an unobstructed view, browse all 28 props by category (`Cat`) and page (`◀ / ▶`), or jump straight to one prop with `?mode=props&prop=treasure_chest` to inspect `[PLACEHOLDER]` / `[POLISHED]` status, live socket axes (`AxesHelper`), grazing lantern light, normal-map mode (`Normals`), wireframe (`Wire`), and advisory budget badge.
-     - `http://localhost:5174/preview.html?mode=walls` — page through all 13 wall kits (single-tile AND assembled 2–3-tile multi-tile wall spans!) across `Upper` / `Damp` / `Deep` wear tiers and tile sizes (`45–80 cm`).
-     - `http://localhost:5174/preview.html?mode=tiles` — inspect full 4-panel corridor/chamber cutaways with `Jitter` enabled to verify zero coplanar z-fighting.
-3. **Repo Hygiene & Local Commit**:
-   - Run `python build.py check` from the repository root and create a clean local commit once all checks pass.
+   - `preview.html?mode=props` (or `?mode=props&prop=treasure_chest`) — test **Seed**, **Sockets**, **Lantern / Fog / Studio / Normals / Wire / Sweep**, and advisory Quest budget badges.
+   - `preview.html?mode=walls` — inspect single-tile and assembled `2–3`-tile wall spans across `Upper` / `Damp` / `Deep` wear tiers (`45–80 cm`).
+   - `preview.html?mode=tiles` — inspect 4-panel corridor/chamber cutaways with `Jitter` enabled.
+3. **Repo Hygiene & Local Commit**: run `python build.py check` from the repository root and commit locally.

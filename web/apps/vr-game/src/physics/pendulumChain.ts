@@ -12,8 +12,6 @@ export interface ChainUpdateResult {
   readonly touchedHand: "left" | "right" | null;
 }
 
-const LINK_STEP = 0.068;
-const ANCHOR_Y = -0.019;
 const GRAVITY = -9.81;
 const DOWN = new THREE.Vector3(0, -1, 0);
 
@@ -21,15 +19,16 @@ const DOWN = new THREE.Vector3(0, -1, 0);
  * Lightweight, zero-jitter constrained Verlet pendulum solver driving the instanced
  * link pivots (`sockets.links[]`) of `hanging_chain` props.
  *
- * Runs strictly in chain-local space (automatically supporting arbitrary `rotationYaw`),
- * reacts physically when brushed by hands/lantern/head, and supports grabbing & whipping
- * any individual link directly in VR or Desktop Emulator.
+ * Auto-measures rest anchor & segment lengths directly from the generator's initial link
+ * pivots so art iterations on link size/chunkiness automatically stay 1-to-1 with physics.
  */
 export class PendulumChainController {
   private readonly root: THREE.Object3D;
   private readonly links: readonly THREE.Group[];
   private readonly pos: THREE.Vector3[];
   private readonly prev: THREE.Vector3[];
+  private readonly anchorLocal: THREE.Vector3;
+  private readonly segLengths: readonly number[];
   private grabbedIndex: number | null = null;
   private readonly grabbedLocalTarget = new THREE.Vector3();
 
@@ -39,11 +38,30 @@ export class PendulumChainController {
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly invMatrix = new THREE.Matrix4();
 
-  constructor(root: THREE.Object3D, links: readonly THREE.Group[]) {
+  constructor(root: THREE.Object3D, links: readonly THREE.Group[], anchorTop?: THREE.Object3D) {
     this.root = root;
     this.links = links;
     this.pos = links.map((l) => l.position.clone());
     this.prev = links.map((l) => l.position.clone());
+
+    // Measure rest segment spacing directly from the art generator's emitted link sockets
+    const measuredStep =
+      links.length >= 2
+        ? Math.max(0.02, links[0]!.position.distanceTo(links[1]!.position))
+        : 0.068;
+    const baseAnchor = anchorTop ? anchorTop.position.clone() : new THREE.Vector3(0, 0, 0);
+    if (links.length > 0 && baseAnchor.distanceTo(links[0]!.position) > measuredStep * 1.15) {
+      // Derive staple pivot right above link 0 when anchorTop sits at ceiling plate y = 0
+      baseAnchor.copy(links[0]!.position);
+      baseAnchor.y += measuredStep;
+    }
+    this.anchorLocal = baseAnchor;
+    this.segLengths = links.map((l, i) =>
+      Math.max(
+        0.02,
+        i === 0 ? l.position.distanceTo(this.anchorLocal) : l.position.distanceTo(links[i - 1]!.position)
+      )
+    );
   }
 
   getLinkCount(): number {
@@ -159,13 +177,13 @@ export class PendulumChainController {
     for (let iter = 0; iter < 4; iter++) {
       for (let i = 0; i < n; i++) {
         const p = this.pos[i]!;
+        const targetLen = this.segLengths[i]!;
         if (i === 0) {
-          this.tmpPrevLocal.set(0, ANCHOR_Y, 0);
+          this.tmpPrevLocal.copy(this.anchorLocal);
           const dx = p.x - this.tmpPrevLocal.x;
           const dy = p.y - this.tmpPrevLocal.y;
           const dz = p.z - this.tmpPrevLocal.z;
           const dist = Math.hypot(dx, dy, dz) || 1e-5;
-          const targetLen = LINK_STEP;
           const scale = targetLen / dist;
           p.set(
             this.tmpPrevLocal.x + dx * scale,
@@ -178,7 +196,7 @@ export class PendulumChainController {
           const dy = p.y - prevP.y;
           const dz = p.z - prevP.z;
           const dist = Math.hypot(dx, dy, dz) || 1e-5;
-          const diff = (dist - LINK_STEP) / dist;
+          const diff = (dist - targetLen) / dist;
           if (i === this.grabbedIndex) {
             prevP.x += dx * diff;
             prevP.y += dy * diff;
@@ -202,7 +220,7 @@ export class PendulumChainController {
     // 4. Write local transforms back into `sockets.links[i]` (ChainRoot updates InstancedMesh)
     for (let i = 0; i < n; i++) {
       const p = this.pos[i]!;
-      const parentPos = i === 0 ? this.tmpPrevLocal.set(0, ANCHOR_Y, 0) : this.pos[i - 1]!;
+      const parentPos = i === 0 ? this.tmpPrevLocal.copy(this.anchorLocal) : this.pos[i - 1]!;
       this.tmpDir.subVectors(p, parentPos);
       if (this.tmpDir.lengthSq() > 1e-6) {
         this.tmpDir.normalize();

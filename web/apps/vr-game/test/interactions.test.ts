@@ -6,6 +6,7 @@ import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { PendulumChainController } from "../src/physics/pendulumChain.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
@@ -265,7 +266,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       physics.step(1 / 60);
       const targetNode = burst % 2 === 0 ? farNode : director.startNodeId;
       reconciler.sync(director, targetNode);
-      manager.sync(director, targetNode);
+      manager.sync(director, targetNode, (nid) => reconciler.getTileMountAnchors(nid));
       expect(() =>
         manager.update(
           1 / 60,
@@ -322,7 +323,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
         const res = guard.update(director, headPos, lanternPos, 1 / 60, lanternPos);
         if (res.activeNodeChanged) {
           reconciler.sync(director, res.activeNodeId);
-          manager.sync(director, res.activeNodeId);
+          manager.sync(director, res.activeNodeId, (nid) => reconciler.getTileMountAnchors(nid));
         }
 
         const rightHand = makeHand({
@@ -363,5 +364,63 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     reconciler.clear();
     manager.dispose();
     mats.dispose();
+  });
+
+  it("emits real geometric WallMountAnchors from alcove wall kits and auto-measures resized chain link spacing", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    try {
+      // 1. Verify concave_niche emits an alcove_shelf anchor matching its randomized stone shelf height
+      const built = buildTileAssembly(
+        {
+          cell: {
+            tile: [1, 1],
+            isFloor: true,
+            isBlocked: false,
+            virtualNodeId: 12,
+            kind: "corridor",
+            roomId: null,
+            walls: { N: true, E: false, S: false, W: false },
+          },
+          virtualCoord: [1, 1],
+          backboneIndex: 4,
+          doorwayArches: [],
+          forcedDecoration: {
+            depthTier: "upper",
+            cornerStyle: "stone_quoin",
+            wallKits: { N: "concave_niche", E: "brick_plain", S: "brick_plain", W: "brick_plain" },
+            romanLabel: null,
+            floorKit: "flagstone",
+            ceilingKit: "slab",
+            roomCornerPillar: false,
+          },
+        },
+        42,
+        { width: 3, height: 3, tileSize: 0.5, ceilingHeight: 2.35 },
+        mats
+      );
+      expect(built.mountAnchors.length).toBeGreaterThanOrEqual(1);
+      const shelf = built.mountAnchors[0]!;
+      expect(shelf.kind).toBe("alcove_shelf");
+      expect(shelf.cardinal).toBe("N");
+      // Shelf sits cleanly at the randomized 1.135..1.22m height inside the N recess (local z < -tileSize/2)
+      expect(shelf.localPos[1]).toBeGreaterThan(1.1);
+      expect(shelf.localPos[1]).toBeLessThan(1.25);
+      expect(shelf.localPos[2]).toBeLessThan(-0.25);
+
+      // 2. Verify PendulumChainController auto-measures arbitrary art-scaled link spacing (e.g. 0.11m chunky links!)
+      const customRoot = new THREE.Group();
+      const customLinks = [0, 1, 2, 3].map((i) => {
+        const g = new THREE.Group();
+        g.position.set(0, -0.11 * (i + 1), 0);
+        customRoot.add(g);
+        return g;
+      });
+      const ctrl = new PendulumChainController(customRoot, customLinks);
+      for (let i = 0; i < 15; i++) ctrl.update(1 / 60, []);
+      const spacing = customLinks[1]!.position.distanceTo(customLinks[2]!.position);
+      expect(spacing).toBeCloseTo(0.11, 3);
+    } finally {
+      mats.dispose();
+    }
   });
 });

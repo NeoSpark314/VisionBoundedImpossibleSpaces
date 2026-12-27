@@ -30,7 +30,7 @@ export class DungeonController implements GamePhaseController {
     this.debugNote = "";
     s.reconciler.root.visible = true;
     s.worldProps.root.visible = true;
-    s.worldProps.sync(director, s.guard.getActiveNodeId(), s.getDecoOverrides());
+    this.syncDungeonWorld(director, s.guard.getActiveNodeId());
     s.lobby.root.visible = false;
     s.lighting.applyDungeonMode(
       director.transform.tileSize,
@@ -168,7 +168,7 @@ export class DungeonController implements GamePhaseController {
       director.transform.tileSize,
       s.debug.debugMode && s.debug.inspectorLight
     );
-    s.reconciler.sync(director, s.guard.getActiveNodeId(), s.getDecoOverrides());
+    this.syncDungeonWorld(director, s.guard.getActiveNodeId());
     if (!s.debug.debugMode) {
       s.minimap.setVisible(false);
     }
@@ -214,8 +214,7 @@ export class DungeonController implements GamePhaseController {
       input.leftHandPos ?? input.lanternTargetPos
     );
     if (res.activeNodeChanged) {
-      s.reconciler.sync(director, res.activeNodeId, s.getDecoOverrides());
-      s.worldProps.sync(director, res.activeNodeId, s.getDecoOverrides());
+      this.syncDungeonWorld(director, res.activeNodeId);
     }
 
     s.worldProps.update(
@@ -287,8 +286,7 @@ export class DungeonController implements GamePhaseController {
     if (!node) return;
     const pos = gridToWorld(node.tile, director.transform, 0);
     s.guard.reset(targetNodeId, director.transform.tileSize);
-    s.reconciler.sync(director, targetNodeId, s.getDecoOverrides());
-    s.worldProps.sync(director, targetNodeId, s.getDecoOverrides());
+    this.syncDungeonWorld(director, targetNodeId);
 
     const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
     if (firstNbrId !== undefined && nodes[firstNbrId]) {
@@ -299,6 +297,21 @@ export class DungeonController implements GamePhaseController {
     }
     s.lantern.teleport(new THREE.Vector3(pos.x, 1.18, pos.z));
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
+  }
+
+  /** Sync static tile visuals/colliders first (with planned WallSlots), then bind dynamic props to live WallMountAnchors. */
+  private syncDungeonWorld(director: ReturnType<GameServices["getDirector"]>, activeNodeId: number): void {
+    const s = this.services;
+    const nodes = director.session.getNodes();
+    s.reconciler.sync(director, activeNodeId, s.getDecoOverrides(), (nid) => {
+      const visCell = director
+        .getVisibleWorld(activeNodeId)
+        .cells.find((c) => c.virtualNodeId === nid);
+      const node = nodes[nid];
+      if (!visCell || !node) return undefined;
+      return s.worldProps.planner.getTilePlan(director, nid, node.kind, visCell.walls).wallSlots;
+    });
+    s.worldProps.sync(director, activeNodeId, (nid) => s.reconciler.getTileMountAnchors(nid));
   }
 
   private makePauseCallbacks(): PauseMenuCallbacks {

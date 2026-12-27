@@ -3,33 +3,30 @@ import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandState } from "../core/types.js";
 import { getPropGenerator } from "../generators/core/registry.js";
-import type { Cardinal, PropBuildResult } from "../generators/core/types.js";
+import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import { buildClayVaseShards } from "../generators/props/dynamic/clayVase.js";
 import type { HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
-import { computeNodeDecoration, type DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { PendulumChainController, type ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
+import { getItemBehavior, type ItemBehaviorSpec } from "./itemBehaviors.js";
 
 export interface PropHapticCallbacks {
   readonly pulseLeftHaptic: (strength: number, durationMs?: number) => void;
   readonly pulseRightHaptic: (strength: number, durationMs?: number) => void;
 }
 
-type GrabbableKind = "clay_vase" | "crypt_skull" | "potion_vial";
-
 interface LiveCoin {
   readonly id: string;
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly basePos: THREE.Vector3;
-  /** Optional bounce-pop velocity when spilled from a shattered clay vase. */
   popVel: THREE.Vector3 | null;
   floorY: number;
   spinPhase: number;
-  /** Force-pull flight state (`null` while resting). */
   pull: {
     delay: number;
     elapsed: number;
@@ -42,17 +39,16 @@ interface LiveCoin {
 
 interface LiveGrabbable {
   readonly id: string;
-  readonly kind: GrabbableKind;
+  readonly propId: string;
+  readonly behavior: ItemBehaviorSpec;
   readonly variantSeed: number;
   ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly body: RAPIER.RigidBody;
   readonly colliderHandle: number;
   held: boolean;
-  /** Grace window after spawn so settling onto shelves never falsely shatters vases. */
   armTimer: number;
   broken: boolean;
-  /** True once removed from the scene & Rapier world (prevents stale contact-event access). */
   disposed: boolean;
   readonly grabLocalOffset: THREE.Vector3;
 }
@@ -83,7 +79,6 @@ interface TransientVaporBurst {
   maxAge: number;
 }
 
-const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 const MAX_ACTIVE_SHARDS = 25;
 const FORCE_PULL_RANGE = 1.95;
 const FORCE_PULL_COS_HALF_ANGLE = Math.cos((38 * Math.PI) / 180);
@@ -93,16 +88,15 @@ const ASSIST_GRAB_RANGE = 1.05;
 const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
 
 /**
- * Unified VR-First Milestone 1 Dynamic Prop & Toybox Manager:
- * - Deterministically populates each visible `virtualNodeId` with polished procedural props
- *   (gold coins, smashable clay vases + shards, throwable skulls, popping potion vials,
- *   articulated clanking hanging chains, and chamber braziers).
- * - Syncs lifecycle cleanly with $V_\square$ while preserving any item held in your hand
- *   across tile transitions and persisting collected/broken state per `virtualNodeId`.
- * - Runs identically on real WebXR headsets and Desktop VR Test Emulator via `FrameInput.rightHand`.
+ * Pure VR-first dynamic prop & physics interaction host.
+ *
+ * Level placement lives strictly in `DungeonContentPlanner`, item properties live in
+ * `itemBehaviors.ts`, and shelf coordinates come from `WallMountAnchor`s emitted by
+ * wall kits—so art, level generation, and item behaviors iterate independently.
  */
 export class WorldPropManager {
   readonly root = new THREE.Group();
+  readonly planner = new DungeonContentPlanner();
 
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
@@ -163,15 +157,21 @@ export class WorldPropManager {
     };
   }
 
-  /** Reconcile spawned props with the current visible tile set $V_\square$. */
-  sync(director: DungeonDirector, activeNodeId: number, overrides?: DecorationOverrides): void {
+  /**
+   * Reconcile spawned props with the current visible tile set $V_\square$.
+   * Pass `getMountAnchors` from `TileReconciler` so alcove shelf props snap flush to real wall geometry.
+   */
+  sync(
+    director: DungeonDirector,
+    activeNodeId: number,
+    getMountAnchors?: (nodeId: number) => readonly WallMountAnchor[]
+  ): void {
     if (this.lastDirectorSeed !== director.worldSeed) {
       this.clear();
       this.lastDirectorSeed = director.worldSeed;
     }
 
     const vis = director.getVisibleWorld(activeNodeId);
-    const nodes = director.session.getNodes();
     const visibleNodeIds = new Set<number>();
 
     for (const cell of vis.cells) {
@@ -180,12 +180,16 @@ export class WorldPropManager {
       visibleNodeIds.add(nid);
       if (this.mountedNodes.has(nid)) continue;
 
-      const node = nodes[nid]!;
-      this.spawnPropsForNode(director, nid, cell.tile, cell.kind, node.backboneIndex, cell.walls, overrides);
+      const plan = this.planner.getTilePlan(director, nid, cell.kind, cell.walls);
+      const anchors = getMountAnchors ? getMountAnchors(nid) : [];
+      const anchorProps =
+        nid === director.startNodeId
+          ? []
+          : this.planner.planAnchorProps(director.worldSeed, nid, anchors);
+      this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps]);
       this.mountedNodes.add(nid);
     }
 
-    // Despawn props whose owner tile left V_box (never despawn the prop currently held in hand!)
     for (const nid of [...this.mountedNodes]) {
       if (visibleNodeIds.has(nid)) continue;
       this.unmountNodeProps(nid);
@@ -214,25 +218,15 @@ export class WorldPropManager {
     const rightHand = input.rightHand;
     const leftHandPos = input.leftHandPos ?? input.leftHand?.pos ?? null;
 
-    // 1. Handle right-hand grab / release / throw / magnetic force-pull (disabled while pause menu open)
     if (!pauseOpen && rightHand?.pos) {
       this.handleRightHandActions(rightHand, haptics, activeNodeId);
     }
-
-    // 2. Sync dynamic grabbables & process Rapier impact shatters
     this.stepGrabbables(stepDt, rightHand, director, haptics);
-
-    // 3. Step resting, popping, and force-pulling gold coins
     this.stepCoins(stepDt, rightHand, director, haptics);
-
-    // 4. Step articulated hanging chains against lantern, hands & head
     this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics);
-
-    // 5. Step & auto-clean transient clay shards and vial vapor bursts
     this.stepTransients(stepDt);
   }
 
-  /** Cleanly dispose all live props, Rapier bodies, and reset coin tally for a fresh run. */
   clear(resetCoins = true): void {
     this.heldPropId = null;
     this.heldChainId = null;
@@ -284,6 +278,7 @@ export class WorldPropManager {
     if (resetCoins) {
       this.totalCoins = 0;
       this.lastDirectorSeed = null;
+      this.planner.clear();
     }
   }
 
@@ -293,226 +288,40 @@ export class WorldPropManager {
   }
 
   // ---------------------------------------------------------------------------
-  // Deterministic Per-Tile Spawning
+  // Planned Prop Mounting / Unmounting
   // ---------------------------------------------------------------------------
 
-  private spawnPropsForNode(
+  private mountPlannedProps(
     director: DungeonDirector,
     nodeId: number,
     tile: readonly [number, number],
-    kind: "corridor" | "room" | "spur",
-    backboneIndex: number | null,
-    walls: Readonly<Record<Cardinal, boolean>>,
-    overrides?: DecorationOverrides
+    planned: readonly PlannedProp[]
   ): void {
     const tf = director.transform;
-    const s = tf.tileSize;
     const yaw = tf.rotationYaw ?? 0;
     const center = gridToWorld([tile[0], tile[1]], tf, 0);
     const state = director.getNodeState(nodeId);
-    const seed = director.worldSeed;
 
-    const localToWorld = (lx: number, y: number, lz: number): THREE.Vector3 => {
-      const r = rotateLocalXZ(lx, lz, yaw);
-      return new THREE.Vector3(center.x + r.x, y, center.z + r.z);
+    const toWorld = (localPos: readonly [number, number, number]): THREE.Vector3 => {
+      const r = rotateLocalXZ(localPos[0], localPos[2], yaw);
+      return new THREE.Vector3(center.x + r.x, localPos[1], center.z + r.z);
     };
 
-    const deco = computeNodeDecoration(seed, nodeId, kind, backboneIndex, walls, overrides);
-    const r0 = hashInt(seed, nodeId, 301);
-    const r1 = hashInt(seed, nodeId, 302);
-    const r2 = hashInt(seed, nodeId, 303);
-
-    // A. Start Chamber Showcase — guarantees immediate Milestone 1 fun right outside the elevator!
-    if (nodeId === director.startNodeId) {
-      // Arc of 5 antique gold coins ready to force-pull
-      for (let i = 0; i < 5; i++) {
-        const angle = -0.7 + i * 0.35;
-        const rad = s * 0.34;
-        this.spawnCoin(
-          `n${nodeId}_start_coin_${i}`,
-          nodeId,
-          localToWorld(Math.sin(angle) * rad, 0.002, -Math.cos(angle) * rad),
-          state
-        );
-      }
-      // Smashable terracotta amphora + skull + emerald potion vial in clear corners
-      this.spawnGrabbable(
-        `n${nodeId}_start_vase`,
-        "clay_vase",
-        0,
-        nodeId,
-        localToWorld(-s * 0.28, 0.004, -s * 0.26),
-        yaw + 0.4,
-        state
-      );
-      this.spawnGrabbable(
-        `n${nodeId}_start_skull`,
-        "crypt_skull",
-        0,
-        nodeId,
-        localToWorld(s * 0.26, 0.004, -s * 0.26),
-        yaw - 0.5,
-        state
-      );
-      this.spawnGrabbable(
-        `n${nodeId}_start_vial`,
-        "potion_vial",
-        0,
-        nodeId,
-        localToWorld(s * 0.14, 0.004, -s * 0.3),
-        yaw,
-        state
-      );
-      // Hanging forged iron chain right overhead near edge of start tile
-      this.spawnChain(
-        `n${nodeId}_start_chain`,
-        nodeId,
-        localToWorld(s * 0.24, Math.min(tf.ceilingHeight, 2.28), s * 0.18),
-        6,
-        yaw
-      );
-      return;
-    }
-
-    // B. Stock recessed arched wall alcoves (`concave_niche` shelf at y = 0.965 m)
-    for (let i = 0; i < CARDINALS.length; i++) {
-      const dir = CARDINALS[i]!;
-      if (!walls[dir] || deco.wallKits[dir] !== "concave_niche") continue;
-      const shelfDist = s * 0.5 + 0.04;
-      const lx = dir === "E" ? shelfDist : dir === "W" ? -shelfDist : 0;
-      const lz = dir === "N" ? -shelfDist : dir === "S" ? shelfDist : 0;
-      const shelfPos = localToWorld(lx, 0.966, lz);
-      const roll = hashInt(seed, nodeId * 5 + i, 311);
-      const faceYaw =
-        yaw + (dir === "N" ? 0 : dir === "S" ? Math.PI : dir === "E" ? -Math.PI * 0.5 : Math.PI * 0.5);
-
-      if (roll < 0.34) {
-        this.spawnGrabbable(`n${nodeId}_niche_${dir}_vase`, "clay_vase", nodeId + i, nodeId, shelfPos, faceYaw, state);
-      } else if (roll < 0.62) {
-        this.spawnGrabbable(`n${nodeId}_niche_${dir}_vial`, "potion_vial", nodeId + i, nodeId, shelfPos, faceYaw, state);
-      } else if (roll < 0.84) {
-        this.spawnGrabbable(`n${nodeId}_niche_${dir}_skull`, "crypt_skull", nodeId + i, nodeId, shelfPos, faceYaw, state);
+    for (const item of planned) {
+      const wp = toWorld(item.localPos);
+      if (item.role === "coin") {
+        this.spawnCoin(item.id, nodeId, wp, state);
+      } else if (item.role === "grabbable") {
+        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state);
+      } else if (item.role === "chain") {
+        this.spawnChain(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw);
       } else {
-        for (let k = 0; k < 3; k++) {
-          const off = (k - 1) * 0.048;
-          const cx = dir === "N" || dir === "S" ? off : lx;
-          const cz = dir === "E" || dir === "W" ? off : lz;
-          this.spawnCoin(`n${nodeId}_niche_${dir}_c${k}`, nodeId, localToWorld(cx, 0.966, cz), state);
-        }
+        const built = getPropGenerator(item.propId).build(this.mats, undefined, item.variantSeed);
+        built.root.position.copy(wp);
+        built.root.rotation.y = yaw + item.localYaw;
+        this.root.add(built.root);
+        this.staticDecors.push({ ownerNodeId: nodeId, built });
       }
-    }
-
-    // C. Dead-end Spurs — cozy treasure pockets (smashable vase + gleaming coin pile!)
-    if (kind === "spur") {
-      this.spawnGrabbable(
-        `n${nodeId}_spur_vase`,
-        "clay_vase",
-        nodeId,
-        nodeId,
-        localToWorld(-s * 0.2, 0.004, -s * 0.16),
-        yaw + r0 * Math.PI * 2,
-        state
-      );
-      const count = 3 + Math.floor(r1 * 3);
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + r2;
-        const rad = 0.05 + (i % 2) * 0.045;
-        this.spawnCoin(
-          `n${nodeId}_spur_coin_${i}`,
-          nodeId,
-          localToWorld(s * 0.14 + Math.cos(a) * rad, 0.002, s * 0.1 + Math.sin(a) * rad),
-          state
-        );
-      }
-      if (r2 < 0.5) {
-        this.spawnGrabbable(
-          `n${nodeId}_spur_vial`,
-          "potion_vial",
-          nodeId + 2,
-          nodeId,
-          localToWorld(s * 0.18, 0.004, -s * 0.18),
-          yaw,
-          state
-        );
-      }
-      return;
-    }
-
-    // D. Vaulted Chambers (`kind === "room"`) — vases, coins, occasional skull/brazier & hanging chain
-    if (kind === "room") {
-      const closedCount = CARDINALS.filter((d) => walls[d]).length;
-      if (closedCount >= 2 && r0 < 0.55) {
-        // Tuck a smashable clay vase cleanly in the closed room corner
-        const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.26;
-        const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.26;
-        this.spawnGrabbable(`n${nodeId}_room_vase`, "clay_vase", nodeId, nodeId, localToWorld(cx, 0.004, cz), yaw + r1 * 4, state);
-      } else if (closedCount >= 2 && r0 < 0.8) {
-        const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.24;
-        const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.24;
-        const brazier = getPropGenerator("chamber_brazier").build(this.mats, undefined, nodeId);
-        brazier.root.position.copy(localToWorld(cx, 0, cz));
-        brazier.root.rotation.y = yaw;
-        this.root.add(brazier.root);
-        this.staticDecors.push({ ownerNodeId: nodeId, built: brazier });
-      }
-      if (r1 < 0.45) {
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * Math.PI * 2 + r0;
-          this.spawnCoin(
-            `n${nodeId}_room_coin_${i}`,
-            nodeId,
-            localToWorld(Math.cos(a) * 0.08, 0.002, Math.sin(a) * 0.08),
-            state
-          );
-        }
-      }
-      if (r2 < 0.35) {
-        this.spawnChain(
-          `n${nodeId}_room_chain`,
-          nodeId,
-          localToWorld((r0 - 0.5) * s * 0.35, tf.ceilingHeight + 0.28, (r1 - 0.5) * s * 0.35),
-          8,
-          yaw
-        );
-      }
-      return;
-    }
-
-    // E. Corridors — tactile hanging iron chains + occasional loose coins or corner clay urn
-    if (r0 < 0.24) {
-      // Mount chain along one closed wall edge so it hangs naturally at reach/shoulder height
-      const sideX = walls.E ? s * 0.28 : walls.W ? -s * 0.28 : (r1 - 0.5) * s * 0.3;
-      const sideZ = walls.S ? s * 0.28 : walls.N ? -s * 0.28 : (r2 - 0.5) * s * 0.3;
-      const linkCount = 6 + (nodeId % 3);
-      this.spawnChain(
-        `n${nodeId}_corr_chain`,
-        nodeId,
-        localToWorld(sideX, tf.ceilingHeight - 0.02, sideZ),
-        linkCount,
-        yaw
-      );
-    } else if (r0 < 0.38) {
-      // Small gleaming trail of 2-3 gold coins on flagstones
-      for (let i = 0; i < 3; i++) {
-        this.spawnCoin(
-          `n${nodeId}_corr_coin_${i}`,
-          nodeId,
-          localToWorld((i - 1) * 0.065, 0.002, (r1 - 0.5) * 0.14),
-          state
-        );
-      }
-    } else if (r0 < 0.48) {
-      const sideX = walls.E ? s * 0.26 : walls.W ? -s * 0.26 : s * 0.22;
-      const sideZ = walls.S ? s * 0.26 : walls.N ? -s * 0.26 : -s * 0.22;
-      this.spawnGrabbable(
-        `n${nodeId}_corr_vase`,
-        "clay_vase",
-        nodeId,
-        nodeId,
-        localToWorld(sideX, 0.004, sideZ),
-        yaw + r2 * Math.PI,
-        state
-      );
     }
   }
 
@@ -543,7 +352,7 @@ export class WorldPropManager {
 
   private spawnGrabbable(
     id: string,
-    kind: GrabbableKind,
+    propId: string,
     variantSeed: number,
     ownerNodeId: number,
     worldPos: THREE.Vector3,
@@ -551,7 +360,10 @@ export class WorldPropManager {
     state: { brokenIds: Record<string, boolean> }
   ): void {
     if (state.brokenIds[id] || this.grabbables.has(id)) return;
-    const built = getPropGenerator(kind).build(this.mats, undefined, variantSeed);
+    const behavior = getItemBehavior(propId);
+    if (!behavior) return;
+
+    const built = getPropGenerator(propId).build(this.mats, undefined, variantSeed);
     const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     built.root.position.copy(worldPos);
     built.root.quaternion.copy(quat);
@@ -559,9 +371,9 @@ export class WorldPropManager {
 
     const hint = built.colliderHint ?? { kind: "sphere" as const, center: [0, 0.08, 0] as const, radius: 0.08 };
     const { body, collider } = this.physics.createDynamicPropBody(hint, worldPos, quat, {
-      mass: kind === "potion_vial" ? 0.3 : kind === "crypt_skull" ? 0.55 : 0.65,
-      restitution: kind === "crypt_skull" ? 0.34 : 0.16,
-      friction: 0.68,
+      mass: behavior.massKg,
+      restitution: behavior.restitution,
+      friction: behavior.friction,
     });
 
     const com = built.sockets.centerOfMass as THREE.Object3D | undefined;
@@ -569,7 +381,8 @@ export class WorldPropManager {
 
     const live: LiveGrabbable = {
       id,
-      kind,
+      propId,
+      behavior,
       variantSeed,
       ownerNodeId,
       built,
@@ -600,7 +413,11 @@ export class WorldPropManager {
     built.root.position.copy(anchorWorldPos);
     built.root.rotation.y = rotY;
     this.root.add(built.root);
-    const controller = new PendulumChainController(built.root, built.sockets.links);
+    const controller = new PendulumChainController(
+      built.root,
+      built.sockets.links,
+      built.sockets.anchorTop
+    );
     this.chains.set(id, { id, ownerNodeId, built, controller, clankCooldown: 0 });
   }
 
@@ -643,7 +460,7 @@ export class WorldPropManager {
   }
 
   // ---------------------------------------------------------------------------
-  // Right-Hand Grab, Throw, Chain Whip & Dungeons-of-Eternity Coin Force-Pull
+  // Right-Hand Grab, Throw, Chain Whip & Magnetic Coin Force-Pull
   // ---------------------------------------------------------------------------
 
   private handleRightHandActions(
@@ -654,20 +471,17 @@ export class WorldPropManager {
     const handPos = hand.pos!;
     const aimDir = hand.aimDir;
 
-    // A. Currently holding a grabbable prop (vase / skull / potion vial)
     if (this.heldPropId) {
       const prop = this.grabbables.get(this.heldPropId);
       if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         this.heldPropId = null;
       } else if (hand.triggerPressed && aimDir) {
-        // Quick forward toss (great for Desktop Emulator & rapid VR throws!)
         const q = hand.quat ?? new THREE.Quaternion();
         const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
         const tossVel = aimDir.clone().multiplyScalar(5.0).add(new THREE.Vector3(0, 1.15, 0));
         this.releaseHeldProp(prop, releasePos, q, tossVel, haptics, activeNodeId);
         return;
       } else if (hand.gripReleased || !hand.gripDown) {
-        // Natural VR hand-velocity release with gentle 1.18x feel boost
         const q = hand.quat ?? new THREE.Quaternion();
         const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
         const throwVel = hand.linearVel.clone().multiplyScalar(1.18);
@@ -678,7 +492,6 @@ export class WorldPropManager {
       }
     }
 
-    // B. Currently grabbing a hanging chain link
     if (this.heldChainId) {
       const ch = this.chains.get(this.heldChainId);
       if (!ch || hand.gripReleased || !hand.gripDown) {
@@ -691,14 +504,12 @@ export class WorldPropManager {
       }
     }
 
-    // C. On fresh grip press: try direct grab (prop -> chain -> aim-assist prop)
     if (hand.gripPressed) {
       const directProp = this.findGrabbableForHand(handPos, aimDir);
       if (directProp) {
         this.grabProp(directProp, haptics);
         return;
       }
-
       for (const ch of this.chains.values()) {
         const idx = ch.controller.findClosestLink(handPos, 0.16);
         if (idx !== null) {
@@ -711,7 +522,6 @@ export class WorldPropManager {
       }
     }
 
-    // D. While holding grip with an empty hand -> Magnetic Coin Force-Pull ("pling-pling-pling!")
     if (hand.gripDown) {
       let launchBatch = 0;
       const toCoin = new THREE.Vector3();
@@ -731,7 +541,7 @@ export class WorldPropManager {
         arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
         coin.popVel = null;
         coin.pull = {
-          delay: launchBatch * 0.065, // staggered burst -> crisp pling-pling-pling cadence!
+          delay: launchBatch * 0.065,
           elapsed: 0,
           duration: Math.max(0.16, Math.min(0.32, 0.14 + dist * 0.1)),
           startPos,
@@ -739,9 +549,7 @@ export class WorldPropManager {
         };
         launchBatch++;
       }
-      if (launchBatch > 0) {
-        haptics.pulseRightHaptic(0.2, 16);
-      }
+      if (launchBatch > 0) haptics.pulseRightHaptic(0.2, 16);
     }
   }
 
@@ -758,7 +566,7 @@ export class WorldPropManager {
     const toObj = new THREE.Vector3();
 
     for (const g of this.grabbables.values()) {
-      if (g.broken || g.held) continue;
+      if (g.broken || g.disposed || g.held) continue;
       const com = g.built.sockets.centerOfMass as THREE.Object3D | undefined;
       if (com) com.getWorldPosition(wp);
       else g.built.root.getWorldPosition(wp);
@@ -801,10 +609,9 @@ export class WorldPropManager {
     this.heldPropId = null;
     prop.held = false;
     prop.armTimer = 0.03;
-    if (activeNodeId !== undefined) {
-      prop.ownerNodeId = activeNodeId;
-    }
+    if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
     if (prop.disposed || !this.physics.isBodyAlive(prop.body)) return;
+
     prop.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
     prop.body.setTranslation({ x: releasePos.x, y: releasePos.y, z: releasePos.z }, true);
     prop.body.setRotation({ x: releaseQuat.x, y: releaseQuat.y, z: releaseQuat.z, w: releaseQuat.w }, true);
@@ -853,7 +660,6 @@ export class WorldPropManager {
       }
     }
 
-    // Drain contact-force events queued by Rapier step (strictly guarding disposed/unmounted bodies!)
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
@@ -861,20 +667,29 @@ export class WorldPropManager {
         if (prop.broken || prop.disposed || prop.held || !this.physics.isBodyAlive(prop.body)) continue;
         const lv = prop.body.linvel();
         const speed = Math.hypot(lv.x, lv.y, lv.z);
+        const beh = prop.behavior;
 
-        if (prop.kind === "clay_vase" && (impulse > 0.85 || speed > 2.0)) {
-          this.shatterClayVase(prop, director, haptics);
-        } else if (prop.kind === "potion_vial" && (impulse > 0.42 || speed > 1.75)) {
-          this.popPotionVial(prop, director, haptics);
-        } else if (prop.kind === "crypt_skull" && impulse > 0.25) {
-          this.sound.playBoneClatter(Math.min(1, impulse * 0.45));
+        const shouldBreak =
+          beh.breakEffect !== "none" &&
+          ((beh.breakImpulse !== null && impulse > beh.breakImpulse) ||
+            (beh.breakSpeed !== null && speed > beh.breakSpeed));
+
+        if (shouldBreak) {
+          this.breakItem(prop, director, haptics);
+        } else if (impulse > 0.25) {
+          this.playImpactFoley(beh, impulse);
         }
       }
     }
   }
 
-  /** Shatter a clay vase into the art team's 5 sculpted shards + spill surprise gold coins! */
-  shatterClayVase(
+  private playImpactFoley(beh: ItemBehaviorSpec, impulse: number): void {
+    const intensity = Math.min(1, impulse * 0.45);
+    if (beh.foley === "metal") this.sound.playChainClank(intensity);
+    else this.sound.playBoneClatter(intensity);
+  }
+
+  private breakItem(
     prop: LiveGrabbable,
     director: DungeonDirector,
     haptics: PropHapticCallbacks
@@ -895,20 +710,47 @@ export class WorldPropManager {
     prop.built.dispose();
     this.grabbables.delete(prop.id);
 
-    this.sound.playCeramicShatter(0.92);
-    haptics.pulseRightHaptic(0.45, 32);
+    const beh = prop.behavior;
+    if (beh.breakEffect === "clay_vase_shards") {
+      this.sound.playCeramicShatter(0.92);
+      haptics.pulseRightHaptic(0.45, 32);
+      this.spawnCeramicShards(prop.variantSeed, worldPos, worldQuat, inheritVel);
+    } else if (beh.breakEffect === "potion_vapor_pop") {
+      this.sound.playGlassPop(0.88);
+      haptics.pulseRightHaptic(0.36, 24);
+      this.spawnVaporBurst(prop.variantSeed, worldPos.clone().add(new THREE.Vector3(0, 0.06, 0)));
+    } else {
+      this.sound.playCeramicShatter(0.7);
+      haptics.pulseRightHaptic(0.38, 26);
+    }
 
-    // Spawn the 5 interlocking ceramic shards from `buildClayVaseShards`
-    const shardProps = buildClayVaseShards(this.mats, prop.variantSeed);
+    if (beh.breakLootCoins) {
+      const [minC, maxC] = beh.breakLootCoins;
+      const state = director.getNodeState(prop.ownerNodeId);
+      const count = minC + (Math.abs(prop.variantSeed) % Math.max(1, maxC - minC + 1));
+      for (let k = 0; k < count; k++) {
+        const a = (k / count) * Math.PI * 2 + 0.4;
+        const popOrigin = worldPos.clone().add(new THREE.Vector3(0, 0.12, 0));
+        const popVel = new THREE.Vector3(Math.cos(a) * 0.55, 1.35 + k * 0.15, Math.sin(a) * 0.55);
+        this.spawnCoin(`${prop.id}_loot_${k}`, prop.ownerNodeId, popOrigin, state, popVel);
+      }
+    }
+  }
+
+  private spawnCeramicShards(
+    variantSeed: number,
+    worldPos: THREE.Vector3,
+    worldQuat: THREE.Quaternion,
+    inheritVel: { readonly x: number; readonly y: number; readonly z: number }
+  ): void {
+    const shardProps = buildClayVaseShards(this.mats, variantSeed);
     for (let i = 0; i < shardProps.length; i++) {
-      // Keep active shard count bounded for Quest 72/90Hz smoothness
       while (this.shards.length >= MAX_ACTIVE_SHARDS) {
         const oldest = this.shards.shift()!;
         this.root.remove(oldest.built.root);
         this.physics.removeDynamicBody(oldest.body);
         oldest.built.dispose();
       }
-
       const sh = shardProps[i]!;
       sh.root.position.copy(worldPos);
       sh.root.quaternion.copy(worldQuat);
@@ -936,55 +778,20 @@ export class WorldPropManager {
         true
       );
       body.setAngvel(
-        {
-          x: (Math.random() - 0.5) * 9,
-          y: (Math.random() - 0.5) * 9,
-          z: (Math.random() - 0.5) * 9,
-        },
+        { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 9, z: (Math.random() - 0.5) * 9 },
         true
       );
       this.shards.push({ built: sh, body, age: 0, maxAge: 8.5 });
     }
-
-    // Pop 2–3 gleaming surprise gold coins out of the broken vase ready for Force-Pull!
-    const state = director.getNodeState(prop.ownerNodeId);
-    const bonusCoins = 2 + (Math.abs(prop.variantSeed) % 2);
-    for (let k = 0; k < bonusCoins; k++) {
-      const a = (k / bonusCoins) * Math.PI * 2 + 0.4;
-      const popOrigin = worldPos.clone().add(new THREE.Vector3(0, 0.12, 0));
-      const popVel = new THREE.Vector3(Math.cos(a) * 0.55, 1.35 + k * 0.15, Math.sin(a) * 0.55);
-      this.spawnCoin(`${prop.id}_loot_${k}`, prop.ownerNodeId, popOrigin, state, popVel);
-    }
   }
 
-  /** Pop a faceted glass potion vial with crisp glass audio + fog-bounded mist puff. */
-  popPotionVial(
-    prop: LiveGrabbable,
-    director: DungeonDirector,
-    haptics: PropHapticCallbacks
-  ): void {
-    if (prop.broken || prop.disposed) return;
-    prop.broken = true;
-    prop.disposed = true;
-    const worldPos = prop.built.root.position.clone().add(new THREE.Vector3(0, 0.06, 0));
-
-    director.getNodeState(prop.ownerNodeId).brokenIds[prop.id] = true;
-    this.root.remove(prop.built.root);
-    this.physics.removeDynamicBody(prop.body);
-    this.grabbableByCollider.delete(prop.colliderHandle);
-    prop.built.dispose();
-    this.grabbables.delete(prop.id);
-
-    this.sound.playGlassPop(0.88);
-    haptics.pulseRightHaptic(0.36, 24);
-
-    // Expanding fog-bounded translucent mist sphere (uses mats.vialGlass so it respects r = 1 fog!)
+  private spawnVaporBurst(variantSeed: number, worldPos: THREE.Vector3): void {
     const geo = new THREE.IcosahedronGeometry(0.06, 1);
     const colors = new Float32Array(geo.attributes.position!.count * 3);
     const tint =
-      Math.abs(prop.variantSeed) % 3 === 1
+      Math.abs(variantSeed) % 3 === 1
         ? [0.95, 0.65, 0.2]
-        : Math.abs(prop.variantSeed) % 3 === 2
+        : Math.abs(variantSeed) % 3 === 2
           ? [0.28, 0.58, 0.96]
           : [0.22, 0.85, 0.52];
     for (let i = 0; i < colors.length; i += 3) {
@@ -1012,14 +819,12 @@ export class WorldPropManager {
       if (coin.pull && handPos) {
         if (coin.pull.delay > 0) {
           coin.pull.delay = Math.max(0, coin.pull.delay - dt);
-          // Subtle pre-launch anticipation hover wiggle
           coin.built.root.rotation.y += dt * 12;
           continue;
         }
         coin.pull.elapsed += dt;
         const t = Math.min(1, coin.pull.elapsed / coin.pull.duration);
         const ease = t * t * (3 - 2 * t);
-        // Quadratic Bezier swoop directly into live right hand position
         const inv = 1 - ease;
         coin.built.root.position.set(
           inv * inv * coin.pull.startPos.x + 2 * inv * ease * coin.pull.arcMid.x + ease * ease * handPos.x,
@@ -1036,7 +841,6 @@ export class WorldPropManager {
         continue;
       }
 
-      // Ballistic hop for bonus coins popped out of a shattered clay vase
       if (coin.popVel) {
         coin.popVel.y -= 9.81 * dt;
         coin.built.root.position.addScaledVector(coin.popVel, dt);
@@ -1053,11 +857,9 @@ export class WorldPropManager {
           }
         }
       } else {
-        // Gentle idle gleam rotation so coins catch passing lantern specular highlights
         coin.built.root.rotation.y = coin.spinPhase + this.elapsed * 0.6;
       }
 
-      // Direct hand touch pickup even without pressing grip
       if (handPos && coin.built.root.position.distanceToSquared(handPos) <= 0.015) {
         this.collectCoin(coin, director, haptics);
         this.coins.delete(id);
@@ -1145,8 +947,7 @@ export class WorldPropManager {
         this.bursts.splice(i, 1);
       } else {
         const u = b.age / b.maxAge;
-        const sc = 1 + u * 3.8;
-        b.mesh.scale.setScalar(sc);
+        b.mesh.scale.setScalar(1 + u * 3.8);
         b.mesh.position.y += dt * 0.35;
       }
     }
