@@ -94,40 +94,42 @@ export class LightingRig {
 
   /**
    * Smoothly blend lobby lighting & AR passthrough into pure lantern-lit dungeon darkness
-   * synchronized to the receding elevator shaft skylight (`skylightFactor`: 1 -> 0).
+   * synchronized to the physical rising pit rim (`passthroughFade`: 0 while real room stays
+   * 100% live above the rising stone rim -> 1 deep in the shaft) and `skylightFactor` (1 -> 0).
    */
   applyDescentBlend(
     t: number,
     tileSize: number,
     isArPassthrough: boolean,
-    skylightFactor = Math.max(0, 1 - t * 1.8)
+    skylightFactor = Math.max(0, 1 - t * 1.8),
+    passthroughFade = Math.max(0, Math.min(1, (t - 0.36) / 0.24))
   ): void {
     const k = Math.max(0, Math.min(1, t));
     const sky = Math.max(0, Math.min(1, skylightFactor));
+    const bgFade = Math.max(0, Math.min(1, passthroughFade));
     this.lobbyHemi.intensity = 1.35 * sky * sky;
     this.dungeonAmbient.intensity = 0.05 + 0.05 * (1 - sky);
 
-    // Fade passthrough / lobby background smoothly to solid opaque black as shaft encloses the player
-    const bgFade = Math.max(0, Math.min(1, (k - 0.24) / 0.28));
+    // Keep AR passthrough 100% open above the rising stone shaft until the rim climbs well overhead!
     if (isArPassthrough) {
       this.renderer?.setClearAlpha(bgFade);
       this.voidMat.transparent = bgFade < 0.99;
       this.voidMat.opacity = bgFade;
       this.dungeonBackdrop.visible = bgFade > 0.01;
     } else {
-      const shade = Math.round(20 * (1 - bgFade));
-      this.scene.background = new THREE.Color((shade << 16) | (shade << 8) | shade);
+      const shade = Math.round(19 * (1 - bgFade));
+      this.scene.background = new THREE.Color((shade << 16) | (Math.round(shade * 0.85) << 8) | Math.round(shade * 0.74));
       this.renderer?.setClearAlpha(1.0);
       this.voidMat.transparent = true;
       this.voidMat.opacity = 0.0;
       this.dungeonBackdrop.visible = false;
     }
 
-    // Tighten horizontal lantern XZ fog smoothly once overhead skylight fades away (t = 0.36..0.64)
-    if (k > 0.34) {
-      const fogK = Math.max(0, Math.min(1, (k - 0.34) / 0.3));
+    // Tighten horizontal lantern XZ fog smoothly once deep in the shaft (after overhead skylight dims)
+    if (bgFade > 0.15) {
+      const fogK = Math.max(0, Math.min(1, (bgFade - 0.15) / 0.85));
       const fogNear = tileSize * FOG_NEAR_RATIO;
-      const fogFar = tileSize * (2.6 - (2.6 - FOG_FAR_RATIO) * fogK);
+      const fogFar = tileSize * (2.8 - (2.8 - FOG_FAR_RATIO) * fogK);
       this.scene.fog = new THREE.Fog(0x000000, fogNear, fogFar);
     } else {
       this.scene.fog = null;

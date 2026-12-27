@@ -5,12 +5,13 @@ import { gridToWorld, type FrameInput } from "../core/types.js";
  * Unified VR-First Elevator Descent Phase Controller:
  * - NEVER teleports or moves the player's physical rig — assumes the player is already
  *   physically standing on the Brass Lift Seal (enforced identically in VR & Desktop Emulator).
- * - Drives the seamless 5.4 s physical masonry shaft descent while pre-baking
- *   GPU floor PBR materials at 1 task/frame so exploration has zero texture hitches.
+ * - Drives the slow-breakaway 7.6 s physical masonry shaft descent with live passthrough
+ *   above the rising pit collar, subtle winch haptics, and 1-task/frame GPU floor pre-baking.
  */
 export class DescentController implements GamePhaseController {
   readonly phase = "descending" as const;
   private readonly services: GameServices;
+  private hapticCooldown = 0;
 
   constructor(services: GameServices) {
     this.services = services;
@@ -22,11 +23,14 @@ export class DescentController implements GamePhaseController {
     const director = s.getDirector();
     if (director.capabilities.dominantSccSize === 0) return false;
 
+    this.hapticCooldown = 0;
     if (skipAnimation) {
       s.lobby.root.visible = false;
     } else {
       s.lobby.menuPanel.mesh.visible = false;
       s.lobby.handles.setVisible(false);
+      // Hand off smoothly to the riding pedestal inside ElevatorRig so there is zero double pedestal
+      s.lobby.pedestal.root.visible = false;
     }
     s.debugPanel.setVisible(false);
     s.getCornerControls()?.setLobbyControlsVisible(false);
@@ -52,7 +56,8 @@ export class DescentController implements GamePhaseController {
       director.transform.tileSize,
       director.transform.ceilingHeight,
       s.mats,
-      director.transform.rotationYaw ?? 0
+      director.transform.rotationYaw ?? 0,
+      s.lobby.getOpenLocalYaw()
     );
     s.sound.playElevatorDescent(s.elevator.duration);
     return true;
@@ -75,8 +80,18 @@ export class DescentController implements GamePhaseController {
       res.progress,
       director.transform.tileSize,
       runtime.isPassthrough(),
-      res.skylightFactor
+      res.skylightFactor,
+      res.passthroughFade
     );
+
+    // Subtle periodic mechanical winch haptic rumble during descent
+    this.hapticCooldown -= dt;
+    if (res.rumbleStrength > 0.04 && this.hapticCooldown <= 0) {
+      this.hapticCooldown = 0.095;
+      runtime.pulseLeftHaptic(res.rumbleStrength, 55);
+      runtime.pulseRightHaptic(res.rumbleStrength, 55);
+    }
+
     if (res.finished) {
       s.finishDescent();
       return;

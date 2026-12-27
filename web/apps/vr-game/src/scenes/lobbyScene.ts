@@ -9,12 +9,12 @@ import {
 } from "../ui/spatialPanel.js";
 import { MultiTapTrigger, THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
+import { ElevatorPedestal } from "./elevatorPedestal.js";
 import { PlaySpaceHandles } from "./playSpaceHandles.js";
 
 export type LobbyMode = "ready" | "adjust";
 
 export interface LobbyCallbacks {
-  readonly onStartDescent: () => void;
   readonly onEnterAdjustMode: () => void;
   readonly onSaveAndDoneAdjust: () => void;
   readonly onAdjustTileSize: (deltaMeters: number) => void;
@@ -38,13 +38,12 @@ export class LobbyScene {
   readonly playSpaceGroup = new THREE.Group();
   readonly menuPanel: SpatialPanel;
   readonly handles: PlaySpaceHandles;
+  readonly pedestal: ElevatorPedestal;
 
   private readonly previewGroup = new THREE.Group();
   private readonly boundaryGroup = new THREE.Group();
   private readonly fallbackRoom = new THREE.Group();
   private readonly elevatorBeacon: THREE.Mesh;
-  private readonly elevatorChargeRing: THREE.Mesh;
-  private readonly elevatorChargeMat: THREE.MeshBasicMaterial;
   private readonly elevatorGuideLine: THREE.Line;
   private readonly versionTapTrigger = new MultiTapTrigger(3, 1500);
 
@@ -133,6 +132,7 @@ export class LobbyScene {
 
   private elevatorLocalPos = new THREE.Vector3();
   private elevatorWorldPos = new THREE.Vector3();
+  private openLocalYaw = 0;
   private tileSize = 0.5;
   private pulseTime = 0;
 
@@ -143,11 +143,14 @@ export class LobbyScene {
     this.root.add(this.playSpaceGroup);
     this.playSpaceGroup.add(this.previewGroup);
 
+    this.pedestal = new ElevatorPedestal();
+    this.playSpaceGroup.add(this.pedestal.root);
+
     this.handles = new PlaySpaceHandles();
     this.root.add(this.handles.root);
 
     // Compact carved-stone & brass floating plaque
-    this.menuPanel = new SpatialPanel(0.86, 0.58, false, 768, 520);
+    this.menuPanel = new SpatialPanel(0.86, 0.54, false, 768, 490);
     this.menuPanel.mesh.position.set(0, 1.42, -1.12);
     this.root.add(this.menuPanel.mesh);
 
@@ -165,22 +168,7 @@ export class LobbyScene {
     this.elevatorBeacon.position.y = 0.036;
     this.playSpaceGroup.add(this.elevatorBeacon);
 
-    // Diegetic 3D radial charge-up disc that fills smoothly while standing on the lift
-    const chargeGeo = new THREE.RingGeometry(0.055, 0.228, 36);
-    chargeGeo.rotateX(-Math.PI / 2);
-    this.elevatorChargeMat = new THREE.MeshBasicMaterial({
-      color: 0xffe6a3,
-      transparent: true,
-      opacity: 0.0,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
-    this.elevatorChargeRing = new THREE.Mesh(chargeGeo, this.elevatorChargeMat);
-    this.elevatorChargeRing.position.y = 0.042;
-    this.elevatorChargeRing.visible = false;
-    this.playSpaceGroup.add(this.elevatorChargeRing);
-
-    // Subtle warm brass floor guide line leading off-tile VR players onto the Brass Lift Seal
+    // Subtle warm brass floor guide line leading off-tile players onto the Brass Lift Seal
     const guideGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(),
       new THREE.Vector3(),
@@ -350,11 +338,13 @@ export class LobbyScene {
     // Inlaid glowing brass chevron pointing into the Start Chamber opening
     const nodes = director.session.getNodes();
     const firstNbrId = director.session.getNeighbors(director.startNodeId)[0];
+    this.openLocalYaw = 0;
     if (firstNbrId !== undefined && nodes[firstNbrId]) {
       const nbrTile = nodes[firstNbrId]!.tile;
       const dlx = (nbrTile[0] - director.startTile[0]) * s;
       const dlz = -(nbrTile[1] - director.startTile[1]) * s;
       const localYaw = Math.atan2(dlx, -dlz);
+      this.openLocalYaw = localYaw;
       const chevShape = new THREE.Shape();
       const cw = s * 0.16;
       const cl = s * 0.14;
@@ -380,7 +370,11 @@ export class LobbyScene {
     const scale = s / 0.5;
     this.elevatorBeacon.position.set(elx, 0.035, elz);
     this.elevatorBeacon.scale.set(scale, 1, scale);
-    this.elevatorChargeRing.position.set(elx, 0.042, elz);
+
+    // Grounded Brass Lift Pedestal mounted cleanly at front-right rim of the Brass Seal
+    this.pedestal.placeOnLiftTile(elx, elz, s, this.openLocalYaw);
+    this.pedestal.root.visible = mode === "ready" && canDescend;
+    this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
     // 4. Sync 3D Floor Alignment Handles (visible only in Adjust Mode)
     this.handles.syncLayout(tf.width, tf.height, s, ox, oz, yaw);
@@ -423,31 +417,16 @@ export class LobbyScene {
     };
 
     if (mode === "ready") {
-      const canTriggerNow = canDescend && onElevatorTile;
+      this.pedestal.setArmed(canDescend && onElevatorTile);
       const rows: PanelButtonRowSpec[] = [
-        {
-          height: 1.45,
-          items: [
-            {
-              id: "descend",
-              label: !canDescend
-                ? "Adjust Space First"
-                : onElevatorTile
-                  ? "DESCEND NOW"
-                  : "Step onto Brass Seal",
-              primary: true,
-              disabled: !canTriggerNow,
-              onClick: cb.onStartDescent,
-            },
-          ],
-        },
         {
           height: 1.0,
           items: [
             {
               id: "adjust_space",
               label: "Adjust Play Space",
-              variant: "subtle",
+              primary: !canDescend,
+              variant: canDescend ? "default" : "primary",
               onClick: cb.onEnterAdjustMode,
             },
           ],
@@ -455,10 +434,9 @@ export class LobbyScene {
       ];
 
       const buttons = layoutButtonRows(rows, {
-        top: 0.52,
-        bottom: 0.88,
-        marginX: 0.11,
-        gapY: 0.032,
+        top: 0.65,
+        bottom: 0.85,
+        marginX: 0.16,
       });
 
       this.menuPanel.setContent({
@@ -467,7 +445,7 @@ export class LobbyScene {
         statusBadge: !canDescend
           ? { text: "Play Space Too Small  ·  Adjust to Begin", tone: "warn" }
           : onElevatorTile
-            ? { text: `On Brass Seal  ·  Ready to Descend`, tone: "ready" }
+            ? { text: "On Brass Seal  ·  Push Pedestal Button", tone: "ready" }
             : { text: `Play Space Ready  ·  ${widthM} × ${depthM} m`, tone: "ready" },
         lines: [
           statusNotice
@@ -475,8 +453,8 @@ export class LobbyScene {
             : !canDescend
               ? "! Open Adjust Play Space to widen your floor area."
               : onElevatorTile
-                ? "Hold steady to descend, or press Descend Now."
-                : "Walk onto the glowing Brass Seal on the floor to descend.",
+                ? "Press the glowing brass button on the lift pedestal to descend."
+                : "Step onto the Brass Seal, then press the lift pedestal button.",
         ],
         buttons,
         versionStamp: GAME_VERSION,
@@ -615,17 +593,19 @@ export class LobbyScene {
   }
 
   /**
-   * Animate lift seal beacon, update 3D radial charge-up disc (`chargeProgress` in 0..1),
-   * animate active handles, and report whether the player stands on the Brass Lift Seal.
+   * Animate lift seal beacon, update physical VR hand proximity on the Lift Pedestal button,
+   * and report whether the player stands on the Brass Lift Seal.
    */
   update(
     dt: number,
     headPos: THREE.Vector3,
-    showFloorGuide = false,
-    chargeProgress = 0
+    leftHandPos: THREE.Vector3 | null,
+    rightHandPos: THREE.Vector3 | null,
+    showFloorGuide = false
   ): { onElevatorTile: boolean } {
     this.pulseTime += dt;
     this.handles.update(dt);
+    this.pedestal.update(dt, leftHandPos, rightHandPos);
 
     const pulse = 1.0 + 0.06 * Math.sin(this.pulseTime * 3.6);
     const base = this.tileSize / 0.5;
@@ -635,15 +615,6 @@ export class LobbyScene {
     const dx = headPos.x - this.elevatorWorldPos.x;
     const dz = headPos.z - this.elevatorWorldPos.z;
     const onElevatorTile = Math.hypot(dx, dz) < this.tileSize * 0.44;
-
-    // Diegetic 3D radial charge-up ring when standing on the Brass Lift Seal
-    const clampedCharge = Math.max(0, Math.min(1, chargeProgress));
-    this.elevatorChargeRing.visible = onElevatorTile && clampedCharge > 0.02;
-    if (this.elevatorChargeRing.visible) {
-      const sScale = base * (0.25 + 0.85 * clampedCharge);
-      this.elevatorChargeRing.scale.set(sScale, 1, sScale);
-      this.elevatorChargeMat.opacity = 0.25 + 0.65 * clampedCharge;
-    }
 
     const guideVisible = showFloorGuide && !onElevatorTile;
     this.elevatorGuideLine.visible = guideVisible;
@@ -655,6 +626,10 @@ export class LobbyScene {
     }
 
     return { onElevatorTile };
+  }
+
+  getOpenLocalYaw(): number {
+    return this.openLocalYaw;
   }
 
   getElevatorWorldPosition(): THREE.Vector3 {

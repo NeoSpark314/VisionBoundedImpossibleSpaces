@@ -130,6 +130,9 @@ export interface PlayAreaFit {
 export interface FrameInput {
   readonly headPos: THREE.Vector3;
   readonly lanternTargetPos: THREE.Vector3;
+  /** Live world-space VR hand/controller positions for direct physical touch/push interactables (null if untracked/emulated). */
+  readonly leftHandPos: THREE.Vector3 | null;
+  readonly rightHandPos: THREE.Vector3 | null;
   readonly uiRaycaster: THREE.Raycaster;
   readonly uiTriggerDown: boolean;
   readonly uiTriggerPressed: boolean;

@@ -29,7 +29,8 @@ import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { applyBoxWorldUvs, MAX_CORNER_SAFE_RECESS_SUM, WALL_KIT_REGISTRY } from "../src/graphics/wallKits.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
-import { ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { computePhysicalButtonDepth, DiegeticPushButton } from "../src/world/interactables.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import {
   computeNodeDecoration,
@@ -192,17 +193,25 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(lantern.getHandLagDistance()).toBeGreaterThan(1.2);
     expect(lantern.handLagGroup.visible).toBe(true);
 
-    // 5. Verify seamless ElevatorRig choreography milestones (slow start -> skylight fades -> lantern-only -> reveal -> finish)
+    // 5. Verify slow-breakaway high-vection ElevatorRig milestones:
+    //    initial open -> slow breakaway with live passthrough above rising rim -> lantern-only -> reveal -> finish
+    expect(computeElevatorTravelFraction(0.15)).toBeLessThan(0.03); // deliberate slow start
     const elev = new ElevatorRig();
     elev.start(new THREE.Vector3(0, 0, 0), 0.5, 2.35, createMockMaterials());
     let sawInitialOpen = false;
+    let sawSlowRimWithLivePassthrough = false;
     let sawLanternOnlyShaft = false;
     let sawSeamlessReveal = false;
     let finished = false;
     const stepDt = 1 / 60;
-    for (let f = 0; f < 400; f++) {
+    for (let f = 0; f < 600; f++) {
       const r = elev.update(stepDt);
-      if (r.progress < 0.1 && !r.shaftEnclosed && r.skylightFactor > 0.95) sawInitialOpen = true;
+      if (r.progress < 0.1 && !r.shaftEnclosed && r.skylightFactor > 0.95 && r.passthroughFade === 0) {
+        sawInitialOpen = true;
+      }
+      if (r.shaftTopY > 0.5 && r.shaftTopY < 1.8 && r.passthroughFade === 0) {
+        sawSlowRimWithLivePassthrough = true;
+      }
       if (r.shaftEnclosed && r.skylightFactor < 0.01 && !r.revealDungeon) sawLanternOnlyShaft = true;
       if (r.revealDungeon && !r.finished) sawSeamlessReveal = true;
       if (r.finished) {
@@ -211,10 +220,30 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       }
     }
     expect(sawInitialOpen).toBe(true);
+    expect(sawSlowRimWithLivePassthrough).toBe(true);
     expect(sawLanternOnlyShaft).toBe(true);
     expect(sawSeamlessReveal).toBe(true);
     expect(finished).toBe(true);
     expect(elev.root.visible).toBe(false);
+
+    // 6. Verify reusable DiegeticPushButton direct VR hand push + armed gating
+    expect(computePhysicalButtonDepth(new THREE.Vector3(0, 0.08, 0), 0.09)).toBe(0);
+    expect(computePhysicalButtonDepth(new THREE.Vector3(0, 0.01, 0), 0.09)).toBeGreaterThan(0.9);
+    const btn = new DiegeticPushButton({ id: "test_btn", label: "Test" });
+    const activations: string[] = [];
+    btn.setCallbacks({ onActivate: (src) => activations.push(src) });
+    // Unarmed button ignores physical push
+    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
+    expect(activations).toHaveLength(0);
+    // Armed button triggers once on physical hand push and requires lift-off before re-triggering
+    btn.setArmed(true);
+    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
+    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
+    expect(activations).toEqual(["right"]);
+    // Lift hand above button -> releases latch -> second push activates again
+    btn.update(1 / 60, null, new THREE.Vector3(0, 0.15, 0));
+    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
+    expect(activations).toEqual(["right", "right"]);
 
     // Verify vertical illumination + strict pop-free fog + early-Z AR-blocking dungeon backdrop
     const testScene = new THREE.Scene();

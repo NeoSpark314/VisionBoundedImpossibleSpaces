@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import { nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
@@ -6,13 +5,12 @@ import { PointerInteractionRouter } from "../input/interactionRouter.js";
 import { DungeonDirector } from "../world/dungeonDirector.js";
 import type { LobbyCallbacks, LobbyMode } from "./lobbyScene.js";
 
-const ELEVATOR_CHARGE_SECONDS = 1.5;
-
 /**
  * Unified VR-First Lobby Phase Controller:
  * - Runs the EXACT same gameplay path for real WebXR headsets and Desktop VR Emulator
  * - NEVER teleports or moves the player's physical rig
- * - Always opens in serene **Ready Mode** (`Step onto Brass Seal` -> `DESCEND NOW` + `Adjust Play Space`)
+ * - Always opens in serene **Ready Mode**; descending is an intentional physical action
+ *   via the grounded waist-high **Brass Lift Pedestal** (VR hand push OR pointer click)
  * - Manages **Adjust Mode** (`W × D`, `Tile Size`, 3D Move/Rotate handles, thumbstick fine-nudge,
  *   and 3-tier persistence on `Save & Done`)
  * - Docks the isolated `DebugPanel` Dev Drawer strictly when `debugMode === true`
@@ -25,20 +23,45 @@ export class LobbyController implements GamePhaseController {
 
   private mode: LobbyMode = "ready";
   private needsMenuAlign = false;
-  private elevatorStepTimer = 0;
-  private elevatorAutoArmed = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
+  private lastTouchHapticTime = 0;
 
   constructor(services: GameServices) {
     this.services = services;
 
+    // Register both Adjust Mode floor handles and the Ready Mode Lift Pedestal button
+    // (PointerInteractionRouter only hits visible objects, so Ready & Adjust never collide)
     for (const handle of this.services.lobby.handles.getInteractables()) {
       this.router.register(handle);
     }
+    this.router.register(this.services.lobby.pedestal.button);
+
+    this.services.lobby.pedestal.setCallbacks({
+      onHoverTick: () => {
+        this.services.sound.playUiHover();
+        this.services.getRuntime().pulseRightHaptic(0.14, 16);
+      },
+      onPhysicalTouch: (side, depth) => {
+        const now = performance.now();
+        if (depth > 0.2 && now - this.lastTouchHapticTime > 90) {
+          this.lastTouchHapticTime = now;
+          const rt = this.services.getRuntime();
+          if (side === "left") rt.pulseLeftHaptic(0.12 + depth * 0.16, 18);
+          else rt.pulseRightHaptic(0.12 + depth * 0.16, 18);
+        }
+      },
+      onActivate: (source) => {
+        this.services.sound.playPedestalPress();
+        const rt = this.services.getRuntime();
+        if (source === "left") rt.pulseLeftHaptic(0.65, 45);
+        else rt.pulseRightHaptic(0.65, 45);
+        this.services.beginDescent(false);
+      },
+    });
 
     this.services.lobby.handles.setCallbacks({
       onHoverTick: () => {
@@ -81,8 +104,6 @@ export class LobbyController implements GamePhaseController {
   enter(notice = "", preserveMenuTransform = false): void {
     this.mode = "ready";
     this.debugNotice = "";
-    this.elevatorStepTimer = 0;
-    this.elevatorAutoArmed = false;
     this.lastOnElevatorTile = false;
     this.thumbstickDirty = false;
     this.router.cancelDrag();
@@ -97,8 +118,6 @@ export class LobbyController implements GamePhaseController {
     let fit = s.playSpace.buildCurrentFit();
     let director = new DungeonDirector(fit, s.getWorldSeed());
 
-    // On stationary/passthrough sessions where WebXR reports a tiny boundary (unstartable 3x3),
-    // automatically fall back to a playable 5x5 grid so the player can adjust or descend cleanly.
     if (
       fit.source === "xr_boundary" &&
       director.capabilities.dominantSccSize === 0 &&
@@ -126,10 +145,8 @@ export class LobbyController implements GamePhaseController {
     const isAr = runtime.isPassthrough();
     s.lighting.applyLobbyMode(isAr);
     s.sound.setDungeonAmbience(0);
-    s.sound.updateChargeCue(0);
     s.getCornerControls()?.setLobbyControlsVisible(true);
 
-    // Check current physical head pose relative to the Brass Lift Seal (never moving the player!)
     const headPose = runtime.getHeadPose();
     const elevPos = gridToWorld(director.startTile, director.transform, 0);
     this.lastOnElevatorTile =
@@ -180,7 +197,6 @@ export class LobbyController implements GamePhaseController {
       {
         onInstantEnter: () => {
           s.sound.playUiClick();
-          // Strictly emulator-only convenience: position the simulated avatar on the lift before instant enter
           if (runtime.emulatorWarpTo) {
             const dir = s.getDirector();
             const elevPos = gridToWorld(dir.startTile, dir.transform, 0);
@@ -227,8 +243,8 @@ export class LobbyController implements GamePhaseController {
               s.sound.playUiClick();
               const dir = s.getDirector();
               const elevPos = gridToWorld(dir.startTile, dir.transform, 0);
-              const panelPos = s.lobby.menuPanel.mesh.position;
-              runtime.emulatorWarpTo?.(elevPos.x, elevPos.z, panelPos.x, panelPos.z);
+              const pedPos = s.lobby.pedestal.root.getWorldPosition(elevPos.clone());
+              runtime.emulatorWarpTo?.(elevPos.x, elevPos.z, pedPos.x, pedPos.z);
             }
           : undefined,
         onEmulatorCycleRoom: emulatorSupported
@@ -277,11 +293,11 @@ export class LobbyController implements GamePhaseController {
       s.debugPanel.panel.clearHover();
     }
 
-    // 2. Route 3D floor Move/Rotate handle hover & continuous drag in Adjust Mode
-    if (this.mode === "adjust") {
-      this.router.update(input, closestUiDist);
+    // 2. Route 3D interactables (Lift Pedestal button in Ready Mode; Move/Rotate handles in Adjust Mode)
+    this.router.update(input, closestUiDist);
 
-      // Optional controller right-thumbstick fine-tune (X rotates smoothly, Y nudges along head forward)
+    // Optional controller right-thumbstick fine-tune in Adjust Mode
+    if (this.mode === "adjust") {
       if (!this.router.isDragging() && (input.stickX !== 0 || input.stickY !== 0)) {
         const st = s.playSpace.getState();
         const pose = runtime.getHeadPose();
@@ -303,23 +319,22 @@ export class LobbyController implements GamePhaseController {
       }
     }
 
-    // 3. Animate Brass Lift Seal, always show floor guide when off-seal in Ready Mode,
-    //    and charge up 1.5 s radial auto-descent identically in VR & Desktop Emulator!
-    const allowAutoCharge = this.mode === "ready" && director.capabilities.dominantSccSize > 0;
-    const chargeProgress =
-      allowAutoCharge && this.elevatorAutoArmed
-        ? Math.min(1, this.elevatorStepTimer / ELEVATOR_CHARGE_SECONDS)
-        : 0;
-
+    // 3. Animate Brass Lift Seal, check physical VR hand proximity on the Pedestal Button,
+    //    and update armed state & plaque smoothly when stepping onto/off the Seal.
     const { onElevatorTile } = s.lobby.update(
       dt,
       input.headPos,
-      this.mode === "ready",
-      chargeProgress
+      input.leftHandPos,
+      input.rightHandPos,
+      this.mode === "ready"
     );
 
     if (onElevatorTile !== this.lastOnElevatorTile) {
       this.lastOnElevatorTile = onElevatorTile;
+      if (onElevatorTile && this.mode === "ready" && director.capabilities.dominantSccSize > 0) {
+        s.sound.playHandleSnap();
+        runtime.pulseRightHaptic(0.18, 22);
+      }
       s.lobby.refreshPlaque(
         director,
         this.mode,
@@ -330,29 +345,10 @@ export class LobbyController implements GamePhaseController {
       if (s.debug.debugMode) this.refreshDebugDrawer();
     }
 
-    if (!allowAutoCharge || !onElevatorTile) {
-      if (!onElevatorTile) this.elevatorAutoArmed = true;
-      this.elevatorStepTimer = 0;
-      s.sound.updateChargeCue(0);
-    } else if (this.elevatorAutoArmed) {
-      this.elevatorStepTimer += dt;
-      s.sound.updateChargeCue(this.elevatorStepTimer / ELEVATOR_CHARGE_SECONDS);
-      if (this.elevatorStepTimer > ELEVATOR_CHARGE_SECONDS) {
-        this.elevatorStepTimer = 0;
-        s.sound.updateChargeCue(0);
-        s.beginDescent(false);
-        return;
-      }
-    }
-
-    // 4. Emulator-only bottom control bar (hidden automatically during real WebXR sessions)
+    // 4. Emulator-only bottom control bar (auto-hidden during real WebXR sessions)
     if (runtime.isEmulator) {
       s.desktopHud.setCrosshairVisible(false);
-      if (this.elevatorStepTimer > 0.1) {
-        s.desktopHud.setText(
-          `Standing on Brass Seal — descending in ${(ELEVATOR_CHARGE_SECONDS - this.elevatorStepTimer).toFixed(1)}s...`
-        );
-      } else if (this.mode === "adjust") {
+      if (this.mode === "adjust") {
         s.desktopHud.setText(
           "Adjust Play Space · Drag center brass compass to move, front orb to rotate · Right-Drag to look"
         );
@@ -365,8 +361,8 @@ export class LobbyController implements GamePhaseController {
       } else {
         s.desktopHud.setText(
           onElevatorTile
-            ? "On Brass Seal — hold steady or click DESCEND NOW · WASD Move · Right-Drag Look"
-            : "Walk onto the glowing Brass Seal with WASD to descend · Right-Drag Look · F2 Dev Drawer"
+            ? "On Brass Seal — click the glowing brass pedestal button to descend · WASD · Right-Drag Look"
+            : "Walk onto the Brass Seal with WASD, then click the lift pedestal button · Right-Drag Look"
         );
       }
     }
@@ -376,20 +372,14 @@ export class LobbyController implements GamePhaseController {
     this.router.cancelDrag();
     this.services.lobby.menuPanel.clearHover();
     this.services.debugPanel.setVisible(false);
-    this.services.sound.updateChargeCue(0);
   }
 
   private makeLobbyCallbacks(): LobbyCallbacks {
     const s = this.services;
     return {
-      onStartDescent: () => {
-        s.sound.playUiClick();
-        s.beginDescent(false);
-      },
       onEnterAdjustMode: () => {
         s.sound.playUiClick();
         this.mode = "adjust";
-        this.elevatorStepTimer = 0;
         this.rebuild("", true);
       },
       onSaveAndDoneAdjust: () => {

@@ -41,6 +41,7 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/core/playSpaceStorage.ts` | Three-tier `PlaySpaceManager` persistence: Tier 1 WebXR Persistent Anchor (`IXrAnchorService`) → Tier 2 Boundary-Fingerprinted `localStorage` → Tier 3 saved dimensions/prefs. |
 | `src/world/dungeonDirector.ts` | Owns `SpaceSession`, streams corridors/spurs/rooms ahead of `activeNodeId`, and stores mutable per-node gameplay state (future locks/levers/items). |
 | `src/world/nodeMetadata.ts` | Unified weathered-stone crypt depth progression (`upper` → `damp` → `deep` wear tiers) and deterministic per-`virtualNodeId` kit assignment (irregular stone, wall sconce, arched alcove, reinforced buttress, drainage grate & vent, timber bracing, Roman plaques, grates, shafts). |
+| `src/world/interactables.ts` | Reusable physically-grounded 3D world interactables (`DiegeticPushButton` supporting direct VR hand proximity pressing + far-field ray/click activation). |
 | `src/world/tileReconciler.ts` | Diffs `session.getVisibleWorld(activeNodeId)` and mounts/unmounts 3D tile meshes + doorway transitions + Rapier static colliders in lockstep. |
 | `src/world/progressionGuard.ts` | Enforces linear lantern tile progression (with seam hysteresis), renders the diegetic return-tile beacon when off-path, drives head-in-wall fade-to-black, and provides Desktop wall-sliding (`slideDesktopPosition`). |
 | `src/graphics/gpuTextureBaker.ts` | WebGL `WebGLRenderTarget` GLSL shader baker generating seamless periodic `1024 × 1024` albedo & pre-smoothed Sobel normal maps (plus `512 × 512` roughness maps) directly in VRAM in ~1–2 ms/material while preserving WebXR state. |
@@ -58,13 +59,14 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/ui/spatialPanel.ts` | Carved dark-stone & brass-filigree 3D Spatial UI plaque (`layoutButtonRows`, status badges, subtle bottom-right version-stamp hotspot) intersected identically by VR controller rays and Desktop mouse rays. |
 | `src/ui/debugPanel.ts` | Strictly isolated floating Dev Drawer (`SpatialPanel`) docked beside Lobby or Pause plaques ONLY when Debug Mode is active (`?debug=1`, `F2`/`` ` ``, or triple-tap version stamp). |
 | `src/preview/tileStudio.ts` | Dev-only 4-panel Tile Preview Studio (`preview.html`): semi-open orthographic cutaways, grazing lantern close-up, normal-map inspector, z-fight jitter, and PNG export (excluded from prod game bundle). |
-| `src/scenes/lobbyScene.ts` | Clean player-first passthrough Lobby (`Ready` + `Adjust Play Space` modes, zero math jargon/debug chrome), etched brass-and-slate floor blueprint, ornate Brass Lift Seal with directional chevron & 3D radial charge ring. |
+| `src/scenes/lobbyScene.ts` | Clean player-first passthrough Lobby (`Ready` + `Adjust Play Space` modes, zero math jargon/debug chrome), etched brass-and-slate floor blueprint, ornate Brass Lift Seal with directional chevron & grounded Lift Pedestal. |
+| `src/scenes/elevatorPedestal.ts` | Grounded waist-high brass & carved-stone Lift Pedestal hosting a physically pushable `DiegeticPushButton` on the Brass Lift Seal. |
 | `src/scenes/playSpaceHandles.ts` | Two tactile 3D brass floor handles (`Move Medallion` + `Rotation Compass Handle` with magnetic 90° snap) for effortless far-field VR laser & Desktop mouse play-space alignment. |
-| `src/scenes/lobbyController.ts` | Lobby phase controller managing `Ready`/`Adjust` states, `PointerInteractionRouter` ray/drag dispatch, XR thumbstick fine-nudge, and lift seal auto-descent. |
-| `src/scenes/descentController.ts` | Elevator descent phase controller orchestrating `ElevatorRig`, GPU texture warmup, and AR-to-VR lighting blend. |
+| `src/scenes/lobbyController.ts` | Lobby phase controller managing `Ready`/`Adjust` states, `PointerInteractionRouter` ray/drag dispatch, VR hand-push pedestal activation, and XR thumbstick fine-nudge. |
+| `src/scenes/descentController.ts` | Elevator descent phase controller orchestrating `ElevatorRig`, GPU texture warmup, subtle winch haptics, and passthrough-preserving pit occlusion lighting. |
 | `src/scenes/dungeonController.ts` | Exploration phase controller orchestrating `ProgressionGuard`, `TileReconciler`, player `PauseMenu`, and optional docked `DebugPanel`. |
 | `src/scenes/pauseMenu.ts` | Clean player-first floating 3D Pause plaque (`Resume`, `Return to Lobby`, subtle version-stamp hotspot). |
-| `src/scenes/elevatorRig.ts` | Seamless 5.4 s physical shaft descent aligned to `rotationYaw`: gates close, 7.8 m masonry shaft rises slowly from floor level with receding top skylight, transitions to lantern-only deep shaft, and lifts off above the vaulted Start Chamber ceiling. |
+| `src/scenes/elevatorRig.ts` | Slow-breakaway 7.6 s high-vection physical shaft descent aligned to `rotationYaw`: real-world pit collar rises with live passthrough overhead, rhythmic timber cross-beams, riveted corner guide rails/rungs, upward-drifting lantern dust motes, and seamless Start Chamber vault reveal. |
 | `src/input/` | Unified VR-first runtime & interaction layer: `xrRuntime.ts` (`IXrRuntime` with `WebXrRuntime` for real headsets and `DesktopXrEmulator` for flat-screen testing), `xrInput.ts`, `desktopInput.ts`, `xrAnchorProvider.ts` (WebXR Persistent Anchors), and `interactionRouter.ts` (unified ray/drag router). |
 
 ---

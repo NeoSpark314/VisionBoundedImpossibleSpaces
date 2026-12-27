@@ -188,50 +188,99 @@ export class SoundEngine {
     osc.stop(now + 0.2);
   }
 
-  /** Deep mechanical winch rumble (slow start, steady middle, soft stop) + arrival brass chime. */
-  playElevatorDescent(durationSec = 5.4): void {
+  /** Satisfying heavy mechanical brass button press detent (used on Lift Pedestal & future switches). */
+  playPedestalPress(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    for (const [freq, endFreq, dur, amp] of [
+      [210, 92, 0.14, 0.28],
+      [680, 420, 0.08, 0.14],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(amp, now + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.02);
+      osc.connect(env);
+      env.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + dur + 0.03);
+    }
+  }
+
+  /**
+   * Deep mechanical winch choreography matching the slow-breakaway 7.6 s descent:
+   * - Gate latch clack -> slow accelerating gear ratchet ticks -> steady deep winch rumble
+   *   -> heavy iron brake -> warm arrival brass bell chime.
+   */
+  playElevatorDescent(durationSec = 7.6): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
 
-    // Gate latch clack at t = 0.55s
-    const tLatch = now + Math.min(0.6, durationSec * 0.11);
+    // 1. Iron gate latch clack at t = 0.11 * dur
+    const tLatch = now + durationSec * 0.11;
     const lOsc = this.ctx.createOscillator();
     const lEnv = this.ctx.createGain();
     lOsc.type = "triangle";
-    lOsc.frequency.setValueAtTime(240, tLatch);
-    lOsc.frequency.exponentialRampToValueAtTime(110, tLatch + 0.09);
+    lOsc.frequency.setValueAtTime(220, tLatch);
+    lOsc.frequency.exponentialRampToValueAtTime(88, tLatch + 0.12);
     lEnv.gain.setValueAtTime(0.001, tLatch);
-    lEnv.gain.linearRampToValueAtTime(0.18, tLatch + 0.01);
-    lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.11);
+    lEnv.gain.linearRampToValueAtTime(0.24, tLatch + 0.01);
+    lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.15);
     lOsc.connect(lEnv);
     lEnv.connect(this.masterGain);
     lOsc.start(tLatch);
-    lOsc.stop(tLatch + 0.13);
+    lOsc.stop(tLatch + 0.17);
 
-    // Low mechanical winch rumble following the slow-in / slow-out shaft velocity curve
-    const tStart = now + durationSec * 0.1;
+    // 2. Rhythmic mechanical winch ratchet ticks accelerating during slow breakaway (t = 0.14..0.52)
+    const tickTimes = [0.14, 0.21, 0.27, 0.32, 0.365, 0.405, 0.44, 0.47, 0.5, 0.53, 0.56];
+    for (const frac of tickTimes) {
+      const tt = now + durationSec * frac;
+      const tOsc = this.ctx.createOscillator();
+      const tEnv = this.ctx.createGain();
+      tOsc.type = "triangle";
+      tOsc.frequency.setValueAtTime(165, tt);
+      tOsc.frequency.exponentialRampToValueAtTime(72, tt + 0.045);
+      tEnv.gain.setValueAtTime(0.0001, tt);
+      tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
+      tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
+      tOsc.connect(tEnv);
+      tEnv.connect(this.masterGain);
+      tOsc.start(tt);
+      tOsc.stop(tt + 0.06);
+    }
+
+    // 3. Low mechanical winch rumble following the deliberate slow-start velocity curve
+    const tStart = now + durationSec * 0.13;
     const tEnd = now + durationSec * 0.88;
     const osc = this.ctx.createOscillator();
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
     const env = this.ctx.createGain();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(34, tStart);
-    osc.frequency.linearRampToValueAtTime(52, now + durationSec * 0.48);
-    osc.frequency.linearRampToValueAtTime(30, tEnd);
+    osc.frequency.setValueAtTime(28, tStart);
+    osc.frequency.linearRampToValueAtTime(36, now + durationSec * 0.36);
+    osc.frequency.linearRampToValueAtTime(56, now + durationSec * 0.62);
+    osc.frequency.linearRampToValueAtTime(26, tEnd);
 
-    lfo.frequency.value = 6.5;
-    lfoGain.gain.value = 5;
+    lfo.frequency.setValueAtTime(3.2, tStart);
+    lfo.frequency.linearRampToValueAtTime(8.5, now + durationSec * 0.58);
+    lfo.frequency.linearRampToValueAtTime(2.8, tEnd);
+    lfoGain.gain.value = 4.5;
     lfo.connect(lfoGain);
     lfoGain.connect(osc.frequency);
 
     const lowpass = this.ctx.createBiquadFilter();
     lowpass.type = "lowpass";
-    lowpass.frequency.value = 145;
+    lowpass.frequency.value = 140;
 
     env.gain.setValueAtTime(0.001, tStart);
-    env.gain.linearRampToValueAtTime(0.24, now + durationSec * 0.35);
-    env.gain.setValueAtTime(0.24, now + durationSec * 0.65);
+    env.gain.linearRampToValueAtTime(0.14, now + durationSec * 0.30);
+    env.gain.linearRampToValueAtTime(0.26, now + durationSec * 0.55);
+    env.gain.setValueAtTime(0.24, now + durationSec * 0.72);
     env.gain.exponentialRampToValueAtTime(0.001, tEnd);
 
     osc.connect(lowpass);
@@ -242,20 +291,20 @@ export class SoundEngine {
     osc.stop(tEnd + 0.06);
     lfo.stop(tEnd + 0.06);
 
-    // Warm arrival brass bell chime right as the iron gates open into the Start Chamber
-    const tBell = now + durationSec * 0.86;
+    // 4. Warm arrival brass bell chime right as the iron gates open into the Start Chamber
+    const tBell = now + durationSec * 0.87;
     for (const freq of [330, 660, 995]) {
       const bOsc = this.ctx.createOscillator();
       const bEnv = this.ctx.createGain();
       bOsc.type = "sine";
       bOsc.frequency.value = freq;
       bEnv.gain.setValueAtTime(0.0001, tBell);
-      bEnv.gain.linearRampToValueAtTime(0.11, tBell + 0.015);
-      bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.15);
+      bEnv.gain.linearRampToValueAtTime(0.12, tBell + 0.015);
+      bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.25);
       bOsc.connect(bEnv);
       bEnv.connect(this.masterGain);
       bOsc.start(tBell);
-      bOsc.stop(tBell + 1.2);
+      bOsc.stop(tBell + 1.3);
     }
   }
 

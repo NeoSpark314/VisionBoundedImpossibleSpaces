@@ -232,10 +232,18 @@ export class XrInput {
     const stickX = Math.abs(rawStickX) > 0.16 ? rawStickX : 0;
     const stickY = Math.abs(rawStickY) > 0.16 ? rawStickY : 0;
 
+    // Track live world positions of both VR controllers for direct physical touch interactables
+    const leftHandPos = this.leftController
+      ? this.leftController.getWorldPosition(new THREE.Vector3())
+      : null;
+    const rightHandPos = this.rightController
+      ? this.rightController.getWorldPosition(new THREE.Vector3())
+      : null;
+
     // Lantern follows left controller (falls back to chest-left offset if controller not yet tracked)
     const lanternTargetPos = new THREE.Vector3();
-    if (this.leftController) {
-      this.leftController.getWorldPosition(lanternTargetPos);
+    if (leftHandPos) {
+      lanternTargetPos.copy(leftHandPos);
       // Offset lantern slightly below grip so handle aligns with hand
       lanternTargetPos.y -= 0.08;
     } else {
@@ -262,6 +270,8 @@ export class XrInput {
     return {
       headPos,
       lanternTargetPos,
+      leftHandPos,
+      rightHandPos,
       uiRaycaster: this.raycaster,
       uiTriggerDown: this.triggerDown,
       uiTriggerPressed,

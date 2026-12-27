@@ -246,6 +246,8 @@ export class DesktopInput {
     return {
       headPos,
       lanternTargetPos,
+      leftHandPos: null,
+      rightHandPos: null,
       uiRaycaster: this.raycaster,
       uiTriggerDown: this.leftDown,
       uiTriggerPressed,
