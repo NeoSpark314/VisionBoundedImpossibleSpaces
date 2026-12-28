@@ -5,7 +5,7 @@ import { SoundEngine } from "../audio/soundEngine.js";
 import { loadDebugConfig, saveDebugConfig, type DebugConfig } from "./debugConfig.js";
 import type { GameServices } from "./phaseController.js";
 import { PlaySpaceManager } from "./playSpaceStorage.js";
-import { DEFAULT_TILE_SIZE, gridToWorld, type GamePhase } from "./types.js";
+import { DEFAULT_TILE_SIZE, gridToWorld, worldToTile, type GamePhase } from "./types.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -338,14 +338,22 @@ export class GameApp {
       Math.hypot(headPos.x - elevPos.x, headPos.z - elevPos.z) <
       this.director.transform.tileSize * 0.48;
 
-    if (!onSeal) {
+    let entry = this.director.startNodeId;
+    if (skipAnimation && this.director.lab) {
+      const tile = worldToTile(headPos, this.director.transform)?.tile;
+      entry = this.director.session.getNodes().findIndex(n => n.tile[0] === tile?.[0] && n.tile[1] === tile?.[1]);
+      if (entry < 0) {
+        this.lobbyCtrl.rebuild("Stand inside the lab footprint and try again.",true);
+        return;
+      }
+    } else if (!onSeal) {
       this.lobbyCtrl.rebuild("Walk onto the Brass Seal first to descend.", true);
       return;
     }
 
     this.lobbyCtrl.exit();
     this.phase = "descending";
-    this.descentCtrl.enter(skipAnimation);
+    this.descentCtrl.enter(skipAnimation, entry);
   }
 
   private finishDescent(): void {

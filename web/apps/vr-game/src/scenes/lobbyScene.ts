@@ -15,7 +15,6 @@ import { PlaySpaceHandles } from "./playSpaceHandles.js";
 export type LobbyMode = "ready" | "adjust";
 
 export interface LobbyCallbacks {
-  readonly onToggleLab: () => void;
   readonly onEnterAdjustMode: () => void;
   readonly onSaveAndDoneAdjust: () => void;
   readonly onAdjustTileSize: (deltaMeters: number) => void;
@@ -423,11 +422,6 @@ export class LobbyScene {
         {
           height: 1.0,
           items: [
-            {
-              id: "lab",
-              label: director.lab ? "Play Dungeon" : "Test Room",
-              onClick: cb.onToggleLab,
-            },
             {
               id: "adjust_space",
               label: "Adjust Space",

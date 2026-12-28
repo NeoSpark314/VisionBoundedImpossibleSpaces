@@ -16,6 +16,7 @@ export class DungeonController implements GamePhaseController {
   readonly phase = "dungeon" as const;
 
   private readonly services: GameServices;
+  private inspect = false;
   private debugNote = "";
   private active = false;
 
@@ -281,6 +282,8 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     const runtime = s.getRuntime();
     const dir = s.getDirector();
+    this.inspect = false;
+    s.worldProps.inspect(false);
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
     s.quality.apply(s.lantern.light, false);
     s.renderer.shadowMap.enabled = false;
@@ -356,6 +359,12 @@ export class DungeonController implements GamePhaseController {
         feel[key] = choices[(choices.indexOf(feel[key]) + 1) % choices.length]!;
         if (key === "haptics" && feel.haptics) s.getRuntime().pulseRightHaptic(.4 * feel.haptics, 28);
         s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
+      },
+      inspect: this.inspect,
+      onInspect: () => {
+        this.inspect = !this.inspect;
+        s.worldProps.inspect(this.inspect);
+        this.togglePause(false);
       },
       onResetLab: () => {
         const director = s.getDirector();

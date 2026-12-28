@@ -46,7 +46,7 @@ export class DungeonDirector {
 
   readonly lab?: InteractionRoom;
 
-  constructor(fit: PlayAreaFit, seed = 42, lab = false) {
+  constructor(fit: PlayAreaFit, seed = 42, lab: boolean | 'open' = false) {
     this.fit = fit;
     this.worldSeed = seed;
     this.transform = {
@@ -79,7 +79,7 @@ export class DungeonDirector {
             seed,
           });
 
-    this.lab = lab ? InteractionRoom.fit(fit.mask) : undefined;
+    this.lab = lab === 'open' ? InteractionRoom.openFloor(fit.mask) : lab ? InteractionRoom.fit(fit.mask) : undefined;
     if (this.lab) {
       this.session.loadFixedRoom(this.lab.origin, this.lab, this.lab.start);
       this.startNodeId = this.session.getTimeline()[0]!;

@@ -1,3 +1,4 @@
+import { PhysicsInspector } from "../development/physicsInspector.js";
 import { ContactFeedback } from "./contactFeedback.js";
 import { CoinSystem } from "./coinSystem.js";
 import { ChainSystem } from "./chainSystem.js";
@@ -82,6 +83,11 @@ export class WorldPropManager {
 
   private readonly space = new ContactSpace();
   private readonly focus = new PickupFocus();
+  private inspector?: PhysicsInspector;
+  inspect(enabled: boolean) {
+    this.inspector?.dispose();
+    this.inspector = enabled ? new PhysicsInspector(this.root) : undefined;
+  }
   private readonly feedback: ContactFeedback;
   private readonly palm: PhysicalPalm;
   private aimed = "";
@@ -258,6 +264,11 @@ export class WorldPropManager {
     this.coins.update(stepDt, rightHand, director, haptics, this.feel.speed, !this.flight);
     this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, headForward);
     this.effects.update(stepDt);
+    if (this.inspector) {
+      const sockets = [...this.grabbables.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
+      for (const hand of [input.leftHand, input.rightHand]) if (hand?.pos) sockets.push(hand.pos);
+      this.inspector.update(this.physics, sockets);
+    }
     if (right && this.feel.haptics) output.pulseRightHaptic(Math.min(1, right * this.feel.haptics), rightMs);
     if (left && this.feel.haptics) output.pulseLeftHaptic(Math.min(1, left * this.feel.haptics), leftMs);
   }
@@ -302,6 +313,7 @@ export class WorldPropManager {
   }
 
   dispose(): void {
+    this.inspect(false);
     this.unsubscribeContact();
     this.clear(true);
   }

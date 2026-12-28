@@ -115,6 +115,14 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
+  it("uses the entire unobstructed grid in the open lab", () => {
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
+    const director = new DungeonDirector(fit, 42, "open");
+    expect(director.lab?.open).toBe(true);
+    expect(director.session.getNodes()).toHaveLength(fit.mask.width * fit.mask.height);
+    expect(director.getVisibleWorld(director.startNodeId).cells.length).toBeLessThanOrEqual(9);
+  });
+
   it("mounts the fitted interaction room with shared machinery, resettable loot and shelf props", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);

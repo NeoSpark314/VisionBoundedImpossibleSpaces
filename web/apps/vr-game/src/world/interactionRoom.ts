@@ -7,7 +7,22 @@ import type { PlannedProp } from "./contentPlanner.js";
 /** A repeatable fixture using the fitted grid. Reserve a backing cell on every
  * side of every recessed face, including both ends of a multi-tile run. */
 export class InteractionRoom {
-  private constructor(readonly origin: Tile, readonly width: number, readonly height: number) {}
+  private constructor(readonly origin: Tile, readonly width: number, readonly height: number, readonly open = false) {}
+
+  /** Largest unblocked rectangle. Outer stations require no reach behind the fitted boundary. */
+  static openFloor(mask: WalkableMask) {
+    const blocked = new Set(mask.blocked.map(t => t.join(",")));
+    let best: InteractionRoom | undefined;
+    for (let x=0; x<mask.width; x++) for (let y=0; y<mask.height; y++) {
+      let width = mask.width - x;
+      for (let h=1; y+h<=mask.height && width>=2; h++) {
+        for (let i=0; i<width; i++) if (blocked.has([x+i,y+h-1].join(","))) width=i;
+        if (width>=2 && h>=2 && (!best || width*h > best.width*best.height))
+          best = new InteractionRoom([x,y], width,h,true);
+      }
+    }
+    return best;
+  }
 
   static fit(mask: WalkableMask) {
     const blocked = new Set(mask.blocked.map(t => t.join(",")));
@@ -29,18 +44,23 @@ export class InteractionRoom {
     }
   }
 
-  get start(): Tile { return [this.origin[0] + 1, this.origin[1] + this.height - 1]; }
+  get start(): Tile {
+    if (this.open) return [this.origin[0]+Math.floor(this.width/2), this.origin[1]+Math.floor(this.height/2)];
+    return [this.origin[0] + 1, this.origin[1] + this.height - 1]; }
 
   fixtures([x,y]: Tile) {
     const spans: Partial<Record<Cardinal, WallSpanAssignment>> = {};
-    if (y === this.height - 1) spans.N = { kitId: "winch_gate", index: x,
+    if (!this.open && y === this.height - 1) spans.N = { kitId: "winch_gate", index: x,
       length: this.width, spanSeed: 2, isRoomWall: true };
-    if (!x && this.height === 2) spans.W = { kitId: "urn_gallery", index: y, length: 2,
+    if (!this.open && !x && this.height === 2) spans.W = { kitId: "urn_gallery", index: y, length: 2,
       spanSeed: 11, isRoomWall: true };
     const decoration: NodeDecoration = {
       depthTier: "upper", floorKit: "flagstone", ceilingKit: "slab",
       cornerStyle: "stone_quoin", romanLabel: null, roomCornerPillar: false,
-      wallKits: {
+      wallKits: this.open ? {
+        N: x%2 ? "timber_braced" : "irregular_stones", W: "timber_braced",
+        E: y%2 ? "buttress_wall" : "irregular_stones", S: "brick_cracked",
+      } : {
         N: "irregular_stones", W: y ? "timber_braced" : "concave_niche",
         E: y || this.height === 1 ? "clearance_slot" : this.width === 2 ? "sliding_bolt" : "concave_niche",
         S: x === 0 ? "loose_stone" : x === 1 ? "fractured_cache" : "sliding_bolt",
@@ -64,7 +84,7 @@ export class InteractionRoom {
           localPos: [centers[i]!, .003, y ? 0 : -.095], localYaw: 0 });
       }
     }
-    if (!y) {
+    if (!y && x < 3) {
       const propId = x === 0 ? "potion_vial" : x === 1 ? "clay_vase" : "secret_brick";
       props.push({ id: "lab_" + propId, role: "grabbable", propId, variantSeed: x,
         localPos: [-s*.22, .004, .14*s], localYaw: 0 });

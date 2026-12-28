@@ -26,7 +26,7 @@ export class LobbyController implements GamePhaseController {
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
-  private lab = new URLSearchParams(location.search).get("lab") === "1";
+  private lab: boolean | "open" = new URLSearchParams(location.search).get("lab") === "1";
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
@@ -198,6 +198,17 @@ export class LobbyController implements GamePhaseController {
       this.lastOnElevatorTile,
       simRoomLabel,
       {
+        onLab: open => {
+          this.lab = open ? "open" : true;
+          this.rebuild("", true);
+          const dir = s.getDirector();
+          this.lab = false;
+          if (!dir.lab) return;
+          const pos = gridToWorld(dir.startTile, dir.transform);
+          const yaw = dir.transform.rotationYaw ?? 0;
+          runtime.emulatorWarpTo?.(pos.x,pos.z,pos.x-Math.sin(yaw),pos.z-Math.cos(yaw));
+          s.beginDescent(true);
+        },
         onInstantEnter: () => {
           s.sound.playUiClick();
           if (runtime.emulatorWarpTo) {
@@ -386,10 +397,6 @@ export class LobbyController implements GamePhaseController {
   private makeLobbyCallbacks(): LobbyCallbacks {
     const s = this.services;
     return {
-      onToggleLab: () => {
-        this.lab = !this.lab;
-        this.rebuild("", true);
-      },
       onEnterAdjustMode: () => {
         s.sound.playUiClick();
         this.mode = "adjust";

@@ -17,7 +17,7 @@ export class DescentController implements GamePhaseController {
     this.services = services;
   }
 
-  enter(skipAnimation: boolean): boolean {
+  enter(skipAnimation: boolean, entry = this.services.getDirector().startNodeId): boolean {
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
@@ -36,12 +36,12 @@ export class DescentController implements GamePhaseController {
     s.getCornerControls()?.setLobbyControlsVisible(false);
     runtime.emulatorSetUiOverlayOpen?.(false);
 
-    const elevPos = gridToWorld(director.startTile, director.transform, 0);
+    const elevPos = gridToWorld(director.session.getNodes()[entry]!.tile, director.transform, 0);
     s.lantern.teleport(elevPos.clone().setY(1.15));
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
-    s.guard.reset(director.startNodeId, director.transform.tileSize);
+    s.guard.reset(entry, director.transform.tileSize);
     s.mats.prepareFloor(1);
-    s.reconciler.sync(director, director.startNodeId, s.getDecoOverrides());
+    s.reconciler.sync(director, entry, s.getDecoOverrides());
 
     if (skipAnimation) {
       s.mats.ensureFloorReady();

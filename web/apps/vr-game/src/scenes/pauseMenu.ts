@@ -12,6 +12,8 @@ export interface PauseMenuCallbacks {
   readonly pullStats: { launched: number; caught: number };
   readonly feel: { haptics: number; speed: number };
   readonly onTune: (key: "haptics" | "speed") => void;
+  readonly inspect: boolean;
+  readonly onInspect: () => void;
   readonly onResetLab: () => void;
   readonly onResume: () => void;
   readonly onReturnLobby: () => void;
@@ -92,6 +94,9 @@ export class PauseMenu {
         { id: "haptics", label: "Haptics " + Math.round(cb.feel.haptics * 100) + "%", onClick: () => cb.onTune("haptics") },
         { id: "speed", label: "Pull " + cb.feel.speed + "×", onClick: () => cb.onTune("speed") },
       ],
+    });
+    if (director.lab) rows.splice(3, 0, {
+      height: 1, items: [{ id: "inspect", label: cb.inspect ? "Hide physics" : "Show physics", onClick: cb.onInspect }],
     });
     const buttons = layoutButtonRows(rows, {
       top: 0.38,
