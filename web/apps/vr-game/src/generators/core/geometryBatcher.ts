@@ -2,6 +2,31 @@ import * as THREE from "three";
 
 export type RgbColor = readonly [number, number, number];
 
+type Vertex = { p: RgbColor; uv: readonly [number, number]; c: RgbColor };
+type ClipWindow = { left: number; right: number; bottom: number; top: number; axis: 1 | 2 };
+
+// Sutherland–Hodgman in local space. Interpolate all varyings at the exact
+// boundary so independently streamed pieces retain the source triangle's shading.
+function clipPlane(poly: Vertex[], axis: 0 | 1 | 2, limit: number, sign: number) {
+  const out: Vertex[] = [];
+  let a = poly[poly.length - 1]!;
+  for (const b of poly) {
+    const da = (a.p[axis] - limit) * sign, db = (b.p[axis] - limit) * sign;
+    if (da * db < 0) {
+      const t = da / (da - db);
+      const mix = (x: number, y: number) => x + (y - x) * t;
+      const lerp = (x: RgbColor, y: RgbColor): [number, number, number] =>
+        [mix(x[0], y[0]), mix(x[1], y[1]), mix(x[2], y[2])];
+      const p = lerp(a.p, b.p);
+      p[axis] = limit;
+      out.push({ p, c: lerp(a.c, b.c), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])] });
+    }
+    if (db >= 0) out.push(b);
+    a = b;
+  }
+  return out;
+}
+
 const WHITE: RgbColor = [1, 1, 1];
 
 interface MaterialBucket {
@@ -104,6 +129,18 @@ export interface BatchBuildStats {
  * tiny while supporting rich real-3D beveled stonework with zero coplanar back-faces.
  */
 export class GeometryBatcher {
+  private windows?: readonly ClipWindow[];
+
+  withClipWindows(windows: readonly ClipWindow[], emit: () => void): void {
+    const saved = this.windows;
+    this.windows = windows;
+    try { emit(); } finally { this.windows = saved; }
+  }
+
+  addTriangle(mat: THREE.Material, a: Vertex, b: Vertex, c: Vertex) {
+    this.addQuad(mat, a.p, b.p, c.p, c.p, a.uv, b.uv, c.uv, c.uv, a.c, b.c, c.c, c.c);
+  }
+
   private readonly buckets = new Map<THREE.Material, MaterialBucket>();
   private transform: BatchTransform = { cosY: 1, sinY: 0, tx: 0, ty: 0, tz: 0 };
 
@@ -180,7 +217,31 @@ export class GeometryBatcher {
     const uvs = [uv0, uv1, uv2, uv3] as const;
     const cols = [c0, c1, c2, c3] as const;
 
-    for (let i = 0; i < 4; i++) {
+    const count = p2 === p3 ? 3 : 4;
+    if (this.windows) {
+      const vertices = pts.map((p, i) => ({ p, uv: uvs[i]!, c: cols[i]! }));
+      for (const { left, right, bottom, top, axis } of this.windows) {
+        for (let k = 1; k < count - 1; k++) {
+          let poly = [vertices[0]!, vertices[k]!, vertices[k + 1]!];
+          poly = clipPlane(poly, 0, left, 1);
+          poly = clipPlane(poly, 0, right, -1);
+          poly = clipPlane(poly, axis, bottom, 1);
+          poly = clipPlane(poly, axis, top, -1);
+          if (poly.length < 3) continue;
+          const start = b.positions.length / 3;
+          for (const { p, uv, c } of poly) {
+            b.positions.push(p[0] * tf.cosY + p[2] * tf.sinY + tf.tx, p[1] + tf.ty,
+              -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz);
+            b.normals.push(wnx, wny, wnz);
+            b.uvs.push(...uv);
+            b.colors.push(...c);
+          }
+          for (let j = 2; j < poly.length; j++) b.indices.push(start, start + j - 1, start + j);
+        }
+      }
+      return;
+    }
+    for (let i = 0; i < count; i++) {
       const p = pts[i]!;
       b.positions.push(
         p[0] * tf.cosY + p[2] * tf.sinY + tf.tx,
@@ -193,7 +254,8 @@ export class GeometryBatcher {
       const col = cols[i]!;
       b.colors.push(col[0], col[1], col[2]);
     }
-    b.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    b.indices.push(base, base + 1, base + 2);
+    if (count === 4) b.indices.push(base, base + 2, base + 3);
   }
 
   /**

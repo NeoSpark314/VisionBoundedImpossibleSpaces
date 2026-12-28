@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type PlacedRoom, type VirtualNode } from "@vision-spaces/engine";
-import type { Cardinal, WallMountAnchor, WallSlot } from "../generators/core/types.js";
+import type { Cardinal, WallMechanism, WallMountAnchor, WallSlot } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -27,6 +27,7 @@ export function doorwayMark(
 }
 
 interface MountedTile {
+  readonly mechanisms: WallMechanism[];
   readonly signature: string;
   readonly virtualNodeId: number;
   readonly group: THREE.Group;
@@ -41,6 +42,7 @@ interface MountedTile {
  * are preserved untouched (zero visual pop, zero collider jitter).
  */
 export class TileReconciler {
+  readonly mechanisms: WallMechanism[] = [];
   readonly root = new THREE.Group();
   private readonly mounted = new Map<string, MountedTile>();
   private readonly anchorsByNodeId = new Map<number, readonly WallMountAnchor[]>();
@@ -130,9 +132,12 @@ export class TileReconciler {
         this.anchorsByNodeId.delete(existing.virtualNodeId);
       }
 
+      const mechanisms: WallMechanism[] = [];
       const built = buildTileAssembly(
         {
           cell,
+          playArea: director.fit.mask,
+          addMechanism: part => mechanisms.push(part),
           virtualCoord: node.virtualCoord,
           backboneIndex: node.backboneIndex,
           doorwayArches,
@@ -148,7 +153,7 @@ export class TileReconciler {
       this.root.add(built.group);
       this.physics.setTileColliders(key, buildTileColliders(cell, director.transform));
       this.mounted.set(key, {
-        signature: sig,
+        mechanisms, signature: sig,
         virtualNodeId: cell.virtualNodeId,
         group: built.group,
         mountAnchors: built.mountAnchors,
@@ -166,9 +171,12 @@ export class TileReconciler {
         this.mounted.delete(key);
       }
     }
+    this.mechanisms.length = 0;
+    for (const tile of this.mounted.values()) this.mechanisms.push(...tile.mechanisms);
   }
 
   clear(): void {
+    this.mechanisms.length = 0;
     for (const [key, entry] of this.mounted.entries()) {
       this.root.remove(entry.group);
       disposeOwnedGeometries(entry.group);

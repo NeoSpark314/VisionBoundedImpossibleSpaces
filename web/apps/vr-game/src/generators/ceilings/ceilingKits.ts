@@ -42,11 +42,11 @@ export const timberRaftersCeilingKit: CeilingKitSpec = {
     for (const off of [-s * 0.25, s * 0.25]) {
       batcher.addBox(ctx.mats.timberWood, {
         cx: 0,
-        cy: h - 0.0325,
+        cy: h - 0.059,
         cz: off,
         sx: s,
-        sy: 0.065,
-        sz: 0.055,
+        sy: 0.118,
+        sz: 0.108,
         metersPerRepeat: 0.7,
         uvPhaseX: ctx.phaseX,
         alignVToLongest: true,
@@ -110,6 +110,8 @@ export const shaftCeilingKit: CeilingKitSpec = {
     const h = ctx.ceilingHeight;
     const mats = ctx.mats;
     const halfS = s * 0.5;
+    // The stone frame owns the first section of the opening on all four sides.
+    const frameHeight = 0.06;
     const shaftH = 0.44;
     const border = Math.max(0.05, s * 0.14);
     const inner = s - 2 * border;
@@ -117,40 +119,40 @@ export const shaftCeilingKit: CeilingKitSpec = {
 
     batcher.addBox(mats.ceilingStone, {
       cx: 0,
-      cy: h + 0.03,
+      cy: h + frameHeight / 2,
       cz: -halfS + border * 0.5,
       sx: s,
-      sy: 0.06,
+      sy: frameHeight,
       sz: border,
       uvPhaseX: ctx.phaseX,
       uvPhaseY: ctx.phaseZ,
     });
     batcher.addBox(mats.ceilingStone, {
       cx: 0,
-      cy: h + 0.03,
+      cy: h + frameHeight / 2,
       cz: halfS - border * 0.5,
       sx: s,
-      sy: 0.06,
+      sy: frameHeight,
       sz: border,
       uvPhaseX: ctx.phaseX,
       uvPhaseY: ctx.phaseZ + s - border,
     });
     batcher.addBox(mats.ceilingStone, {
       cx: -halfS + border * 0.5,
-      cy: h + 0.03,
+      cy: h + frameHeight / 2,
       cz: 0,
       sx: border,
-      sy: 0.06,
+      sy: frameHeight,
       sz: inner,
       uvPhaseX: ctx.phaseX,
       uvPhaseY: ctx.phaseZ + border,
     });
     batcher.addBox(mats.ceilingStone, {
       cx: halfS - border * 0.5,
-      cy: h + 0.03,
+      cy: h + frameHeight / 2,
       cz: 0,
       sx: border,
-      sy: 0.06,
+      sy: frameHeight,
       sz: inner,
       uvPhaseX: ctx.phaseX + s - border,
       uvPhaseY: ctx.phaseZ + border,
@@ -163,20 +165,20 @@ export const shaftCeilingKit: CeilingKitSpec = {
         cx: off,
         cy: h + 0.04,
         cz: 0,
-        sx: 0.015,
-        sy: 0.015,
+        sx: 0.04,
+        sy: 0.04,
         sz: inner,
       });
     }
-    batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
+    batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h + frameHeight, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
     batcher.withTransform(Math.PI, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h + frameHeight, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
     });
     batcher.withTransform(Math.PI / 2, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h + frameHeight, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
     });
     batcher.withTransform(-Math.PI / 2, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, h + frameHeight, h + shaftH, -hIn, 0, 0, 1.0, 0.72, 0.5);
     });
   },
 };

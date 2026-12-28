@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { hewnOak } from "../core/hewnOak.js";
 import type { GeometryBatcher, RgbColor } from "../core/geometryBatcher.js";
 import { emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
@@ -8,16 +9,17 @@ import { collectWallKeepOuts, defaultReliefForTier, emitSocketTrimBands, wallLin
 
 const bronze: RgbColor = [0.83, 0.43, 0.13];
 const limestone: RgbColor = [1, 0.94, 0.8];
-const recess = { recessHalfWidthRatio: 0.23, recessDepthRatio: 0.21, maxChestProtrusionRatio: 0.07 };
+export const recess = { recessHalfWidthRatio: 0.23, recessDepthRatio: 0.21, maxChestProtrusionRatio: 0.07 };
+const shelfRecess = { ...recess, recessHalfWidthRatio: 0.22, recessDepthRatio: 0.23 };
 type Point = readonly [number, number];
 
 /** Local slice of a single opening. Depth offsets are relative to the mortar plane. */
-function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: number, top: number, vaulted = false) {
+export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: number, top: number, vaulted = false, dimensions = recess) {
   const { tileSize: s, wallHeight, mats: m, span } = ctx;
-  const half = s / 2, face = -half, depth = s * recess.recessDepthRatio;
+  const half = s / 2, face = -half, depth = s * dimensions.recessDepthRatio;
   const index = span?.index ?? 0, length = span?.length ?? 1;
   const first = index === 0, last = index === length - 1;
-  const edge = recess.recessHalfWidthRatio * s;
+  const edge = dimensions.recessHalfWidthRatio * s;
   const l = first ? -edge : -half, r = last ? edge : half;
   const frame = Math.min(0.064, 0.27 * s - 0.084);
   const a = first ? l - frame : l, b = last ? r + frame : r;
@@ -67,11 +69,12 @@ function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: number,
   if (last) reveal([r, bottom], [r, spring]);
   for (const [x0, x1] of [[a, l], [r, b]] as const) {
     if (x1 <= x0) continue;
-    for (let i = 0; i < 5; i++) {
-      const y = bottom + i * (spring - bottom) / 5;
-      block(m.trimStone, x0, x1, y, y + (spring - bottom) / 5 - 0.002, 0, 0.017 + rand(i) * 0.009);
+    const courses = Math.max(1, Math.round((spring - bottom) / 0.21));
+    for (let i = 0; i < courses; i++) {
+      const y = bottom + i * (spring - bottom) / courses;
+      block(m.trimStone, x0, x1, y, y + (spring - bottom) / courses - 0.002, 0, 0.017 + rand(i) * 0.009);
     }
-    block(m.trimStone, x0, x1, spring - 0.055, spring, 0, 0.03);
+    if (courses > 1) block(m.trimStone, x0, x1, spring - 0.055, spring, 0, 0.03);
   }
   block(m.trimStone, a, b, bottom - 0.08, bottom - 0.024, 0, 0.019);
   block(m.trimStone, a, b, bottom - 0.031, bottom, 0, 0.03);
@@ -144,9 +147,9 @@ function urn({ batch, m, face, depth }: Bay, x: number, y: number, h: number, ja
 }
 
 export const concaveNicheKit: WallKitSpec = {
-  id: "concave_niche", label: "Shuttered Votive Niche", artStatus: "polished", ...recess,
+  id: "concave_niche", label: "Shuttered Votive Niche", artStatus: "polished", ...shelfRecess,
   emit(ctx, batch) {
-    const bay = buildBay(ctx, batch, 0.965, 1.65, true);
+    const bay = buildBay(ctx, batch, 0.965, 1.65, true, shelfRecess);
     if (!bay) return;
     const { l, r, m, block, rand, depth, face } = bay;
     vault({ ...bay, first: true, r: 0 });
@@ -161,25 +164,29 @@ export const concaveNicheKit: WallKitSpec = {
     // Publish the exact open half of the procedural stone shelf so gameplay props snap flush
     ctx.addMountAnchor?.({
       kind: "alcove_shelf",
-      faceX: side * r * 0.34,
+      faceX: side * r * 0.48,
       faceY: shelf + 0.002,
-      faceZ: face - depth * 0.45,
-      width: Math.max(0.08, r * 0.72),
+      faceZ: face - Math.min(0.055, depth * 0.45),
+      width: r * 0.89,
       depth,
     });
     // One surviving shutter, fastened to its jamb by two iron hinges.
     const w = r * (0.65 + rand(16) * 0.28);
-    const x = side * (r - w / 2);
+    const x = -side * (r - w / 2);
     for (let i = 0; i < 3; i++) {
       const px = x - w / 2 + w * i / 3;
-      block(m.timberWood, px, px + w / 3 - 0.001, 0.975 + 0.032 * rand(18 + i), 1.475, 0.004, 0.018);
+      const lower = 0.975 + 0.032 * rand(18 + i);
+      hewnOak(batch, m.timberWood, {
+        cx: px + w / 6, cy: (lower + 1.475) / 2, cz: face + 0.011,
+        sx: w / 3 - 0.001, sy: 1.475 - lower, sz: 0.014,
+      });
     }
     for (const y of [1.052, 1.41]) {
       block(m.ironGrate, x - w / 2, x + w / 2, y - 0.014, y + 0.014, 0.015, 0.023);
       const pin = new THREE.CylinderGeometry(0.008, 0.008, 0.047, 8);
-      batch.addBufferGeometry(m.ironGrate, pin.translate(side * r, y, face + 0.02));
+      batch.addBufferGeometry(m.ironGrate, pin.translate(-side * r, y, face + 0.02));
       const stud = new THREE.OctahedronGeometry(0.007);
-      batch.addBufferGeometry(m.collectibleMetal, stud.translate(x - side * w * 0.26, y, face + 0.023), { tone: bronze });
+      batch.addBufferGeometry(m.collectibleMetal, stud.translate(x + side * w * 0.26, y, face + 0.023), { tone: bronze });
     }
   },
 };
@@ -206,7 +213,7 @@ export const grandArchAlcoveKit: WallKitSpec = {
         kind: "alcove_shelf",
         faceX: (a + b) * 0.5,
         faceY: 1.108,
-        faceZ: face - depth * 0.48,
+        faceZ: face - Math.min(0.055, depth * 0.48),
         width: Math.max(0.12, (b - a) * 0.7),
         depth,
       });
@@ -287,22 +294,16 @@ export const sluiceKit: WallKitSpec = {
       }
     }
     if (focus) {
-      const radius = Math.min(0.232, w / 2 - 0.041);
-      const x = (l + r) / 2, y = 1.16 + rand(23) * 0.11;
-      const rim = new THREE.TorusGeometry(radius, 0.018, 6, 24);
-      batch.addBufferGeometry(m.ironGrate, rim.translate(x, y, face - 0.009));
-      for (let i = 0; i < 18; i++) {
-        const angle = (i + rand(24)) * Math.PI / 9;
-        if (i % 3 === 0) {
-          const spoke = new THREE.BoxGeometry(radius, 0.023, 0.022).translate(radius / 2, 0, 0);
-          batch.addBufferGeometry(m.ironGrate, spoke.rotateZ(angle).translate(x, y, face - 0.01));
-        }
-        if (rand(30 + i) < 0.16) continue;
-        const tooth = new THREE.BoxGeometry(0.026, 0.025, 0.024).translate(radius + 0.022, 0, 0);
-        batch.addBufferGeometry(m.collectibleMetal, tooth.rotateZ(angle).translate(x, y, face - 0.009), { tone: bronze });
+      // A pinned diamond brace distinguishes this fixed shutter from a working crank.
+      const x = (l + r) / 2, y = 1.21 + rand(23) * 0.11;
+      for (const sign of [-1, 1]) {
+        batch.addBox(m.ironGrate, {
+          cx: x, cy: y, cz: face - 0.031 + sign * 0.012, sx: 0.057, sy: w, sz: 0.029,
+          rotZ: sign * 0.59, uvPhaseX: x, uvPhaseY: y,
+        });
       }
-      const axle = new THREE.CylinderGeometry(0.038, 0.06, 0.09, 8).rotateX(Math.PI / 2);
-      batch.addBufferGeometry(m.collectibleMetal, axle.translate(x, y, face - 0.018), { tone: bronze });
+      const pin = new THREE.CylinderGeometry(0.032, 0.045, 0.037, 6).rotateX(Math.PI / 2);
+      batch.addBufferGeometry(m.collectibleMetal, pin.translate(x, y, face + 0.006), { tone: bronze });
     } else {
       for (let i = 0; i < 3; i++) {
         const x = l + w * (0.17 + i * 0.31);

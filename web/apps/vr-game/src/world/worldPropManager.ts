@@ -3,7 +3,8 @@ import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandState } from "../core/types.js";
 import { getPropGenerator } from "../generators/core/registry.js";
-import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.js";
+import { WallInteractions } from "./wallInteractions.js";
+import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import { buildClayVaseShards } from "../generators/props/dynamic/clayVase.js";
 import type { HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
@@ -96,6 +97,7 @@ const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
  */
 export class WorldPropManager {
   readonly root = new THREE.Group();
+  private readonly wallInteractions = new WallInteractions();
   readonly planner = new DungeonContentPlanner();
 
   private readonly physics: PhysicsWorld;
@@ -205,7 +207,8 @@ export class WorldPropManager {
     director: DungeonDirector,
     haptics: PropHapticCallbacks,
     pauseOpen = false,
-    activeNodeId?: number
+    activeNodeId?: number,
+    mechanisms: readonly WallMechanism[] = []
   ): void {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += stepDt;
@@ -218,7 +221,19 @@ export class WorldPropManager {
     const rightHand = input.rightHand;
     const leftHandPos = input.leftHandPos ?? input.leftHand?.pos ?? null;
 
-    if (!pauseOpen && rightHand?.pos) {
+    const usingWall = this.wallInteractions.update(
+      stepDt, mechanisms, director, activeNodeId, input, this.mats.lanternXZUniform.value,
+      !pauseOpen && !this.heldPropId && !this.heldChainId, this.sound, haptics,
+      (id, nodeId, pos) => this.spawnCoin(id, nodeId, pos, director.getNodeState(nodeId)),
+      part => {
+        const id = part.key + ":stone";
+        this.spawnGrabbable(id, "secret_brick", 0, part.nodeId,
+          part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
+        const stone = this.grabbables.get(id);
+        if (stone) this.grabProp(stone, haptics);
+      }
+    );
+    if (!pauseOpen && rightHand?.pos && !usingWall) {
       this.handleRightHandActions(rightHand, haptics, activeNodeId);
     }
     this.stepGrabbables(stepDt, rightHand, director, haptics);
@@ -228,6 +243,7 @@ export class WorldPropManager {
   }
 
   clear(resetCoins = true): void {
+    this.wallInteractions.cancel();
     this.heldPropId = null;
     this.heldChainId = null;
     this.pendingImpacts = [];
@@ -312,7 +328,7 @@ export class WorldPropManager {
       if (item.role === "coin") {
         this.spawnCoin(item.id, nodeId, wp, state);
       } else if (item.role === "grabbable") {
-        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state);
+        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf);
       } else if (item.role === "chain") {
         this.spawnChain(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw);
       } else {
@@ -357,7 +373,8 @@ export class WorldPropManager {
     ownerNodeId: number,
     worldPos: THREE.Vector3,
     rotY: number,
-    state: { brokenIds: Record<string, boolean> }
+    state: { brokenIds: Record<string, boolean> },
+    onShelf = false
   ): void {
     if (state.brokenIds[id] || this.grabbables.has(id)) return;
     const behavior = getItemBehavior(propId);
@@ -376,6 +393,9 @@ export class WorldPropManager {
       friction: behavior.friction,
     });
 
+    // The full wall collider intentionally seals the recess. Hold the item
+    // on its visual shelf until grabbed, then use normal grab/release physics.
+    if (onShelf) body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
     const com = built.sockets.centerOfMass as THREE.Object3D | undefined;
     const grabLocalOffset = com ? com.position.clone().negate() : new THREE.Vector3(0, -0.08, 0);
 

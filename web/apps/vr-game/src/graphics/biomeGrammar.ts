@@ -28,7 +28,8 @@ export interface DecorationOverrides {
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
 export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
-  "sconce_wall",
+  "loose_stone",
+  "fractured_cache",
   "concave_niche",
   "buttress_wall",
   "drainage_vent",
@@ -57,28 +58,15 @@ export function selectDepthTier(
 }
 
 function defaultWallForTier(tier: DepthTier, r: number): WallKitId {
-  switch (tier) {
-    case "upper":
-      if (r < 0.34) return "brick_plain";
-      if (r < 0.54) return "sconce_wall";
-      if (r < 0.72) return "buttress_wall";
-      if (r < 0.85) return "drainage_vent";
-      if (r < 0.94) return "brick_cracked";
-      return "timber_braced";
-    case "damp":
-      if (r < 0.28) return "irregular_stones";
-      if (r < 0.48) return "drainage_vent";
-      if (r < 0.66) return "buttress_wall";
-      if (r < 0.8) return "brick_cracked";
-      if (r < 0.9) return "sconce_wall";
-      return "timber_braced";
-    case "deep":
-      if (r < 0.28) return "brick_cracked";
-      if (r < 0.48) return "irregular_stones";
-      if (r < 0.68) return "buttress_wall";
-      if (r < 0.84) return "sconce_wall";
-      return "drainage_vent";
-  }
+  // One quarry and one construction vocabulary. Moisture changes the mix locally.
+  if (r < 0.24) return "irregular_stones";
+  if (r < 0.42) return "timber_braced";
+  if (r < 0.55) return "buttress_wall";
+  if (r < 0.66) return "brick_plain";
+  if (r < 0.78) return tier === "damp" ? "drainage_vent" : "brick_cracked";
+  if (r < 0.86) return "drainage_vent";
+  if (r < 0.94) return "loose_stone";
+  return "fractured_cache";
 }
 
 /**

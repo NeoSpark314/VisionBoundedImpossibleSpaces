@@ -18,7 +18,7 @@ export interface GridTransform {
 
 export const GAME_VERSION = "v0.2";
 export const DEFAULT_TILE_SIZE = 0.5; // 50 cm default
-export const MIN_TILE_SIZE = 0.45;
+export const MIN_TILE_SIZE = 0.5;
 export const MAX_TILE_SIZE = 1.0;
 export const DEFAULT_CEILING_HEIGHT = 2.35;
 

@@ -1,4 +1,4 @@
-import type { SpaceSession, TileWalls, VirtualNode } from "@vision-spaces/engine";
+import type { Tile, WalkableMask, SpaceSession, TileWalls, VirtualNode } from "@vision-spaces/engine";
 import { listMultiTileWallKits } from "../generators/core/registry.js";
 import type { Cardinal, WallKitId, WallSpanContext } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
@@ -20,6 +20,21 @@ const WALL_LOCAL_RIGHT_STEP: Readonly<Record<Cardinal, readonly [number, number]
   E: [0, -1],
   W: [0, 1],
 };
+
+/** Reject a whole recessed assembly when any slice faces the physical
+ * perimeter or an excluded cell. This is a placement filter, not a reach test. */
+export function hasInteriorBacking(mask: WalkableMask, tile: Tile, dir: Cardinal,
+                                   span?: Pick<WallSpanAssignment, "index" | "length">): boolean {
+  const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+  for (let i = 0; i < (span?.length ?? 1); i++) {
+    const offset = i - (span?.index ?? 0);
+    const x = tile[0] - ry + rx * offset;
+    const y = tile[1] + rx + ry * offset;
+    if (x < 0 || y < 0 || x >= mask.width || y >= mask.height ||
+        mask.blocked.some(([bx, by]) => bx === x && by === y)) return false;
+  }
+  return true;
+}
 
 function faceKey(nodeId: number, dir: Cardinal): string {
   return `${nodeId}:${dir}`;
@@ -192,13 +207,13 @@ export class WallSpanPlanner {
       const anchorId = run[cursor]!;
       const roll = hashInt(this.worldSeed, anchorId * 7 + dirSalt, 91);
 
-      // Rooms showcase multi-tile structures generously (~65%); straight corridors sparingly (~38%)
-      const spanChance = isRoomWall ? 0.65 : 0.38;
+      // Rooms showcase multi-tile structures generously (~82%) and mix them into straight runs (~58%)
+      const spanChance = isRoomWall ? 0.82 : 0.58;
       let chosenLen = 1;
       let chosenKit: WallKitId | null = null;
 
       if (remaining >= 2 && roll < spanChance) {
-        const tryLens = remaining >= 3 && isRoomWall ? [3, 2] : [2, 3];
+        const tryLens = remaining >= 3 && (isRoomWall || roll < 0.26) ? [3, 2] : [2, 3];
         for (const len of tryLens) {
           if (len > remaining) continue;
           const kits = listMultiTileWallKits(len);

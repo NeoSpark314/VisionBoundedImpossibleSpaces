@@ -12,6 +12,7 @@ import type {
   PropCategory,
   WallKitId,
   WallMountAnchor,
+  WallMechanism,
   WallSlot,
   WallSpanContext,
 } from "./types.js";
@@ -25,6 +26,7 @@ export interface WallBuildContext {
   readonly nodeId: number;
   readonly worldSeed: number;
   readonly faceSeed: number;
+  readonly addMechanism?: (part: WallMechanism) => void;
   readonly romanLabel: string | null;
   /** Width of any concave corner pilaster on the left (-X) edge of this face (0 if open/straight). */
   readonly insetL: number;

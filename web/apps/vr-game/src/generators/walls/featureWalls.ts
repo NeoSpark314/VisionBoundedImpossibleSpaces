@@ -1,5 +1,4 @@
-import * as THREE from "three";
-import { turn } from "../core/propProfiles.js";
+import { hewnOak } from "../core/hewnOak.js";
 import {
   emitMasonryRelief,
   emitWallBaseShell,
@@ -16,75 +15,6 @@ import {
   emitSocketTrimBands,
   wallLineSeed,
 } from "./shared.js";
-
-export const sconceWallKit: WallKitSpec = {
-  id: "sconce_wall",
-  artStatus: "polished",
-  label: "Unlit Candle Sconce",
-  recessHalfWidthRatio: 0,
-  recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.068,
-  emit: (ctx, batcher) => {
-    const s = ctx.tileSize;
-    const zFace = -s / 2;
-    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-
-    const sy = 1.49 + deterministicRand(ctx.faceSeed, 3) * 0.145;
-    const sx = (deterministicRand(ctx.faceSeed, 4) - 0.5) * 0.14;
-    const burn = 0.54 + deterministicRand(ctx.faceSeed, 5) * 0.56;
-    const mount = { minX: sx - 0.035, maxX: sx + 0.035, minY: sy - 0.086, maxY: sy + 0.125 };
-    const slots = collectWallKeepOuts(ctx);
-    const blocked = slots.some(r => r.minX < mount.maxX && r.maxX > mount.minX &&
-      r.minY < mount.maxY && r.maxY > mount.minY);
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
-      style: defaultReliefForTier(ctx.depthTier),
-      depthTier: ctx.depthTier,
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: ctx.wallHeight - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
-      worldU0,
-      seed: wallLineSeed(ctx),
-      keepOuts: slots,
-    });
-    emitSocketTrimBands(batcher, ctx, worldU0, false);
-
-    if (blocked) return;
-
-    // Low-profile relief for a narrow passage. Even on 45 cm tiles the
-    // foremost edge is only 30 mm from the wall. Reuse tile materials.
-    batcher.withTransform(0, sx, sy, zFace, () => {
-      batcher.addBox(ctx.mats.ironGrate, {
-        cx: 0, cy: 0, cz: 0.009, sx: 0.05, sy: 0.16, sz: 0.016, omitBack: true,
-      });
-      for (const y of [-0.06, 0.06]) {
-        for (const x of [-0.017, 0.017]) {
-          batcher.addBox(ctx.mats.ironGrate, {
-            cx: x, cy: y, cz: 0.017, sx: 0.007, sy: 0.007, sz: 0.005, omitBack: true,
-          });
-        }
-      }
-      const pan = turn([[0, -39, 0.5], [12, -32, 0.75], [30, -10, 1],
-        [30, -4, 1], [24, -4, 0.8], [0, -12, 0.5]], 8, true);
-      batcher.addBufferGeometry(ctx.mats.ironGrate, pan.scale(0.001, 0.001, 0.0003).translate(0, 0, 0.021));
-      const wax = turn([[15, -9, 0.56], [16, 5, 0.94], [14, 83, 1],
-        [11, 87, 1], [6, 82, 0.76], [0, 82, 0.65]], 8);
-      batcher.addBufferGeometry(ctx.mats.trimStone, wax.scale(0.001, 0.001 * burn, 0.0004).translate(0, 0, 0.023),
-        { tone: [1.32, 1.04, 0.59] });
-      for (let i = 0; i < 3; i++) {
-        const height = burn * (0.008 + deterministicRand(ctx.faceSeed, 7 + i) * 0.021);
-        const drip = new THREE.OctahedronGeometry(1).scale(0.004, height, 0.0018);
-        batcher.addBufferGeometry(ctx.mats.trimStone, drip.translate((i - 1) * 0.008, 0.079 * burn - height, 0.028),
-          { tone: [1.32, 1.04, 0.59] });
-      }
-      batcher.addBox(ctx.mats.ironGrate, {
-        cx: 0, cy: 0.082 * burn + 0.007, cz: 0.023, sx: 0.003, sy: 0.016, sz: 0.003,
-      });
-    });
-  },
-};
 
 export const drainageVentKit: WallKitSpec = {
   id: "drainage_vent",
@@ -181,7 +111,7 @@ export const drainageVentKit: WallKitSpec = {
         omitBack: true,
       });
     }
-    const barCount = Math.max(4, Math.floor(grateW / 0.041));
+    const barCount = Math.max(3, Math.floor(grateW / 0.058));
     const broken = 1 + Math.floor(deterministicRand(ctx.faceSeed, 42) * barCount);
     for (let i = 1; i <= barCount; i++) {
       const bx = -grateHw + (grateW * i) / (barCount + 1);
@@ -189,10 +119,10 @@ export const drainageVentKit: WallKitSpec = {
         cx: bx,
         cy: grateMidY + (broken === i ? 0.047 : 0),
         cz: zFace - 0.004,
-        sx: 0.011,
+        sx: 0.022,
         sy: grateH - (broken === i ? 0.094 : 0),
         rotZ: broken === i ? 0.075 : 0,
-        sz: 0.012,
+        sz: 0.025,
       });
     }
 
@@ -210,22 +140,8 @@ export const drainageVentKit: WallKitSpec = {
     for (let i = 0; i < 3; i++) {
       batcher.addBox(ctx.mats.ironGrate, {
         cx: 0, cy: ventBot + 0.019 + 0.024 * i, cz: zFace - 0.014,
-        sx: ventW, sy: 0.009, sz: 0.021,
+        sx: ventW, sy: 0.019, sz: 0.033,
       });
-    }
-    // A chain hangs from a forged keeper on one side of the upper vent.
-    const x = (broken % 2 ? -1 : 1) * ventHw * 0.82;
-    batcher.addBox(ctx.mats.ironGrate, {
-      cx: x, cy: ventBot - 0.026, cz: zFace + 0.01, sx: 0.035, sy: 0.057, sz: 0.019, omitBack: true,
-    });
-    const links = 7 + Math.floor(deterministicRand(ctx.faceSeed, 43) * 8);
-    const slot = collectWallKeepOuts(ctx)[0];
-    for (let i = 0; i < links; i++) {
-      const cy = ventBot - 0.055 - i * 0.036;
-      if (slot && cy - 0.027 < slot.maxY && cy + 0.027 > slot.minY) break;
-      const link = new THREE.TorusGeometry(0.012, 0.003, 4, 10).scale(1, 1.76, 0.74);
-      link.rotateY(i % 2 ? 1.05 : -0.52).scale(1, 1, 0.48);
-      batcher.addBufferGeometry(ctx.mats.ironGrate, link.translate(x, cy, zFace + 0.021));
     }
   },
 };
@@ -236,7 +152,7 @@ export const timberBracedKit: WallKitSpec = {
   label: "Timber-Braced Masonry",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.065,
+  maxChestProtrusionRatio: 0.07,
   emit: (ctx, batcher) => {
     const s = ctx.tileSize;
     const h = ctx.wallHeight;
@@ -245,7 +161,7 @@ export const timberBracedKit: WallKitSpec = {
     const { width, centerX } = clearSpan(ctx);
 
     const beamT = Math.min(0.03, s * 0.058);
-    const stileW = 0.034;
+    const stileW = 0.108;
     const needStileL = ctx.insetL === 0;
     const needStileR = ctx.insetR === 0;
     const innerW = Math.max(0.1, width - (needStileL ? stileW : 0) - (needStileR ? stileW : 0));
@@ -270,7 +186,7 @@ export const timberBracedKit: WallKitSpec = {
     emitSocketTrimBands(batcher, ctx, worldU0, true);
 
     if (needStileL) {
-      batcher.addBox(ctx.mats.timberWood, {
+      hewnOak(batcher, ctx.mats.timberWood, {
         cx: centerX - width * 0.5 + stileW * 0.5,
         cy: frameBot + stileH * 0.5,
         cz: zFace + beamT * 0.5,
@@ -286,7 +202,7 @@ export const timberBracedKit: WallKitSpec = {
       });
     }
     if (needStileR) {
-      batcher.addBox(ctx.mats.timberWood, {
+      hewnOak(batcher, ctx.mats.timberWood, {
         cx: centerX + width * 0.5 - stileW * 0.5,
         cy: frameBot + stileH * 0.5,
         cz: zFace + beamT * 0.5,
@@ -306,12 +222,12 @@ export const timberBracedKit: WallKitSpec = {
     const yTopRail = frameTop - 0.16;
     const railD = Math.min(beamT * 0.92, s * 0.065 - 0.008);
     for (const yBar of [0.46, yMid, yTopRail]) {
-      batcher.addBox(ctx.mats.timberWood, {
+      hewnOak(batcher, ctx.mats.timberWood, {
         cx: innerCenterX,
         cy: yBar,
         cz: zFace + railD * 0.5,
         sx: innerW,
-        sy: 0.052,
+        sy: 0.138,
         sz: railD,
         metersPerRepeat: 0.7,
         uvPhaseY: yBar,
@@ -326,10 +242,24 @@ export const timberBracedKit: WallKitSpec = {
           cx: innerCenterX + sx * innerW,
           cy: yBar,
           cz: zFace + railD + 0.004,
-          sx: 0.016,
-          sy: 0.016,
+          sx: 0.028,
+          sy: 0.028,
           sz: 0.008,
           omitBack: true,
+        });
+      }
+    }
+
+    for (const sign of [-1, 1]) {
+      if (sign < 0 ? !needStileL : !needStileR) continue;
+      const x = centerX + sign * (width - stileW) / 2;
+      for (const y of [0.46, yMid, yTopRail]) {
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx: x, cy: y, cz: zFace + beamT - 0.002, sx: stileW, sy: 0.073, sz: 0.01,
+        });
+        batcher.addBeveledStone(ctx.mats.ironGrate, {
+          x0: x - 0.016, x1: x + 0.016, y0: y - 0.016, y1: y + 0.016,
+          zBase: zFace + beamT + 0.003, depth: 0.003, bevel: 0.005, uvPhaseX: x, uvPhaseY: y,
         });
       }
     }
@@ -340,11 +270,11 @@ export const timberBracedKit: WallKitSpec = {
     const diagBack = zFace + 0.009;
     const diagD = railD - 0.006;
     const sign = deterministicRand(ctx.faceSeed, 99) < 0.5 ? 1 : -1;
-    batcher.addBox(ctx.mats.timberWood, {
+    hewnOak(batcher, ctx.mats.timberWood, {
       cx: innerCenterX,
       cy: (yMid + yTopRail) * 0.5,
       cz: diagBack + diagD * 0.5,
-      sx: 0.034,
+      sx: 0.095,
       sy: diagLen,
       sz: diagD,
       metersPerRepeat: 0.7,
@@ -359,7 +289,7 @@ export const timberBracedKit: WallKitSpec = {
     for (const t of [band, band + 0.047]) {
       batcher.addBox(ctx.mats.ironGrate, {
         cx: innerCenterX - sign * spanX * t, cy: (yMid + yTopRail) / 2 + spanY * t,
-        cz: diagBack + diagD, sx: 0.044, sy: 0.016, sz: 0.009, rotZ: angle,
+        cz: diagBack + diagD, sx: 0.101, sy: 0.034, sz: 0.009, rotZ: angle,
       });
     }
   },

@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { poseMechanisms } from "../generators/core/mechanismPose.js";
+import { wallProfile } from "./inspection.js";
 import { makeCell, makeDeco } from "./fixtures.js";
 import { buildShowcase, shots } from "./showcase.js";
-import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, type GridTransform } from "../core/types.js";
+import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, MIN_TILE_SIZE, MAX_TILE_SIZE, type GridTransform } from "../core/types.js";
 import type { DepthTier, PropCategory } from "../generators/core/types.js";
 import {
   GENERATOR_BUDGET_GUIDELINES,
@@ -43,9 +45,9 @@ interface StudioPanel {
 const DEPTH_TIERS: readonly DepthTier[] = ["upper", "damp", "deep"];
 
 const DEPTH_TIER_NAMES: Readonly<Record<DepthTier, string>> = {
-  upper: "Upper Crypt",
-  damp: "Damp Lower",
-  deep: "Deep Ancient",
+  upper: "Dry stone",
+  damp: "Moss & seepage",
+  deep: "Weathered",
 };
 
 function injectStyles(): void {
@@ -59,10 +61,10 @@ function injectStyles(): void {
     }
     canvas { display: block; }
     #studio-toolbar {
-      position: fixed; top: 0; left: 0; right: 0; height: 42px;
+      position: fixed; top: 0; left: 0; right: 0; min-height: 42px;
       display: flex; align-items: center; gap: 5px; padding: 0 8px;
       background: rgba(16, 18, 23, 0.94); border-bottom: 1px solid rgba(184, 150, 90, 0.45);
-      z-index: 20; font-size: 11px; flex-wrap: nowrap; overflow-x: auto;
+      z-index: 20; font-size: 11px; flex-wrap: wrap; padding-block: 4px; box-sizing: border-box;
     }
     #studio-toolbar .brand {
       font-family: Georgia, serif; font-weight: 600; color: #f0d399;
@@ -117,7 +119,7 @@ function createPanel(
   const ambientLight = new THREE.AmbientLight(0x28231d, 0.16);
   const dirLight = new THREE.DirectionalLight(0xfff4e0, 0.75);
   dirLight.position.set(2.5, 4.2, 3.2);
-  const lanternLight = new THREE.PointLight(0xffb454, 4.0, 3.2, 1.6);
+  const lanternLight = new THREE.PointLight(0xffce93, 4.0, 2.8, 1.75);
   lanternLight.position.copy(lanternBasePos);
 
   // Small visible warm bulb marker so you see exact lantern placement in cutaway views
@@ -158,10 +160,10 @@ function buildDioramaTiles(
   panelIdx: number,
   depthTier: DepthTier,
   tileSize: number,
+  seed: number,
   mats: MaterialLibrary
 ): { group: THREE.Group; drawCalls: number; triangles: number } {
   const group = new THREE.Group();
-  const seed = 42;
   let drawCalls = 0;
   let triangles = 0;
 
@@ -183,7 +185,7 @@ function buildDioramaTiles(
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "W"] },
         forcedDecoration: makeDeco(depthTier, {
-          wallKits: { N: "sconce_wall" },
+          wallKits: { N: "loose_stone" },
           floorKit: "flagstone",
         }),
       },
@@ -368,7 +370,7 @@ function buildDioramaTiles(
         backboneIndex: 40,
         doorwayArches: [],
         forcedDecoration: makeDeco(depthTier, {
-          wallKits: { N: "sconce_wall", S: "buttress_wall", W: "brick_plain" },
+          wallKits: { N: "loose_stone", S: "buttress_wall", W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "slab",
         }),
@@ -449,18 +451,20 @@ function bootstrapStudio(): void {
   ).includes(params.get("cat") as "all" | PropCategory)
     ? (params.get("cat") as "all" | PropCategory)
     : "all";
-  let catalogPage = Math.max(0, Number(params.get("page")) || 0);
+  let catalogPage = Math.max(0, Math.floor(Number(params.get("page")) || 0));
   const initialSeed = Number(params.get("seed") ?? 42);
   let catalogSeed = Number.isFinite(initialSeed) ? Math.trunc(initialSeed) : 42;
-  let showSockets = params.get("sockets") !== "0";
+  let showSockets = params.get("sockets") === "1";
+  let pose = THREE.MathUtils.clamp(Number(params.get("pose")) || 0, 0, 1);
+  let span = params.get("span") === "2" ? 2 : 3;
   let showScaleRef = params.get("scale") === "1";
   const deepLinkPropId = params.get("prop");
   let tileSize = Number(params.get("tile")) || DEFAULT_TILE_SIZE;
-  tileSize = Math.max(0.45, Math.min(1.0, tileSize));
+  tileSize = Math.max(MIN_TILE_SIZE, Math.min(MAX_TILE_SIZE, tileSize));
   let wireframe = params.get("wire") === "1";
   let jitter = params.get("jitter") === "1";
   let sweepLight = params.get("sweep") === "1";
-  const views = ["Overview", "Left", "Center", "Right"];
+  const views = ["Overview", "Left", "Center", "Right", "Join"];
   let wallView = Math.max(0, views.findIndex(v => v.toLowerCase() === params.get("view")));
   let shot = shots.find(item => item.id === params.get("shot")) ?? shots[0];
   const fullCamera = new THREE.PerspectiveCamera(62, 1, 0.035, 30);
@@ -468,7 +472,12 @@ function bootstrapStudio(): void {
   const wallCamera = new THREE.PerspectiveCamera(82, 1, 0.02, 25);
   ensureGeneratorsRegistered();
 
-  if (deepLinkPropId) {
+  const wallIndex = listWallKits().findIndex(k => k.id === params.get("wall"));
+  if (wallIndex >= 0) {
+    studioMode = "walls";
+    catalogPage = Math.floor(wallIndex / 4);
+    panelFilter = String(wallIndex % 4) as PanelFilter;
+  } else if (deepLinkPropId) {
     studioMode = "props";
     propCategory = "all";
     const allProps = listPropGenerators();
@@ -517,7 +526,7 @@ function bootstrapStudio(): void {
     createPanel(
       0,
       "1. Four Stone Wall Archetypes & 3D Flagstones",
-      "Ortho cutaway · Sconce · Arched Alcove · Reinforced Buttress · Drainage & Vent",
+      "Ortho cutaway · Loose stone · Arched Alcove · Reinforced Buttress · Drainage & Vent",
       true,
       new THREE.Vector3(0.0, 1.95, 3.0),
       new THREE.Vector3(0.0, 1.02, -0.05),
@@ -590,6 +599,7 @@ function bootstrapStudio(): void {
   const toolbar = document.querySelector<HTMLElement>("#studio-toolbar")!;
   const labelsLayer = document.querySelector<HTMLElement>("#studio-labels")!;
 
+  let toolbarHeight = 42;
   toolbar.innerHTML = `
     <span class="brand">Generator Studio</span>
     <label>Mode
@@ -610,7 +620,12 @@ function bootstrapStudio(): void {
           .join("")}
       </select>
     </label>
-    <span id="prop-controls" style="align-items:center;gap:4px">
+    <span id="prop-controls" style="flex-wrap:wrap;align-items:center;gap:4px">
+      <select id="wall-pick" aria-label="Inspect wall"><option value="">All walls</option>
+        ${listWallKits().map((k,i) => `<option value="${i}">${k.label}</option>`).join("")}
+      </select>
+      <select id="span" aria-label="Preferred wall span"><option value="2">2 tiles</option><option value="3">3 tiles</option></select>
+      <label id="pose-wrap">Action <input id="pose" type="range" min="0" max="1" step="0.01" value="${pose}" style="width:82px"></label>
       <label>Seed <input type="number" id="prop-seed" value="${catalogSeed}" style="width:54px"></label>
       <button id="btn-sockets" class="${showSockets ? "active" : ""}">Sockets</button>
       <button id="btn-scale" class="${showScaleRef ? "active" : ""}" title="Show 50cm tile grid (10cm cells), 18cm lantern silhouette & 8.5cm VR palm reference">Scale</button>
@@ -638,7 +653,7 @@ function bootstrapStudio(): void {
     </label>
     <label>Tile
       <select id="sel-tile">
-        ${[0.45, 0.5, 0.65, 0.8].map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)}cm</option>`).join("")}
+        ${[...new Set([MIN_TILE_SIZE, 0.65, 0.8, MAX_TILE_SIZE, tileSize])].sort((a,b) => a-b).map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)}cm</option>`).join("")}
       </select>
     </label>
     <button id="btn-wire" class="${wireframe ? "active" : ""}">Wire</button>
@@ -669,6 +684,7 @@ function bootstrapStudio(): void {
     if (rig) rig.visible = staged;
     renderer.shadowMap.enabled = staged;
     for (const p of panels) {
+      p.lanternLight.distance = Math.max(2.8, tileSize * 4);
       applyMaterialDiagnosticOverrides(p.worldRoot);
       if (lightMode === "studio") {
         p.scene.background = new THREE.Color(0x181c24);
@@ -683,14 +699,14 @@ function bootstrapStudio(): void {
         p.hemiLight.intensity = 0.25;
         p.ambientLight.intensity = 0.05;
         p.dirLight.intensity = 0.35;
-        p.lanternLight.intensity = 4.6;
+        p.lanternLight.intensity = studioMode === "walls" && wallView ? 0.22 : 1.6;
       } else if (lightMode === "fog") {
         p.scene.background = new THREE.Color(0x000000);
         p.scene.fog = new THREE.Fog(0x000000, tileSize * FOG_NEAR_RATIO, tileSize * FOG_FAR_RATIO);
         p.hemiLight.intensity = 0.0;
-        p.ambientLight.intensity = 0.1;
+        p.ambientLight.intensity = 0;
         p.dirLight.intensity = 0.0;
-        p.lanternLight.intensity = 3.2 + tileSize * 1.4;
+        p.lanternLight.intensity = 2.3 + tileSize * 1.1;
       } else {
         // Grazing Lantern (calibrated to match LanternRig without close-wall white-out)
         p.scene.background = new THREE.Color(0x0e1015);
@@ -698,7 +714,7 @@ function bootstrapStudio(): void {
         p.hemiLight.intensity = 0.28;
         p.ambientLight.intensity = 0.16;
         p.dirLight.intensity = 0.22;
-        p.lanternLight.intensity = 2.85;
+        p.lanternLight.intensity = studioMode === "walls" && wallView ? 0.46 : 2.85;
       }
     }
   }
@@ -726,7 +742,14 @@ function bootstrapStudio(): void {
     const wrapPager = toolbar.querySelector<HTMLElement>("#wrap-pager");
     const lblPage = toolbar.querySelector<HTMLElement>("#lbl-page");
     toolbar.querySelector<HTMLElement>("#wrap-wear")!.style.display = studioMode === "props" ? "none" : "inline-flex";
-    toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = studioMode === "tiles" ? "none" : "inline-flex";
+    toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = "inline-flex";
+    const pick = toolbar.querySelector<HTMLSelectElement>("#wall-pick")!;
+    pick.hidden = studioMode !== "walls";
+    pick.value = panelFilter === "all" ? "" : String(catalogPage * 4 + Number(panelFilter));
+    const spanSelect = toolbar.querySelector<HTMLSelectElement>("#span")!;
+    spanSelect.hidden = studioMode !== "walls";
+    spanSelect.value = String(span);
+    toolbar.querySelector<HTMLElement>("#pose-wrap")!.style.display = studioMode === "tiles" ? "none" : "inline-flex";
     toolbar.querySelector<HTMLElement>("#btn-sockets")!.hidden = studioMode !== "props";
     toolbar.querySelector<HTMLElement>("#btn-scale")!.hidden = studioMode !== "props";
     toolbar.querySelector<HTMLElement>("#wall-view")!.hidden = studioMode !== "walls";
@@ -892,9 +915,10 @@ function bootstrapStudio(): void {
           p.triangles = 0;
           continue;
         }
-        const spanLen =
+        const join = wallView === 4 && !spec.supportedSpanLengths?.length;
+        const spanLen = join ? 2 :
           spec.supportedSpanLengths && spec.supportedSpanLengths.length > 0
-            ? spec.supportedSpanLengths.find(n => n === Number(params.get("span"))) ?? Math.max(...spec.supportedSpanLengths)
+            ? spec.supportedSpanLengths.find(n => n === span) ?? Math.max(...spec.supportedSpanLengths)
             : 1;
         const tf: GridTransform = {
           width: spanLen,
@@ -917,9 +941,9 @@ function bootstrapStudio(): void {
               backboneIndex: 5 + i,
               doorwayArches: [],
               cutaway: { hideCeiling: true },
-              forcedDecoration: makeDeco(depthTier, { wallKits: { N: spec.id }, romanLabel: "V" }),
+              forcedDecoration: makeDeco(join && i ? "damp" : depthTier, { wallKits: { N: join && i ? "brick_cracked" : spec.id }, romanLabel: "V" }),
               wallSpans:
-                spanLen >= 2
+                !join && spanLen >= 2
                   ? {
                       N: {
                         kitId: spec.id,
@@ -942,33 +966,37 @@ function bootstrapStudio(): void {
         p.baseTarget.set(0, 1.12, -tileSize * 0.45);
         p.baseCamPos.set(0.55 + (spanLen - 1) * 0.28, 1.25, 1.35 + (spanLen - 1) * 0.45);
         if (wallView) {
-          const x = (wallView - 2) * (spanLen - 1) * tileSize / 2;
-          const focus = spec.id === "sconce_wall" ? 1.56 : spec.id === "roman_plaque" ? 1.41
+          const x = wallView === 4 ? (2 - spanLen) * tileSize / 2 : (wallView - 2) * (spanLen - 1) * tileSize / 2;
+          const focus = spec.id === "loose_stone" || spec.id === "fractured_cache" ? 1.20 : spec.id === "roman_plaque" ? 1.41
             : spec.id === "drainage_vent" ? (wallView === 1 ? 0.33 : 1.74) : 1.32;
-          p.baseCamPos.set(x, focus + 0.115, 0);
+          p.baseCamPos.set(x + (wallView === 4 ? 0.12 : 0), focus + 0.115, wallView === 4 ? 0.1 : 0);
           p.baseTarget.set(x, focus, -tileSize / 2);
           p.lanternBasePos.set(x - tileSize * 0.22, focus - 0.13, -tileSize * 0.09);
           p.bulb.visible = false;
         }
         const guide = GENERATOR_BUDGET_GUIDELINES.tileTotal;
-        const over = totalTris > guide.targetTriangles * spanLen;
+        const over = totalTris > guide.targetTriangles * spanLen || totalDraws > guide.maxDrawCalls * spanLen;
         const statusTag = spec.artStatus === "placeholder" ? " [PLACEHOLDER]" : "";
+        const { front, back } = wallProfile(p.worldRoot, tileSize);
+        const limit = tileSize * spec.maxChestProtrusionRatio;
+        const clearance = `${front > limit + 1e-6 ? "⚠ " : ""}${Math.round(front*1000)} / ${Math.round(limit*1000)} mm inward at rest · ${Math.round(back*1000)} mm recess`;
         const spanTag =
-          spanLen >= 2 ? ` · span: ${spanLen} tiles` : "";
+          join ? " · join with damp fractured stone" : spanLen >= 2 ? ` · span: ${spanLen} tiles` : "";
         p.title = `${spec.label ?? spec.id}${statusTag}`;
-        p.subtitle = `id: ${spec.id}${spanTag} · recess ${(spec.recessHalfWidthRatio + spec.recessDepthRatio).toFixed(2)} ≤ 0.46${spec.artBrief ? ` · ${spec.artBrief}` : ""}`;
+        p.subtitle = `id: ${spec.id}${spanTag} · ${clearance}${spec.artBrief ? ` · ${spec.artBrief}` : ""}`;
         p.drawCalls = totalDraws;
         p.triangles = totalTris;
         p.advisoryText = `${over ? "⚠" : "✓"} guide ≤${guide.maxDrawCalls * spanLen}d / ≤${guide.targetTriangles * spanLen}t`;
       } else {
         p.title = def.title;
         p.subtitle = def.subtitle;
-        const built = buildDioramaTiles(p.id, depthTier, tileSize, mats);
+        const built = buildDioramaTiles(p.id, depthTier, tileSize, catalogSeed, mats);
         p.worldRoot.add(built.group);
         p.drawCalls = built.drawCalls;
         p.triangles = built.triangles;
       }
     }
+    for (const p of panels) poseMechanisms(p.worldRoot, pose);
     applyLightingToPanels();
     renderBadges();
   }
@@ -984,7 +1012,7 @@ function bootstrapStudio(): void {
     labelsLayer.innerHTML = "";
     if (studioMode === "full") return;
     const w = window.innerWidth;
-    const h = window.innerHeight - 42;
+    const h = window.innerHeight - toolbarHeight;
     const cols = active.length === 1 ? 1 : 2;
     const rows = active.length === 1 ? 1 : 2;
     const pw = w / cols;
@@ -1002,6 +1030,7 @@ function bootstrapStudio(): void {
       badge.innerHTML = `<strong>${p.title}${studioMode === "props" ? "" : ` · ${DEPTH_TIER_NAMES[depthTier]}`}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris${adv}</span>`;
       badge.addEventListener("click", () => {
         panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
+        syncCatalogToolbar();
         renderBadges();
       });
       labelsLayer.appendChild(badge);
@@ -1026,6 +1055,21 @@ function bootstrapStudio(): void {
     orbitYaw = orbitPitch = 0;
     orbitZoom = 1;
     rebuildAllPanels();
+  });
+  toolbar.querySelector("#wall-pick")?.addEventListener("change", e => {
+    const value = (e.target as HTMLSelectElement).value;
+    if (value) catalogPage = Math.floor(Number(value) / 4);
+    panelFilter = value ? String(Number(value) % 4) as PanelFilter : "all";
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#span")?.addEventListener("change", e => {
+    span = Number((e.target as HTMLSelectElement).value);
+    rebuildAllPanels();
+  });
+  toolbar.querySelector("#pose")?.addEventListener("input", e => {
+    pose = (e.target as HTMLInputElement).valueAsNumber;
+    rig?.traverse(o => { if (o instanceof THREE.SpotLight) o.shadow.needsUpdate = true; });
+    for (const p of panels) poseMechanisms(p.worldRoot, pose);
   });
   toolbar.querySelector("#wall-view")?.addEventListener("change", (e) => {
     wallView = (e.target as HTMLSelectElement).selectedIndex;
@@ -1132,15 +1176,18 @@ function bootstrapStudio(): void {
   });
 
   function resize(): void {
+    toolbarHeight = toolbar.offsetHeight;
+    labelsLayer.style.top = toolbarHeight + "px";
     const w = window.innerWidth;
-    const h = Math.max(200, window.innerHeight - 42);
+    const h = Math.max(200, window.innerHeight - toolbarHeight);
     renderer.setSize(w, h);
     renderer.domElement.style.position = "fixed";
-    renderer.domElement.style.top = "42px";
+    renderer.domElement.style.top = toolbarHeight + "px";
     renderer.domElement.style.left = "0";
     renderBadges();
   }
   window.addEventListener("resize", resize);
+  new ResizeObserver(resize).observe(toolbar);
 
   rebuildAllPanels();
   resize();
@@ -1151,7 +1198,7 @@ function bootstrapStudio(): void {
     const t = now * 0.001;
     const active = visiblePanels();
     const w = window.innerWidth;
-    const h = Math.max(200, window.innerHeight - 42);
+    const h = Math.max(200, window.innerHeight - toolbarHeight);
     const cols = active.length === 1 ? 1 : 2;
     const rows = active.length === 1 ? 1 : 2;
     const pw = Math.floor(w / cols);

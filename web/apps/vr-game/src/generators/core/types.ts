@@ -2,6 +2,16 @@ import type * as THREE from "three";
 import type { Tile } from "@vision-spaces/engine";
 import type { BatchBuildStats } from "./geometryBatcher.js";
 
+export interface WallMechanism {
+  readonly kind: "pull" | "fracture" | "crank" | "lever" | "gate";
+  readonly root: THREE.Group;
+  /** Coin row center in the fixed housing’s local frame. */
+  readonly shelf?: readonly [number, number, number];
+  readonly nodeId: number;
+  /** Shared by all slices of one winch, independent of physical tile reuse. */
+  readonly key: string;
+}
+
 export type Cardinal = "N" | "E" | "S" | "W";
 
 /**
@@ -14,7 +24,9 @@ export type CornerStyle = "stone_quoin" | "timber_post";
 /** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */
 export type BuiltinWallKitId =
   | "brick_plain"
-  | "sconce_wall"
+  | "loose_stone"
+  | "fractured_cache"
+  | "winch_gate"
   | "brick_cracked"
   | "irregular_stones"
   | "buttress_wall"
@@ -148,7 +160,7 @@ export function slotKeepOutRect(slot: WallSlot | undefined, padding = 0): WallKe
  * - `interactive`: world mechanisms (push buttons, levers, keyed doors, chests, pressure plates, floor handles)
  * - `dynamic`: breakable / throwable physics toys (vases, skulls, stones, crates)
  * - `collectible`: pickup items (coins, keys, relics)
- * - `decor`: static ambient dressing (wall sconces, alcove candles, chains, banners)
+ * - `decor`: static ambient dressing (chains, banners)
  */
 export type PropCategory = "hero" | "interactive" | "dynamic" | "collectible" | "decor";
 
@@ -193,10 +205,10 @@ export interface PropBuildResult<TSockets extends Record<string, unknown> = Reco
  * Displayed as green/amber/red telemetry in `preview.html` and test summaries (not hard failures).
  */
 export const GENERATOR_BUDGET_GUIDELINES = {
-  wall: { maxExtraDrawCalls: 0, targetTriangles: 1600 },
+  wall: { maxExtraDrawCalls: 0, targetTriangles: 2200 },
   floor: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
   ceiling: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
-  tileTotal: { maxDrawCalls: 8, targetTriangles: 6000 },
+  tileTotal: { maxDrawCalls: 8, targetTriangles: 8000 },
   propHero: { maxDrawCalls: 6, targetTriangles: 4000 },
   propInteractive: { maxDrawCalls: 5, targetTriangles: 2800 },
   propDynamic: { maxDrawCalls: 3, targetTriangles: 2000 },

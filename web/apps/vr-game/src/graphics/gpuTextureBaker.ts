@@ -51,7 +51,8 @@ export type ProceduralTextureRecipe =
   | MortarBedRecipe
   | MasonryGridRecipe
   | TrimStoneRecipe
-  | TimberWoodRecipe;
+  | TimberWoodRecipe
+  | { readonly kind: "forged_iron"; readonly seed: number; readonly normalStrength: number };
 
 const FULLSCREEN_VERT = /* glsl */ `
 precision highp float;
@@ -131,14 +132,18 @@ void main() {
   float fine = periodicFbm3(uv, vec2(64.0, 64.0), uSeed + 73.0);
   float ultra = periodicNoise(uv, vec2(192.0, 192.0), uSeed + 97.0);
   float strata = periodicFbm3(uv, vec2(5.0, 32.0), uSeed + 113.0);
-  float chisel = periodicFbm3(vec2(uv.x + uv.y * 0.35, uv.y), vec2(48.0, 16.0), uSeed + 157.0);
+  float chisel = periodicFbm3(vec2(uv.x + uv.y, uv.y), vec2(48.0, 16.0), uSeed + 157.0);
 
   float pitRaw = periodicNoise(uv, vec2(48.0, 48.0), uSeed + 199.0);
   float pit = pitRaw < 0.14 ? (0.14 - pitRaw) / 0.14 : 0.0;
   float microPitRaw = periodicNoise(uv, vec2(128.0, 128.0), uSeed + 223.0);
   float microPit = microPitRaw < 0.11 ? (0.11 - microPitRaw) / 0.11 : 0.0;
 
-  float h = 0.55
+  float cleavage = periodicFbm3(uv + vec2(0.04 * medium, 0.02 * fine), vec2(9.0, 12.0), uSeed + 317.0);
+  float cleft = abs(cleavage - 0.43 + 0.12 * (fine - 0.5));
+  float vein = 1.0 - smoothstep(0.0, 0.021, cleft);
+  float tooth = periodicNoise(uv, vec2(384.0), uSeed + 287.0);
+  float h = 0.55 + (tooth - 0.5) * 0.06 - vein * 0.052
     + (macro - 0.5) * 0.10
     + (medium - 0.5) * 0.12
     + (fine - 0.5) * 0.08
@@ -149,27 +154,34 @@ void main() {
     - microPit * 0.09;
 
   vec3 col = uBaseRgb
-    + vec3(20.0, 18.0, 17.0) * (macro - 0.5)
-    + vec3(16.0, 15.0, 14.0) * (medium - 0.5)
-    + vec3(11.0, 10.0, 9.5) * (fine - 0.5)
-    + vec3(6.0, 5.5, 5.0) * (ultra - 0.5)
+    + vec3(69.0, 64.0, 58.0) * (macro - 0.5)
+    + vec3(36.0, 33.0, 31.0) * (medium - 0.5)
+    + vec3(28.0, 26.0, 24.5) * (fine - 0.5)
+    + vec3(19.0, 17.0, 15.0) * (ultra - 0.5)
     + vec3(11.0, 10.0, 9.0) * (strata - 0.5)
     - vec3(22.0, 21.0, 19.0) * pit
-    - vec3(12.0, 11.0, 10.0) * microPit;
+    - vec3(24.0, 22.0, 20.0) * microPit
+    - vec3(26.0) * vein + vec3(31.0) * (tooth - 0.5);
 
   float rough = uRoughBase + (fine - 0.5) * 0.10 + (ultra - 0.5) * 0.04 + pit * 0.08;
 
   if (uMoss > 0.001) {
     float patchN = periodicFbm4(uv, vec2(3.0, 3.0), uSeed + 241.0);
     float mask = clamp((patchN - (0.70 - uMoss * 0.22)) / 0.24, 0.0, 1.0);
-    float mixM = mask * 0.42;
-    vec3 mossCol = vec3(54.0 + fine * 14.0, 70.0 + medium * 16.0, 48.0 + fine * 12.0);
+    // Mineral runoff collects in narrow vertical streaks. Moss stays matte.
+    float runoff = periodicFbm4(uv, vec2(15.0, 2.0), uSeed + 251.0);
+    float wet = smoothstep(0.52, 0.72, runoff + 0.12 * (medium - 0.5)) * (1.0 - mask);
+    col *= 1.0 - 0.24 * wet;
+    rough = mix(rough, 0.49 + fine * 0.1, wet);
+    float mixM = smoothstep(0.21, 0.64, mask + 0.48 * (ultra - 0.5) + 0.35 * (fine - 0.5)) * 0.85;
+    h += mixM * (0.04 + fine * 0.08);
+    vec3 mossCol = vec3(46.0 + fine * 29.0, 52.0 + medium * 34.0, 31.0 + fine * 21.0);
     col = mix(col, mossCol, mixM);
-    rough = min(0.98, rough + mixM * 0.07);
+    rough = min(0.98, rough + mixM * 0.22);
   }
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(col / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), clamp(rough, 0.16, 0.98), 0.0, 1.0);
   }
@@ -191,7 +203,7 @@ void main() {
   vec3 col = vec3(base + 3.0, base, base - 4.0);
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(col / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.96, 0.0, 1.0);
   }
@@ -292,7 +304,7 @@ void main() {
   }
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(rgb / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(pow(clamp(rgb / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), clamp(rough, 0.16, 0.98), 0.0, 1.0);
   }
@@ -306,25 +318,38 @@ uniform float uSeed;
 
 void main() {
   vec2 uv = vUv;
-  float band = fract(uv.y * 4.0);
-  bool seam = min(band, 1.0 - band) < 0.022;
-  float macro = periodicFbm3(uv, vec2(6.0, 6.0), uSeed);
-  float grain = periodicFbm3(uv, vec2(26.0, 26.0), uSeed + 31.0);
-  float chisel = periodicFbm3(uv, vec2(72.0, 18.0), uSeed + 67.0);
-
-  float h = seam
-    ? 0.26
-    : 0.56 + (macro - 0.5) * 0.10 + (grain - 0.5) * 0.10 + (chisel - 0.5) * 0.06;
-  float base = seam
-    ? 66.0
-    : 98.0 + (macro - 0.5) * 16.0 + (grain - 0.5) * 14.0 + (chisel - 0.5) * 8.0;
-  vec3 col = vec3(base + 4.0, base, base - 6.0);
+  float macro = periodicFbm3(uv, vec2(9.0), uSeed);
+  float grain = periodicFbm3(uv, vec2(56.0), uSeed + 31.0);
+  float chisel = periodicFbm3(uv + vec2(0.026 * macro, 0.0), vec2(93.0, 29.0), uSeed + 67.0);
+  float grit = periodicNoise(uv, vec2(347.0), uSeed + 83.0);
+  float pit = 1.0 - smoothstep(0.18, 0.32, grain + 0.17 * (grit - 0.5));
+  float h = 0.44 + macro * 0.1 + grain * 0.14 + chisel * 0.13 + grit * 0.065 - pit * 0.084;
+  float base = 93.0 + (macro - 0.5) * 55.0 + (grain - 0.5) * 42.0
+    + (chisel - 0.5) * 32.0 + (grit - 0.5) * 55.0 - pit * 22.0;
+  vec3 col = vec3(base + 3.0, base, base - 4.0);
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(col / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.90, 0.0, 1.0);
   }
+}
+`;
+
+const FORGED_IRON_FRAG = /* glsl */ `
+${NOISE_GLSL}
+uniform float uMode;
+uniform float uSeed;
+void main() {
+  float scale = periodicFbm3(vUv, vec2(23.0), uSeed);
+  float tooth = periodicFbm3(vUv, vec2(103.0), uSeed + 74.0);
+  float pores = periodicNoise(vUv, vec2(372.0), uSeed + 131.0);
+  float oxide = smoothstep(0.55, 0.73, scale + 0.28 * (tooth - 0.5));
+  float wear = 0.68 + tooth * 0.45 + pores * 0.24;
+  vec3 iron = mix(vec3(0.31, 0.305, 0.30), vec3(0.39, 0.265, 0.18), oxide) * wear;
+  float h = 0.27 + 0.22 * scale + 0.13 * tooth + 0.047 * pores - oxide * 0.06;
+  gl_FragColor = uMode < 0.5 ? vec4(pow(iron, vec3(2.2)), 1.0)
+    : vec4(h, 0.45 + oxide * 0.39 + 0.16 * tooth, 0.0, 1.0);
 }
 `;
 
@@ -335,19 +360,21 @@ uniform float uSeed;
 
 void main() {
   vec2 uv = vUv;
-  float warp = periodicFbm3(uv, vec2(6.0, 2.0), uSeed);
-  float ring = sin((uv.x * 12.0 + warp * 3.2) * 6.2831853) * 0.5 + 0.5;
-  float fiber = periodicFbm3(uv, vec2(44.0, 8.0), uSeed + 17.0);
-  float fine = periodicNoise(uv, vec2(160.0, 24.0), uSeed + 53.0);
-  float h = 0.36 + ring * 0.28 + fiber * 0.22 + fine * 0.08;
-  vec3 col = vec3(
-    56.0 + ring * 24.0 + fiber * 14.0 + fine * 5.0,
-    40.0 + ring * 17.0 + fiber * 10.0 + fine * 4.0,
-    27.0 + ring * 11.0 + fiber * 7.0 + fine * 3.0
-  );
+  float warp = periodicFbm3(uv, vec2(8.0, 3.0), uSeed);
+  vec2 knot = (fract(uv + vec2(0.23, 0.12)) - 0.5) * vec2(22.0, 13.0);
+  float burl = exp(-dot(knot, knot));
+  vec2 grain = uv + vec2(0.026 * warp + 0.042 * burl, 0.0);
+  float ring = sin((grain.x * 47.0 + warp * 1.7) * 6.2831853) * 0.5 + 0.5;
+  float fiber = periodicFbm3(grain, vec2(129.0, 9.0), uSeed + 17.0);
+  float fine = periodicNoise(grain, vec2(391.0, 49.0), uSeed + 53.0);
+  float check = periodicNoise(grain, vec2(85.0, 4.0), uSeed + 91.0);
+  float split = smoothstep(0.77, 0.92, check + (fine - 0.5) * 0.16);
+  float h = 0.32 + ring * 0.052 + fiber * 0.16 + fine * 0.064 - split * 0.095;
+  float lightness = 0.5 + ring * 0.12 + fiber * 0.41 + fine * 0.38 + (warp - 0.5) * 0.36;
+  vec3 col = vec3(112.0, 93.0, 75.0) * lightness * (1.0 - split * 0.56 - burl * 0.31);
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(clamp(col / 255.0, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.86, 0.0, 1.0);
   }
@@ -483,6 +510,7 @@ export class GpuTextureBaker {
       masonry_grid: MASONRY_GRID_FRAG,
       trim_stone: TRIM_STONE_FRAG,
       timber_wood: TIMBER_WOOD_FRAG,
+      forged_iron: FORGED_IRON_FRAG,
     };
 
     mat = new THREE.ShaderMaterial({

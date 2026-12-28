@@ -6,6 +6,8 @@ import { doorwayMark } from "../src/world/tileReconciler.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { createSpaceSession, makeRectMask, type VirtualNode, type PlacedRoom } from "@vision-spaces/engine";
 import {
+  getCeilingKit,
+  getFloorKit,
   getPropGenerator,
   getWallKit,
   listCeilingKits,
@@ -24,7 +26,9 @@ import { hangingChainPropSpec } from "../src/generators/props/dynamic/hangingCha
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
-import { WallSpanPlanner } from "../src/graphics/wallSpanPlanner.js";
+import { WallSpanPlanner, hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
+import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
+import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
 
 function createMockMaterials(): MaterialLibrary {
@@ -45,7 +49,6 @@ function createMockMaterials(): MaterialLibrary {
     beeswax: new THREE.MeshStandardMaterial({ vertexColors: true }),
     vialInlay: new THREE.MeshStandardMaterial({ vertexColors: true }),
     vialGlass: new THREE.MeshStandardMaterial({ vertexColors: true }),
-    embers: new THREE.MeshBasicMaterial({ vertexColors: true }),
     lanternGlass: mat,
     trimStone: mat,
     getLorePlateMaterial: () => mat,
@@ -58,9 +61,79 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   ensureGeneratorsRegistered();
   const mats = createMockMaterials();
 
+  it("checks physical backing for every slice, including mask holes and reversed faces", () => {
+    const mask = makeRectMask(5, 5, [[3, 3]]);
+    expect(hasInteriorBacking(mask, [2, 4], "N")).toBe(false);
+    expect(hasInteriorBacking(mask, [4, 3], "E")).toBe(false);
+    expect(hasInteriorBacking(mask, [0, 3], "W")).toBe(false);
+    expect(hasInteriorBacking(mask, [2, 0], "S")).toBe(false);
+    expect(hasInteriorBacking(mask, [2, 2], "N")).toBe(true);
+    for (let index = 0; index < 3; index++) {
+      const span = { index, length: 3 };
+      expect(hasInteriorBacking(mask, [1 + index, 2], "N", span)).toBe(false);
+      expect(hasInteriorBacking(mask, [3 - index, 4], "S", span)).toBe(false);
+      expect(hasInteriorBacking(mask, [2, 3 - index], "E", span)).toBe(false);
+      expect(hasInteriorBacking(mask, [4, 1 + index], "W", span)).toBe(false);
+    }
+  });
+
+  it("only emits live cache controls when the physical neighbor is in the fit", () => {
+    const build = (blocked: boolean) => {
+      const addMechanism = vi.fn();
+      const tile = buildTileAssembly({
+        cell: { tile: [1, 1], isFloor: true, isBlocked: false, virtualNodeId: 7, kind: "corridor",
+          roomId: null, walls: { N: true, E: false, S: false, W: false } },
+        virtualCoord: [-9, 8], backboneIndex: 3, doorwayArches: [], addMechanism,
+        playArea: makeRectMask(3, 3, blocked ? [[1, 2]] : []),
+        forcedDecoration: { depthTier: "upper", cornerStyle: "stone_quoin", romanLabel: null,
+          wallKits: { N: "loose_stone", E: "brick_plain", S: "brick_plain", W: "brick_plain" },
+          floorKit: "flagstone", ceilingKit: "slab", roomCornerPillar: false },
+      }, 42, { width: 3, height: 3, tileSize: 0.5, ceilingHeight: 2.35 }, mats);
+      disposeOwnedGeometries(tile.group);
+      return addMechanism;
+    };
+    expect(build(false)).toHaveBeenCalledOnce();
+    expect(build(true)).not.toHaveBeenCalled();
+  });
+
+  it.each([0.5, 0.65, 0.8, 1])("matches stone cut vertices across mixed kits at %s m", tileSize => {
+    const stone = new THREE.MeshStandardMaterial();
+    const half = tileSize / 2;
+    const edge = (left: boolean, floor: boolean) => {
+      const batch = new GeometryBatcher(), group = new THREE.Group();
+      const ctx = { tileSize, wallHeight: 2.35, depthTier: left ? "upper" as const : "damp" as const,
+        cardinal: "N" as const, virtualCoord: [left ? -1 : 0, 2] as const, nodeId: left ? 12 : 13,
+        worldSeed: 42, faceSeed: left ? 173 : 54, romanLabel: null, insetL: 0, insetR: 0,
+        mats: Object.assign(Object.create(mats), { stoneBlock: stone }) };
+      if (floor) getFloorKit(left ? "flagstone" : "cobble").emit({ ...ctx, kind: "corridor" }, batch);
+      else getWallKit(left ? "irregular_stones" : "brick_cracked").emit(ctx, batch, group);
+      batch.flushToGroup(group);
+      const mesh = group.children.find(o => o instanceof THREE.Mesh && o.material === stone) as THREE.Mesh;
+      const { position, normal, uv, color } = mesh.geometry.attributes;
+      const samples = new Set<string>();
+      for (let i = 0; i < position!.count; i++) {
+        if (Math.abs(position!.getX(i) - (left ? half : -half)) > 1e-6) continue;
+        const values = [position!.getY(i), position!.getZ(i), uv!.getX(i), uv!.getY(i)];
+        for (const attr of [normal!, color!]) values.push(attr.getX(i), attr.getY(i), attr.getZ(i));
+        samples.add(values.map(v => Math.round(v * 1e5)).join(","));
+      }
+      disposeOwnedGeometries(group);
+      return samples;
+    };
+    for (const floor of [false, true]) {
+      const a = edge(true, floor);
+      expect(a.size).toBeGreaterThan(8);
+      expect(edge(false, floor)).toEqual(a);
+    }
+    stone.dispose();
+  });
+
   it("validates every registered WallKit for corner-safety, slot keep-outs, AO colors, and determinism", () => {
     const kits = listWallKits();
     expect(kits.length).toBeGreaterThanOrEqual(9);
+    const widest = Math.max(...kits.map(k => k.recessHalfWidthRatio));
+    const deepest = Math.max(...kits.map(k => k.recessDepthRatio));
+    expect(widest + deepest).toBeLessThanOrEqual(MAX_CORNER_SAFE_RECESS_SUM + 1e-9);
 
     const tileSize = 0.5;
     const halfS = tileSize * 0.5;
@@ -160,6 +233,32 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     expect(tile.stats.drawCalls).toBeGreaterThan(0);
     expect(tile.stats.triangles).toBeGreaterThan(0);
     void advisoryNotes;
+  });
+
+  it.each([0.5, 0.65, 0.8, 1])("keeps grate and shaft linings flush without double faces at %s m", tileSize => {
+    for (const pit of [true, false]) {
+      const group = new THREE.Group(), batch = new GeometryBatcher();
+      if (pit) getFloorKit("iron_grate").emit({
+        tileSize, virtualCoord: [0, 0], depthTier: "upper", kind: "corridor", worldSeed: 42, mats,
+      }, batch);
+      else getCeilingKit("shaft").emit({
+        tileSize, ceilingHeight: 2.35, phaseX: 0, phaseZ: 0, depthTier: "upper", mats,
+      }, batch);
+      batch.flushToGroup(group);
+      const halfOpening = tileSize * (pit ? 0.39 : 0.36);
+      for (const sign of [-1, 1]) {
+        for (const dir of [new THREE.Vector3(sign, 0, 0), new THREE.Vector3(0, 0, sign)]) {
+          for (const offset of [-0.001, 0.001]) {
+            const y = (pit ? -0.05 : 2.41) + offset;
+            const ray = new THREE.Raycaster(new THREE.Vector3(0, y, 0), dir, halfOpening - 0.001, halfOpening + 0.001);
+            const hits = ray.intersectObject(group);
+            expect(hits).toHaveLength(1);
+            expect(hits[0]!.distance).toBeCloseTo(halfOpening, 5);
+          }
+        }
+      }
+      disposeOwnedGeometries(group);
+    }
   });
 
   it("validates every registered FloorKit and CeilingKit for footprint bounds and AO colors", () => {
@@ -363,7 +462,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       const kit = getWallKit(id);
       const lib = new MaterialLibrary(undefined, 128);
       const sill = id === "grand_arch_alcove" ? 0.79 : id === "sluice_works" ? 0.61 : 0.81;
-      const sizes = [0.45, 0.5, 0.65, 0.8];
+      const sizes = [0.5, 0.65, 0.8, 1.0];
       const variations = new Set<string>();
       for (const length of kit.supportedSpanLengths!) {
         for (const tileSize of sizes) {
@@ -421,7 +520,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     const kit = getWallKit("guild_relief_wall");
     const lib = new MaterialLibrary(undefined, 128);
     const atlas = lib.getLorePlateMaterial();
-    for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
+    for (const tileSize of [0.5, 0.65, 0.8, 1.0]) {
       const half = tileSize / 2;
       for (const blocked of [false, true]) {
         let plates = 0;
@@ -532,10 +631,13 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     expect(foundMultiTileSpan).toBe(true);
   });
 
-  it("keeps the candle and vials non-emissive and all three props inside lantern fog", () => {
+  it("keeps exploration props non-emissive and inside lantern fog", () => {
     const lib = new MaterialLibrary(undefined, 128);
     try {
-      for (const id of ["wall_sconce", "chamber_brazier", "potion_vial"]) {
+      const ids = listPropGenerators().map(p => p.id);
+      expect(ids).not.toContain("wall_sconce");
+      expect(ids).not.toContain("chamber_brazier");
+      for (const id of ["wood_crank", "wall_lever", "portcullis_gate", "secret_brick", "hanging_chain", "gold_coin", "potion_vial"]) {
         const prop = getPropGenerator(id).build(lib);
         try {
           prop.root.traverse((node) => {
@@ -544,10 +646,8 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
             const material = node.material;
             expect(material.fog).toBe(true);
             expect(material.userData.hasLanternXzFog).toBe(true);
-            if (id !== "chamber_brazier") {
-              expect(material).toBeInstanceOf(THREE.MeshStandardMaterial);
-              expect(material.emissive.getHex()).toBe(0);
-            }
+            expect(material).toBeInstanceOf(THREE.MeshStandardMaterial);
+            expect(material.emissive.getHex()).toBe(0);
           });
         } finally {
           prop.dispose();
@@ -561,7 +661,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   it("keeps single-tile variants in bounds with clear gameplay mounts", () => {
     const lib = new MaterialLibrary(undefined, 128);
     for (const kit of listWallKits().filter(k => !k.supportedSpanLengths)) {
-      for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
+      for (const tileSize of [0.5, 0.65, 0.8, 1.0]) {
         const half = tileSize / 2;
         const variants = new Set<number>();
         for (const seed of [1, 7, 42, -1]) {
@@ -622,31 +722,39 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     lib.dispose();
   });
 
-  it("keeps the corridor candle clear of players and yields to gameplay mounts", () => {
-    const kit = getWallKit("sconce_wall");
-    const iron = new THREE.MeshStandardMaterial();
-    for (const tileSize of [0.45, 0.5, 0.65, 0.8]) {
-      for (const blocked of [true, false]) {
-        const batch = new GeometryBatcher();
-        const group = new THREE.Group();
-        kit.emit({
-          mats: { ...mats, ironGrate: iron } as MaterialLibrary,
-          tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
-          virtualCoord: [0, 0], nodeId: 1, worldSeed: 42, faceSeed: 1,
-          romanLabel: null, insetL: 0, insetR: 0,
-          slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.12, height: 0.2, centerY: 1.56 } : undefined,
-        }, batch, group);
-        batch.flushToGroup(group);
-        const mount = group.children.find(child => child instanceof THREE.Mesh && child.material === iron);
-        expect(Boolean(mount)).toBe(!blocked);
-        if (mount) {
-          const front = new THREE.Box3().setFromObject(mount).max.z + tileSize / 2;
-          expect(front).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize);
+  it.each(["loose_stone", "fractured_cache", "winch_gate"])("seals %s through every inspection pose", id => {
+    const kit = getWallKit(id);
+    const lib = new MaterialLibrary(undefined, 128);
+    for (const tileSize of [0.5, 0.65, 1]) {
+      const half = tileSize / 2;
+      for (const length of kit.supportedSpanLengths ?? [1]) {
+        for (let index = 0; index < length; index++) {
+          const g = new THREE.Group(), batch = new GeometryBatcher();
+          kit.emit({ mats: lib, tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
+            virtualCoord: [index, 0], nodeId: index, worldSeed: 42, faceSeed: 0,
+            romanLabel: null, insetL: 0, insetR: 0,
+            span: length > 1 ? { length, index, spanSeed: 42, isRoomWall: false } : undefined,
+          }, batch, g);
+          batch.flushToGroup(g);
+          for (const t of [0, 0.25, 0.5, 0.75, 1, 0]) {
+            poseMechanisms(g, t);
+            const {front, back} = wallProfile(g, tileSize);
+            if (!t || id !== "loose_stone") expect(front).toBeLessThanOrEqual(0.07 * tileSize + 1e-6);
+            expect(back).toBeLessThanOrEqual(kit.recessDepthRatio * tileSize + 1e-6);
+            const box = new THREE.Box3().setFromObject(g, true);
+            expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
+            expect(box.max.x).toBeLessThanOrEqual(half + 1e-6);
+            for (const x of [-0.08, 0, 0.08]) {
+              const ray = new THREE.Raycaster(new THREE.Vector3(x, 1.21, 0), new THREE.Vector3(0, 0, -1));
+              const hit = ray.intersectObject(g).find(h => h.object.parent === g);
+              expect(hit?.distance).toBeLessThanOrEqual(half + tileSize * kit.recessDepthRatio + 1e-6);
+            }
+          }
+          disposeOwnedGeometries(g);
         }
-        group.traverse(child => { if (child instanceof THREE.Mesh) child.geometry.dispose(); });
       }
     }
-    iron.dispose();
+    lib.dispose();
   });
 
   it("keeps the seeded liquid separate from the movable stopper", () => {

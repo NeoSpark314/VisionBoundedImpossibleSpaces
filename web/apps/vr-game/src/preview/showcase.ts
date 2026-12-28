@@ -8,6 +8,7 @@ import { makeCell, makeDeco } from "./fixtures.js";
 
 export const shots = [
   { id: "crypt", name: "The Sepulchre", width: 5, length: 6, feature: "grand_arch_alcove", span: 2 },
+  { id: "winch", name: "Windlass", width: 3, length: 5, feature: "winch_gate", span: 3 },
   { id: "sluice", name: "Floodworks", width: 3, length: 7, feature: "sluice_works", span: 3 },
   { id: "gallery", name: "Hall of Ashes", width: 5, length: 5, feature: "urn_gallery", span: 3 },
 ] as const;
@@ -19,18 +20,18 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
   const group = new THREE.Group();
   const dispose: (() => void)[] = [];
   const tf = { width, height: length, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
-  const sluice = id === "sluice", gallery = id === "gallery";
-  const west: WallKitId[] = ["brick_plain", "sconce_wall", "timber_braced", "concave_niche",
+  const sluice = id === "sluice" || id === "winch", gallery = id === "gallery";
+  const west: WallKitId[] = ["brick_plain", "loose_stone", "timber_braced", "concave_niche",
     "buttress_wall", "drainage_vent", "brick_cracked"];
   const east: WallKitId[] = ["brick_cracked", "drainage_vent", "roman_plaque", "irregular_stones",
-    "sconce_wall", "timber_braced", "buttress_wall"];
+    "fractured_cache", "timber_braced", "buttress_wall"];
   const start = sluice ? 0 : 1;
   for (let y = 0; y < length; y++) {
     for (let x = 0; x < width; x++) {
       const node = y * width + x;
       const walls = { N: y === length - 1, W: x === 0, E: x === width - 1, S: y === 0 };
       const inSpan = walls.N && x >= start && x < start + span;
-      const north = x === 0 ? "buttress_wall" : x === 3 ? "sconce_wall" : "irregular_stones";
+      const north = x === 0 ? "buttress_wall" : x === 3 ? "loose_stone" : "irregular_stones";
       const tile = buildTileAssembly({
         cell: makeCell(x, y, node, "room", walls, 0), virtualCoord: [x, y], backboneIndex: node,
         doorwayArches: [],
@@ -59,7 +60,10 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
     group.add(prop.root);
     dispose.push(() => { prop.root.removeFromParent(); prop.dispose(); });
   };
-  if (sluice) {
+  if (id === "winch") {
+    place("hanging_chain", -1.17, 1.32, 0.26, 10);
+    place("hanging_chain", 1.16, 1.82, -0.5, 9);
+  } else if (sluice) {
     place("clay_vase", -0.94, 0.62, 0.18, 3);
     place("rubble_stone", -0.73, 1.15, 0.23);
     place("clay_vase", 0.96, 1.15, -0.5);
@@ -68,7 +72,7 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
     place("hanging_chain", -0.76, 2.05, 0.1, 10);
     place("hanging_chain", 1.06, 1.62, 1, 7);
   } else {
-    place("chamber_brazier", gallery ? -1.78 : 1.76, 1.75, 0.32);
+    place("rubble_stone", gallery ? -1.78 : 1.76, 1.75, 0.32);
     place("clay_vase", 1.82, 0.56, -0.6, 2);
     place("clay_vase", -1.87, 0.62, 0.35, 1);
     place("clay_vase", -1.24, 0.91, -0.25, 4);
@@ -91,7 +95,7 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
   });
   const rig = new THREE.Group();
   const key = new THREE.SpotLight(0xffb762, 5.2 * (s / 0.5) ** 2, 0, 1.03, 0.64, 1.65);
-  key.position.copy(point(sluice ? -0.86 : 1.42, 2.06, 2.95));
+  key.position.copy(point(id === "winch" ? 0.26 : sluice ? -0.86 : 1.42, 2.06, 2.95));
   key.target.position.copy(point(-0.45, 0.76, 0.4));
   key.castShadow = true;
   key.shadow.mapSize.set(1536, 1536);
@@ -104,14 +108,9 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
   const rim = new THREE.PointLight(0x679dde, 1.13 * (s / 0.5) ** 2, 6 * s, 1.65);
   rim.position.copy(point(sluice ? 0.8 : -1.6, 1.68, 1.12));
   rig.add(key, key.target, rim);
-  if (!sluice) {
-    const bounce = new THREE.PointLight(0xff6026, 0.67, 2.4 * s, 1.45);
-    bounce.position.copy(point(gallery ? -1.77 : 1.78, 0.77, 1.75));
-    rig.add(bounce);
-  }
   group.add(rig);
-  const camera = sluice ? point(0.37, 1.09, 6.05) : gallery ? point(1.8, 1.29, 4.31) : point(-0.72, 1.15, 5.61);
-  const target = point(gallery ? -0.45 : 0, gallery ? 0.93 : 0.895, 0.55);
+  const camera = id === "winch" ? point(0, 1.31, 3.12) : sluice ? point(0.37, 1.09, 6.05) : gallery ? point(1.8, 1.29, 4.31) : point(-0.72, 1.15, 5.61);
+  const target = id === "winch" ? point(0, 1.22, 0) : point(gallery ? -0.45 : 0, gallery ? 0.93 : 0.895, 0.55);
   return {
     group, rig, camera, target, lantern: point(sluice ? 0.86 : gallery ? 1.98 : -1.78, 1.02, sluice ? 4.2 : gallery ? 2.7 : 3.27),
     release() {

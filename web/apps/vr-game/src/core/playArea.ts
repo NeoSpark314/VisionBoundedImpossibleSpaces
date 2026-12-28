@@ -1,5 +1,5 @@
 import { makeRectMask, type Tile } from "@vision-spaces/engine";
-import { rotateLocalXZ, worldToLocalXZ, type PlayAreaFit } from "./types.js";
+import { MIN_TILE_SIZE, rotateLocalXZ, worldToLocalXZ, type PlayAreaFit } from "./types.js";
 
 export interface SimulatedRoomPreset {
   readonly id: string;
@@ -241,6 +241,7 @@ export function fitPlayAreaFromPolygon(
   safetyMarginMeters = 0.08,
   explicitYaw?: number
 ): PlayAreaFit {
+  tileSize = Math.max(MIN_TILE_SIZE, tileSize);
   const candidateYaws: number[] = [];
   if (explicitYaw !== undefined) {
     candidateYaws.push(normalizeYaw(explicitYaw));
@@ -329,6 +330,7 @@ export function fitPlayAreaManualGrid(
   originOffsetZ = 0,
   rotationYaw = 0
 ): PlayAreaFit {
+  tileSize = Math.max(MIN_TILE_SIZE, tileSize);
   const c = Math.max(3, Math.min(10, Math.round(cols)));
   const r = Math.max(3, Math.min(10, Math.round(rows)));
   const hw = (c * tileSize) / 2;

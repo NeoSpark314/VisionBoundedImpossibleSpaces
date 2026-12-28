@@ -142,7 +142,11 @@ export class DesktopInput {
 
   requestPointerLock(domElement: HTMLElement): void {
     if (!this.pointerLocked && domElement.requestPointerLock) {
-      domElement.requestPointerLock();
+      // Debug skip can enter before any user gesture. The next canvas click retries.
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      void domElement.requestPointerLock()?.catch(() => {
+        // Embedded browsers can decline pointer lock. Right-drag and F remain usable.
+      });
     }
   }
 

@@ -7,12 +7,10 @@ import {
 } from "@vision-spaces/engine";
 import { DEFAULT_CEILING_HEIGHT, type GridTransform, type PlayAreaFit } from "../core/types.js";
 
-/** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, sconces, loot). */
+/** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
 export interface NodeGameplayState {
   visited: boolean;
   discoveredAtMs: number | null;
-  /** @deprecated Retained for state compatibility. Wall candles stay unlit. */
-  sconceLit: boolean;
   /** Instance IDs of collected coins/keys/relics on this tile. */
   collectedIds: Record<string, boolean>;
   /** Instance IDs of shattered vases/vials/crates/burned cobwebs on this tile. */
@@ -34,6 +32,7 @@ export class DungeonDirector {
   readonly transform: GridTransform;
   readonly session: SpaceSession;
   readonly worldSeed: number;
+  readonly wallProgress = new Map<string, number>();
   readonly startNodeId: number;
   readonly startTile: Tile;
 
@@ -126,7 +125,6 @@ export class DungeonDirector {
       st = {
         visited: false,
         discoveredAtMs: null,
-        sconceLit: false,
         collectedIds: {},
         brokenIds: {},
         openedIds: {},

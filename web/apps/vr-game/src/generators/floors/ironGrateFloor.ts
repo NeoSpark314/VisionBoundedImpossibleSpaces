@@ -7,6 +7,8 @@ export const ironGrateFloorKit: FloorKitSpec = {
     const s = ctx.tileSize;
     const mats = ctx.mats;
     const halfS = s * 0.5;
+    // The stone frame owns the first section of the opening on all four sides.
+    const frameHeight = 0.05;
     const pitDepth = 0.38;
     const border = Math.max(0.045, s * 0.11);
     const inner = s - 2 * border;
@@ -14,47 +16,47 @@ export const ironGrateFloorKit: FloorKitSpec = {
 
     batcher.addBox(mats.trimStone, {
       cx: 0,
-      cy: -0.025,
+      cy: -frameHeight / 2,
       cz: -halfS + border * 0.5,
       sx: s,
-      sy: 0.05,
+      sy: frameHeight,
       sz: border,
     });
     batcher.addBox(mats.trimStone, {
       cx: 0,
-      cy: -0.025,
+      cy: -frameHeight / 2,
       cz: halfS - border * 0.5,
       sx: s,
-      sy: 0.05,
+      sy: frameHeight,
       sz: border,
     });
     batcher.addBox(mats.trimStone, {
       cx: -halfS + border * 0.5,
-      cy: -0.025,
+      cy: -frameHeight / 2,
       cz: 0,
       sx: border,
-      sy: 0.05,
+      sy: frameHeight,
       sz: inner,
     });
     batcher.addBox(mats.trimStone, {
       cx: halfS - border * 0.5,
-      cy: -0.025,
+      cy: -frameHeight / 2,
       cz: 0,
       sx: border,
-      sy: 0.05,
+      sy: frameHeight,
       sz: inner,
     });
 
     batcher.addHorizontalRect(mats.pitDarkStone, -hIn, hIn, -hIn, hIn, -pitDepth, true, 0, 0, 1.0, 0.65);
-    batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, 0, -hIn, 0, 0, 1.0, 0.55, 0.85);
+    batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, -frameHeight, -hIn, 0, 0, 1.0, 0.55, 0.85);
     batcher.withTransform(Math.PI, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, 0, -hIn, 0, 0, 1.0, 0.55, 0.85);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, -frameHeight, -hIn, 0, 0, 1.0, 0.55, 0.85);
     });
     batcher.withTransform(Math.PI / 2, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, 0, -hIn, 0, 0, 1.0, 0.55, 0.85);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, -frameHeight, -hIn, 0, 0, 1.0, 0.55, 0.85);
     });
     batcher.withTransform(-Math.PI / 2, 0, 0, 0, () => {
-      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, 0, -hIn, 0, 0, 1.0, 0.55, 0.85);
+      batcher.addFrontRect(mats.pitDarkStone, -hIn, hIn, -pitDepth, -frameHeight, -hIn, 0, 0, 1.0, 0.55, 0.85);
     });
 
     const bars = 4;

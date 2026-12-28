@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Tile, VisibleTileCell } from "@vision-spaces/engine";
+import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, type GridTransform } from "../core/types.js";
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
@@ -7,6 +7,7 @@ import {
   CORNER_POST_SIZE,
   type Cardinal,
   type WallMountAnchor,
+  type WallMechanism,
   type WallSlot,
 } from "../generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
@@ -18,7 +19,7 @@ import {
   type NodeDecoration,
 } from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import type { WallSpanAssignment } from "./wallSpanPlanner.js";
+import { hasInteriorBacking, type WallSpanAssignment } from "./wallSpanPlanner.js";
 
 export interface BuiltTileAssembly {
   readonly group: THREE.Group;
@@ -36,6 +37,9 @@ export interface TileCutawayOptions {
 
 export interface TileBuildInput {
   readonly cell: VisibleTileCell;
+  /** Live physical fit. Standalone art fixtures have no room boundary. */
+  readonly playArea?: WalkableMask;
+  readonly addMechanism?: (part: WallMechanism) => void;
   readonly virtualCoord: Tile;
   readonly backboneIndex: number | null;
   /** Open faces that transition between corridor <-> room or corridor <-> spur (framed with arch lintels). */
@@ -168,8 +172,11 @@ export function buildTileAssembly(
 
     const propHost = new THREE.Group();
     propHost.rotation.y = f.angleY;
-    const spanAssign = wallSpans?.[f.dir];
-    const kit = getWallKit(spanAssign ? spanAssign.kitId : deco.wallKits[f.dir]);
+    const planned = wallSpans?.[f.dir];
+    const requested = getWallKit(planned?.kitId ?? deco.wallKits[f.dir]);
+    const excludeBay = requested.recessDepthRatio > 0 && input.playArea &&
+      !hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
+    const kit = excludeBay ? getWallKit(planned ? "guild_relief_wall" : "irregular_stones") : requested;
     const cosY = Math.cos(f.angleY);
     const sinY = Math.sin(f.angleY);
     batcher.withTransform(f.angleY, 0, 0, 0, () => {
@@ -186,13 +193,14 @@ export function buildTileAssembly(
           romanLabel: deco.romanLabel,
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
+          addMechanism: input.addMechanism,
           slot: wallSlots?.[f.dir],
-          span: spanAssign
+          span: planned
             ? {
-                index: spanAssign.index,
-                length: spanAssign.length,
-                spanSeed: spanAssign.spanSeed,
-                isRoomWall: spanAssign.isRoomWall,
+                index: planned.index,
+                length: planned.length,
+                spanSeed: planned.spanSeed,
+                isRoomWall: planned.isRoomWall,
               }
             : undefined,
           addMountAnchor: (a) => {
@@ -241,6 +249,14 @@ export function buildTileAssembly(
     }
   }
 
-  const stats = batcher.flushToGroup(group);
+  // Separately movable wall parts are outside the static material batches.
+  let draws = 0, triangles = 0;
+  group.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    draws++;
+    triangles += (o.geometry.index?.count ?? o.geometry.attributes.position!.count) / 3;
+  });
+  const shell = batcher.flushToGroup(group);
+  const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
   return { group, stats, mountAnchors };
 }

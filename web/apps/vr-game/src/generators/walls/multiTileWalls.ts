@@ -71,7 +71,7 @@ export const guildReliefWallKit: WallKitSpec = {
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
     // Mouldings reach the exact seam. All carving that rises above them
-    // stays in its own bay, even at the minimum 45 cm tile size.
+    // stays in its own bay, even at the minimum 50 cm tile size.
     const left = -s / 2 + (isLeft ? ctx.insetL + 0.004 : 0);
     const right = s / 2 - (isRight ? ctx.insetR + 0.004 : 0);
     const mid = (friezeBot + friezeTop) / 2;

@@ -17,6 +17,7 @@ export type PlannedProp =
   | {
       readonly id: string;
       readonly role: "grabbable";
+      readonly onShelf?: boolean;
       readonly propId: string;
       readonly variantSeed: number;
       readonly localPos: readonly [number, number, number];
@@ -95,21 +96,14 @@ export class DungeonContentPlanner {
       if (a.kind !== "alcove_shelf") continue;
       const roll = hashInt(worldSeed, nodeId * 7 + i, 311);
       const [lx, ly, lz] = a.localPos;
-      if (roll < 0.34) {
+      // Respect the free shelf footprint, including clearance behind the item.
+      if (roll < 0.50 && a.width >= 0.096 && a.depth >= 0.10) {
         out.push({
           id: `n${nodeId}_shelf_${a.cardinal}_${i}_vial`,
           role: "grabbable",
           propId: "potion_vial",
           variantSeed: nodeId + i,
-          localPos: [lx, ly, lz],
-          localYaw: a.localYaw,
-        });
-      } else if (roll < 0.68) {
-        out.push({
-          id: `n${nodeId}_shelf_${a.cardinal}_${i}_skull`,
-          role: "grabbable",
-          propId: "crypt_skull",
-          variantSeed: nodeId + i,
+          onShelf: true,
           localPos: [lx, ly, lz],
           localYaw: a.localYaw,
         });
@@ -184,8 +178,8 @@ export class DungeonContentPlanner {
         {
           id: `n${nodeId}_start_chain`,
           role: "chain",
-          linkCount: 6,
-          localPos: [s * 0.24, Math.min(h, 2.28), s * 0.18],
+          linkCount: 9,
+          localPos: [s * 0.24, h + (kind === "room" ? 0.3 : 0), s * 0.18],
           localYaw: 0,
         }
       );
@@ -243,9 +237,9 @@ export class DungeonContentPlanner {
         const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.24;
         const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.24;
         props.push({
-          id: `n${nodeId}_room_brazier`,
-          role: "static_decor",
-          propId: "chamber_brazier",
+          id: `n${nodeId}_room_rubble`,
+          role: "grabbable",
+          propId: "rubble_stone",
           variantSeed: nodeId,
           localPos: [cx, 0, cz],
           localYaw: 0,
@@ -265,8 +259,8 @@ export class DungeonContentPlanner {
         props.push({
           id: `n${nodeId}_room_chain`,
           role: "chain",
-          linkCount: 8,
-          localPos: [(r0 - 0.5) * s * 0.35, h + 0.28, (r1 - 0.5) * s * 0.35],
+          linkCount: 10,
+          localPos: [(r0 - 0.5) * s * 0.35, h + 0.3, (r1 - 0.5) * s * 0.35],
           localYaw: 0,
         });
       }
@@ -281,7 +275,7 @@ export class DungeonContentPlanner {
         id: `n${nodeId}_corr_chain`,
         role: "chain",
         linkCount: 6 + (nodeId % 3),
-        localPos: [sideX, h - 0.02, sideZ],
+        localPos: [sideX, h, sideZ],
         localYaw: 0,
       });
     } else if (r0 < 0.38) {

@@ -1,67 +1,31 @@
-# Impossible Descent — Art Direction & Concept Art Reference Guide
+# The flooded quarry
 
-This document defines the unified visual direction, material palette, VR spatial craft rules, and concept art references for **Impossible Descent** (`web/apps/vr-game/`). For the locked-in interactive object roster, VR physics toys, and baked-in player guidance plan, see [INTERACTIVE_WORLD_PLAN.md](./INTERACTIVE_WORLD_PLAN.md). For the live 28-prop placeholder tracker and art-team handoff checklist, see [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md). For the engineering contract on turning these references into batched procedural Three.js code, see [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md).
+One hand-built fantasy dungeon. The stone, oak and iron all come from the same workshop. Vary how the place was built, where water collects and what has worn loose. Every view should have one shape you can recognize with the lantern moving.
 
----
+![Dry buttress, damp drain and blind recess](concepts/passage.png)
 
-## 1. Visual Target: *"Sculpted Tabletop Realism"*
-### (*Legend of Grimrock* Weight × *Demeo* Tactile Craft)
+## Read it from 25 cm away
 
-Our corridors are intimate (`45–60 cm` tiles, eyes `20–30 cm` from walls) and lit by a **single swinging warm brass lantern** inside an $r = 1$ pitch-black dungeon (`FOG_FAR_RATIO = 0.90 × tileSize`). At this distance in standalone VR, flat painted textures shimmer and feel papery—whereas **real 3D beveled form + strong material roughness contrast** feels genuinely heavy and tangible.
+At the center of the smallest tile a player is only 25 cm from the wall. Judge the nearest hand-sized patch first. Use uneven broken corners, a few broad stone planes and dark bedding joints. The wall needs real silhouette changes in stereo. Reserve high frequencies for pores, fibers, pitting and wear.
 
-| Pillar | Visual Rule | Why It Works in VR + 100% Procedural Geometry |
-|---|---|---|
-| **1. Real 3D Form Over Texture Noise** | Every major stone block, beam, strap, rivet, keystone, and flange is **real beveled 3D geometry** (`4–10 mm` chamfers) with clean low-frequency micro-grain normal maps and baked dark crevice AO. | Under a moving point light, 3D chamfers sweep with warm golden rim highlights and zero texture aliasing at `25 cm`. |
-| **2. Heavy, Chunky Proportions** | Exaggerate physical thickness slightly on iron bars, chain links, key bows, coin edges, latches, and hinges—stone should look like 50 kg blocks and iron like forged blacksmith work. | Reads clearly in dim lantern light, feels solid to grab/push in VR, and synthesizes cleanly in procedural geometry. |
-| **3. Material & Roughness Contrast** | Pair **matte chalky limestone** (`roughness ~0.85`) against **hammered wrought iron** (`metalness ~0.75, roughness ~0.42`), **burnished antique brass** (`metalness ~0.82, roughness ~0.32`), **dry split oak** (`roughness ~0.78`), and **wet glossy seepage/puddles** (`roughness ~0.22`). | Specular contrast under a single moving light creates an unmistakable sense of mass, dampness, and physical craft. |
-| **4. Warm-vs-Cool Accent Discipline** | Keep ~85% of surfaces in rich weathered quarry stone & dark iron so the remaining ~15%—**lantern amber (`#ffb454`), burnished brass (`#c89b4b`), damp olive moss, oxidized verdigris, terracotta clay, wax, and gold coins**—pop like jewels in the dark. | Eliminates muddy monochrome fatigue and provides diegetic affordance: **brass/amber = interactive or valuable**; **dark iron = structural or barred**. |
-| **5. Seamless Lobby-to-Crypt Cohesion** | The Passthrough Lobby uses the same carved obsidian-slate, antique brass, wrought iron, and warm parchment/amber language as the Lift Pedestal, Lantern, and Crypt chambers. | Descending from your real living room feels like one continuous physical world. |
+- **Stone** carries the weight. Courses typically start around 26–34 cm tall. Break their rhythm with unequal cuts, narrow packing courses, tilted faces and occasional deep fractures. The legacy `brick_plain` and `brick_cracked` IDs select quarry stone.
+- **Oak** carries loads. Use broad stiles, overhead rafters and grips with iron collars. A cross brace with a fixed pin belongs to a shutter. Exposed spokes and a projecting handle belong to a movable wheel.
+- **Iron** is hammered, oxidized and heavy. Leave enough clean metal for the lantern to pick out a worn edge. The hanging chain uses roughly 19 mm stock and 105 mm pitch.
+- **Water and moss** change the reflected light. Wet streaks darken rock and lower roughness. Olive growth stays matte. The dry, damp and weathered settings describe wear in one place.
+- **Gold** is a deliberate exception to the large silhouettes. Keep the raised stamp, bright rim, staggered flight and rising collection sound.
 
----
+![Handholds, wheel, chain, lever and treasure pocket](concepts/contact.png)
 
-## 1.5 Strict $r = 1$ Vision-Bounded Lighting Rule (Zero Self-Illuminating Walls!)
+## Spend depth behind the wall
 
-> **CRITICAL MATHEMATICAL & VISUAL CONSTRAINT (Enforced by `test/generators.test.ts`):**
-> Our $r = 1$ Vision-Bounded Impossible Space relies on a strict horizontal blackness cutoff (`FOG_FAR_RATIO = 0.90 × tileSize`) centered exclusively on the **player's left-hand lantern**.
->
-> - **NO self-illuminating walls, floors, or ceilings:** Every wall kit (`emissive = 0`), floor kit, and ceiling kit MUST be **100% unlit** and illuminated **only** by the player's lantern.
-> - **NO `THREE.PointLight` or independent light sources** inside any wall kit, sconce, brazier, or dungeon prop.
-> - **Concept art clarification (`A1` & `B1`):** The lit candle flame depicted on the right wall of `A1` and Panel 1 of `B1` is **artistic mood reference only**. In-engine, all wall sconces hold **unlit beeswax candle stubs** by default. Any future player-ignited breadcrumb or chamber brazier ember MUST use a strictly **horizontal lantern-fogged material (`applyHorizontalLanternFog`, zero `PointLight`)** so every pixel fades cleanly to `#000000` black before `FOG_FAR_RATIO × tileSize`—preventing distant pop-in across impossible-space boundaries.
+Use 50 cm as the minimum and default. Keep the resting chest-height relief at or below 35 mm on that tile. A 105 mm blind recess can house a 93 mm crank grip. A pulled stone can travel with the hand. It must leave an opaque, closed back when removed.
 
----
+Classify a wall by the fitted physical grid each time it mounts. If any slice faces the perimeter or an excluded cell, use solid masonry or a continuous relief. Put blind shelves on interior faces only. The fitted grid cannot certify that the player's hand or controller has a clear path. Keep the pickup near the lip and allow aim-assisted collection from the passage. See the [Meta Quest activity space guidance](https://www.meta.com/quest/safety-center/).
 
-## 1.6 Multi-Tile Architectural Wall Spans (`2–3` Tiles = `1.0–1.5 m`)
+At 50 cm the shuttered niche has a 220 mm opening and a 115 mm return. The item center sits about 52 mm inside. Make the back read deeper with dark returns and a broad shelf. Preserve the full collision wall, the closed back and the lantern cutoff. Give extra triangles to chips, rounded grips and iron collars before adding more objects.
 
-To support larger, grander medieval structures (especially inside `2×2` / `3×3` vaulted chambers and straight corridor runs) without breaking per-tile $V_\square$ streaming:
-- Multi-tile walls are authored as **sliced per-tile wall kits** (`supportedSpanLengths: [2]` or `[2, 3]`) reading `ctx.span` (`index: 0..length-1` along local `+X`).
-- Tile `0` emits the **Left Cap**, interior tiles emit continuous **Center Bays**, and tile `length - 1` emits the **Right Cap**—joining flush at `±tileSize/2` with zero overhang.
-- Outer halves of the end tiles keep the proven $r = 1$ corner-safe recess bound (`recessHalfWidthRatio + recessDepthRatio <= 0.46`), while the interior seam between tiles can open into a continuous `~60–90 cm` wide vaulted niche, tomb bay, or sweeping guild relief frieze!
+Two or three connected wall slices can carry a larger composition. Each slice owns its geometry. A neighboring slice can disappear without taking a control or its state with it. Never cut a view through to another virtual visit.
 
----
+The player lantern is the only light during exploration. No fixtures, flames, embers, glowing loot, baked light pools or emissive hints. At 50 cm the horizontal fade starts at 18 cm and reaches black at 45 cm from the clamped lantern center. Review the asset under neutral light too, then check it again with **Lantern + Fog**.
 
-**Lighting constraint for the current game.** The handheld lantern is the only local light in the dungeon. Ignore lit wall candles in the reference sheets. Sconces have cold wicks, vials reflect the lantern, and brazier coals show a faint color within the lantern’s horizontal fog cutoff. None of these props casts light. Darkness must conceal space reconfiguration.
-
-## 2. Generated Concept Art Reference Sheets
-
-All 6 visual anchor sheets live in [`concepts/`](./concepts/) (with full style-locked prompts preserved in [`concepts/PROMPTS.md`](./concepts/PROMPTS.md)):
-
-### Pack A — Mood, Lighting & Depth-Tier Progression
-- **[A1 — Hero Corridor Mood Keyframe](./concepts/A1_corridor_mood_keyframe.jpg)**: First-person `50 cm` corridor under left-hand lantern light (`r = 1` darkness cutoff), showing 3D beveled masonry, open shuttered alcove (skull, jar, emerald vial), lit candle sconce, hanging chains, brass keystone & threshold chevrons, and wet 3D flagstones.
-- **[A2 — Vaulted Chamber Keyframe](./concepts/A2_chamber_vista_keyframe.jpg)**: Entering a `3×3` vaulted mason's vault through a chevron-keystoned archway—octagonal pillars, ceiling cross-vault ribs, tripod brazier embers, wall lever beside a barred portcullis, cracked-open treasure chest brimming with gold coins, ceiling brass pull-ring, terracotta amphorae, and upper-corner cobwebs.
-- **[A3 — Depth Tiers & Material Swatches](./concepts/A3_depth_tiers_and_materials.jpg)**: Progression across `upper` (dry limestone & oak), `damp` (irregular fieldstone, rising damp, olive moss, wet seepage), and `deep` (fractured dark ashlar, heavy iron, verdigris runes), plus 8 core material swatches.
-
-### Pack B — Modular Architectural Wall Kits
-- **[B1 — Modular Wall Kits Sheet](./concepts/B1_wall_kits_sheet.jpg)**: Four core wall kit archetypes showing real 3D relief & recesses: Ignitable Sconce & Wayfinder Plate, Shuttered Arched Alcove, Reinforced Buttress & Secret Push-Brick, and Recessed Drainage Culvert + Hanging Wall Chains.
-
-### Pack D — Hero & Interactive Mechanisms
-- **[D1 — Hero & Interactive Props Sheet](./concepts/D1_hero_interactive_props.jpg)**: Chunky, grab-able/pushable medieval mechanisms: Hero Brass Lantern, Waist-High Brass Lift Pedestal, Keyed Iron-Bound Door & Portcullis, Forged Wall Lever & Ceiling Ratchet Pull-Chain, Secret Push-Brick & Pressure Plate, and Hinged Iron-Bound Treasure Chest.
-
-### Pack E/F — Dynamic Physics Toys, Water & Collectibles
-- **[E1 — Dynamic Toys, Water & Collectibles Sheet](./concepts/E1_dynamic_toys_and_collectibles.jpg)**: Hanging forged iron chains, dripping water puddle + ripple ring, breakable clay amphorae/urns (+ ceramic shards), throwable skull/bone/rubble/crate & faceted glass potion vials, stamped octagonal gold coins, 3 silhouette-coded forged keys, glowing brass astrolabe relic, engraved bronze plate, and brass wayfinder chevron medallion.
-
----
-
-## 3. Asset Tracker & Gameplay Scope
-- **Live Asset Status & Sculpting Briefs:** [ASSET_HANDOFF_CHECKLIST.md](./ASSET_HANDOFF_CHECKLIST.md)
-- **VR Interactions, Guidance & Milestones:** [INTERACTIVE_WORLD_PLAN.md](./INTERACTIVE_WORLD_PLAN.md)
-- **Generator Engineering & Verification Rules:** [PROCEDURAL_GENERATOR_GUIDE.md](./PROCEDURAL_GENERATOR_GUIDE.md)
+These images guide form and surface treatment. They are concept art. Use the [studio checks](ASSET_HANDOFF_CHECKLIST.md) to judge the generated geometry and the [interaction notes](INTERACTIVE_WORLD_PLAN.md) for what players can do.

@@ -34,7 +34,7 @@ export class DungeonController implements GamePhaseController {
     s.lobby.root.visible = false;
     s.lighting.applyDungeonMode(
       director.transform.tileSize,
-      s.debug.debugMode && s.debug.inspectorLight
+      s.pauseMenu.isOpen() && s.debug.debugMode && s.debug.inspectorLight
     );
     s.sound.setDungeonAmbience(0.065);
     s.debugPanel.setVisible(false);
@@ -52,6 +52,7 @@ export class DungeonController implements GamePhaseController {
 
     s.pauseMenu.setOpen(nextOpen, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
     this.refreshDebugDrawer();
+    s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, nextOpen && s.debug.debugMode && s.debug.inspectorLight);
     runtime.emulatorSetUiOverlayOpen?.(nextOpen);
   }
 
@@ -92,7 +93,7 @@ export class DungeonController implements GamePhaseController {
           saveDebugConfig(s.debug);
           s.lighting.applyDungeonMode(
             s.getDirector().transform.tileSize,
-            s.debug.debugMode && s.debug.inspectorLight
+            s.pauseMenu.isOpen() && s.debug.debugMode && s.debug.inspectorLight
           );
           this.refreshDebugDrawer();
         },
@@ -166,7 +167,7 @@ export class DungeonController implements GamePhaseController {
     const director = s.getDirector();
     s.lighting.applyDungeonMode(
       director.transform.tileSize,
-      s.debug.debugMode && s.debug.inspectorLight
+      s.pauseMenu.isOpen() && s.debug.debugMode && s.debug.inspectorLight
     );
     this.syncDungeonWorld(director, s.guard.getActiveNodeId());
     if (!s.debug.debugMode) {
@@ -177,7 +178,7 @@ export class DungeonController implements GamePhaseController {
 
   toggleInspectorLightShortcut(): void {
     const s = this.services;
-    if (!s.debug.debugMode) return;
+    if (!s.debug.debugMode || !s.pauseMenu.isOpen()) return;
     s.debug.inspectorLight = !s.debug.inspectorLight;
     saveDebugConfig(s.debug);
     s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, s.debug.inspectorLight);
@@ -227,7 +228,8 @@ export class DungeonController implements GamePhaseController {
         pulseRightHaptic: (str, ms) => runtime.pulseRightHaptic(str, ms),
       },
       pauseOpen,
-      res.activeNodeId
+      res.activeNodeId,
+      s.reconciler.mechanisms
     );
 
     if (runtime.isEmulator) {
@@ -245,7 +247,7 @@ export class DungeonController implements GamePhaseController {
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
       if (s.debug.debugMode) {
-        const dbgTag = `${DEPTH_TIER_LABELS[s.debug.tierOverride]}${s.debug.inspectorLight ? " [LIGHT]" : ""}`;
+        const dbgTag = `${DEPTH_TIER_LABELS[s.debug.tierOverride]}${pauseOpen && s.debug.inspectorLight ? " [LIGHT]" : ""}`;
         s.desktopHud.setText(
           `EMULATOR DEV · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()} · ${dbgTag} · RMB/F Grab & Force-Pull${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
@@ -255,7 +257,7 @@ export class DungeonController implements GamePhaseController {
           warn ||
             (pauseOpen
               ? "Paused · Press M or Resume"
-              : `Coins: ${coins} · WASD Move · RMB/F Grab & Coin Pull${heldTag} · M Menu`)
+              : `Coins: ${coins} · WASD Move · RMB/F Grip · LMB Tap${heldTag} · M Menu`)
         );
       }
     }

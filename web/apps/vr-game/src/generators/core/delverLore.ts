@@ -3,15 +3,15 @@ export interface LorePlateEntry {
   readonly id: string;
   readonly title: string;
   readonly lines: readonly string[];
-  readonly hintTag: "navigation" | "force_pull" | "sconces" | "secrets" | "breakables" | "flavor";
+  readonly hintTag: "navigation" | "force_pull" | "orientation" | "secrets" | "breakables" | "flavor";
 }
 
 export const DELVER_LORE_PLATES: readonly LorePlateEntry[] = [
   {
-    id: "delver_01_sconces",
+    id: "delver_01_orientation",
     title: "SURVEYOR NOTE I",
-    lines: ["The wicks stay dark.", "Trust your lantern.", "These halls fold back."],
-    hintTag: "sconces",
+    lines: ["Trace the seams.", "Trust your lantern.", "These halls fold back."],
+    hintTag: "orientation",
   },
   {
     id: "delver_02_force_pull",
@@ -59,7 +59,7 @@ export const DELVER_LORE_PLATES: readonly LorePlateEntry[] = [
 
 /** Keep hints for unimplemented interactions in Studio until those mechanics ship. */
 export const liveLoreIndices = DELVER_LORE_PLATES.flatMap((entry, i) =>
-  ["sconces", "navigation", "flavor", "force_pull", "breakables"].includes(entry.hintTag) ? [i] : []
+  ["orientation", "navigation", "flavor", "force_pull", "breakables"].includes(entry.hintTag) ? [i] : []
 );
 export const LORE_WIDTH = 512;
 export const LORE_HEIGHT = 256;

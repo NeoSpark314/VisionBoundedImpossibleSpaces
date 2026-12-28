@@ -58,7 +58,7 @@ export class LanternRig {
     this.flameMesh = prop.sockets.flameMesh;
 
     // Warm point light attached cleanly at `sockets.flameOrigin`
-    this.light = new THREE.PointLight(0xffb454, 2.3 + initialTileSize * 1.1, Math.max(2.8, initialTileSize * 4.0), 1.75);
+    this.light = new THREE.PointLight(0xffce93, 2.3 + initialTileSize * 1.1, Math.max(2.8, initialTileSize * 4.0), 1.75);
     this.light.castShadow = false;
     prop.sockets.flameOrigin.add(this.light);
 

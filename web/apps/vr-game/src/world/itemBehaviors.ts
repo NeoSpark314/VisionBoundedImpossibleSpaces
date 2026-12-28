@@ -66,6 +66,17 @@ registerBehavior({
 });
 
 registerBehavior({
+  propId: "secret_brick",
+  massKg: 3.2,
+  restitution: 0.08,
+  friction: 0.82,
+  breakImpulse: null,
+  breakSpeed: null,
+  breakEffect: "none",
+  foley: "stone",
+});
+
+registerBehavior({
   propId: "rubble_stone",
   massKg: 0.8,
   restitution: 0.22,

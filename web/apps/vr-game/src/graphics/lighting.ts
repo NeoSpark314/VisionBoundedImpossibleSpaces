@@ -14,7 +14,7 @@ export const FOG_FAR_RATIO = 0.90;
 /**
  * Configures scene lighting and r = 1 darkness fog tightly coupled to `tileSize`.
  * In the passthrough lobby, gentle neutral illumination makes the 3D elevator & menu crisp;
- * inside the dungeon, ambient light drops near zero so the left-hand lantern is the sole light.
+ * inside the dungeon, ambient light drops to zero so the left-hand lantern is the sole light.
  */
 export class LightingRig {
   readonly lobbyHemi: THREE.HemisphereLight;
@@ -82,7 +82,7 @@ export class LightingRig {
       return;
     }
     this.lobbyHemi.intensity = 0.0;
-    this.dungeonAmbient.intensity = 0.1;
+    this.dungeonAmbient.intensity = 0;
     this.scene.background = new THREE.Color(0x000000);
     this.voidMat.transparent = false;
     this.voidMat.opacity = 1.0;
@@ -108,7 +108,7 @@ export class LightingRig {
     const sky = Math.max(0, Math.min(1, skylightFactor));
     const bgFade = Math.max(0, Math.min(1, passthroughFade));
     this.lobbyHemi.intensity = 1.35 * sky * sky;
-    this.dungeonAmbient.intensity = 0.05 + 0.05 * (1 - sky);
+    this.dungeonAmbient.intensity = 0.05 * sky;
 
     // Keep AR passthrough 100% open above the rising stone shaft until the rim climbs well overhead!
     if (isArPassthrough) {

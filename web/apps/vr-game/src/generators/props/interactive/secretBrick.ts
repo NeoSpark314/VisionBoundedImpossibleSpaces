@@ -6,63 +6,43 @@ import type { PropBuildResult } from "../../core/types.js";
 import { disposeOwnedGeometries } from "../../core/uvTools.js";
 
 export interface SecretBrickSockets extends Record<string, unknown> {
+  readonly centerOfMass: THREE.Object3D;
   readonly plungerGroup: THREE.Group;
 }
 
-/**
- * Procedural placeholder for a Secret Loose Push-Brick mounted in a `WallSlot`.
- * Sits slightly proud (~2.8 cm) with subtle warm bevel highlight and slides inward (`-z`) when pushed.
- */
+type Point = readonly [number, number];
+
+/** Closed stone solids with bevels on both faces so extracted pieces have real backs. */
+export function stonePlug(mats: MaterialLibrary, outline: Point[], parent: THREE.Group, bevel: number) {
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.049, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
+  });
+  const batch = new GeometryBatcher();
+  batch.addBufferGeometry(mats.stoneBlock, geo.translate(0, 0, -0.035));
+  return batch.flushToGroup(parent);
+}
+
 export function buildSecretBrickProp(mats: MaterialLibrary): PropBuildResult<SecretBrickSockets> {
-  const root = new THREE.Group();
+  const root = new THREE.Group(), plungerGroup = new THREE.Group();
   root.name = "prop_secret_brick";
-
-  // Recessed dark mortar collar
-  const frameBatch = new GeometryBatcher();
-  frameBatch.addBox(mats.stoneMortarBed, { cx: 0, cy: 0, cz: -0.015, sx: 0.165, sy: 0.095, sz: 0.03, aoFront: 0.55 });
-  const frameStats = frameBatch.flushToGroup(root);
-
-  // Pushable beveled limestone block
-  const plungerGroup = new THREE.Group();
   plungerGroup.name = "socket_plungerGroup";
   root.add(plungerGroup);
-
-  const brickBatch = new GeometryBatcher();
-  brickBatch.addBeveledStone(mats.stoneBlock, {
-    x0: -0.075,
-    x1: 0.075,
-    y0: -0.041,
-    y1: 0.041,
-    zBase: -0.01,
-    depth: 0.048,
-    bevel: 0.008,
-    uvPhaseX: 0,
-    uvPhaseY: 0,
-    tone: [1.04, 1.0, 0.94],
-    aoBase: 0.72,
-    aoFace: 0.98,
-  });
-  const brickStats = brickBatch.flushToGroup(plungerGroup);
-
-  return {
-    root,
-    sockets: { plungerGroup },
-    bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "box", center: [0, 0, 0.015], halfExtents: [0.08, 0.045, 0.032] },
-    stats: {
-      drawCalls: frameStats.drawCalls + brickStats.drawCalls,
-      triangles: frameStats.triangles + brickStats.triangles,
-    },
-    dispose: () => disposeOwnedGeometries(root),
-  };
+  // A knuckle-wide notch under the lower edge gives the player a purchase.
+  const stats = stonePlug(mats, [
+    [-0.097, -0.052], [-0.077, -0.079], [-0.061, -0.079], [-0.042, -0.047],
+    [0.038, -0.043], [0.061, -0.079], [0.086, -0.076], [0.097, -0.051],
+    [0.094, 0.06], [0.066, 0.079], [-0.081, 0.076], [-0.097, 0.047],
+  ], plungerGroup, 0.011);
+  const centerOfMass = new THREE.Object3D();
+  centerOfMass.position.z = -0.01;
+  plungerGroup.add(centerOfMass);
+  return { root, sockets: { plungerGroup, centerOfMass }, stats, bounds: new THREE.Box3().setFromObject(root),
+    colliderHint: { kind: "box", center: [0, 0, -0.01], halfExtents: [0.109, 0.091, 0.036] },
+    dispose: () => disposeOwnedGeometries(root) };
 }
 
 export const secretBrickPropSpec: PropGeneratorSpec<SecretBrickSockets> = {
-  id: "secret_brick",
-  label: "Secret Loose Push-Brick",
-  category: "interactive",
-  artStatus: "placeholder",
-  artBrief: "Sculpt chiseled limestone block with faint faint mason glyph, dusty mortar lip & crisp 8 mm chamfer.",
-  requiredSockets: ["plungerGroup"],
-  build: (mats) => buildSecretBrickProp(mats),
+  id: "secret_brick", label: "Loose handhold stone", category: "interactive",
+  artStatus: "polished", requiredSockets: ["plungerGroup"], build: buildSecretBrickProp,
 };

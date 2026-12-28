@@ -25,7 +25,7 @@ This document defines the module boundaries, coordinate conventions, and extensi
     - `y = 0` (floor plane)
     - `z = originOffsetZ - lx * sin(yaw) + lz * cos(yaw)` (at `yaw = 0`, Grid North `+gy` maps to World `-Z`).
   - Grid walls map in grid-local coordinates (`N -> -Z`, `S -> +Z`, `E -> +X`, `W -> -X`) and rotate cleanly with `rotationYaw` across Three.js tiles, `ElevatorRig`, Rapier wall colliders, and `slideDesktopPosition`.
-  - Default `tileSize = 0.50 m` (configurable `0.45 m .. 1.00 m` in the passthrough lobby).
+  - Default `tileSize = 0.50 m` (configurable `0.50 m .. 1.00 m` in the passthrough lobby).
   - Ceiling height defaults to `2.35 m`.
 - **Persistence Key**: Every virtual tile has a permanent integer `virtualNodeId` from `@vision-spaces/engine`. All deterministic procedural variation (`nodeMetadata.ts`) and mutable gameplay state (`NodeGameplayState`) are keyed by `virtualNodeId` so backtracking is 100% consistent.
 
@@ -47,15 +47,16 @@ This document defines the module boundaries, coordinate conventions, and extensi
 | `src/world/contentPlanner.ts` | Pure, engine- & renderer-independent level content planner producing deterministic `WallSlot` reservations and `PlannedProp` layouts (plus dynamic anchor-bound alcove shelf props) per `virtualNodeId`. |
 | `src/world/itemBehaviors.ts` | Declarative physical behavior registry (`massKg`, `restitution`, `breakImpulse`, `breakEffect`, `foley`, `breakLootCoins`) so adding new throwable/breakable items requires one data entry with zero `if/else` edits. |
 | `src/world/worldPropManager.ts` | Pure VR-first dynamic prop & physics interaction host consuming `DungeonContentPlanner`, `itemBehaviors.ts`, and `TileReconciler.getTileMountAnchors()` for force-pull coins, grab/throw/shatter, and clanking chains. |
+| `src/world/wallInteractions.ts` | Tracked grip, impact and angular gestures on mounted wall parts. The director keeps progress by virtual face or span. A raised grille reveals a blind pocket and never changes graph edges. |
 | `src/world/progressionGuard.ts` | Enforces linear lantern progression, calm wall-lean comfort blackout, fixed tile-center lantern Return Marker, and Desktop Emulator wall-sliding (`slideDesktopPosition`). |
 | `src/graphics/biomeGrammar.ts` | Deterministic visual style grammar mapping engine semantics (`worldSeed`, `virtualNodeId`, `kind`, `backboneIndex`, `walls`) to registered procedural generator IDs & depth wear tiers. |
 | `src/graphics/wallSpanPlanner.ts` | Pure, frontier-safe multi-tile wall span planner detecting contiguous `2–3`-tile collinear wall runs on rooms and corridors and freezing sliced `WallSpanAssignment`s per `(virtualNodeId, cardinal)` for pop-free $V_\square$ streaming. |
 | `src/graphics/gpuTextureBaker.ts` | WebGL `WebGLRenderTarget` GLSL shader baker generating seamless periodic `1024 × 1024` albedo & pre-smoothed Sobel normal maps (plus `512 × 512` roughness maps) directly in VRAM in ~1–2 ms/material while preserving WebXR state. |
-| `src/graphics/materialLibrary.ts` | Staged procedural PBR library (6 lean `1024 × 1024` GPU materials total): bakes ONLY the elevator shaft (`wallDamp`) at boot, then pre-bakes all 5 floor PBR materials + first 12 `512 × 512` Roman plaques at 1 task/frame during elevator descent (`stepFloorWarmup`). |
+| `src/graphics/materialLibrary.ts` | Staged procedural PBR library (7 shared `1024 × 1024` GPU materials total): bakes ONLY the elevator shaft (`wallDamp`) at boot, then pre-bakes all 6 floor PBR materials + first 12 `512 × 512` Roman plaques at 1 task/frame during elevator descent (`stepFloorWarmup`). |
 | `src/graphics/tileBuilder.ts` | Slim registry-driven visual tile composer merging registered floor, ceiling, wall, corner pilaster, and doorway arch generators into ~3–6 draw calls per tile via `GeometryBatcher`. |
 | `src/graphics/lighting.ts` | Warm left-hand `PointLight`, `tileSize`-coupled $r = 1$ horizontal lantern fog falloff, and live passthrough pit occlusion blending. |
 | `src/generators/core/` | 100% procedural geometry engine (`types.ts`, `geometryBatcher.ts` with `addBufferGeometry()`, `uvTools.ts`, `masonryRelief.ts`, `registry.ts` self-registering catalogs). Zero imports from `world/`, `physics/`, `input/`, or `scenes/`. |
-| `src/generators/walls/` | Modular self-registered wall kits (`shared.ts`, `stoneWalls.ts`, `featureWalls.ts`, `slotWalls.ts`, `multiTileWalls.ts`, `vaultBays.ts`) with universal `WallSlot` keep-outs, `2–3`-tile sliced span support (`ctx.span`), zero self-illumination (`emissive = 0`), and corner-safe recess bounds (`<= 0.46`). |
+| `src/generators/walls/` | Modular self-registered wall kits (`shared.ts`, `stoneWalls.ts`, `featureWalls.ts`, `slotWalls.ts`, `multiTileWalls.ts`, `vaultBays.ts`, `exploration.ts`) with universal `WallSlot` keep-outs, `2–3`-tile sliced span support (`ctx.span`), zero self-illumination (`emissive = 0`), and corner-safe recess bounds (`<= 0.46`). |
 | `src/generators/floors/` | Modular self-registered floor kits (`stoneFloors.ts`: `flagstone`/`cobble`, `ironGrateFloor.ts`: `iron_grate`). |
 | `src/generators/ceilings/` | Modular self-registered ceiling kits (`ceilingKits.ts`: `slab`, `timber_rafters`, `room_vault`, `shaft`). |
 | `src/generators/structures/` | Reusable architectural structures (`cornerPilasters.ts`, `doorwayArches.ts`). |
@@ -88,7 +89,7 @@ All 3D geometry is **100% procedural** under `src/generators/` (zero imports fro
 
 - **Iterate on Art independently:** Edit a wall/floor/ceiling kit or prop generator (`src/generators/`); physics auto-scales to `colliderHint` + `sockets` (including auto-measured chain link lengths in `PendulumChainController`), and props auto-snap to wall kit `ctx.addMountAnchor(...)` shelves. Verify with `preview.html` and `npm test`.
 - **Iterate on Item Behaviors independently:** Register a prop's mass, shatter threshold, foley, and loot drop in [`src/world/itemBehaviors.ts`](./src/world/itemBehaviors.ts); `WorldPropManager` picks it up automatically.
-- **Iterate on Level Layout & Puzzles independently:** Edit [`src/world/contentPlanner.ts`](./src/world/contentPlanner.ts) to adjust encounter beats, `WallSlot` reservations (levers/shutters/plaques), and prop/loot placement, using `DungeonDirector.setEdgeBlocked(u, v, true)` for barred gates and `DungeonDirector.getNodeState(virtualNodeId)` for persistent puzzle state.
+- **Exploration content.** Edit [`src/world/contentPlanner.ts`](./src/world/contentPlanner.ts) to adjust encounter beats, `WallSlot` reservations (levers/shutters/plaques), and prop/loot placement, keeping the graph independent of optional rewards.
 
 ---
 

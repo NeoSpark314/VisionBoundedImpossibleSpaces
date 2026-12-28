@@ -12,6 +12,7 @@ import { pullChainPropSpec } from "./interactive/pullChain.js";
 import { pushButtonPropSpec } from "./interactive/pushButton.js";
 import { secretBrickPropSpec } from "./interactive/secretBrick.js";
 import { treasureChestPropSpec } from "./interactive/treasureChest.js";
+import { woodCrankSpec } from "./interactive/woodCrank.js";
 import { wallLeverPropSpec } from "./interactive/wallLever.js";
 // Dynamic physics toys & breakables
 import { clayVasePropSpec } from "./dynamic/clayVase.js";
@@ -25,11 +26,9 @@ import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
 import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
 import { goldCoinPropSpec } from "./collectibles/goldCoin.js";
 // Diegetic guidance, lore & sensory decor
-import { chamberBrazierPropSpec } from "./decor/chamberBrazier.js";
 import { cobwebPropSpec } from "./decor/cobweb.js";
 import { drippingWaterPropSpec } from "./decor/drippingWater.js";
 import { lorePlatePropSpec } from "./decor/lorePlate.js";
-import { wallSconcePropSpec } from "./decor/wallSconce.js";
 import { wayfinderTrimPropSpec } from "./decor/wayfinderTrim.js";
 
 /**
@@ -40,8 +39,8 @@ import { wayfinderTrimPropSpec } from "./decor/wayfinderTrim.js";
  * - `dynamic/`      — breakable / throwable physics toys (hangingChain, clayVase, cryptSkull,
  *                     potionVial, rubbleStone, smallCrate)
  * - `collectibles/` — pickup items (goldCoin, dungeonKey, cryptRelic)
- * - `decor/`        — diegetic guidance, lore & ambient juice (lorePlate, wayfinderTrim, wallSconce,
- *                     drippingWater, cobweb, chamberBrazier)
+ * - `decor/`        — diegetic guidance, lore & ambient juice (lorePlate, wayfinderTrim,
+ *                     drippingWater, cobweb)
  */
 export function registerBuiltinProps(): void {
   // Hero
@@ -55,6 +54,7 @@ export function registerBuiltinProps(): void {
   registerPropGenerator(treasureChestPropSpec);
   registerPropGenerator(alcoveShutterPropSpec);
   registerPropGenerator(wallLeverPropSpec);
+  registerPropGenerator(woodCrankSpec);
   registerPropGenerator(pullChainPropSpec);
   registerPropGenerator(portcullisGatePropSpec);
   registerPropGenerator(keyedDoorPropSpec);
@@ -77,8 +77,6 @@ export function registerBuiltinProps(): void {
   // Decor & Diegetic Guidance
   registerPropGenerator(lorePlatePropSpec);
   registerPropGenerator(wayfinderTrimPropSpec);
-  registerPropGenerator(wallSconcePropSpec);
   registerPropGenerator(drippingWaterPropSpec);
   registerPropGenerator(cobwebPropSpec);
-  registerPropGenerator(chamberBrazierPropSpec);
 }

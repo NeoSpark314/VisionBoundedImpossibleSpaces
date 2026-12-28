@@ -258,8 +258,10 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(lighting.dungeonBackdrop.renderOrder).toBe(500);
     const minPopDistRatio = 1.5 - (1 - SEAM_HYSTERESIS) - 0.04; // accounting for inward trim protrusion
     expect(FOG_FAR_RATIO).toBeLessThan(minPopDistRatio);
-    for (const ts of [0.45, 0.5, 0.75, 1.0]) {
+    for (const ts of [0.5, 0.65, 0.8, 1.0]) {
       lighting.applyDungeonMode(ts, false);
+      expect(lighting.lobbyHemi.intensity).toBe(0);
+      expect(lighting.dungeonAmbient.intensity).toBe(0);
       expect(lighting.dungeonBackdrop.visible).toBe(true);
       const bMat = lighting.dungeonBackdrop.material as THREE.MeshBasicMaterial;
       expect(bMat.fog).toBe(false);
@@ -1023,6 +1025,11 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     // Recovered yaw equals roomYaw modulo 90 degrees
     const angleMod90 = Math.abs(((autoFit.rotationYaw - roomYaw) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2));
     expect(Math.min(angleMod90, Math.PI / 2 - angleMod90)).toBeLessThan(0.03);
+  });
+
+  it("fits legacy sub-50 cm tile requests at the supported minimum", () => {
+    expect(fitPlayAreaManualGrid(4, 4, 0.45).tileSize).toBe(0.5);
+    expect(fitPlayAreaFromPolygon([[0,0],[3,0],[3,3],[0,3]], 0.45).tileSize).toBe(0.5);
   });
 
   it("manages 3-tier PlaySpace persistence (WebXR Persistent Anchor -> Boundary Fingerprint -> Dimensions) and handle math", async () => {

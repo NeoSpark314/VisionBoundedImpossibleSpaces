@@ -120,7 +120,7 @@ function applyHorizontalLanternFog<T extends THREE.Material>(
 ): T {
   if (mat.userData?.hasLanternXzFog) return mat;
   mat.userData = { ...mat.userData, hasLanternXzFog: true };
-  mat.customProgramCacheKey = () => "lantern_xz_fog_v2";
+  mat.customProgramCacheKey = () => "lantern_xz_fog_v3";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uLanternXZ = lanternXZUniform;
     shader.vertexShader = shader.vertexShader
@@ -143,7 +143,12 @@ vFogWorldPos = ( modelMatrix * fogWorldPosition ).xyz;
 #endif`
       );
 
+    // Model a finite lantern diffuser. Soften near-contact irradiance while
+    // retaining the stock light cutoff and the horizontal visibility bound.
     shader.fragmentShader = shader.fragmentShader
+      .replace("#include <lights_pars_begin>", THREE.ShaderChunk.lights_pars_begin.replace(
+        "pow( lightDistance, decayExponent )", "pow( length(vec2(lightDistance, 0.235)), decayExponent )"
+      ))
       .replace(
         "#include <fog_pars_fragment>",
         `#include <fog_pars_fragment>
@@ -188,8 +193,7 @@ interface FloorBakeTask {
  *    (`wallDamp`, ~1–3 ms on GPU at 1024x1024) plus instant scalar materials (`ironGrate`, `brass`,
  *    `lanternGlass`, `pitDarkStone`), keeping app startup near-instant.
  * 2. **Elevator / Pre-Floor stage (`stepFloorWarmup(1)`):** Runs 1 GPU texture bake per frame
- *    during the 5.4 s elevator descent (~10 PBR materials + first 12 Roman plaques), completing
- *    well before the dungeon reveals with zero VR frame drops.
+ *    during the elevator descent (six PBR materials and the first twelve Roman plaques).
  * 3. **Instant-Enter / Preview barrier (`ensureFloorReady()`):** Synchronously drains any
  *    remaining queued bakes when skipping the elevator or launching Tile Preview Studio.
  * 4. **Multi-floor extension hook (`prepareFloor(floorIndex)`):** Re-queues themed floor textures
@@ -221,8 +225,6 @@ export class MaterialLibrary {
   readonly beeswax: THREE.MeshStandardMaterial;
   readonly vialGlass: THREE.MeshStandardMaterial;
   readonly vialInlay: THREE.MeshStandardMaterial;
-  /** Vertex-tinted embers fade with the same horizontal fog as the basket. */
-  readonly embers: THREE.MeshBasicMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -252,7 +254,8 @@ export class MaterialLibrary {
     });
 
     this.stoneMortarBed = this.createFoggedShell({
-      color: 0xffffff,
+      color: 0x48474a,
+      metalness: 0.84, // suppress dielectric highlights in occluded joints
       roughness: 0.96,
       normalScale: 0.65,
       vertexColors: true,
@@ -285,9 +288,10 @@ export class MaterialLibrary {
     });
 
     this.ironGrate = this.createFoggedShell({
-      color: 0x453b34,
-      roughness: 0.62,
-      metalness: 0.76,
+      color: 0x877666,
+      roughness: 0.58,
+      metalness: 0.44,
+      vertexColors: true,
     });
 
     this.brass = this.createFoggedShell({
@@ -315,10 +319,6 @@ export class MaterialLibrary {
     this.vialInlay = this.createFoggedShell({
       color: 0xffffff, roughness: 0.3, metalness: 0.4, vertexColors: true,
     });
-    this.embers = applyHorizontalLanternFog(
-      new THREE.MeshBasicMaterial({ vertexColors: true }), this.lanternXZUniform
-    );
-
     this.lanternGlass = applyHorizontalLanternFog(
       new THREE.MeshStandardMaterial({
         color: 0xffe4aa,
@@ -381,7 +381,7 @@ export class MaterialLibrary {
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
       const baked: BakedPbrTextures = this.gpuBaker.bake(recipe, includeRoughnessMap);
-      target.color.setHex(0xffffff);
+      if (recipe.kind !== "mortar_bed") target.color.setHex(0xffffff);
       target.map = baked.map;
       target.normalMap = baked.normalMap;
       if (baked.roughnessMap) {
@@ -420,7 +420,7 @@ export class MaterialLibrary {
     this.warmupQueue.length = 0;
     const seedShift = (floorIndex - 1) * 97;
 
-    // Lean set of 5 floor PBR materials (+ 1 boot elevator material = 6 GPU textures total!)
+    // Six floor materials share the same maps across all streamed tiles.
     // Depth wear, dampness, and moss patina are driven smoothly via vertex colors on `stoneBlock`.
     const specs: Array<{
       readonly label: string;
@@ -434,10 +434,10 @@ export class MaterialLibrary {
         recipe: {
           kind: "micro_stone",
           seed: 1011 + seedShift,
-          baseRgb: [108, 105, 97],
-          mossAmount: 0.28,
+          baseRgb: [94, 93, 90],
+          mossAmount: 0.51,
           roughnessBase: 0.9,
-          normalStrength: 0.98,
+          normalStrength: 1.85,
         },
         roughMap: true,
       },
@@ -479,12 +479,18 @@ export class MaterialLibrary {
         roughMap: true,
       },
       {
+        label: "ironGrate",
+        mat: this.ironGrate,
+        recipe: { kind: "forged_iron", seed: 195 + seedShift, normalStrength: 1.9 },
+        roughMap: true,
+      },
+      {
         label: "timberWood",
         mat: this.timberWood,
         recipe: {
           kind: "timber_wood",
           seed: 808 + seedShift,
-          normalStrength: 1.15,
+          normalStrength: 1.95,
         },
         roughMap: false,
       },
@@ -705,6 +711,7 @@ export class MaterialLibrary {
 
   dispose(): void {
     this.gpuBaker?.dispose();
+    this.ironGrate.dispose();
     this.collectibleMetal.dispose();
     this.firedClay.dispose();
     this.glazedClay.dispose();
@@ -712,7 +719,6 @@ export class MaterialLibrary {
     this.beeswax.dispose();
     this.vialGlass.dispose();
     this.vialInlay.dispose();
-    this.embers.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();

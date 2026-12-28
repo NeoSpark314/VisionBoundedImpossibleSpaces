@@ -6,6 +6,9 @@ import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { makeCell, makeDeco } from "../src/preview/fixtures.js";
+import type { WallMechanism } from "../src/generators/core/types.js";
+import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { PendulumChainController } from "../src/physics/pendulumChain.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -209,7 +212,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       // Brush the lower links sharply along +X
       const brushRes = ctrl.update(1 / 60, [
         {
-          worldPos: new THREE.Vector3(-0.04, 1.58, 0),
+          worldPos: chain.sockets.links[5]!.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.04, 0, 0)),
           worldVel: new THREE.Vector3(2.2, 0, 0),
           radius: 0.1,
           handSide: "right",
@@ -320,6 +323,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       // Simulate 6 frames per tile in exact GameApp.tick() order while grabbing, force-pulling, and tossing
       for (let f = 0; f < 6; f++) {
         physics.step(1 / 60);
+        mats.setLanternFogPosition(lanternPos, wp, 0.27);
         const res = guard.update(director, headPos, lanternPos, 1 / 60, lanternPos);
         if (res.activeNodeChanged) {
           reconciler.sync(director, res.activeNodeId);
@@ -342,7 +346,8 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
           director,
           haptics,
           false,
-          res.activeNodeId
+          res.activeNodeId,
+          reconciler.mechanisms
         );
       }
     }
@@ -422,5 +427,78 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     } finally {
       mats.dispose();
     }
+  });
+});
+describe("Recessed exploration mechanisms", () => {
+  it.each(["pull", "fracture", "crank", "lever"])("drives %s from tracked hand poses and restores loot once", async kind => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42);
+    const manager = new WorldPropManager(physics, mats, sound);
+    const nodeId = director.startNodeId;
+    const parts: WallMechanism[] = [];
+    const span = kind === "crank" || kind === "lever";
+    const kitId = span ? "winch_gate" : kind === "pull" ? "loose_stone" : "fractured_cache";
+    const mount = () => {
+      const tiles = new THREE.Group();
+      for (let i = 0; i < (span ? 3 : 1); i++) {
+        const built = buildTileAssembly({
+          cell: makeCell(i, 0, nodeId, "corridor", { N: false, S: false, E: true, W: false }),
+          virtualCoord: [i, 0], backboneIndex: i, doorwayArches: [],
+          forcedDecoration: makeDeco("upper", { wallKits: { E: kitId } }),
+          wallSpans: span ? { E: { kitId, spanSeed: 2, length: 3, index: i, isRoomWall: false } } : {},
+          addMechanism: part => parts.push(part),
+        }, 42, { ...director.transform, rotationYaw: 0.67 }, mats);
+        tiles.add(built.group);
+      }
+      return tiles;
+    };
+    const tiles = mount();
+    const part = parts.find(p => p.kind === kind)!;
+    const center = part.root.getWorldPosition(new THREE.Vector3());
+    const frame = (pos: THREE.Vector3, values: Partial<HandState>, paused = false) => {
+      manager.update(0.05, makeInput(center, makeHand({ pos, ...values })), center,
+        director, haptics, paused, nodeId, parts);
+    };
+    const grip = { gripDown: true, gripPressed: true, triggerPressed: true };
+    const point = (t: number) => {
+      const angle = kind === "crank" ? -2 * Math.PI * t : 0.85 + 1.44 * t;
+      return part.root.localToWorld(new THREE.Vector3(span ? 0.123*Math.cos(angle) : 0,
+        span ? 0.123*Math.sin(angle) : 0, 0.045 + (kind === "pull" ? 0.12*t : 0)));
+    };
+    mats.setLanternFogPosition(center.clone().addScalar(2));
+    frame(point(0), grip);
+    mats.setLanternFogPosition(center);
+    frame(point(0), grip, true);
+    expect(director.wallProgress.size).toBe(0);
+    frame(point(0), grip);
+    if (kind === "fracture") {
+      expect(director.wallProgress.get(part.key)).toBe(0.5);
+      for (let i = 0; i < 6; i++) frame(point(0), {});
+      frame(point(0), { linearVel: new THREE.Vector3(0, 0, -1).transformDirection(part.root.matrixWorld) });
+    } else {
+      for (let i = 1; i <= 16; i++) frame(point(i/16), { gripDown: true });
+    }
+    expect(director.wallProgress.get(part.key)).toBe(1);
+    expect(haptics.pulseRightHaptic).toHaveBeenCalled();
+    if (kind === "pull") expect(manager.getHeldPropId()).toBeTruthy();
+    if (span) expect(parts[2]!.root.getObjectByName("socket_gateLeaf")!.position.y).toBeCloseTo(0.245);
+    expect(manager.getActiveCounts().coins).toBe(3);
+    const coin = manager.root.children.find(o => o.name === "prop_gold_coin")!;
+    frame(coin.position.clone(), {});
+    expect(manager.getTotalCoins()).toBe(3);
+    manager.clear(false);
+    disposeOwnedGeometries(tiles);
+    parts.length = 0;
+    const restored = mount();
+    frame(center, {});
+    expect(manager.getActiveCounts().coins).toBe(0);
+    expect(manager.getActiveCounts().grabbables).toBe(0);
+    expect(director.getNodeState(nodeId).openedIds[part.key]).toBe(true);
+    disposeOwnedGeometries(restored);
+    manager.dispose();
+    mats.dispose();
   });
 });

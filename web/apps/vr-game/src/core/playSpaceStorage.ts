@@ -94,7 +94,7 @@ export function loadPlaySpaceStorage(storage?: Storage | null): PlaySpaceStorage
           ? clampGridDim(parsed.manualHeight)
           : def.manualHeight,
       persistentAnchor:
-        parsed.persistentAnchor && typeof parsed.persistentAnchor.uuid === "string"
+        parsed.persistentAnchor && parsed.persistentAnchor.tileSize >= MIN_TILE_SIZE && typeof parsed.persistentAnchor.uuid === "string"
           ? {
               uuid: parsed.persistentAnchor.uuid,
               width: clampGridDim(parsed.persistentAnchor.width),
@@ -238,7 +238,7 @@ export class PlaySpaceManager {
     // Tier 2: Room-signature-matched localStorage profile (restores exact alignment in same room)
     if (this.state.boundaryPolygon) {
       const saved = this.findMatchingBoundaryProfile(this.state.boundaryPolygon);
-      if (saved) {
+      if (saved && saved.tileSize >= MIN_TILE_SIZE) {
         this.state.width = saved.width;
         this.state.height = saved.height;
         this.state.tileSize = saved.tileSize;
@@ -309,7 +309,7 @@ export class PlaySpaceManager {
     return this.buildCurrentFit();
   }
 
-  /** Adjust tile size (`45 cm .. 100 cm`). Preserves manual W×D or re-fits polygon if auto. */
+  /** Adjust tile size (`50 cm .. 100 cm`). Preserves manual W×D or re-fits polygon if auto. */
   adjustTileSize(deltaMeters: number): PlayAreaFit {
     this.state.tileSize = clampTileSize(this.state.tileSize + deltaMeters);
     if (!this.state.isManual) {

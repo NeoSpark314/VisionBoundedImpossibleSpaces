@@ -11,7 +11,7 @@ export interface PortcullisGateSockets extends Record<string, unknown> {
 }
 
 /**
- * Procedural placeholder for a Forged Iron Portcullis Gate blocking a corridor doorway (`tileSize` wide).
+ * Sliding grille for a blind sluice (`tileSize` wide).
  * Raising `gateLeaf.position.y` smoothly lifts the barred grate into the arch lintel.
  */
 export function buildPortcullisGateProp(
@@ -34,15 +34,26 @@ export function buildPortcullisGateProp(
   root.add(gateLeaf);
 
   const batcher = new GeometryBatcher();
-  // Vertical iron bars with pointed bottom tips
+  // Square forged stock with oxidized faces
   const bars = 4;
   for (let i = 0; i < bars; i++) {
     const x = -w * 0.36 + (i / (bars - 1)) * (w * 0.72);
-    batcher.addBox(mats.ironGrate, { cx: x, cy: h * 0.5 + 0.04, cz: 0, sx: 0.022, sy: h - 0.06, sz: 0.022, aoFront: 0.88 });
+    batcher.addBeveledStone(mats.ironGrate, {
+      x0: x - 0.019, x1: x + 0.019, y0: 0, y1: h, zBase: -0.018, depth: 0.036,
+      bevel: 0.005, uvPhaseX: x, uvPhaseY: 0, tone: [1.12, 0.9, 0.76],
+    });
   }
   // Horizontal riveted iron cross-rails
   for (const yRatio of [0.16, 0.52, 0.86]) {
-    batcher.addBox(mats.ironGrate, { cx: 0, cy: h * yRatio, cz: 0, sx: w * 0.92, sy: 0.036, sz: 0.032, aoFront: 0.84 });
+    batcher.addBeveledStone(mats.ironGrate, {
+      x0: -w * 0.48, x1: w * 0.48, y0: h*yRatio - 0.031, y1: h*yRatio + 0.031,
+      zBase: -0.024, depth: 0.048, bevel: 0.006, uvPhaseX: 0, uvPhaseY: yRatio,
+    });
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) {
+      const stud = new THREE.CylinderGeometry(0.01, 0.015, 0.009, 6).rotateX(Math.PI / 2);
+      batcher.addBufferGeometry(mats.ironGrate, stud.translate(x * w, h * yRatio, 0.028),
+        { tone: [1.6, 0.83, 0.46] });
+    }
   }
   const stats = batcher.flushToGroup(gateLeaf);
 
@@ -50,7 +61,7 @@ export function buildPortcullisGateProp(
     root,
     sockets: { gateLeaf, winchMount },
     bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "box", center: [0, h * 0.5, 0], halfExtents: [w * 0.48, h * 0.5, 0.025] },
+    colliderHint: { kind: "box", center: [0, h * 0.5, 0], halfExtents: [w * 0.48, h * 0.5, 0.033] },
     stats,
     dispose: () => disposeOwnedGeometries(root),
   };
@@ -60,8 +71,7 @@ export const portcullisGatePropSpec: PropGeneratorSpec<PortcullisGateSockets> = 
   id: "portcullis_gate",
   label: "Forged Iron Portcullis Gate",
   category: "interactive",
-  artStatus: "placeholder",
-  artBrief: "Sculpt octagonal spiked vertical bars, riveted cross-straps, side stone guide channels & overhead winch drum.",
+  artStatus: "polished",
   requiredSockets: ["gateLeaf", "winchMount"],
   build: (mats) => buildPortcullisGateProp(mats),
 };

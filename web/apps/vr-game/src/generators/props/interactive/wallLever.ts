@@ -11,8 +11,8 @@ export interface WallLeverSockets extends Record<string, unknown> {
 }
 
 /**
- * Procedural placeholder for the Forged Wall Lever.
- * Mounted on `WallSlot: interactable_mount`; `handlePivot` rotates around X through a 90° downward pull.
+ * Short-throw forged pawl with an oak grip.
+ * Mounted on `WallSlot: interactable_mount`; `handlePivot` rotates in the wall plane to keep the stroke out of the passage.
  */
 export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallLeverSockets> {
   const root = new THREE.Group();
@@ -20,9 +20,15 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
 
   const plateBatch = new GeometryBatcher();
   // Riveted iron wall backplate + housing cheeks
-  plateBatch.addBox(mats.ironGrate, { cx: 0, cy: 0, cz: 0.012, sx: 0.13, sy: 0.24, sz: 0.024, aoFront: 0.86 });
+  plateBatch.addBox(mats.ironGrate, { cx: 0, cy: 0, cz: 0.01, sx: 0.19, sy: 0.28, sz: 0.02, aoFront: 0.86 });
   for (const sx of [-1, 1]) {
-    plateBatch.addBox(mats.ironGrate, { cx: sx * 0.036, cy: 0, cz: 0.042, sx: 0.018, sy: 0.12, sz: 0.055, aoFront: 0.9 });
+    plateBatch.addBox(mats.ironGrate, { cx: sx * 0.072, cy: 0, cz: 0.022, sx: 0.032, sy: 0.22, sz: 0.018, aoFront: 0.9 });
+  }
+  for (const x of [-0.071, 0.071]) {
+    for (const y of [-0.092, 0.092]) {
+      const stud = new THREE.CylinderGeometry(0.01, 0.015, 0.011, 6).rotateX(Math.PI / 2);
+      plateBatch.addBufferGeometry(mats.ironGrate, stud.translate(x, y, 0.036), { tone: [1.32, 1.22, 1.08] });
+    }
   }
   const plateStats = plateBatch.flushToGroup(root);
 
@@ -34,28 +40,27 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
   const handlePivot = new THREE.Group();
   handlePivot.name = "socket_handlePivot";
   handlePivot.position.set(0, 0, 0.046);
-  handlePivot.rotation.x = -0.65; // Resting "up" position
+  handlePivot.rotation.z = -0.72;
   root.add(handlePivot);
 
   const handleBatch = new GeometryBatcher();
   // Forged lever arm + chunky brass/oak grip bar
-  const arm = new THREE.CylinderGeometry(0.012, 0.015, 0.24, 8);
-  handleBatch.addBufferGeometry(mats.ironGrate, arm, {
-    matrix: new THREE.Matrix4().makeTranslation(0, 0.11, 0),
-    ao: 0.92,
-  });
-  const grip = new THREE.CylinderGeometry(0.02, 0.02, 0.11, 10);
-  const gripMat = new THREE.Matrix4()
-    .makeTranslation(0, 0.23, 0)
-    .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5));
-  handleBatch.addBufferGeometry(mats.brass, grip, { matrix: gripMat, ao: 1.0 });
+  handleBatch.addBufferGeometry(mats.ironGrate, new THREE.CylinderGeometry(0.018, 0.024, 0.136, 8).translate(0, 0.068, 0));
+  const boss = new THREE.CylinderGeometry(0.034, 0.045, 0.052, 8).rotateX(Math.PI / 2);
+  handleBatch.addBufferGeometry(mats.ironGrate, boss, { tone: [1.4, 0.74, 0.45] });
+  const grip = new THREE.CylinderGeometry(0.026, 0.032, 0.085, 10).rotateX(Math.PI / 2);
+  handleBatch.addBufferGeometry(mats.timberWood, grip.translate(0, 0.136, 0.025));
+  for (const z of [-0.014, 0.061]) {
+    const ferrule = new THREE.CylinderGeometry(0.033, 0.034, 0.012, 10).rotateX(Math.PI / 2);
+    handleBatch.addBufferGeometry(mats.ironGrate, ferrule.translate(0, 0.136, z));
+  }
   const handleStats = handleBatch.flushToGroup(handlePivot);
 
   return {
     root,
     sockets: { handlePivot, ratchetWheel },
     bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "box", center: [0, 0.04, 0.09], halfExtents: [0.08, 0.15, 0.11] },
+    colliderHint: { kind: "box", center: [0, 0.02, 0.057], halfExtents: [0.13, 0.16, 0.057] },
     stats: {
       drawCalls: plateStats.drawCalls + handleStats.drawCalls,
       triangles: plateStats.triangles + handleStats.triangles,
@@ -68,8 +73,7 @@ export const wallLeverPropSpec: PropGeneratorSpec<WallLeverSockets> = {
   id: "wall_lever",
   label: "Forged Wall Lever",
   category: "interactive",
-  artStatus: "placeholder",
-  artBrief: "Sculpt beveled iron backplate with corner bolts, toothed ratchet quadrant, and turned oak-and-brass pull grip.",
+  artStatus: "polished",
   requiredSockets: ["handlePivot", "ratchetWheel"],
   build: (mats) => buildWallLeverProp(mats),
 };

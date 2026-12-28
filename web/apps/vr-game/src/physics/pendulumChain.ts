@@ -142,7 +142,7 @@ export class PendulumChainController {
       this.invMatrix.copy(this.root.matrixWorld).invert();
       for (const d of disturbers) {
         this.tmpLocal.copy(d.worldPos).applyMatrix4(this.invMatrix);
-        const minDist = d.radius + 0.026;
+        const minDist = d.radius + 0.039;
         const minDistSq = minDist * minDist;
 
         for (let i = 0; i < n; i++) {
