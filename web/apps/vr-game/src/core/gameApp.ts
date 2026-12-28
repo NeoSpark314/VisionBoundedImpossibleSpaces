@@ -375,7 +375,7 @@ export class GameApp {
     // Poll Tier 1 WebXR Persistent Anchor pose while in Lobby (never shifts dungeon mid-run)
     if (xrFrame) {
       const anchorPose = runtime.tickAnchor(xrFrame);
-      if (anchorPose && this.phase === "lobby" && !this.lobbyCtrl.isDraggingHandle()) {
+      if (anchorPose && this.phase === "lobby" && !s.carry.reserved && !this.lobbyCtrl.isDraggingHandle()) {
         if (s.playSpace.applyTrackedAnchorPose(anchorPose)) {
           this.lobbyCtrl.rebuild("", true);
         }

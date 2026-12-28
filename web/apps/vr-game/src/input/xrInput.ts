@@ -111,8 +111,8 @@ class HandTracker {
  * - Supports `immersive-ar` passthrough (preferred) with automatic fallback to `immersive-vr`
  * - Requests optional `anchors` feature for Tier 1 persistent room anchoring (`anchorService`)
  * - Reads `XRBoundedReferenceSpace.boundsGeometry` for real room-scale floor discretization
- * - Left controller drives the physical lantern (+ haptics on wall clank)
- * - Right controller provides a clean brass laser pointer, continuous trigger drag, thumbstick
+ * - Each side independently supplies grip poses or tracked joints and palm-normal pickup aim
+ * - Right target ray supplies UI selection via pinch or trigger, continuous drag and thumbstick
  *   fine-nudge, and subtle tactile haptics for Lobby handles & SpatialPanels
  */
 export class XrInput {
@@ -174,6 +174,8 @@ export class XrInput {
           this.leftInputSource = src;
         } else {
           this.rightTracker.reset();
+          if (this.triggerDown) this.pendingRelease = true;
+          this.triggerDown = this.pendingSelect = false;
           this.rightController = ctrl;
           this.rightInputSource = src;
           ctrl.add(this.pointerLine);
@@ -187,6 +189,7 @@ export class XrInput {
           this.leftTracker.reset();
         }
         if (this.rightController === ctrl) {
+          this.pendingSelect = false;
           ctrl.remove(this.pointerLine);
           this.rightController = null;
           this.rightInputSource = null;
@@ -303,6 +306,11 @@ export class XrInput {
 
   onSessionEnded(): void {
     this.anchorService.detachSession();
+    this.pointerLine.removeFromParent();
+    this.leftController = this.rightController = null;
+    this.leftInputSource = this.rightInputSource = null;
+    this.menuHold = 0;
+    this.lastMenuPressed = false;
     this.leftTracker.reset();
     this.rightTracker.reset();
     this.triggerDown = false;
@@ -375,7 +383,7 @@ export class XrInput {
     if (this.rightInputSource?.hand) {
       const down = this.rightTracker.joints.pinch && !!this.rightController?.visible;
       this.pendingSelect = down && !this.triggerDown;
-      this.pendingRelease = !down && this.triggerDown;
+      this.pendingRelease ||= !down && this.triggerDown;
       this.triggerDown = down;
     }
     if (this.leftTracker.joints.pinch && (leftHand.pullDir?.y ?? 0) > .65) {
@@ -385,7 +393,7 @@ export class XrInput {
     const leftHandPos = leftHand.pos;
     const rightHandPos = rightHand.pos;
 
-    // Lantern follows left controller (falls back to chest-left offset if controller not yet tracked)
+    // Compatibility target for FrameInput. The carry system follows the owning grip.
     const lanternTargetPos = new THREE.Vector3();
     if (leftHandPos) {
       lanternTargetPos.copy(leftHandPos);
@@ -401,8 +409,8 @@ export class XrInput {
     void camera;
 
     // UI pointer ray from right controller (falls back to head gaze)
-    this.pointerLine.visible = showPointer && this.rightController !== null;
-    const raySource = this.rightController ?? xrCam;
+    this.pointerLine.visible = showPointer && !!this.rightController?.visible;
+    const raySource = this.rightController?.visible ? this.rightController : xrCam;
     this.tempMatrix.identity().extractRotation(raySource.matrixWorld);
     this.raycaster.ray.origin.setFromMatrixPosition(raySource.matrixWorld);
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);

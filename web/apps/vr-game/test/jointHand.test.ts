@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { Group, type XRHandSpace } from "three";
+import { XrInput } from "../src/input/xrInput.js";
+import { Group, PerspectiveCamera, type WebGLRenderer, type XRHandSpace } from "three";
 import { JointHand } from "../src/input/jointHand.js";
 
 function sampleHand() {
@@ -14,7 +15,7 @@ function sampleHand() {
     joint(name+"-finger-phalanx-proximal",.02*(1-i),-.09);
     joint(name+"-finger-tip",.02*(1-i),-.16);
   });
-  return {visible:true, joints} as unknown as XRHandSpace;
+  return Object.assign(new Group(),{ joints }) as unknown as XRHandSpace;
 }
 
 it("separates palm aim, UI pinch and physical grip through occlusion", () => {
@@ -37,4 +38,39 @@ it("separates palm aim, UI pinch and physical grip through occlusion", () => {
   expect(read().linearVel.length()).toBe(0);
   space.visible = false;
   expect(hand.sample(space,"right",.12)).toBeUndefined();
+});
+
+it("routes a WebXR pinch only to UI and switches back to physical controllers cleanly", () => {
+  const rays = [new Group(), new Group()];
+  const camera = new PerspectiveCamera();
+  const spaces = [sampleHand(),sampleHand()];
+  const renderer = { xr:{
+    getController:(i:number) => rays[i], getControllerGrip:() => new Group(),
+    getHand:(i:number) => spaces[i], getCamera:() => camera,
+  }} as unknown as WebGLRenderer;
+  const xr = new XrInput(renderer,new Group());
+  const right = rays[1]!;
+  const fire = (type:string,data?:unknown) => right.dispatchEvent({type,data} as never);
+  fire("connected",{handedness:"right",hand:{}});
+  const read = () => xr.update(camera,false,.016);
+  expect(read().rightHand?.source).toBe("joints");
+  fire("selectstart");
+  expect(read().uiTriggerPressed).toBe(false);
+  const joints = spaces[1]!.joints;
+  joints["thumb-tip"]!.position.copy(joints["index-finger-tip"]!.position);
+  const down = read();
+  expect(down.uiTriggerPressed).toBe(true);
+  expect(down.rightHand?.triggerPressed).toBe(false);
+  expect(read().uiTriggerPressed).toBe(false);
+  expect(xr.pointerLine.visible).toBe(false);
+  fire("disconnected");
+  expect(read().uiTriggerReleased).toBe(true);
+  fire("connected",{handedness:"right"});
+  fire("squeezestart");
+  const ctrl = read();
+  expect(ctrl.rightHand?.gripPressed).toBe(true);
+  expect(ctrl.rightHand?.pullDir?.x).toBe(-1);
+  expect(ctrl.rightHand?.aimDir?.z).toBe(-1);
+  xr.onSessionEnded();
+  expect(read().rightHand?.pos).toBeNull();
 });
