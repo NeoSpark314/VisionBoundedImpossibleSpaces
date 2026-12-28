@@ -1,3 +1,5 @@
+import { RenderQuality } from "../graphics/renderQuality.js";
+import { FrameMeter } from "../graphics/frameMeter.js";
 import * as THREE from "three";
 import { SoundEngine } from "../audio/soundEngine.js";
 import { loadDebugConfig, saveDebugConfig, type DebugConfig } from "./debugConfig.js";
@@ -93,7 +95,9 @@ export class GameApp {
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
     const mats = new MaterialLibrary(renderer, 1024);
-  mats.deepStone = true;
+    const quality = new RenderQuality(mats, new URLSearchParams(location.search));
+    const meter = new FrameMeter(renderer);
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     const lighting = new LightingRig(scene, renderer);
 
     const desktopInput = new DesktopInput(camera, renderer.domElement);
@@ -141,6 +145,7 @@ export class GameApp {
     lantern.setHapticCallback((strength) => appRef?.activeRuntime.pulseLeftHaptic(strength));
 
     const services: GameServices = {
+      meter, quality,
       renderer,
       scene,
       camera,
@@ -400,6 +405,10 @@ export class GameApp {
       this.dungeonCtrl.update(dt, input);
     }
 
+    const sample = this.phase === "dungeon" && !s.pauseMenu.isOpen();
+    if (sample) s.meter.begin();
+    else s.renderer.info.reset();
     s.renderer.render(s.scene, s.camera);
+    if (sample) s.meter.end(now);
   }
 }

@@ -138,11 +138,7 @@ export class LobbyController implements GamePhaseController {
     s.guard.reset(director.startNodeId, fit.tileSize);
     s.lobby.root.visible = true;
     s.lobby.menuPanel.mesh.visible = true;
-    s.pauseMenu.setOpen(false, runtime.getHeadPose(), director, {
-      onResume: () => {},
-      onReturnLobby: () => {},
-      onVersionStampTripleTap: () => {},
-    });
+    s.pauseMenu.close();
 
     const isAr = runtime.isPassthrough();
     s.lighting.applyLobbyMode(isAr);

@@ -26,6 +26,9 @@ export class DungeonController implements GamePhaseController {
   enter(): void {
     const s = this.services;
     const director = s.getDirector();
+    s.quality.apply(s.lantern.light);
+    s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
+    s.meter.reset();
     this.active = true;
     this.debugNote = "";
     s.reconciler.root.visible = true;
@@ -48,6 +51,7 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     const runtime = s.getRuntime();
     const nextOpen = force !== undefined ? force : !s.pauseMenu.isOpen();
+    if (!nextOpen) s.meter.reset();
     if (debugNote) this.debugNote = debugNote;
 
     s.pauseMenu.setOpen(nextOpen, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
@@ -269,6 +273,8 @@ export class DungeonController implements GamePhaseController {
     const runtime = s.getRuntime();
     const dir = s.getDirector();
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
+    s.quality.apply(s.lantern.light, false);
+    s.renderer.shadowMap.enabled = false;
     s.worldProps.clear(true);
     s.worldProps.root.visible = false;
     s.pauseMenu.setOpen(false, runtime.getHeadPose(), dir, this.makePauseCallbacks());
@@ -319,6 +325,20 @@ export class DungeonController implements GamePhaseController {
   private makePauseCallbacks(): PauseMenuCallbacks {
     const s = this.services;
     return {
+      quality: s.quality,
+      stats: s.meter.text,
+      onQuality: key => {
+        s.sound.playUiClick();
+        s.quality.cycle(key);
+        if (key === "shadow" || key === "strength") {
+          s.quality.apply(s.lantern.light);
+          s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
+        } else {
+          this.syncDungeonWorld(s.getDirector(), s.guard.getActiveNodeId());
+        }
+        s.meter.reset();
+        s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
+      },
       onResume: () => {
         s.sound.playUiClick();
         this.togglePause(false);

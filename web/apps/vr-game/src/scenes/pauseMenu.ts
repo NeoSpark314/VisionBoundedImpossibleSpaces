@@ -1,3 +1,4 @@
+import type { RenderQuality, QualityControl } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { GAME_VERSION } from "../core/types.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "../ui/spatialPanel.js";
@@ -5,6 +6,9 @@ import { MultiTapTrigger } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 export interface PauseMenuCallbacks {
+  readonly quality: RenderQuality;
+  readonly stats: string;
+  readonly onQuality: (key: QualityControl) => void;
   readonly onResume: () => void;
   readonly onReturnLobby: () => void;
   readonly onVersionStampTripleTap: () => void;
@@ -21,12 +25,18 @@ export class PauseMenu {
   private open = false;
 
   constructor() {
-    this.panel = new SpatialPanel(0.64, 0.44, true, 640, 440);
+    this.panel = new SpatialPanel(0.64, 0.53, true, 640, 530);
     this.panel.mesh.visible = false;
   }
 
   isOpen(): boolean {
     return this.open;
+  }
+
+  close() {
+    this.open = false;
+    this.panel.mesh.visible = false;
+    this.panel.clearHover();
   }
 
   setOpen(
@@ -35,12 +45,9 @@ export class PauseMenu {
     director: DungeonDirector,
     cb: PauseMenuCallbacks
   ): void {
-    this.open = open;
-    this.panel.mesh.visible = open;
-    if (!open) {
-      this.panel.clearHover();
-      return;
-    }
+    if (!open) return this.close();
+    this.open = true;
+    this.panel.mesh.visible = true;
 
     this.refresh(director, cb);
 
@@ -59,7 +66,12 @@ export class PauseMenu {
     const rooms = director.session.getRooms().length;
     const roomLabel = rooms === 1 ? "1 Chamber" : `${rooms} Chambers`;
 
+    const control = (key: QualityControl) => ({
+      id: key, label: cb.quality.label(key), onClick: () => cb.onQuality(key),
+    });
     const rows: PanelButtonRowSpec[] = [
+      { height: 1, items: [control("shadow"), control("strength")] },
+      { height: 1, items: [control("depth"), control("batch")] },
       {
         height: 1.35,
         items: [{ id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
@@ -71,10 +83,10 @@ export class PauseMenu {
     ];
 
     const buttons = layoutButtonRows(rows, {
-      top: 0.49,
+      top: 0.38,
       bottom: 0.87,
       marginX: 0.11,
-      gapY: 0.036,
+      gapY: 0.016,
     });
 
     this.panel.setContent({
@@ -84,7 +96,7 @@ export class PauseMenu {
         text: `${visited} Tiles Explored  ·  ${roomLabel}`,
         tone: "neutral",
       },
-      lines: [],
+      lines: [cb.stats === "Sampling…" ? "Resume to measure gameplay" : cb.stats],
       buttons,
       versionStamp: GAME_VERSION,
       onVersionStampTap: () => {

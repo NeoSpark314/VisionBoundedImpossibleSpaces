@@ -1,3 +1,4 @@
+import { prepareCasters } from "../graphics/renderQuality.js";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
@@ -336,6 +337,7 @@ export class WorldPropManager {
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
         this.root.add(built.root);
+        prepareCasters(built.root);
         this.staticDecors.push({ ownerNodeId: nodeId, built });
       }
     }
@@ -386,6 +388,7 @@ export class WorldPropManager {
     built.root.quaternion.copy(quat);
     this.root.add(built.root);
 
+    prepareCasters(built.root);
     const hint = built.colliderHint ?? { kind: "sphere" as const, center: [0, 0.08, 0] as const, radius: 0.08 };
     const { body, collider } = this.physics.createDynamicPropBody(hint, worldPos, quat, {
       mass: behavior.massKg,
@@ -433,6 +436,7 @@ export class WorldPropManager {
     built.root.position.copy(anchorWorldPos);
     built.root.rotation.y = rotY;
     this.root.add(built.root);
+    prepareCasters(built.root);
     const controller = new PendulumChainController(
       built.root,
       built.sockets.links,

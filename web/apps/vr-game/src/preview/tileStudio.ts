@@ -1,3 +1,5 @@
+import { RenderQuality, prepareCasters, shadowSizes, shadowNames, strengths } from "../graphics/renderQuality.js";
+import { FrameMeter } from "../graphics/frameMeter.js";
 import * as THREE from "three";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
 import { wallProfile } from "./inspection.js";
@@ -488,7 +490,7 @@ function bootstrapStudio(): void {
     }
   }
 
-  if (studioMode === "full" && !params.has("light")) lightMode = "studio";
+  if (studioMode === "full" && !params.has("light") && !params.has("shadow")) lightMode = "studio";
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     preserveDrawingBuffer: true, // allows clean PNG export & automated screenshot capture
@@ -501,7 +503,8 @@ function bootstrapStudio(): void {
   document.body.appendChild(renderer.domElement);
 
   const mats = new MaterialLibrary(renderer, 1024);
-  mats.deepStone = true;
+  const quality = new RenderQuality(mats, params);
+  const meter = new FrameMeter(renderer);
   mats.ensureFloorReady();
   const warmupInfo = mats.getWarmupStatus();
 
@@ -657,6 +660,20 @@ function bootstrapStudio(): void {
         ${[...new Set([MIN_TILE_SIZE, 0.65, 0.8, MAX_TILE_SIZE, tileSize])].sort((a,b) => a-b).map((s) => `<option value="${s}" ${Math.abs(s - tileSize) < 0.01 ? "selected" : ""}>${Math.round(s * 100)}cm</option>`).join("")}
       </select>
     </label>
+    <label>Lantern shadows
+      <select id="quality">
+        <option value="inactive" disabled>Choose lantern preset</option>
+        ${shadowSizes.map((n,i) => `<option value="${n}" ${quality.size === n ? "selected" : ""}>${shadowNames[i]} · ${n || "Off"}</option>`).join("")}
+      </select>
+    </label>
+    <label>Strength
+      <select id="strength">
+        ${strengths.map(n => `<option value="${n}" ${quality.strength === n ? "selected" : ""}>${Math.round(n*100)}%</option>`).join("")}
+      </select>
+    </label>
+    <button id="depth">${quality.label("depth")}</button>
+    <button id="batch">${quality.label("batch")}</button>
+    <output id="meter" style="color:#a7d7bb;font:12px monospace;white-space:nowrap;min-width:315px">Sampling…</output>
     <button id="btn-wire" class="${wireframe ? "active" : ""}">Wire</button>
     <button id="btn-jitter" class="${jitter ? "active" : ""}" title="Micro-jitter camera to expose coplanar z-fighting">Jitter</button>
     <button id="btn-sweep" class="${sweepLight ? "active" : ""}">Sweep</button>
@@ -683,10 +700,21 @@ function bootstrapStudio(): void {
   function applyLightingToPanels(): void {
     const staged = studioMode === "full" && lightMode === "studio";
     if (rig) rig.visible = staged;
-    renderer.shadowMap.enabled = staged;
+    meter.reset();
+    const lanternMode = lightMode === "lantern" || lightMode === "fog";
+    renderer.shadowMap.enabled = staged || (lanternMode && quality.size > 0);
+    renderer.shadowMap.type = staged ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    toolbar.querySelector<HTMLSelectElement>("#strength")!.disabled = !quality.size || !lanternMode;
+    const preset = toolbar.querySelector<HTMLSelectElement>("#quality")!;
+    preset.value = lanternMode ? String(quality.size) : "inactive";
+    preset.title = lanternMode
+      ? "Shadow resolution per cube face" : "Choose a preset to switch to lantern light";
+    toolbar.querySelector<HTMLOutputElement>("#meter")!.value = meter.text;
     for (const p of panels) {
       p.lanternLight.distance = Math.max(2.8, tileSize * 4);
       applyMaterialDiagnosticOverrides(p.worldRoot);
+      quality.apply(p.lanternLight, lanternMode);
+      if (lanternMode && quality.size) prepareCasters(p.worldRoot);
       if (lightMode === "studio") {
         p.scene.background = new THREE.Color(0x181c24);
         p.scene.fog = null;
@@ -1040,7 +1068,7 @@ function bootstrapStudio(): void {
 
   toolbar.querySelector("#sel-mode")?.addEventListener("change", (e) => {
     studioMode = (e.target as HTMLSelectElement).value as StudioMode;
-    if (studioMode === "full") {
+    if (studioMode === "full" && !quality.size) {
       lightMode = "studio";
       toolbar.querySelector<HTMLSelectElement>("#sel-light")!.value = lightMode;
     }
@@ -1115,6 +1143,26 @@ function bootstrapStudio(): void {
     catalogPage = Math.min(totalPages - 1, catalogPage + 1);
     panelFilter = "all";
     rebuildAllPanels();
+  });
+  for (const key of ["depth", "batch"] as const) {
+    const button = toolbar.querySelector<HTMLButtonElement>("#" + key)!;
+    button.addEventListener("click", () => {
+      quality.cycle(key);
+      button.textContent = quality.label(key);
+      rebuildAllPanels();
+    });
+  }
+  toolbar.querySelector("#quality")?.addEventListener("change", e => {
+    quality.size = shadowSizes.find(n => n === Number((e.target as HTMLSelectElement).value)) ?? 0;
+    if (lightMode === "normal" || lightMode === "studio") {
+      lightMode = studioMode === "walls" ? "fog" : "lantern";
+      toolbar.querySelector<HTMLSelectElement>("#sel-light")!.value = lightMode;
+    }
+    applyLightingToPanels();
+  });
+  toolbar.querySelector("#strength")?.addEventListener("change", e => {
+    quality.strength = strengths.find(n => n === Number((e.target as HTMLSelectElement).value)) ?? 0.78;
+    applyLightingToPanels();
   });
   toolbar.querySelector("#sel-tier")?.addEventListener("change", (e) => {
     depthTier = (e.target as HTMLSelectElement).value as DepthTier;
@@ -1196,6 +1244,7 @@ function bootstrapStudio(): void {
   let frame = 0;
   renderer.setAnimationLoop((now) => {
     frame++;
+    meter.begin();
     const t = now * 0.001;
     const active = visiblePanels();
     const w = window.innerWidth;
@@ -1269,6 +1318,9 @@ function bootstrapStudio(): void {
       renderer.setScissor(vx, vy, pw, ph);
       renderer.render(p.scene, camera);
     });
+    meter.end(now);
+    const output = toolbar.querySelector<HTMLOutputElement>("#meter")!;
+    if (output.value !== meter.text) output.value = meter.text;
   });
 }
 

@@ -1,3 +1,5 @@
+import type { RenderQuality } from "../graphics/renderQuality.js";
+import type { FrameMeter } from "../graphics/frameMeter.js";
 import type * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { DebugConfig } from "./debugConfig.js";
@@ -25,6 +27,8 @@ import type { WorldPropManager } from "../world/worldPropManager.js";
  * Controllers interact ONLY with `getRuntime(): IXrRuntime` — never with raw Desktop vs XR drivers.
  */
 export interface GameServices {
+  readonly quality: RenderQuality;
+  readonly meter: FrameMeter;
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;

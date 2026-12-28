@@ -1,3 +1,4 @@
+import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type PlacedRoom, type VirtualNode } from "@vision-spaces/engine";
@@ -150,6 +151,7 @@ export class TileReconciler {
         this.mats,
         overrides
       );
+      prepareCasters(built.group);
       this.root.add(built.group);
       this.physics.setTileColliders(key, buildTileColliders(cell, director.transform));
       this.mounted.set(key, {
