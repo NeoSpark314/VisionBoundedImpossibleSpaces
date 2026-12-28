@@ -1,3 +1,4 @@
+import { PhysicalGrab } from "../physics/physicalGrab.js";
 import { ContactSpace, PickupFocus } from "./contactSpace.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
@@ -52,6 +53,8 @@ interface LiveGrabbable {
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly body: RAPIER.RigidBody;
   readonly colliderHandle: number;
+  shelfOrigin?: THREE.Vector3;
+  lastImpact: number;
   held: boolean;
   armTimer: number;
   broken: boolean;
@@ -137,8 +140,9 @@ export class WorldPropManager {
   private readonly knockRay = new THREE.Raycaster();
   private aimed = "";
   private aimTime = 0;
+  private readonly grip: PhysicalGrab;
   private flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
-    rotation: THREE.Quaternion; elapsed: number; duration: number; fromShelf: boolean };
+    goal: THREE.Vector3; elapsed: number; duration: number; fromShelf: boolean };
   private heldPropId: string | null = null;
   private heldChainId: string | null = null;
   private pendingImpacts: Array<{ prop: LiveGrabbable; impulse: number }> = [];
@@ -151,6 +155,7 @@ export class WorldPropManager {
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
     this.physics = physics;
+    this.grip = new PhysicalGrab(physics);
     this.mats = mats;
     this.sound = sound;
     this.root.name = "dungeon_props_root";
@@ -158,10 +163,10 @@ export class WorldPropManager {
     this.unsubscribeContact = this.physics.onContactForce((hA, hB, impulse) => {
       const pA = this.grabbableByCollider.get(hA);
       const pB = this.grabbableByCollider.get(hB);
-      if (pA && !pA.held && !pA.broken && !pA.disposed && pA.armTimer <= 0) {
+      if (pA && !pA.broken && !pA.disposed && pA.armTimer <= 0) {
         this.pendingImpacts.push({ prop: pA, impulse });
       }
-      if (pB && !pB.held && !pB.broken && !pB.disposed && pB.armTimer <= 0) {
+      if (pB && !pB.broken && !pB.disposed && pB.armTimer <= 0) {
         this.pendingImpacts.push({ prop: pB, impulse });
       }
     });
@@ -265,7 +270,10 @@ export class WorldPropManager {
     this.eye.copy(input.headPos);
     this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
     this.focus.show([]);
+    this.syncBodies(stepDt);
     if (!rightHand?.pos) {
+      const dropped = this.heldPropId && this.grabbables.get(this.heldPropId);
+      if (dropped) this.releaseHeldProp(dropped, haptics, activeNodeId);
       if (this.heldChainId) this.chains.get(this.heldChainId)?.controller.setGrab(null);
       this.heldChainId = null;
       this.cancelFlight();
@@ -287,7 +295,7 @@ export class WorldPropManager {
         this.spawnGrabbable(id, "secret_brick", 0, part.nodeId,
           part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
         const stone = this.grabbables.get(id);
-        if (stone) this.grabProp(stone, haptics);
+        if (stone) this.grabProp(stone, haptics, rightHand?.quat);
       }, this.flight?.prop.built.root.position, this.heldPropId
         ? this.grabbables.get(this.heldPropId)?.built.root.position : undefined
     );
@@ -302,7 +310,7 @@ export class WorldPropManager {
     this.shakeDelay -= stepDt;
     if (rightHand?.pos && !usingWall && !this.flight && !this.heldChainId)
       this.touchRoom(rightHand, mechanisms, director, haptics);
-    this.stepGrabbables(stepDt, rightHand, director, haptics);
+    this.resolveImpacts(director, haptics);
     this.stepCoins(stepDt, rightHand, director, haptics);
     this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, headForward);
     this.stepTransients(stepDt);
@@ -314,6 +322,7 @@ export class WorldPropManager {
     this.aimed = "";
     this.touching = false;
     this.tapDelay = this.shakeDelay = 0;
+    this.grip.release();
     this.focus.dispose();
     this.flight = undefined;
     this.wallInteractions.reset();
@@ -472,9 +481,6 @@ export class WorldPropManager {
       friction: behavior.friction,
     });
 
-    // The full wall collider intentionally seals the recess. Hold the item
-    // on its visual shelf until grabbed, then use normal grab/release physics.
-    if (onShelf) body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
     const com = built.sockets.centerOfMass as THREE.Object3D | undefined;
     const grabLocalOffset = com ? com.position.clone().negate() : new THREE.Vector3(0, -0.08, 0);
 
@@ -487,6 +493,7 @@ export class WorldPropManager {
       built,
       body,
       colliderHandle: collider.handle,
+      shelfOrigin: onShelf ? worldPos.clone() : undefined, lastImpact: -1,
       held: false,
       armTimer: 0.45,
       broken: false,
@@ -532,7 +539,7 @@ export class WorldPropManager {
     }
     for (const [id, g] of [...this.grabbables.entries()]) {
       if (g.ownerNodeId === nodeId && !g.held) {
-        if (this.flight?.prop === g) this.flight = undefined;
+        if (this.flight?.prop === g) this.cancelFlight();
         g.disposed = true;
         this.root.remove(g.built.root);
         this.physics.removeDynamicBody(g.body);
@@ -578,19 +585,11 @@ export class WorldPropManager {
       const prop = this.grabbables.get(this.heldPropId);
       if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         this.heldPropId = null;
-      } else if (hand.triggerPressed && aimDir) {
-        const q = hand.quat ?? new THREE.Quaternion();
-        const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
-        const tossVel = aimDir.clone().multiplyScalar(5.0).add(new THREE.Vector3(0, 1.15, 0));
-        this.releaseHeldProp(prop, releasePos, q, tossVel, haptics, activeNodeId);
-        return;
-      } else if (hand.gripReleased || !hand.gripDown) {
-        const q = hand.quat ?? new THREE.Quaternion();
-        const releasePos = prop.grabLocalOffset.clone().applyQuaternion(q).add(handPos);
-        const throwVel = hand.linearVel.clone().multiplyScalar(1.18);
-        this.releaseHeldProp(prop, releasePos, q, throwVel, haptics, activeNodeId);
-        return;
+        this.grip.release();
       } else {
+        const toss = hand.triggerPressed && aimDir ? aimDir : undefined;
+        if (toss || hand.gripReleased || !hand.gripDown || !this.grip.follow(handPos, hand.quat))
+          this.releaseHeldProp(prop, haptics, activeNodeId, toss);
         return;
       }
     }
@@ -631,14 +630,14 @@ export class WorldPropManager {
       if (hand.gripPressed) {
         this.focus.show([]);
         if (target.shelfNormal) this.sound.playContact("scrape", .33);
-        if (direct) this.grabProp(target, haptics);
+        if (direct) this.grabProp(target, haptics, hand.quat);
         else {
-          const start = target.built.root.position.clone();
+          const goal = this.grip.pull(target.body);
+          const start = goal.clone();
           const lip = this.lip(start, target.shelfNormal);
           this.pullStats.launched++;
-          this.flight = { prop: target, start, lip, elapsed: 0, rotation: target.built.root.quaternion.clone(),
+          this.flight = { prop: target, start, lip, elapsed: 0, goal,
             duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: !!target.shelfNormal };
-          target.body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
           haptics.pulseRightHaptic(.16, 12);
         }
       }
@@ -717,20 +716,7 @@ export class WorldPropManager {
     const flight = this.flight;
     if (!flight) return;
     this.flight = undefined;
-    const { prop, start, rotation } = flight;
-    if (!this.physics.isBodyAlive(prop.body)) return;
-    if (prop.shelfNormal) {
-      prop.body.setTranslation(start, true);
-      prop.body.setRotation(rotation, true);
-      prop.body.setNextKinematicTranslation(start);
-      prop.body.setNextKinematicRotation(rotation);
-      prop.built.root.position.copy(start);
-      prop.built.root.quaternion.copy(rotation);
-    } else {
-      prop.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
-      prop.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      prop.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    }
+    this.grip.release();
   }
 
   private stepFlight(dt: number, hand: HandState, haptics: PropHapticCallbacks) {
@@ -743,25 +729,18 @@ export class WorldPropManager {
     }
     const t = Math.min(1, (f.elapsed += dt * this.feel.speed) / f.duration);
     const u = f.fromShelf ? Math.max(0, (t - .36) / .64) : t;
-    const q = hand.quat ?? new THREE.Quaternion();
-    const root = g.built.root;
     if (f.fromShelf && t < .36) {
-      root.position.lerpVectors(f.start, f.lip, t / .36);
-      root.position.y += .012 * Math.sin(Math.PI * t / .36);
+      f.goal.lerpVectors(f.start, f.lip, t / .36);
+      f.goal.y += .012 * Math.sin(Math.PI * t / .36);
     } else {
-      g.shelfNormal = undefined;
-      const end = g.grabLocalOffset.clone().applyQuaternion(q).add(hand.pos);
-      root.position.lerpVectors(f.lip, end, u * u * (3 - 2 * u));
-      root.position.y += .09 * Math.sin(Math.PI * u);
-      root.quaternion.slerpQuaternions(f.rotation, q, u);
+      f.goal.lerpVectors(f.lip, hand.pos, u*u*(3-2*u));
+      f.goal.y += .09 * Math.sin(Math.PI*u);
     }
-    g.body.setNextKinematicTranslation(root.position);
-    g.body.setNextKinematicRotation(root.quaternion);
-    if (t === 1) {
+    if (t === 1 && hand.pos.distanceTo(g.body.worldCom()) <= .055) {
       this.flight = undefined;
       this.pullStats.caught++;
-      this.grabProp(g, haptics);
-    }
+      this.grabProp(g, haptics, hand.quat);
+    } else if (f.elapsed > f.duration + .3) this.cancelFlight();
   }
 
   private findGrabbableForHand(
@@ -802,45 +781,26 @@ export class WorldPropManager {
     return bestDirect ?? bestAssist;
   }
 
-  private grabProp(prop: LiveGrabbable, haptics: PropHapticCallbacks): void {
+  private grabProp(prop: LiveGrabbable, haptics: PropHapticCallbacks, rotation?: THREE.Quaternion | null): void {
     this.shakeDelay = .21;
     this.heldPropId = prop.id;
     prop.held = true;
     prop.shelfNormal = undefined;
     this.aimed = "";
-    prop.body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
+    this.grip.hold(prop.body, rotation);
+    prop.armTimer = 0;
     this.sound.playGrabPop(true);
     haptics.pulseRightHaptic(Math.min(.55, .19 + prop.behavior.massKg * .31), 23);
   }
 
   private releaseHeldProp(
     prop: LiveGrabbable,
-    releasePos: THREE.Vector3,
-    releaseQuat: THREE.Quaternion,
-    linearVel: THREE.Vector3,
-    haptics: PropHapticCallbacks,
-    activeNodeId?: number
+    haptics: PropHapticCallbacks, activeNodeId?: number, aim?: THREE.Vector3
   ): void {
+    this.grip.release(aim);
     this.heldPropId = null;
     prop.held = false;
-    prop.armTimer = 0.03;
     if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
-    if (prop.disposed || !this.physics.isBodyAlive(prop.body)) return;
-
-    prop.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
-    prop.body.setTranslation({ x: releasePos.x, y: releasePos.y, z: releasePos.z }, true);
-    prop.body.setRotation({ x: releaseQuat.x, y: releaseQuat.y, z: releaseQuat.z, w: releaseQuat.w }, true);
-    prop.body.setLinvel({ x: linearVel.x, y: linearVel.y, z: linearVel.z }, true);
-    prop.body.setAngvel(
-      {
-        x: (Math.random() - 0.5) * 4.5,
-        y: (Math.random() - 0.5) * 4.5,
-        z: (Math.random() - 0.5) * 4.5,
-      },
-      true
-    );
-    prop.built.root.position.copy(releasePos);
-    prop.built.root.quaternion.copy(releaseQuat);
     this.sound.playGrabPop(false);
     haptics.pulseRightHaptic(0.22, 18);
   }
@@ -849,78 +809,41 @@ export class WorldPropManager {
   // Per-Frame Simulation Steps
   // ---------------------------------------------------------------------------
 
-  private stepGrabbables(
-    dt: number,
-    rightHand: HandState | undefined,
-    director: DungeonDirector,
-    haptics: PropHapticCallbacks
-  ): void {
-    const targetPos = new THREE.Vector3();
+  private syncBodies(dt: number) {
     for (const g of this.grabbables.values()) {
       if (g.broken || g.disposed || !this.physics.isBodyAlive(g.body)) continue;
-      if (g.armTimer > 0) g.armTimer = Math.max(0, g.armTimer - dt);
-
-      if (this.flight?.prop === g) continue;
-      if (g.held && rightHand?.pos) {
-        const q = rightHand.quat ?? new THREE.Quaternion();
-        targetPos.copy(g.grabLocalOffset).applyQuaternion(q).add(rightHand.pos);
-        g.body.setNextKinematicTranslation({ x: targetPos.x, y: targetPos.y, z: targetPos.z });
-        g.body.setNextKinematicRotation({ x: q.x, y: q.y, z: q.z, w: q.w });
-        g.built.root.position.copy(targetPos);
-        g.built.root.quaternion.copy(q);
-      } else {
-        const t = g.body.translation();
-        const r = g.body.rotation();
-        g.built.root.position.set(t.x, t.y, t.z);
-        g.built.root.quaternion.set(r.x, r.y, r.z, r.w);
-      }
+      g.armTimer = Math.max(0, g.armTimer - dt);
+      g.built.root.position.copy(g.body.translation());
+      g.built.root.quaternion.copy(g.body.rotation());
+      if (g.shelfOrigin && g.built.root.position.distanceTo(g.shelfOrigin) > .105)
+        g.shelfNormal = undefined;
     }
+  }
 
-    this.knockShelves();
+  private resolveImpacts(director: DungeonDirector, haptics: PropHapticCallbacks) {
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
       for (const { prop, impulse } of impacts) {
-        if (prop.broken || prop.disposed || prop.held || prop.shelfNormal || this.flight?.prop === prop || !this.physics.isBodyAlive(prop.body)) continue;
+        if (prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) continue;
         const lv = prop.body.linvel();
         const speed = Math.hypot(lv.x, lv.y, lv.z);
         const beh = prop.behavior;
 
-        const shouldBreak =
-          beh.breakEffect !== "none" &&
-          ((beh.breakImpulse !== null && impulse > beh.breakImpulse) ||
-            (beh.breakSpeed !== null && speed > beh.breakSpeed));
-
+        // Sustained grip pressure alone must never shatter an item or buzz repeatedly.
+        const driven = prop.held || this.flight?.prop === prop;
+        const hardHit = impulse > (driven ? .62 : .16);
+        const shouldBreak = beh.breakEffect !== "none" && hardHit &&
+          ((beh.breakImpulse !== null && impulse > beh.breakImpulse * (driven ? 1.25 : 1)) ||
+           (beh.breakSpeed !== null && speed > beh.breakSpeed));
+        const onset = this.elapsed - prop.lastImpact > .12;
+        if (impulse > .15) prop.lastImpact = this.elapsed;
         if (shouldBreak) {
           this.breakItem(prop, director, haptics);
-        } else if (impulse > 0.25) {
+        } else if (onset && impulse > .15) {
           this.playImpactFoley(beh, impulse);
+          if (prop.held) haptics.pulseRightHaptic(Math.min(.8, impulse * .65), 18);
         }
-      }
-    }
-  }
-
-  // Recesses deliberately have an unbroken Rapier wall. A thrown body can
-  // dislodge a vessel at the lip without ever entering the cavity.
-  private knockShelves() {
-    for (const g of this.grabbables.values()) {
-      if (g.held || g.shelfNormal || this.flight?.prop === g || g.body.isSleeping()) continue;
-      const v = g.body.linvel();
-      for (const jar of this.grabbables.values()) {
-        const n = jar.shelfNormal;
-        if (!n || this.flight?.prop === jar || n.dot(v) > -.85) continue;
-        const lip = jar.built.root.localToWorld(jar.grabLocalOffset.clone().negate()).addScaledVector(n, .115);
-        const point = g.built.root.localToWorld(g.grabLocalOffset.clone().negate());
-        if (point.distanceToSquared(lip) > .105 ** 2 || !this.space.clear(point, lip)) continue;
-        const p = this.lip(jar.built.root.position, n);
-        jar.shelfNormal = undefined;
-        jar.armTimer = .15;
-        jar.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
-        jar.body.setTranslation(p, true);
-        jar.body.setLinvel(n.clone().multiplyScalar(.48).setY(.34), true);
-        jar.body.setAngvel({ x: n.z * 3, y: 1, z: -n.x * 3 }, true);
-        this.playImpactFoley(jar.behavior, .9);
-        break;
       }
     }
   }
@@ -952,7 +875,8 @@ export class WorldPropManager {
       this.shakeDelay = .19;
     }
     this.lastVelocity.copy(hand.linearVel);
-    const reach = held ? .115 : .063;
+    if (held) return;
+    const reach = .063;
     const wall = this.space.walls.find(({ normal: n, center: c, half }) => {
       const d = n.dot(pos) - n.dot(c);
       return d >= -.04 && d <= reach && Math.abs((pos.x-c.x)*n.z - (pos.z-c.z)*n.x) <= half;
@@ -978,9 +902,8 @@ export class WorldPropManager {
     });
     const kind = hollow ? "hollow" : mat === this.mats.timberWood ? "wood" :
       mat === this.mats.ironGrate || mat === this.mats.brass ? "iron" : "stone";
-    const energy = Math.min(.85, .21 + hand.linearVel.length() * .28 + (held?.behavior.massKg ?? 0) * .15);
+    const energy = Math.min(.85, .21 + hand.linearVel.length() * .28);
     this.sound.playContact(kind, energy);
-    if (held) this.playImpactFoley(held.behavior, energy);
     haptics.pulseRightHaptic(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
     this.tapDelay = .16;
   }
@@ -997,6 +920,11 @@ export class WorldPropManager {
     haptics: PropHapticCallbacks
   ): void {
     if (prop.broken || prop.disposed) return;
+    if (this.flight?.prop === prop) this.cancelFlight();
+    if (prop.held) {
+      this.grip.release();
+      this.heldPropId = null;
+    }
     prop.broken = true;
     prop.disposed = true;
     const worldPos = prop.built.root.position.clone();
@@ -1224,7 +1152,7 @@ export class WorldPropManager {
 
     for (const g of this.grabbables.values()) {
       if (g.shelfNormal || this.flight?.prop === g || !this.physics.isBodyAlive(g.body)) continue;
-      const velocity = g.held ? rightHand?.linearVel : new THREE.Vector3().copy(g.body.linvel());
+      const velocity = new THREE.Vector3().copy(g.body.linvel());
       if (!velocity || velocity.lengthSq() < .04) continue;
       disturbers.push({ worldPos: g.built.root.localToWorld(g.grabLocalOffset.clone().negate()),
         worldVel: velocity, radius: .075, handSide: g.held ? "right" : undefined });

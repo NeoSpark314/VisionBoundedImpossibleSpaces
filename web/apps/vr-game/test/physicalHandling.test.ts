@@ -1,3 +1,4 @@
+import { PhysicalGrab } from "../src/physics/physicalGrab.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
 import { groups } from "../src/physics/physicsWorld.js";
 import type { VisibleTileCell } from "@vision-spaces/engine";
@@ -63,4 +64,22 @@ it.each([false, true])("closes a rotated shelf at the physical back or lantern s
   physics.beforeStep(dt => drive.step(dt));
   for (let i=0; i<60; i++) physics.step(1/60);
   expect(body.worldCom().z).toBeCloseTo(lamp ? -.19 : -.37, 2);
+});
+
+it("loses grip under sustained strain and releases without changing simulated velocity", async () => {
+  const physics = await PhysicsWorld.create();
+  const grip = new PhysicalGrab(physics);
+  const { body } = physics.createDynamicPropBody(box, origin, new THREE.Quaternion());
+  physics.setTileColliders("wall", [{ center: new THREE.Vector3(.13,1,0), halfExtents: new THREE.Vector3(.02,1,1) }]);
+  const goal = new THREE.Vector3(.65,1,0);
+  grip.hold(body, new THREE.Quaternion());
+  expect(grip.follow(goal)).toBe(true);
+  for (let i=0;i<10;i++) physics.step(1/60);
+  expect(grip.follow(goal)).toBe(false);
+  const velocity = body.linvel();
+  grip.release();
+  expect(body.linvel()).toEqual(velocity);
+  expect(body.worldCom().x).toBeLessThan(.08);
+  physics.step(.05);
+  expect(body.linvel().y).toBeLessThan(0);
 });

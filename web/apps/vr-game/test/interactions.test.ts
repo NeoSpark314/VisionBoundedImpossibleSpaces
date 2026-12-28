@@ -225,6 +225,11 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     manager.sync(director, farNode);
     expect(manager.getHeldPropId()).toBe(heldId);
 
+    for (let i=1; i<=30; i++) {
+      const pos = vasePos.clone().lerp(headPos, i/60);
+      manager.update(1/60, makeInput(headPos, makeHand({ pos, gripDown: true })), headPos, director, haptics, false);
+      physics.step(1/60);
+    }
     // Toss the held clay vase sharply downward onto the stone floor -> shatter!
     const releaseHand = makeHand({
       pos: startCenter.clone().add(new THREE.Vector3(0, 0.9, 0)),
@@ -257,7 +262,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
-  it("slides a shelf urn out before catching it and restores canceled pulls", async () => {
+  it("slides a shelf urn out before catching it and leaves early cancellations on the shelf", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);
     const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
@@ -270,6 +275,8 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     }]);
     const urn = manager.root.getObjectByName("prop_shelf_urn")!;
     const start = urn.position.clone();
+    physics.setTileColliders("shelf", [{ center: start.clone().add(new THREE.Vector3(0,-.02,0)),
+      halfExtents: new THREE.Vector3(.13,.02,.08) }]);
     const hand = start.clone().add(new THREE.Vector3(0, .08, .39));
     const tick = (down: boolean, pressed = false) => {
       physics.step(.016);
@@ -287,10 +294,12 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.setLanternFogPosition(hand);
     tick(true, true);
     tick(true);
+    tick(true);
     expect(urn.position.z).toBeGreaterThan(start.z);
     expect(manager.getHeldPropId()).toBeNull();
     tick(false);
-    expect(urn.position.distanceTo(start)).toBeCloseTo(0);
+    for (let i=0; i<15; i++) tick(false);
+    expect(urn.position.distanceTo(start)).toBeLessThan(.08);
     tick(true, true);
     for (let i = 0; i < 30; i++) tick(true);
     expect(manager.getHeldPropId()).toBe(`n${id}_urn_N_0`);

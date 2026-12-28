@@ -383,8 +383,10 @@ export class GameApp {
           : undefined,
     });
 
-    s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
-    s.physics.step(dt);
+    if (!pauseOpen) {
+      s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
+      s.physics.step(dt);
+    }
     s.lantern.syncVisual(this.phase !== "lobby");
 
     const lanternPos = s.lantern.getWorldPosition();
