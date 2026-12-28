@@ -156,7 +156,7 @@ export class TileReconciler {
       );
       prepareCasters(built.group);
       this.root.add(built.group);
-      this.physics.setTileColliders(key, buildTileColliders(cell, director.transform));
+      this.physics.setTileColliders(key, buildTileColliders(cell, director.transform, built.contacts));
       this.mounted.set(key, {
         mechanisms, signature: sig,
         virtualNodeId: cell.virtualNodeId,

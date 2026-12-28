@@ -1,3 +1,6 @@
+import { buildTileColliders } from "../src/physics/tileColliders.js";
+import { groups } from "../src/physics/physicsWorld.js";
+import type { VisibleTileCell } from "@vision-spaces/engine";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -44,4 +47,20 @@ describe("physical handling", () => {
     physics.step(1/120);
     expect(body.linvel().x).toBeCloseTo(vx, 2);
   });
+});
+
+it.each([false, true])("closes a rotated shelf at the physical back or lantern seal (lamp=%s)", async lamp => {
+  const physics = await PhysicsWorld.create();
+  const cell = { tile: [0,0], isFloor: true, virtualNodeId: 1, kind: "room", isBlocked: false, roomId: null, walls: { E: true, W: false, N: false, S: false } } satisfies VisibleTileCell;
+  const boxes = buildTileColliders(cell, { width: 1, height: 1, tileSize: .5, ceilingHeight: 2, rotationYaw: Math.PI/2 },
+    { height: 2, postSize: 0, postMaterial: "wood", faces: { E: { boxes: [],
+      opening: { left: -.15, right: .15, bottom: .8, top: 1.2, depth: .18 } } } });
+  physics.setTileColliders("bay", boxes);
+  const { body, collider } = physics.createDynamicPropBody(box, origin, new THREE.Quaternion());
+  if (lamp) collider.setCollisionGroups(groups.lantern);
+  const drive = new PoseDrive(body, gripLimits);
+  drive.position.z = -.55;
+  physics.beforeStep(dt => drive.step(dt));
+  for (let i=0; i<60; i++) physics.step(1/60);
+  expect(body.worldCom().z).toBeCloseTo(lamp ? -.19 : -.37, 2);
 });

@@ -18,6 +18,7 @@ import type {
 } from "./types.js";
 
 export interface WallBuildContext {
+  readonly contacts?: import("./contactGeometry.js").WallContacts;
   /** Visual relief only, enabled after checking physical backing. */
   readonly deepStone?: boolean;
   readonly tileSize: number;

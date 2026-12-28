@@ -64,6 +64,8 @@ export const buttressWallKit: WallKitSpec = {
     const shaftBot = PLINTH_HEIGHT + baseH;
     const shaftTop = h - CORNICE_HEIGHT - capH;
 
+    ctx.contacts?.boxes.push({ x0: centerX-colW/2, x1: centerX+colW/2, y0: PLINTH_HEIGHT,
+      y1: shaftTop, z0: 0, z1: colD, material: "stone" });
     const buttressKeepOut: WallKeepOutRect = {
       minX: centerX - colW * 0.5 - 0.006,
       maxX: centerX + colW * 0.5 + 0.006,

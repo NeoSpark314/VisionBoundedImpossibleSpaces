@@ -4,58 +4,54 @@ import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js
 import { WALL_THICKNESS, type Cardinal } from "../generators/core/types.js";
 import type { BoxColliderSpec } from "./physicsWorld.js";
 
-const ROOM_VAULT_EXTRA_HEIGHT = 0.3;
+import type { TileContacts, ContactBox } from "../generators/core/contactGeometry.js";
 
-const COLLIDER_FACES: readonly { dir: Cardinal; nx: number; nz: number }[] = [
-  { dir: "N", nx: 0, nz: -1 },
-  { dir: "S", nx: 0, nz: 1 },
-  { dir: "E", nx: 1, nz: 0 },
-  { dir: "W", nx: -1, nz: 0 },
-];
+const directions: Cardinal[] = ["N", "E", "S", "W"];
 
-/**
- * Pure static Rapier collider generator for a single visible dungeon tile.
- * Decoupled completely from procedural visual generators so visual iteration
- * can never alter or regress physical wall/floor collisions.
- */
-export function buildTileColliders(
-  cell: VisibleTileCell,
-  tf: GridTransform
-): BoxColliderSpec[] {
-  if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
-    return [];
-  }
-
-  const colliders: BoxColliderSpec[] = [];
-  const s = tf.tileSize;
-  const halfS = s * 0.5;
+/** Convert the same wall-local intervals used by the generators into fixed bodies. */
+export function buildTileColliders(cell: VisibleTileCell, tf: GridTransform, contacts?: TileContacts): BoxColliderSpec[] {
+  if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) return [];
+  const result: BoxColliderSpec[] = [];
+  const half = tf.tileSize / 2;
   const yaw = tf.rotationYaw ?? 0;
-  const h = cell.kind === "room" ? tf.ceilingHeight + ROOM_VAULT_EXTRA_HEIGHT : tf.ceilingHeight;
+  const h = contacts?.height ?? tf.ceilingHeight + (cell.kind === "room" ? .3 : 0);
   const center = gridToWorld(cell.tile, tf, 0);
-
-  // Flat walkable floor collider at y = 0
-  colliders.push({
-    center: new THREE.Vector3(center.x, -0.04, center.z),
-    halfExtents: new THREE.Vector3(halfS, 0.04, halfS),
-    rotationYaw: yaw,
-  });
-
-  // Solid perimeter wall colliders recessed strictly outside walkable [-s/2, +s/2]^2 footprint
-  for (const f of COLLIDER_FACES) {
-    if (!cell.walls[f.dir]) continue;
-    const halfX = f.nx === 0 ? halfS : WALL_THICKNESS * 0.5;
-    const halfZ = f.nz === 0 ? halfS : WALL_THICKNESS * 0.5;
-    const wallOffset = rotateLocalXZ(
-      f.nx * (halfS + WALL_THICKNESS * 0.5),
-      f.nz * (halfS + WALL_THICKNESS * 0.5),
-      yaw
-    );
-    colliders.push({
-      center: new THREE.Vector3(center.x + wallOffset.x, h * 0.5, center.z + wallOffset.z),
-      halfExtents: new THREE.Vector3(halfX, h * 0.5, halfZ),
-      rotationYaw: yaw,
-    });
+  for (const y of [-.04, h + .04]) {
+    result.push({ center: new THREE.Vector3(center.x, y, center.z),
+      halfExtents: new THREE.Vector3(half, .04, half), rotationYaw: yaw });
   }
 
-  return colliders;
+  directions.forEach((dir, i) => {
+    if (!cell.walls[dir]) return;
+    const angle = yaw - i * Math.PI / 2;
+    const face = contacts?.faces[dir];
+    const front = face ? .012 : 0;
+    function add({ x0, x1, y0, y1, z0, z1, material }: ContactBox, lanternOnly = false) {
+      if (x1 <= x0 || y1 <= y0 || z1 <= z0) return;
+      const offset = rotateLocalXZ((x0+x1)/2, (z0+z1)/2-half, angle);
+      result.push({ center: new THREE.Vector3(center.x+offset.x, (y0+y1)/2, center.z+offset.z),
+        halfExtents: new THREE.Vector3((x1-x0)/2, (y1-y0)/2, (z1-z0)/2),
+        rotationYaw: angle, material, lanternOnly });
+    }
+    const opening = face?.opening;
+    if (opening) {
+      // The lantern must never enter a bay, even when props can.
+      add({ x0: -half, x1: half, y0: 0, y1: h, z0: -WALL_THICKNESS, z1: 0, material: "stone" }, true);
+      const { left, right, bottom, top, depth } = opening;
+      const slab = { z0: -depth-WALL_THICKNESS, z1: front, material: "stone" } as const;
+      add({ ...slab, x0: -half, x1: left, y0: 0, y1: h });
+      add({ ...slab, x0: right, x1: half, y0: 0, y1: h });
+      add({ ...slab, x0: left, x1: right, y0: 0, y1: bottom });
+      add({ ...slab, x0: left, x1: right, y0: top, y1: h });
+      add({ ...slab, x0: left, x1: right, y0: bottom, y1: top, z1: -depth });
+    } else {
+      add({ x0: -half, x1: half, y0: 0, y1: h, z0: -WALL_THICKNESS, z1: front, material: "stone" });
+    }
+    for (const box of face?.boxes ?? []) add(box);
+    if (contacts && cell.walls[directions[(i+1)%4]!]) {
+      add({ x0: half-contacts.postSize, x1: half, y0: 0, y1: h, z0: 0,
+        z1: contacts.postSize, material: contacts.postMaterial });
+    }
+  });
+  return result;
 }

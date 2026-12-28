@@ -112,6 +112,8 @@ export const winchGateKit: WallKitSpec = {
     const x = (l + r) / 2, w = r - l;
     const index = ctx.span?.index ?? 0, length = ctx.span?.length ?? 1;
     const gate = index === length - 1;
+    for (const cy of [.85, 1.64]) ctx.contacts?.boxes.push({ x0: l, x1: r, y0: cy-.03, y1: cy+.03,
+      z0: 0, z1: .024, material: "wood" });
     const count = Math.ceil(w / 0.14);
     for (let i = 0; i < count; i++) {
       hewnOak(batch, m.timberWood, {

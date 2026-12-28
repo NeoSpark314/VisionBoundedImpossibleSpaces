@@ -22,6 +22,7 @@ import type { MaterialLibrary } from "./materialLibrary.js";
 import { hasInteriorBacking, type WallSpanAssignment } from "./wallSpanPlanner.js";
 
 export interface BuiltTileAssembly {
+  readonly contacts?: import("../generators/core/contactGeometry.js").TileContacts;
   readonly group: THREE.Group;
   readonly stats: BatchBuildStats;
   /** Geometric mount anchors (e.g., recessed alcove shelves) emitted by this tile's wall kits. */
@@ -167,6 +168,9 @@ export function buildTileAssembly(
     : cell.walls;
   const pilasterSize = deco.roomCornerPillar ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
   const mountAnchors: WallMountAnchor[] = [];
+  const contacts: import("../generators/core/contactGeometry.js").TileContacts = {
+    height: h, postSize: pilasterSize, postMaterial: deco.cornerStyle === "timber_post" ? "wood" : "stone", faces: {},
+  };
 
   for (const f of WALL_FACES) {
     if (!cell.walls[f.dir] || hiddenWallSet?.has(f.dir)) continue;
@@ -187,6 +191,7 @@ export function buildTileAssembly(
           wallHeight: h,
           depthTier: deco.depthTier,
           cardinal: f.dir,
+          contacts: contacts.faces[f.dir] = { boxes: [] },
           deepStone: mats.deepStone && !excludeBay &&
             (!input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir)),
           virtualCoord,
@@ -262,5 +267,5 @@ export function buildTileAssembly(
   });
   const shell = batcher.flushToGroup(group, mats.batchStone ? mats : undefined);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
-  return { group, stats, mountAnchors };
+  return { group, stats, mountAnchors, contacts };
 }

@@ -135,9 +135,9 @@ function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: 
   const z = face - depth * 0.48;
   const shape = { height, jade, radius };
   if (ctx.liveShelves && ctx.addMountAnchor) {
-    ctx.addMountAnchor({ kind: "alcove_shelf", faceX: x, faceY: y - 0.004, faceZ: z,
+    ctx.addMountAnchor({ kind: "alcove_shelf", faceX: x, faceY: y + 0.002, faceZ: z,
       width: radius * 2, depth, urn: shape });
-  } else emitUrn(batch, m, x, y - 0.004, z, shape);
+  } else emitUrn(batch, m, x, y + 0.002, z, shape);
 }
 
 export const concaveNicheKit: WallKitSpec = {
@@ -150,6 +150,10 @@ export const concaveNicheKit: WallKitSpec = {
     vault({ ...bay, first: false, l: 0 });
     const side = rand(12) < 0.5 ? -1 : 1;
     const shelf = 1.135 + rand(13) * 0.083;
+    if (ctx.contacts) {
+      ctx.contacts.opening = { left: l, right: r, bottom: .965, top: bay.spring, depth };
+      ctx.contacts.boxes.push({ x0: l, x1: r, y0: shelf - .033, y1: shelf, z0: -depth, z1: .006, material: "stone" });
+    }
     block(m.trimStone, l + 0.003, r - 0.003, shelf - 0.033, shelf, -depth + 0.003, 0.006);
     for (const x of [l + 0.023, r - 0.023]) {
       block(m.trimStone, x - 0.014, x + 0.014, shelf - 0.084, shelf - 0.027, -depth + 0.002, -0.02);
@@ -194,13 +198,14 @@ export const grandArchAlcoveKit: WallKitSpec = {
     vault(bay);
     const { m, face, depth, l, r, first, block, focus, rand } = bay;
     const a = first ? l + 0.026 : l, b = first ? r : r - 0.026;
+    if (ctx.contacts) ctx.contacts.opening = { left: l, right: r, bottom: 1.106, top: bay.spring, depth };
     block(m.stoneBlock, a, b, 0.79, 1.065, -depth, -0.024);
     block(m.trimStone, a, b, 1.047, 1.106, -depth, -0.009, limestone, 0.012);
     const x = (a + b) / 2 + (rand(31) - 0.5) * Math.max(0, b - a - 0.29);
     block(m.collectibleMetal, x - 0.021, x + 0.021, 0.81, 1.097, -0.026, -0.005, bronze);
     if (focus) {
-      urn(bay, a + (b - a) * 0.37, 1.106, 0.212, true);
-      urn(bay, a + (b - a) * 0.7, 1.106, 0.139, false);
+      urn(bay, a + (b - a) * 0.25, 1.106, 0.212, true);
+      urn(bay, a + (b - a) * 0.75, 1.106, 0.139, false);
     } else {
       // Off-centre solar seal in the vault, anchored to the rear stone.
       ctx.addMountAnchor?.({
@@ -247,11 +252,16 @@ export const urnGalleryKit: WallKitSpec = {
     if (!bay) return;
     const { m, depth, l, r, focus, block, rand } = bay;
     const w = r - l;
+    if (ctx.contacts) {
+      ctx.contacts.opening = { left: l, right: r, bottom: bay.bottom, top: bay.top, depth };
+      ctx.contacts.boxes.push({ x0: l, x1: l + .03, y0: bay.bottom, y1: bay.top, z0: -depth, z1: .01, material: "wood" });
+    }
     // Stagger shelves at the timber uprights. One tall void interrupts the rhythm.
     block(m.timberWood, l, l + 0.03, 0.81, 1.78, -depth, 0.01);
     const rows = focus ? [0.81, 1.19 + rand(9) * 0.16] : [0.81, 1.11 + rand(8) * 0.08, 1.45 + rand(9) * 0.06];
     for (const [i, y] of rows.entries()) {
       if (i) {
+        ctx.contacts?.boxes.push({ x0: l, x1: r, y0: y - .039, y1: y, z0: -depth, z1: .014, material: "wood" });
         block(m.timberWood, l, r, y - 0.039, y, -depth, 0.014);
         block(m.collectibleMetal, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.021, bronze);
       }
@@ -260,7 +270,8 @@ export const urnGalleryKit: WallKitSpec = {
         const k = i * 10 + j;
         if (j > 0 && rand(k + 20) < 0.32) continue;
         const x = l + 0.033 + (j + 0.5) * (w - 0.036) / n;
-        urn(bay, x, y, n === 1 ? 0.303 : 0.119 + rand(k + 40) * 0.123, rand(k + 60) > 0.64);
+        const clearance = (rows[i+1] ?? bay.top) - y - .055;
+        urn(bay, x, y, Math.min(clearance, n === 1 ? .303 : .119 + rand(k + 40) * .123), rand(k + 60) > .64);
       }
     }
   },

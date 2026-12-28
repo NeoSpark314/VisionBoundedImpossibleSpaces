@@ -185,6 +185,10 @@ export const timberBracedKit: WallKitSpec = {
     });
     emitSocketTrimBands(batcher, ctx, worldU0, true);
 
+    for (const [needed, edge] of [[needStileL, centerX - width/2], [needStileR, centerX + width/2 - stileW]] as const) {
+      if (needed) ctx.contacts?.boxes.push({ x0: edge, x1: edge + stileW, y0: frameBot, y1: frameTop,
+        z0: 0, z1: beamT, material: "wood" });
+    }
     if (needStileL) {
       hewnOak(batcher, ctx.mats.timberWood, {
         cx: centerX - width * 0.5 + stileW * 0.5,
@@ -222,6 +226,8 @@ export const timberBracedKit: WallKitSpec = {
     const yTopRail = frameTop - 0.16;
     const railD = Math.min(beamT * 0.92, s * 0.065 - 0.008);
     for (const yBar of [0.46, yMid, yTopRail]) {
+      ctx.contacts?.boxes.push({ x0: innerCenterX-innerW/2, x1: innerCenterX+innerW/2, y0: yBar-.069,
+        y1: yBar+.069, z0: 0, z1: railD, material: "wood" });
       hewnOak(batcher, ctx.mats.timberWood, {
         cx: innerCenterX,
         cy: yBar,

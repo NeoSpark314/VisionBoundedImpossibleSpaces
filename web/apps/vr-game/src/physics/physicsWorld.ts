@@ -2,7 +2,21 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { PropColliderHint } from "../generators/core/types.js";
 
+import type { ContactMaterial } from "../generators/core/contactGeometry.js";
+
+const scenery = 1, prop = 2, lamp = 4, palm = 8;
+export const groups = {
+  scenery: (scenery << 16) | 0xffff,
+  seal: (scenery << 16) | lamp,
+  lantern: (lamp << 16) | 0xffff,
+  prop: (prop << 16) | 0xffff,
+  palm: (palm << 16) | (scenery | prop),
+  occupied: (palm << 16) | scenery,
+};
+
 export interface BoxColliderSpec {
+  readonly lanternOnly?: boolean;
+  readonly material?: ContactMaterial;
   readonly center: THREE.Vector3;
   readonly halfExtents: THREE.Vector3;
   /** Optional counter-clockwise Y-axis rotation (radians) matching the play-space yaw. */
@@ -34,6 +48,7 @@ export type ContactCallback = (handleA: number, handleB: number, forceMagnitude:
 export class PhysicsWorld {
   readonly rapier: typeof RAPIER;
   readonly world: RAPIER.World;
+  readonly surfaces = new Map<number, ContactMaterial>();
   private readonly drives = new Set<(dt: number) => void>();
   private remainder = 0;
   private readonly eventQueue: RAPIER.EventQueue;
@@ -114,6 +129,7 @@ export class PhysicsWorld {
     }
 
     colDesc
+      .setCollisionGroups(groups.prop)
       .setTranslation(
         safeNum(hint.center[0], 0),
         safeNum(hint.center[1], 0),
@@ -145,6 +161,7 @@ export class PhysicsWorld {
         b.halfExtents.y,
         b.halfExtents.z
       )
+        .setCollisionGroups(b.lanternOnly ? groups.seal : groups.scenery)
         .setTranslation(b.center.x, b.center.y, b.center.z)
         .setRestitution(0.25)
         .setFriction(0.6)
@@ -153,7 +170,9 @@ export class PhysicsWorld {
         const half = b.rotationYaw * 0.5;
         desc.setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
       }
-      created.push(this.world.createCollider(desc));
+      const collider = this.world.createCollider(desc);
+      this.surfaces.set(collider.handle, b.material ?? "stone");
+      created.push(collider);
     }
     this.tileColliders.set(key, created);
   }
@@ -162,6 +181,7 @@ export class PhysicsWorld {
     const existing = this.tileColliders.get(key);
     if (!existing) return;
     for (const col of existing) {
+      this.surfaces.delete(col.handle);
       if (this.world.getCollider(col.handle)) {
         this.world.removeCollider(col, true);
       }

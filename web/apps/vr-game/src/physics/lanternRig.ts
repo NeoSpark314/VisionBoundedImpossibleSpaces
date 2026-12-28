@@ -1,4 +1,5 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
+import { groups } from "./physicsWorld.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { buildLanternProp, LANTERN_PIVOT_Y } from "../generators/props/hero/lantern.js";
@@ -104,7 +105,7 @@ export class LanternRig {
       .lockRotations();
     this.gripBody = physics.world.createRigidBody(gripDesc);
 
-    const gripColDesc = physics.rapier.ColliderDesc.ball(0.028)
+    const gripColDesc = physics.rapier.ColliderDesc.ball(.028).setCollisionGroups(groups.lantern)
       .setMass(0.6)
       .setRestitution(0.1)
       .setFriction(0.15);
@@ -120,7 +121,7 @@ export class LanternRig {
     this.body = physics.world.createRigidBody(bodyDesc);
 
     // Smooth capsule collider glides around 90-degree corners & tilts realistically on wall/floor contact
-    const colDesc = physics.rapier.ColliderDesc.capsule(0.055, 0.058)
+    const colDesc = physics.rapier.ColliderDesc.capsule(0.055, 0.058).setCollisionGroups(groups.lantern)
       .setMass(0.8) // realistic ~800g brass lantern mass
       .setRestitution(0.32)
       .setFriction(0.18)
