@@ -55,7 +55,7 @@ it("reports complete frame averages without a GPU timer and discards warmup", ()
     if (i > 5) info.render = { calls: 14, triangles: 20900 };
     meter.end(i * 10);
   }
-  expect(meter.text).toBe("100 fps · 10.0 ms · 14 draws · 20.9k tris");
+  expect(meter.text).toBe("100 fps · 10.0 ms · p95 10.0 · 14 draws · 20.9k tris");
   meter.reset();
   expect(meter.text).toBe("Sampling…");
 });

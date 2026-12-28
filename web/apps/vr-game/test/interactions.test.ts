@@ -1,3 +1,4 @@
+import { InputRecording, replayInputs } from "../src/development/inputRecording.js";
 import { ElevatorPedestal } from "../src/scenes/elevatorPedestal.js";
 import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { liftLayout } from "../src/scenes/liftLayout.js";
@@ -118,6 +119,32 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       expect(piece.bounds.max.x).toBeLessThan(.041);
       piece.dispose();
     }
+    mats.dispose();
+  });
+
+  it("round trips a mixed-input reach and replays the brake stroke at a second fixture", () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const stand = new ElevatorPedestal();
+    stand.build(mats,true,.5,0,0,0);
+    const clip = new InputRecording({open:true,width:5,height:5,tileSize:.5,tile:[2,2]},stand.grip(),0);
+    const pos = stand.grip();
+    const left = makeHand({source:"controller",gripDown:true});
+    for (let i=0;i<24;i++) {
+      const right = makeHand({pos,source:"joints",gripPressed:i===0,gripDown:true,
+        pullDir:new THREE.Vector3(-1,0,0),curls:[1,1,1,1,1]});
+      clip.sample(.01,{...makeInput(new THREE.Vector3(0,1.6,0),right),leftHand:left,leftHandPos:left.pos});
+      pos.y -= .01;
+    }
+    stand.build(mats,true,.5,Math.PI/2,1,-1);
+    stand.setArmed(true);
+    let count = 0;
+    for (const {dt,input} of replayInputs(JSON.parse(JSON.stringify(clip.clip)),stand.grip(),Math.PI/2)) {
+      expect(input.leftHand?.source).toBe("controller");
+      expect(input.rightHand?.pullDir?.z).toBeCloseTo(1);
+      expect(input.rightHand?.curls?.[4]).toBe(1);
+      if (stand.update(dt,input,input.leftHand?.gripDown ? "left" : undefined,Infinity)) count++;
+    }
+    expect(count).toBe(1);
     mats.dispose();
   });
 

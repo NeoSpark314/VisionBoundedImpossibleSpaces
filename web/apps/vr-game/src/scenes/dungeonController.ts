@@ -40,6 +40,7 @@ export class DungeonController implements GamePhaseController {
 
   driveLantern(dt: number, input: FrameInput) {
     const s = this.services;
+    if (s.getDirector().lab) this.lab.sample(dt,input);
     const before = this.carry.hanging;
     this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value),
       s.worldProps.hooks());
@@ -232,7 +233,7 @@ export class DungeonController implements GamePhaseController {
     const runtime = s.getRuntime();
     const director = s.getDirector();
     const pauseOpen = s.pauseMenu.isOpen();
-    if (director.lab && !pauseOpen) this.lab.sample(input);
+
 
     if (pauseOpen) {
       s.pauseMenu.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);

@@ -1,6 +1,7 @@
 import type { GameServices } from "../core/phaseController.js";
 import type { PanelButtonRowSpec } from "../ui/spatialPanel.js";
-import type { FrameInput } from "../core/types.js";
+import { InputRecording } from "./inputRecording.js";
+import { gridToWorld, type FrameInput } from "../core/types.js";
 
 export class LabTools {
   inspect = false;
@@ -12,13 +13,17 @@ export class LabTools {
 
   constructor(private services: GameServices) {}
 
-  sample(input: FrameInput) {
+  private recording?: InputRecording;
+
+  sample(dt: number, input: FrameInput) {
+    this.recording?.sample(dt,input);
     const report = (hand: typeof input.leftHand) => !hand?.pos ? "lost" :
       (hand.source ?? "tracked") + (hand.gripDown ? " grip" : " open");
     this.status = "L " + report(input.leftHand) + "   R " + report(input.rightHand);
   }
 
   clear() {
+    this.recording = undefined;
     this.inspect = this.lighting = this.gloves = false;
     this.services.worldProps.setDesktopGloves(false);
     this.services.worldProps.inspect(false);
@@ -73,6 +78,26 @@ export class LabTools {
           },
         }] : []),
         { id: "resumeLab", label: "Resume", primary: true, onClick: resume },
+      ] },
+      { height: 1, items: this.recording ? [
+        { id:"saveClip", label:"Save " + this.recording.seconds.toFixed(1) + "s JSON", onClick: () => {
+          this.recording?.download();
+        }},
+        { id:"discardClip", label:"Discard", onClick: () => {
+          this.recording = undefined;
+          refresh();
+        }},
+      ] : [
+        { id:"recordClip", label:"Record input (20s)", onClick: () => {
+          const lab = director.lab!;
+          const tf = director.transform;
+          const tile = director.session.getNodes()[s.guard.getActiveNodeId()]!.tile;
+          this.recording = new InputRecording({
+            open:lab.open,width:lab.width,height:lab.height,tileSize:tf.tileSize,
+            tile:[tile[0]-lab.origin[0],tile[1]-lab.origin[1]],
+          },gridToWorld(tile,tf),tf.rotationYaw ?? 0);
+          resume();
+        }},
       ] },
     ];
   }

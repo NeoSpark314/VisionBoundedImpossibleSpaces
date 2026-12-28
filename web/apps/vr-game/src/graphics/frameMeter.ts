@@ -9,6 +9,8 @@ export class FrameMeter {
   private running = false;
   private gpuMs?: number;
   private start = 0;
+  private previous = 0;
+  private intervals: number[] = [];
   private frames = 0;
   private calls = 0;
   private triangles = 0;
@@ -56,18 +58,24 @@ export class FrameMeter {
     }
     if (this.skip) {
       this.skip--;
-      this.start = now;
+      this.previous = this.start = now;
+      this.intervals.length = 0;
       this.frames = this.calls = this.triangles = 0;
       return;
     }
+    this.intervals.push(now-this.previous);
+    this.previous = now;
     this.frames++;
     this.calls += this.renderer.info.render.calls;
     this.triangles += this.renderer.info.render.triangles;
     const elapsed = now - this.start;
     if (elapsed < 750) return;
     const ms = elapsed / this.frames;
+    this.intervals.sort((a,b) => a-b);
+    const p95 = this.intervals[Math.ceil(this.frames*.95)-1]!;
+    this.intervals.length = 0;
     const gpu = this.gpuMs === undefined ? "" : ` · GPU ${this.gpuMs.toFixed(1)} ms`;
-    this.text = `${Math.round(1000 / ms)} fps · ${ms.toFixed(1)} ms${gpu} · ${Math.round(this.calls / this.frames)} draws · ${(this.triangles / this.frames / 1000).toFixed(1)}k tris`;
+    this.text = `${Math.round(1000 / ms)} fps · ${ms.toFixed(1)} ms · p95 ${p95.toFixed(1)}${gpu} · ${Math.round(this.calls / this.frames)} draws · ${(this.triangles / this.frames / 1000).toFixed(1)}k tris`;
     this.frames = this.calls = this.triangles = 0;
     this.start = now;
   }
