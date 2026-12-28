@@ -1,3 +1,4 @@
+import { PhysicalPalm } from "../src/physics/physicalPalm.js";
 import { PhysicalGrab } from "../src/physics/physicalGrab.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
 import { groups } from "../src/physics/physicsWorld.js";
@@ -82,4 +83,36 @@ it("loses grip under sustained strain and releases without changing simulated ve
   expect(body.worldCom().x).toBeLessThan(.08);
   physics.step(.05);
   expect(body.linvel().y).toBeLessThan(0);
+});
+
+it("pushes a loose body, respects a wall on reacquisition and waits for separation after release", async () => {
+  const physics = await PhysicsWorld.create();
+  const palm = new PhysicalPalm(physics);
+  const target = origin.clone();
+  const { body } = physics.createDynamicPropBody(box, origin, new THREE.Quaternion());
+  body.setGravityScale(0, true);
+  const tick = (occupied = false) => {
+    const event = palm.update(origin,target,occupied,1/60);
+    physics.step(1/60);
+    return event;
+  };
+  tick(true);
+  for (let i=0;i<8;i++) tick();
+  expect(body.linvel().x).toBeCloseTo(0);
+  target.x = -.2;
+  for (let i=0;i<15;i++) tick();
+  target.x = .18;
+  let hits = 0;
+  for (let i=0;i<15;i++) if (tick()) hits++;
+  expect(body.translation().x).toBeGreaterThan(.1);
+  expect(hits).toBe(1);
+  palm.clear();
+  physics.setTileColliders("wall", [{ center: new THREE.Vector3(.13,1,0), halfExtents: new THREE.Vector3(.02,1,1) }]);
+  target.x = .35;
+  for (let i=0;i<15;i++) {
+    tick();
+    expect(palm.position.x).toBeLessThan(.075);
+  }
+  palm.clear();
+  physics.step(.05);
 });

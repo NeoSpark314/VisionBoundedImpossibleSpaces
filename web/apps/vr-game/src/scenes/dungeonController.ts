@@ -241,7 +241,8 @@ export class DungeonController implements GamePhaseController {
       pauseOpen,
       res.activeNodeId,
       s.reconciler.mechanisms,
-      runtime.getHeadPose().forwardXZ
+      runtime.getHeadPose().forwardXZ,
+      s.lantern.getGripPosition()
     );
 
     if (runtime.isEmulator) {

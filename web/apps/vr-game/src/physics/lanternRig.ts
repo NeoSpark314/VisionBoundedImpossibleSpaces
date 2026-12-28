@@ -257,6 +257,10 @@ export class LanternRig {
     }
   }
 
+  getGripPosition() {
+    return new THREE.Vector3().copy(this.gripBody.translation());
+  }
+
   getWorldPosition(out = new THREE.Vector3()): THREE.Vector3 {
     return out.copy(this.currentPos);
   }

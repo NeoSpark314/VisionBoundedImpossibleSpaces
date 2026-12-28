@@ -1,3 +1,4 @@
+import { PhysicalPalm } from "../physics/physicalPalm.js";
 import { PhysicalGrab } from "../physics/physicalGrab.js";
 import { ContactSpace, PickupFocus } from "./contactSpace.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
@@ -136,7 +137,7 @@ export class WorldPropManager {
   private tapDelay = 0;
   private shakeDelay = 0;
   private readonly lastVelocity = new THREE.Vector3();
-  private touching = false;
+  private readonly palm: PhysicalPalm;
   private readonly knockRay = new THREE.Raycaster();
   private aimed = "";
   private aimTime = 0;
@@ -156,6 +157,7 @@ export class WorldPropManager {
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
     this.physics = physics;
     this.grip = new PhysicalGrab(physics);
+    this.palm = new PhysicalPalm(physics);
     this.mats = mats;
     this.sound = sound;
     this.root.name = "dungeon_props_root";
@@ -239,7 +241,8 @@ export class WorldPropManager {
     pauseOpen = false,
     activeNodeId?: number,
     mechanisms: readonly WallMechanism[] = [],
-    headForward = input.uiRaycaster.ray.direction
+    headForward = input.uiRaycaster.ray.direction,
+    leftGrip?: THREE.Vector3
   ): void {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += stepDt;
@@ -265,13 +268,14 @@ export class WorldPropManager {
     };
     const rightHand = input.rightHandPos === null && this.architecture && input.rightHand?.aimDir
       ? this.desktopPalm(input.headPos, input.rightHand) : input.rightHand;
-    const leftHandPos = input.leftHandPos ?? input.leftHand?.pos ?? null;
+    const leftHandPos = input.leftHandPos ? leftGrip ?? input.leftHandPos : null;
 
     this.eye.copy(input.headPos);
     this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
     this.focus.show([]);
     this.syncBodies(stepDt);
     if (!rightHand?.pos) {
+      this.palm.clear();
       const dropped = this.heldPropId && this.grabbables.get(this.heldPropId);
       if (dropped) this.releaseHeldProp(dropped, haptics, activeNodeId);
       if (this.heldChainId) this.chains.get(this.heldChainId)?.controller.setGrab(null);
@@ -306,6 +310,18 @@ export class WorldPropManager {
       if (this.flight) this.stepFlight(stepDt, rightHand, haptics);
       else this.handleRightHandActions(rightHand, haptics, activeNodeId, stepDt);
     }
+    if (rightHand?.pos) {
+      const hit = this.palm.update(this.eye, rightHand.pos, !!(this.heldPropId || this.flight), stepDt);
+      if (hit && !usingWall) {
+        const strength = Math.min(.85, .12 + hit.impulse * 1.45);
+        const surface = this.physics.surfaces.get(hit.other);
+        const prop = this.grabbableByCollider.get(hit.other);
+        if (surface) this.sound.playContact(surface, strength);
+        if (prop && hit.impulse <= .15) this.playImpactFoley(prop.behavior, strength);
+        haptics.pulseRightHaptic(strength, surface === "wood" ? 30 : 16);
+        this.tapDelay = .12;
+      }
+    }
     this.tapDelay -= stepDt;
     this.shakeDelay -= stepDt;
     if (rightHand?.pos && !usingWall && !this.flight && !this.heldChainId)
@@ -320,7 +336,7 @@ export class WorldPropManager {
 
   clear(resetCoins = true): void {
     this.aimed = "";
-    this.touching = false;
+    this.palm.clear();
     this.tapDelay = this.shakeDelay = 0;
     this.grip.release();
     this.focus.dispose();
@@ -875,21 +891,12 @@ export class WorldPropManager {
       this.shakeDelay = .19;
     }
     this.lastVelocity.copy(hand.linearVel);
-    if (held) return;
-    const reach = .063;
-    const wall = this.space.walls.find(({ normal: n, center: c, half }) => {
-      const d = n.dot(pos) - n.dot(c);
-      return d >= -.04 && d <= reach && Math.abs((pos.x-c.x)*n.z - (pos.z-c.z)*n.x) <= half;
-    });
-    const wasTouching = this.touching;
-    this.touching = !!wall;
-    if ((!wall || wasTouching || hand.linearVel.dot(wall.normal) > -.14) &&
-        !(hand.triggerPressed && hand.aimDir && !held)) return;
-    if (this.tapDelay > 0 || !this.architecture) return;
+    // Explicit assisted knock. Ordinary touches come from the physical palm.
+    if (held || !hand.triggerPressed || !hand.aimDir || this.tapDelay > 0 || !this.architecture) return;
     const ray = this.knockRay;
-    const dir = wall ? wall.normal.clone().negate() : hand.aimDir!;
+    const dir = hand.aimDir;
     ray.set(pos.clone().addScaledVector(dir, -.14), dir);
-    ray.far = .14 + (wall ? reach + .08 : .32);
+    ray.far = .46;
     const hit = ray.intersectObject(this.architecture, true).find(h => h.object instanceof THREE.Mesh && h.object.visible);
     if (!hit) return;
     const fog = this.mats.lanternXZUniform.value;
@@ -1140,9 +1147,9 @@ export class WorldPropManager {
     ];
     if (rightHand?.pos) {
       disturbers.push({
-        worldPos: rightHand.pos,
-        worldVel: rightHand.linearVel,
-        radius: 0.085,
+        worldPos: this.palm.position,
+        worldVel: this.palm.velocity,
+        radius: .055,
         handSide: "right",
       });
     }
