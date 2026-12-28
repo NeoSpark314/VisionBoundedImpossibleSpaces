@@ -11,7 +11,7 @@ This guide is the technical contract for humans and coding agents authoring proc
    - Generators may compose other generators and import `three`, `src/generators/core/*`, `src/graphics/materialLibrary.ts` (read-only material palette), and `src/ui/theme.ts` (design tokens).
    - **NEVER** import `src/world/`, `src/physics/`, `src/input/`, `src/scenes/`, Rapier, or WebXR inside `src/generators/`.
 2. **Never Build Colliders or Gameplay State Inside Generators**:
-   - Tile static Rapier colliders are generated independently in `src/physics/tileColliders.ts`.
+   - Emit wall-local opening and support intervals through `ctx.contacts`. The physics layer converts them into fixed colliders in `src/physics/tileColliders.ts`.
    - Dynamic/interactive props return a pure data **`colliderHint`** (`box | cylinder | sphere`) and **named `sockets`** (`Object3D` pivots/mounts) so `src/physics/` and `src/world/` attach rigidbodies, hinges, and triggers cleanly without coupling to mesh internals.
 3. **One Self-Contained File Per Prop (or Focused Kit Group)**:
    - Place new props in `src/generators/props/` by archetype:
@@ -62,7 +62,7 @@ These are asset review targets. Profile frame times in stereo on the target head
 2. **Wall Kits (Single-Tile & Multi-Tile Spans)**:
    - In live play, pass the physical mask to the tile builder. Check the backing cell of every span slice using `hasInteriorBacking`. Replace an excluded span as a unit. Standalone previews intentionally allow all kits.
    - For rectangular bays, keep `recessHalfWidthRatio + recessDepthRatio <= 0.46`. Also check mixed corners against the widest and deepest neighbors. Current maxima are 0.23 each. A new kit that trades width for depth must still pass the mixed checks.
-   - Keep a continuous opaque back and the existing collider. Restrict shelf props to the open footprint. Position pickups within 55 mm of the shelf mouth and keep them kinematic until grabbed. Confirm the player can collect them from the passage.
+   - Keep a continuous opaque back and the lantern seal. Restrict shelf props to the open footprint. Match contact boxes to the shelf surface and leave clearance around each dynamic body. Confirm the player can collect them from the passage.
    - **Chest-height walkway clearance**: `maxChestProtrusionRatio <= 0.07` (`<= 3.5 cm` at `50 cm` tiles).
    - **Tapered quarry walls** use a separate profile. On each side the setback starts 4% of a tile from the cut and reaches 48 mm at 18%. Preserve the undeformed outer strip, a setback smaller than the distance to the nearest end, and closed top and bottom returns. Use the shallow profile on perimeter faces and around slots.
    - **Non-recessed walls**: strictly inside `[-tileSize/2, +tileSize/2]^2` (zero outward backing slabs poking into neighbor tiles → zero convex-corner z-fighting).

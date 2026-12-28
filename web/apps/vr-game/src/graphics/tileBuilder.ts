@@ -75,8 +75,7 @@ const WALL_FACES: readonly {
 /**
  * Pure visual tile composer driven strictly by self-registered procedural generators.
  * Merges floor, ceiling, walls, pilasters, and doorway arches into 1 BufferGeometry per
- * material (~3–6 draw calls/tile) via `GeometryBatcher`. Static Rapier colliders are built
- * independently in `src/physics/tileColliders.ts`.
+ * material (~3–6 draw calls/tile) via `GeometryBatcher`. Wall kits emit contact intervals consumed by `src/physics/tileColliders.ts`.
  */
 export function buildTileAssembly(
   input: TileBuildInput,
