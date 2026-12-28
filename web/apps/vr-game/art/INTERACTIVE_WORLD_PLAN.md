@@ -9,13 +9,23 @@ Open the developer drawer by tapping the version stamp three times in VR or pres
 - **Interaction Lab** uses the entire rectangular grid, or the largest clear rectangle when tiles are blocked. Its outer walls have no reachable recesses. Use this for carrying, walking, dropping and handoffs. [Desktop launch](http://localhost:5174/?lab=open&skip=1)
 - **Shelf Lab** reserves an outer ring for the stations below. Use this for precision pickups, mechanisms and extraction tests. [Desktop launch](http://localhost:5174/?lab=1&skip=1)
 
-On desktop, click to lock the mouse, use WASD and mouse look, hold F or right mouse for the right grip and left click to tap or throw. **V** toggles the left grip, initially holding the lantern. Aim at a wheel rim and trace a circle, or follow the lever or bolt.
+On desktop, click to lock the mouse, use WASD and mouse look, hold F or right mouse for the right grip and left click to tap or throw. **V** toggles the left grip. On the lift, press V near the stand and hold the mouse button on the wooden brake. Aim at a wheel rim and trace a circle, or follow the lever or bolt.
 
 ### Lantern and hands
 
-Hold a grip as you enter the dungeon to carry the light. With neither grip held, it starts upright on the entry tile. To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Recover light** returns it to the active tile if it becomes unreachable.
+Stand on the brass ring, take the lantern and keep holding it. Grip the wooden brake with the free hand and pull down about 21 cm. Early release returns the brake. The deck fills the placed 2 × 2 start chamber when available. Adjust Space hides the furniture. Direct lab entry bypasses the lift and leaves the lamp on the entry tile unless a grip is already held.
 
-Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. The lantern tolerates a 100 ms tracking gap. A loose lamp must never advance the active tile. Each hand can carry one item. Try swapping a vase while holding the other grip. Chains and wall controls each allow a single active grasp.
+With native WebXR hands, close the middle, ring and little fingers to grip. Open them to release. Use right thumb and index pinch on menus. To pause, hold a left palm-up pinch for 0.7 seconds. For both controllers and tracked hands, turn the palm toward a distant object and look for the warm highlight before squeezing. The pickup ray stays invisible.
+
+To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Recover light** returns it to the active tile if it becomes unreachable.
+
+Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. Optical poses freeze for up to 100 ms on occlusion. The carried lantern also tolerates 100 ms without a pose. A loose lamp must never advance the active tile. Each hand can carry one item. Try swapping a vase while holding the other grip. Chains and wall controls each allow a single active grasp.
+
+### Hanging and spill tests
+
+In the open lab, find the fixed bracket at the northwest wall and the hooked chain in the northeast corner. Release the lantern ring at the bottom of the J. The existing grip drive holds the bail while the lamp swings. Grasp and lift 4.5 cm to free it, or use a clear assisted pull. Check that the light stays put on a short regrip, follows a disturbed chain and drops when the hook unloads. Plain links cannot support it.
+
+Break a pot against a corner and near a shelf edge. Spilled gold should bounce, tumble and settle. Coins from the same burst can overlap each other. Pull them past a jamb and interrupt the reach. Obstructed flights should cancel without awarding gold.
 
 ### Shelf lab stations
 
@@ -43,6 +53,14 @@ Open Pause with either left controller face button or **M** on desktop. **Reset 
 - Use the [rendering controls](ASSET_HANDOFF_CHECKLIST.md#compare-rendering-cost) to compare shadows and frame times at the same station.
 
 **Pause > Lab tools** offers independent prop and control resets, spawn selection, grip strength, studio light, controller status and a physics overlay. Amber crosses show tracked targets and item centers. Red bars show peak contact impulse at 10 cm per N s, capped at 20 cm. Desktop also offers a glove preview. Disable diagnostics for timing comparisons. Studio light is limited to inspection.
+
+### Recording repeatable reaches
+
+Choose **Pause > Lab tools > Record input**. Perform one action, then pause and choose **Save JSON** in Lab tools. The recorder keeps up to 20 seconds or 2,880 gameplay frames in memory. Pause suspends sampling. Discard or exit the room to clear the clip. Exports contain motion data relative to the starting tile, including head position, hand poses, curls, input edges, aim and frame intervals. Keep personal clips local.
+
+For an offline test, reset the matching fixture, parse the JSON as `InputClip` and iterate `replayInputs(clip, tileCenter, yaw)` from `src/development/inputRecording.ts`. Feed each returned input and dt through the normal simulation order. Shift the origin to reuse a reach at another fixture. The clip starts after gesture recognition and omits the physics snapshot. Recreate the initial prop state in the test. See the brake replay in `test/interactions.test.ts`.
+
+For timing, discard the clip, resume and repeat the same route at each quality setting. Pause to compare average and p95 frame intervals in milliseconds, draws, triangles and GPU time where available. Compare the same headset refresh rate and input source.
 
 ## Live gestures
 
