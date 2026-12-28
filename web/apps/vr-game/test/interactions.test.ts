@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.js";
+import { getPropGenerator } from "../src/generators/core/registry.js";
+import { PoseDrive, gripLimits } from "../src/physics/poseDrive.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
 import { ContactSpace, PickupFocus } from "../src/world/contactSpace.js";
@@ -127,6 +129,31 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull"]);
     expect(manager.getActiveCounts().chains).toBe(1);
     expect(manager.root.children.filter(o => o.name === "prop_shelf_urn").length).toBeGreaterThan(2);
+    const blocks = manager.root.children.filter(o => o.name.startsWith("prop_block_"));
+    expect(blocks).toHaveLength(3);
+    const urns = manager.root.children.filter(o => o.name === "prop_shelf_urn");
+    const before = urns.map(o => o.position.clone());
+    for (let i=0;i<60;i++) physics.step(1/60);
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    manager.update(1/60, makeInput(head, makeHand({ pos: head })), head, director,
+      { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() });
+    for (const block of blocks) expect(Math.abs(block.position.y)).toBeLessThan(.005);
+    urns.forEach((urn,i) => expect(urn.position.distanceTo(before[i]!)).toBeLessThan(.012));
+    const east = gridToWorld([director.startTile[0]+1, director.startTile[1]],director.transform,1.02);
+    for (const size of ["light", "heavy"]) {
+      const fixture = getPropGenerator("block_" + size).build(mats);
+      const { body } = physics.createDynamicPropBody(fixture.colliderHint!, east, new THREE.Quaternion());
+      const drive = new PoseDrive(body, gripLimits);
+      drive.position.copy(east).add(new THREE.Vector3(.32,0,0));
+      const stop = physics.beforeStep(dt => drive.step(dt));
+      for (let i=0;i<30;i++) physics.step(1/60);
+      const distance = body.worldCom().x - east.x;
+      if (size === "light") expect(distance).toBeGreaterThan(.30);
+      else expect(distance).toBeLessThan(.18);
+      stop();
+      physics.removeDynamicBody(body);
+      fixture.dispose();
+    }
     director.wallProgress.set("test", 1);
     director.getNodeState(id).collectedIds.test = true;
     director.resetLab();

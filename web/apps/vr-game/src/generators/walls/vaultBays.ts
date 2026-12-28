@@ -140,6 +140,18 @@ function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: 
   } else emitUrn(batch, m, x, y + 0.002, z, shape);
 }
 
+/** Fixed metric gauge for the interaction room, even on larger grids. */
+export const clearanceSlotKit: WallKitSpec = {
+  id: "clearance_slot", label: "Block clearance gauge", ...shelfRecess, recessHalfWidthRatio: .13,
+  emit(ctx, batch) {
+    const bay = buildBay(ctx, batch, .95, 1.09, false,
+      { ...shelfRecess, recessHalfWidthRatio: .065 / ctx.tileSize });
+    if (!bay || !ctx.contacts) return;
+    const { l: left, r: right, bottom, top, depth } = bay;
+    ctx.contacts.opening = { left, right, bottom, top, depth };
+  },
+};
+
 export const concaveNicheKit: WallKitSpec = {
   id: "concave_niche", label: "Shuttered Votive Niche", artStatus: "polished", ...shelfRecess,
   emit(ctx, batch) {

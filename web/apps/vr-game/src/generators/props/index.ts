@@ -20,7 +20,7 @@ import { cryptSkullPropSpec } from "./dynamic/cryptSkull.js";
 import { hangingChainPropSpec } from "./dynamic/hangingChain.js";
 import { potionVialPropSpec } from "./dynamic/potionVial.js";
 import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
-import { smallCratePropSpec } from "./dynamic/smallCrate.js";
+import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 // Collectibles
 import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
 import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
@@ -68,6 +68,7 @@ export function registerBuiltinProps(): void {
   registerPropGenerator(potionVialPropSpec);
   registerPropGenerator(rubbleStonePropSpec);
   registerPropGenerator(smallCratePropSpec);
+  for (const block of blockSpecs) registerPropGenerator(block);
 
   // Collectibles
   registerPropGenerator(goldCoinPropSpec);

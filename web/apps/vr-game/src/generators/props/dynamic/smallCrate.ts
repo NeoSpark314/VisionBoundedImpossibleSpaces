@@ -12,16 +12,14 @@ export interface SmallCrateSockets extends Record<string, unknown> {
 /**
  * Procedural placeholder for a Breakable Iron-Banded Wooden Supply Crate.
  */
-export function buildSmallCrateProp(mats: MaterialLibrary): PropBuildResult<SmallCrateSockets> {
+export function buildSmallCrateProp(mats: MaterialLibrary, s = .26, name = "small_crate"): PropBuildResult<SmallCrateSockets> {
   const root = new THREE.Group();
-  root.name = "prop_small_crate";
-
-  const s = 0.26;
+  root.name = "prop_" + name;
   const batcher = new GeometryBatcher();
   batcher.addBox(mats.timberWood, { cx: 0, cy: s * 0.5, cz: 0, sx: s, sy: s, sz: s, tone: [0.95, 0.88, 0.78], aoFront: 0.9 });
   // Iron corner hoops
   for (const yRatio of [0.16, 0.84]) {
-    batcher.addBox(mats.ironGrate, { cx: 0, cy: s * yRatio, cz: 0, sx: s + 0.012, sy: 0.026, sz: s + 0.012, aoFront: 0.86 });
+    batcher.addBox(mats.ironGrate, { cx: 0, cy: s * yRatio, cz: 0, sx: s + 0.012, sy: Math.min(.026, s*.18), sz: s + 0.012, aoFront: 0.86 });
   }
   const stats = batcher.flushToGroup(root);
 
@@ -34,11 +32,19 @@ export function buildSmallCrateProp(mats: MaterialLibrary): PropBuildResult<Smal
     root,
     sockets: { centerOfMass },
     bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "box", center: [0, s * 0.5, 0], halfExtents: [s * 0.52, s * 0.52, s * 0.52] },
+    colliderHint: { kind: "box", center: [0, s * 0.5, 0], halfExtents: [s/2 + .006, s/2, s/2 + .006] },
     stats,
     dispose: () => disposeOwnedGeometries(root),
   };
 }
+
+export const blockSpecs: PropGeneratorSpec<SmallCrateSockets>[] = ([
+  ["light", .09], ["medium", .14], ["heavy", .17],
+] as const).map(([label, width]) => {
+  const id = "block_" + label;
+  return { id, label: "Stacking block · " + label, category: "dynamic", artStatus: "placeholder",
+    requiredSockets: ["centerOfMass"], build: mats => buildSmallCrateProp(mats, width - .012, id) };
+});
 
 export const smallCratePropSpec: PropGeneratorSpec<SmallCrateSockets> = {
   id: "small_crate",

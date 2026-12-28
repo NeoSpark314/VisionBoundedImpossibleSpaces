@@ -87,6 +87,11 @@ registerBehavior({
   foley: "stone",
 });
 
+for (const [size, massKg] of [["light", .18], ["medium", .55], ["heavy", 1.35]] as const) {
+  registerBehavior({ propId: "block_" + size, massKg, restitution: .04, friction: .78,
+    breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "wood" });
+}
+
 registerBehavior({
   propId: "small_crate",
   massKg: 1.1,

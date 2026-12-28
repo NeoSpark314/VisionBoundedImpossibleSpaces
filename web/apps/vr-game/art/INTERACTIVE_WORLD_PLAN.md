@@ -15,7 +15,8 @@ The full fixture uses a 3 × 2 tile room inside a clear 5 × 4 grid. The surroun
 | Ahead | Crank on the left, lever in the middle, grille on the right | Turn half a revolution and release. Finish a turn, collect the coins, then reverse and reopen. |
 | Left wall | Shelves of glazed urns | Aim between two vessels. Cancel a pull, catch another, shake it and throw it. |
 | Front right | Forged chain near a corner | Brush it slowly, grab a lower link, tug, swing into the wall and release. |
-| Right wall | Shuttered niche and stone | Try pulling a vessel clear or throwing a stone at its lip. |
+| Right wall | Shuttered niche and 13 � 14 cm clearance slot | Guide the little block through the opening. The large block should stop at the jambs. |
+| Floor on left | Iron-bound blocks weighing 180 g, 550 g and 1.35 kg | Lift each quickly. Stack them largest first, push the top one off, then release a block against the wall. |
 | Behind | Loose block, fractured cache and oak bolt | Compare a gentle knock with a breaking strike. Slide the bolt up and back. |
 | Floor | Coins, glass vial, pot and loose stone | Compare the highlights, catch timing, sounds and breakage. |
 
@@ -47,7 +48,9 @@ Open Pause with either left controller face button or **M** on desktop. **Reset 
 ## Implementation and verification
 
 - `InteractionRoom` selects a fixed room using the physical mask. `TileReconciler` mounts ordinary wall kits and the director stores shared mechanism progress. A span advances once per frame. The gate slice owns the shelf. Reopening restores uncollected rewards only.
-- `WorldPropManager` uses the geometry's shelf anchors and separate kinematic objects. `ContactSpace` tests visit adjacency, lantern range and mounted wall segments. Recesses use a local exit to the lip. The Rapier seal stays in place. The lit highlight retains fog and depth testing.
-- `PendulumChain` uses constrained link centers and nearby wall planes. Contacts approximate the visible masonry. Thrown props disturb links and can dislodge shelf vessels near the mouth. This is a lightweight contact response, with no rigid body per iron link.
+- `WorldPropManager` places dynamic props at generated shelf anchors. `ContactSpace` tests visit adjacency, lantern range and mounted wall segments. Recesses use a local exit to the lip. The Rapier seal only blocks the lantern. Other bodies meet the shelf, jambs and back. The lit highlight retains fog and depth testing.
+- `PhysicalGrab` follows a center-of-mass target at 120 Hz. The hand can outrun a heavy body. Sustained separation above 30 cm for 120 ms breaks grip. Tracking loss drops it immediately. Canceled pulls keep momentum, so cancel early to leave a jar on the shelf.
+- `PhysicalPalm` pushes when empty and waits for separation after release. The other hand uses the lantern grip. Check that stationary pressure stays quiet and that neither hand can push objects through a wall.
+- `PendulumChainController` uses constrained link centers and nearby wall planes. Contacts approximate the visible masonry. Thrown props disturb links and can dislodge shelf vessels near the mouth. This is a lightweight contact response, with no rigid body per iron link.
 - Run `python build.py check web` at the repository root. Interaction tests cover blocked targets, canceled and completed pulls, shared gate motion, rollback and remounts, rotated chain contacts, breakage and the fitted room.
 - On headset check seated and standing reach, tracking interruptions, false pulses at rest, wall clearance, wrong-target grabs and shadowed frame time. Compare an ordinary stone, a hollow cache, timber and iron by sound and touch alone.

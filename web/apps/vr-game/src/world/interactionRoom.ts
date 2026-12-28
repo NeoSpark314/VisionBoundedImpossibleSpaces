@@ -42,7 +42,7 @@ export class InteractionRoom {
       cornerStyle: "stone_quoin", romanLabel: null, roomCornerPillar: false,
       wallKits: {
         N: "irregular_stones", W: y ? "timber_braced" : "concave_niche",
-        E: y ? "irregular_stones" : this.width === 2 ? "sliding_bolt" : "concave_niche",
+        E: y || this.height === 1 ? "clearance_slot" : this.width === 2 ? "sliding_bolt" : "concave_niche",
         S: x === 0 ? "loose_stone" : x === 1 ? "fractured_cache" : "sliding_bolt",
       },
     };
@@ -54,6 +54,15 @@ export class InteractionRoom {
     if (x === this.width - 1 && y === this.height - 1) {
       props.push({ id: "lab_chain", role: "chain", localPos: [s*.21, ceiling, -.14*s],
         localYaw: 0, linkCount: 10 });
+    }
+    if (!x && y === this.height - 1) {
+      // Stack on the clear strip alongside the row. Leave the compact room vial in front.
+      const centers = [-.164, -.028, .146];
+      for (const [i, size] of ["light", "medium", "heavy"].entries()) {
+        const propId = "block_" + size;
+        props.push({ id: "lab_" + propId, role: "grabbable", propId, variantSeed: 0,
+          localPos: [centers[i]!, .003, y ? 0 : -.095], localYaw: 0 });
+      }
     }
     if (!y) {
       const propId = x === 0 ? "potion_vial" : x === 1 ? "clay_vase" : "secret_brick";
