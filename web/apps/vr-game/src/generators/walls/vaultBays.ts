@@ -164,9 +164,9 @@ export const concaveNicheKit: WallKitSpec = {
       width: r * 0.89,
       depth,
     });
-    // One surviving shutter, fastened to its jamb by two iron hinges.
-    const w = r * (0.65 + rand(16) * 0.28);
-    const x = -side * (r - w / 2);
+    // Fold the shutter back against the jamb, clear of the extraction path.
+    const w = r * .38;
+    const x = -side * (r + w / 2);
     for (let i = 0; i < 3; i++) {
       const px = x - w / 2 + w * i / 3;
       const lower = 0.975 + 0.032 * rand(18 + i);
@@ -231,7 +231,7 @@ export const grandArchAlcoveKit: WallKitSpec = {
     const count = Math.round((r - l) / 0.096);
     for (let i = 0; i < count; i++) {
       const px = l + (i + 0.5) * (r - l) / count;
-      const tip = rand(61 + i) < 0.23 ? 0.99 : 1.035 + rand(81 + i) * 0.089;
+      const tip = rand(61 + i) < 0.23 ? 0.99 : 1.018 + rand(81 + i) * 0.042;
       block(m.ironGrate, px - 0.009, px + 0.009, 0.785, tip, 0.005, 0.024);
       const spike = new THREE.OctahedronGeometry(1).scale(0.018, 0.036, 0.013);
       batch.addBufferGeometry(m.ironGrate, spike.translate(px, tip, face + 0.015));

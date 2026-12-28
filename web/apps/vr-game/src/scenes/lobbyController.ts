@@ -26,6 +26,7 @@ export class LobbyController implements GamePhaseController {
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
+  private lab = new URLSearchParams(location.search).get("lab") === "1";
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
@@ -60,7 +61,7 @@ export class LobbyController implements GamePhaseController {
         const rt = this.services.getRuntime();
         if (source === "left") rt.pulseLeftHaptic(0.65, 45);
         else rt.pulseRightHaptic(0.65, 45);
-        this.services.beginDescent(false);
+        this.services.beginDescent(!!this.services.getDirector().lab);
       },
     });
 
@@ -118,7 +119,7 @@ export class LobbyController implements GamePhaseController {
     const runtime = s.getRuntime();
     this.statusNotice = notice;
     let fit = s.playSpace.buildCurrentFit();
-    let director = new DungeonDirector(fit, s.getWorldSeed());
+    let director = new DungeonDirector(fit, this.lab ? 42 : s.getWorldSeed(), this.lab);
 
     if (
       fit.source === "xr_boundary" &&
@@ -126,10 +127,14 @@ export class LobbyController implements GamePhaseController {
       !s.playSpace.getState().isManual
     ) {
       fit = s.playSpace.fallbackToPlayableManualGrid(5, 5);
-      director = new DungeonDirector(fit, s.getWorldSeed());
+      director = new DungeonDirector(fit, this.lab ? 42 : s.getWorldSeed(), this.lab);
       this.statusNotice = "Using default 5×5 space — open Adjust Play Space to align to your room.";
     }
 
+    if (this.lab && !director.lab) {
+      this.statusNotice = "Test room needs clear 5×3 or 4×4 tiles. Dungeon selected.";
+      this.lab = false;
+    }
     s.setDirector(director);
     s.lantern.setTileSize(fit.tileSize);
     runtime.setTileSize(fit.tileSize);
@@ -381,6 +386,10 @@ export class LobbyController implements GamePhaseController {
   private makeLobbyCallbacks(): LobbyCallbacks {
     const s = this.services;
     return {
+      onToggleLab: () => {
+        this.lab = !this.lab;
+        this.rebuild("", true);
+      },
       onEnterAdjustMode: () => {
         s.sound.playUiClick();
         this.mode = "adjust";

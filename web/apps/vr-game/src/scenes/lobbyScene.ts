@@ -15,6 +15,7 @@ import { PlaySpaceHandles } from "./playSpaceHandles.js";
 export type LobbyMode = "ready" | "adjust";
 
 export interface LobbyCallbacks {
+  readonly onToggleLab: () => void;
   readonly onEnterAdjustMode: () => void;
   readonly onSaveAndDoneAdjust: () => void;
   readonly onAdjustTileSize: (deltaMeters: number) => void;
@@ -423,8 +424,13 @@ export class LobbyScene {
           height: 1.0,
           items: [
             {
+              id: "lab",
+              label: director.lab ? "Play Dungeon" : "Test Room",
+              onClick: cb.onToggleLab,
+            },
+            {
               id: "adjust_space",
-              label: "Adjust Play Space",
+              label: "Adjust Space",
               primary: !canDescend,
               variant: canDescend ? "default" : "primary",
               onClick: cb.onEnterAdjustMode,
@@ -440,7 +446,7 @@ export class LobbyScene {
       });
 
       this.menuPanel.setContent({
-        title: "IMPOSSIBLE DESCENT",
+        title: director.lab ? "INTERACTION TEST ROOM" : "IMPOSSIBLE DESCENT",
         centerHeader: true,
         statusBadge: !canDescend
           ? { text: "Play Space Too Small  ·  Adjust to Begin", tone: "warn" }

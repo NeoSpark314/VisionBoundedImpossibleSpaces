@@ -106,6 +106,7 @@ const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
  */
 export class WorldPropManager {
   readonly root = new THREE.Group();
+  readonly feel = { haptics: 1, speed: 1 };
   private readonly wallInteractions = new WallInteractions();
   readonly planner = new DungeonContentPlanner();
 
@@ -298,8 +299,8 @@ export class WorldPropManager {
     this.stepCoins(stepDt, rightHand, director, haptics);
     this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, input.uiRaycaster.ray.direction);
     this.stepTransients(stepDt);
-    if (right) output.pulseRightHaptic(right, rightMs);
-    if (left) output.pulseLeftHaptic(left, leftMs);
+    if (right && this.feel.haptics) output.pulseRightHaptic(Math.min(1, right * this.feel.haptics), rightMs);
+    if (left && this.feel.haptics) output.pulseLeftHaptic(Math.min(1, left * this.feel.haptics), leftMs);
   }
 
   clear(resetCoins = true): void {
@@ -715,7 +716,7 @@ export class WorldPropManager {
       this.cancelFlight();
       return;
     }
-    const t = Math.min(1, (f.elapsed += dt) / f.duration);
+    const t = Math.min(1, (f.elapsed += dt * this.feel.speed) / f.duration);
     const u = f.fromShelf ? Math.max(0, (t - .36) / .64) : t;
     const q = hand.quat ?? new THREE.Quaternion();
     const root = g.built.root;
@@ -1097,7 +1098,7 @@ export class WorldPropManager {
           coin.built.root.rotation.y += dt * 12;
           continue;
         }
-        coin.pull.elapsed += dt;
+        coin.pull.elapsed += dt * this.feel.speed;
         const t = Math.min(1, coin.pull.elapsed / coin.pull.duration);
         const ease = t * t * (3 - 2 * t);
         const inv = 1 - ease;

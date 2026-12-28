@@ -55,6 +55,13 @@ export class DungeonController implements GamePhaseController {
     if (debugNote) this.debugNote = debugNote;
 
     s.pauseMenu.setOpen(nextOpen, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
+    // Desktop look freezes when the pointer unlocks. Keep the menu in view
+    // even if the player was looking directly down at a pickup.
+    if (nextOpen && runtime.isEmulator) {
+      const panel = s.pauseMenu.panel.mesh;
+      s.camera.getWorldQuaternion(panel.quaternion);
+      panel.position.set(0, 0, -.66).applyQuaternion(panel.quaternion).add(runtime.getHeadPose().pos);
+    }
     this.refreshDebugDrawer();
     s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, nextOpen && s.debug.debugMode && s.debug.inspectorLight);
     runtime.emulatorSetUiOverlayOpen?.(nextOpen);
@@ -67,7 +74,7 @@ export class DungeonController implements GamePhaseController {
     s.debugPanel.setVisible(showDebug);
     if (!showDebug) return;
 
-    const emulatorSupported = runtime.supportsEmulatorTesting();
+    const emulatorSupported = runtime.supportsEmulatorTesting() && !s.getDirector().lab;
     s.debugPanel.dockBeside(s.pauseMenu.panel.mesh, 0.64);
     s.debugPanel.refreshDungeon(
       s.getDirector(),
@@ -338,6 +345,23 @@ export class DungeonController implements GamePhaseController {
         }
         s.meter.reset();
         s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
+      },
+      feel: s.worldProps.feel,
+      onTune: key => {
+        const choices = key === "speed" ? [.7, 1, 1.4] : [0, .5, 1, 1.4];
+        const feel = s.worldProps.feel;
+        feel[key] = choices[(choices.indexOf(feel[key]) + 1) % choices.length]!;
+        if (key === "haptics" && feel.haptics) s.getRuntime().pulseRightHaptic(.4 * feel.haptics, 28);
+        s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
+      },
+      onResetLab: () => {
+        const director = s.getDirector();
+        if (!director.lab) return;
+        s.worldProps.clear();
+        s.reconciler.clear();
+        director.resetLab();
+        this.syncDungeonWorld(director, s.guard.getActiveNodeId());
+        this.togglePause(false);
       },
       onResume: () => {
         s.sound.playUiClick();

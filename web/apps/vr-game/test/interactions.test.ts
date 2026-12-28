@@ -82,6 +82,30 @@ function makeInput(headPos: THREE.Vector3, rightHand: HandState): FrameInput {
 describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & Clanking Chains", () => {
   ensureGeneratorsRegistered();
 
+  it("mounts the fitted interaction room with shared machinery, resettable loot and shelf props", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
+    const director = new DungeonDirector(fit, 42, true);
+    expect(director.lab?.width).toBe(3);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, createMockSound());
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull"]);
+    expect(manager.getActiveCounts().chains).toBe(1);
+    expect(manager.root.children.filter(o => o.name === "prop_shelf_urn").length).toBeGreaterThan(2);
+    director.wallProgress.set("test", 1);
+    director.getNodeState(id).collectedIds.test = true;
+    director.resetLab();
+    expect(director.wallProgress.size).toBe(0);
+    expect(director.getNodeState(id).collectedIds.test).toBeUndefined();
+    manager.dispose();
+    tiles.clear();
+    mats.dispose();
+  });
+
   it("force-pulls starter gold coins in staggered arcs with rising-pitch pling streaks and persists collectedIds", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);

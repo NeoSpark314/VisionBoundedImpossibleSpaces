@@ -9,6 +9,9 @@ export interface PauseMenuCallbacks {
   readonly quality: RenderQuality;
   readonly stats: string;
   readonly onQuality: (key: QualityControl) => void;
+  readonly feel: { haptics: number; speed: number };
+  readonly onTune: (key: "haptics" | "speed") => void;
+  readonly onResetLab: () => void;
   readonly onResume: () => void;
   readonly onReturnLobby: () => void;
   readonly onVersionStampTripleTap: () => void;
@@ -78,10 +81,17 @@ export class PauseMenu {
       },
       {
         height: 1.0,
-        items: [{ id: "return_lobby", label: "Return to Lobby", variant: "subtle", onClick: cb.onReturnLobby }],
+        items: [...(director.lab ? [{ id: "reset_lab", label: "Reset Room", onClick: cb.onResetLab }] : []),
+          { id: "return_lobby", label: "Return to Lobby", variant: "subtle", onClick: cb.onReturnLobby }],
       },
     ];
 
+    if (director.lab) rows.splice(2, 0, {
+      height: 1, items: [
+        { id: "haptics", label: "Haptics " + Math.round(cb.feel.haptics * 100) + "%", onClick: () => cb.onTune("haptics") },
+        { id: "speed", label: "Pull " + cb.feel.speed + "×", onClick: () => cb.onTune("speed") },
+      ],
+    });
     const buttons = layoutButtonRows(rows, {
       top: 0.38,
       bottom: 0.87,
@@ -90,7 +100,7 @@ export class PauseMenu {
     });
 
     this.panel.setContent({
-      title: "PAUSED",
+      title: director.lab ? "TEST ROOM" : "PAUSED",
       centerHeader: true,
       statusBadge: {
         text: `${visited} Tiles Explored  ·  ${roomLabel}`,

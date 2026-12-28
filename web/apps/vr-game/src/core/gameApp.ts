@@ -283,11 +283,14 @@ export class GameApp {
     this.enterLobby();
 
     // URL convenience `?debug=1&skip=1` in Desktop Emulator Mode only
-    if (s.debug.debugMode && s.debug.skipElevator && this.activeRuntime.emulatorWarpTo) {
+    if (((s.debug.debugMode && s.debug.skipElevator) || (this.director.lab && new URLSearchParams(location.search).get("skip") === "1")) && this.activeRuntime.emulatorWarpTo) {
       const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
       const nodes = this.director.session.getNodes();
       const firstNbr = this.director.session.getNeighbors(this.director.startNodeId)[0];
-      if (firstNbr !== undefined && nodes[firstNbr]) {
+      if (this.director.lab) {
+        const yaw = this.director.transform.rotationYaw ?? 0;
+        this.desktopInput.setPositionAndLookAt(elevPos.x, elevPos.z, elevPos.x - Math.sin(yaw), elevPos.z - Math.cos(yaw), -.69);
+      } else if (firstNbr !== undefined && nodes[firstNbr]) {
         const nbrPos = gridToWorld(nodes[firstNbr]!.tile, this.director.transform, 0);
         this.activeRuntime.emulatorWarpTo(elevPos.x, elevPos.z, nbrPos.x, nbrPos.z);
       } else {

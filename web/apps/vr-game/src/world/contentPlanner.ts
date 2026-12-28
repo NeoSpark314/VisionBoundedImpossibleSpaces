@@ -140,6 +140,10 @@ export class DungeonContentPlanner {
     const props: PlannedProp[] = [];
     const wallSlots: Partial<Record<Cardinal, WallSlot>> = {};
 
+    if (director.lab) {
+      const coord = director.session.getNodes()[nodeId]!.virtualCoord;
+      return { nodeId, wallSlots, props: director.lab.props(coord, s, h) };
+    }
     const r0 = hashInt(seed, nodeId, 301);
     const r1 = hashInt(seed, nodeId, 302);
     const r2 = hashInt(seed, nodeId, 303);

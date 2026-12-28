@@ -100,7 +100,8 @@ export class TileReconciler {
       }
       doorwayArches.sort();
 
-      const wallSpans = overrides?.showcaseKits
+      const fixture = director.lab?.fixtures(node.virtualCoord);
+      const wallSpans = fixture ? fixture.spans : overrides?.showcaseKits
         ? undefined
         : this.spanPlanner.getTileSpans(director.session, cell.virtualNodeId, cell.walls);
       const spanTag = wallSpans
@@ -139,6 +140,7 @@ export class TileReconciler {
           cell,
           playArea: director.fit.mask,
           liveShelves: true,
+          forcedDecoration: fixture?.decoration,
           addMechanism: part => mechanisms.push(part),
           virtualCoord: node.virtualCoord,
           backboneIndex: node.backboneIndex,

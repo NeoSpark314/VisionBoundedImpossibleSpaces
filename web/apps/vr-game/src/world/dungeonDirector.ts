@@ -5,6 +5,7 @@ import {
   type Tile,
   type VisibleWorld,
 } from "@vision-spaces/engine";
+import { InteractionRoom } from "./interactionRoom.js";
 import { DEFAULT_CEILING_HEIGHT, type GridTransform, type PlayAreaFit } from "../core/types.js";
 
 /** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
@@ -43,7 +44,9 @@ export class DungeonDirector {
   private visCacheKey = "";
   private visCacheVal: VisibleWorld | null = null;
 
-  constructor(fit: PlayAreaFit, seed = 42) {
+  readonly lab?: InteractionRoom;
+
+  constructor(fit: PlayAreaFit, seed = 42, lab = false) {
     this.fit = fit;
     this.worldSeed = seed;
     this.transform = {
@@ -76,6 +79,15 @@ export class DungeonDirector {
             seed,
           });
 
+    this.lab = lab ? InteractionRoom.fit(fit.mask) : undefined;
+    if (this.lab) {
+      this.session.loadFixedRoom(this.lab.origin, this.lab, this.lab.start);
+      this.startNodeId = this.session.getTimeline()[0]!;
+      this.startTile = this.lab.start;
+      this.markVisited(this.startNodeId);
+      return;
+    }
+
     // Prefer starting inside a 1-exit 2x2 start chamber anchored at grid origin (0, 0)
     const has22 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 2 && r.height === 2
@@ -101,6 +113,13 @@ export class DungeonDirector {
     this.startNodeId = tl[0] ?? 0;
     const nodes = this.session.getNodes();
     this.startTile = nodes.length > 0 ? nodes[this.startNodeId]!.tile : [0, 0];
+    this.markVisited(this.startNodeId);
+  }
+
+  resetLab() {
+    if (!this.lab) return;
+    this.wallProgress.clear();
+    this.nodeStates.clear();
     this.markVisited(this.startNodeId);
   }
 

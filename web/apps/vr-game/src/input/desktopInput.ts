@@ -161,10 +161,10 @@ export class DesktopInput {
     return this.pointerLocked;
   }
 
-  setPositionAndLookAt(x: number, z: number, targetX: number, targetZ: number): void {
+  setPositionAndLookAt(x: number, z: number, targetX: number, targetZ: number, pitch = -.05): void {
     this.playerRig.position.set(x, 0, z);
     this.yaw = Math.atan2(-(targetX - x), -(targetZ - z));
-    this.pitch = -0.05;
+    this.pitch = pitch;
   }
 
   setPositionXZ(x: number, z: number): void {
