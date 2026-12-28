@@ -517,7 +517,7 @@ export class WorldPropManager {
       }
     }
 
-    const target = this.findGrabbableForHand(slot, handPos, aimDir);
+    const target = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
     const direct = target && target.built.root.localToWorld(
       target.grabLocalOffset.clone().negate()).distanceTo(handPos) <= DIRECT_GRAB_RADIUS;
     if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) return;

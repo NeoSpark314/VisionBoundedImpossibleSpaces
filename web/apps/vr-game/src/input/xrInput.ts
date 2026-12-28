@@ -1,3 +1,4 @@
+import { JointHand, palmNormal } from "./jointHand.js";
 import * as THREE from "three";
 import type { FrameInput, HandState } from "../core/types.js";
 import { WebXrAnchorService, type AnchorPose } from "./xrAnchorProvider.js";
@@ -5,6 +6,7 @@ import { WebXrAnchorService, type AnchorPose } from "./xrAnchorProvider.js";
 export type XrFrameInput = FrameInput;
 
 class HandTracker {
+  readonly joints = new JointHand();
   private prevPos: THREE.Vector3 | null = null;
   private readonly vel = new THREE.Vector3();
   private squeezeEventDown = false;
@@ -21,6 +23,7 @@ class HandTracker {
   }
 
   reset(): void {
+    this.joints.reset();
     this.prevPos = null;
     this.vel.set(0, 0, 0);
     this.squeezeEventDown = false;
@@ -33,9 +36,14 @@ class HandTracker {
     ctrl: THREE.XRTargetRaySpace | null,
     grip: THREE.XRGripSpace | undefined,
     src: XRInputSource | null,
-    dt: number
+    dt: number,
+    space?: THREE.XRHandSpace
   ): HandState {
-    if (!ctrl?.visible || !src) {
+    if (src?.hand) {
+      const state = this.joints.sample(space, src.handedness === "left" ? "left" : "right", dt);
+      if (state) return state;
+    }
+    if (!ctrl?.visible || !src || src.hand) {
       this.prevGripDown = this.prevTriggerDown = false;
       this.prevPos = null;
       this.vel.set(0, 0, 0);
@@ -86,6 +94,7 @@ class HandTracker {
       quat,
       aimDir,
       source: 'controller',
+      pullDir: palmNormal(src.handedness === 'left' ? 'left' : 'right', quat),
       linearVel: this.vel.clone(),
       gripDown,
       gripPressed,
@@ -113,6 +122,8 @@ export class XrInput {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly raycaster = new THREE.Raycaster();
   private readonly tempMatrix = new THREE.Matrix4();
+  private readonly hands = new Map<THREE.XRTargetRaySpace | null, THREE.XRHandSpace>();
+  private menuHold = 0;
   private readonly grips = new Map<THREE.XRTargetRaySpace | null, THREE.XRGripSpace>();
   private leftController: THREE.XRTargetRaySpace | null = null;
   private rightController: THREE.XRTargetRaySpace | null = null;
@@ -151,14 +162,18 @@ export class XrInput {
       const ctrl = renderer.xr.getController(idx);
       const grip = renderer.xr.getControllerGrip(idx);
       this.grips.set(ctrl, grip);
-      rigParent.add(ctrl, grip);
+      const hand = renderer.xr.getHand(idx);
+      this.hands.set(ctrl,hand);
+      rigParent.add(ctrl, grip, hand);
 
       ctrl.addEventListener("connected", (event) => {
         const src = (event as unknown as { data: XRInputSource }).data;
         if (src.handedness === "left") {
+          this.leftTracker.reset();
           this.leftController = ctrl;
           this.leftInputSource = src;
         } else {
+          this.rightTracker.reset();
           this.rightController = ctrl;
           this.rightInputSource = src;
           ctrl.add(this.pointerLine);
@@ -184,6 +199,7 @@ export class XrInput {
       });
 
       ctrl.addEventListener("selectstart", () => {
+        if ((ctrl === this.leftController ? this.leftInputSource : this.rightInputSource)?.hand) return;
         if (ctrl === this.leftController) {
           this.leftTracker.setTrigger(true);
         }
@@ -195,6 +211,7 @@ export class XrInput {
       });
 
       ctrl.addEventListener("selectend", () => {
+        if ((ctrl === this.leftController ? this.leftInputSource : this.rightInputSource)?.hand) return;
         if (ctrl === this.leftController) {
           this.leftTracker.setTrigger(false);
         }
@@ -353,8 +370,18 @@ export class XrInput {
     const stickY = Math.abs(rawStickY) > 0.16 ? rawStickY : 0;
 
     // Sample full per-hand pose, aim, throw velocity, grip & trigger states
-    const leftHand = this.leftTracker.sample(this.leftController, this.grips.get(this.leftController), this.leftInputSource, dt);
-    const rightHand = this.rightTracker.sample(this.rightController, this.grips.get(this.rightController), this.rightInputSource, dt);
+    const leftHand = this.leftTracker.sample(this.leftController, this.grips.get(this.leftController), this.leftInputSource, dt, this.hands.get(this.leftController));
+    const rightHand = this.rightTracker.sample(this.rightController, this.grips.get(this.rightController), this.rightInputSource, dt, this.hands.get(this.rightController));
+    if (this.rightInputSource?.hand) {
+      const down = this.rightTracker.joints.pinch && !!this.rightController?.visible;
+      this.pendingSelect = down && !this.triggerDown;
+      this.pendingRelease = !down && this.triggerDown;
+      this.triggerDown = down;
+    }
+    if (this.leftTracker.joints.pinch && (leftHand.pullDir?.y ?? 0) > .65) {
+      if (this.menuHold < .7 && this.menuHold + dt >= .7) this.onTogglePause?.();
+      this.menuHold += dt;
+    } else this.menuHold = 0;
     const leftHandPos = leftHand.pos;
     const rightHandPos = rightHand.pos;
 

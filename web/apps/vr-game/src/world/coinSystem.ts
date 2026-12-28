@@ -108,7 +108,7 @@ export class CoinSystem {
 
   target(hand: HandState, haptics: PropHapticCallbacks, side: HandSide) {
     const handPos = hand.pos!;
-    const aimDir = hand.aimDir;
+    const aimDir = hand.pullDir ?? hand.aimDir;
     const cluster: LiveCoin[] = [];
     let launchBatch = 0;
     const toCoin = new THREE.Vector3();

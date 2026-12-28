@@ -87,9 +87,9 @@ export class LanternCarry {
 
     if (!this.reserved && sides.some(side => {
       const hand = hands[side];
-      if (!hand?.pos || !hand.aimDir || busy(side)) return false;
+      if (!hand?.pos || !(hand.pullDir ?? hand.aimDir) || busy(side)) return false;
       const goal = position(hand);
-      return goal.distanceTo(handle) < 1.65 && this.delta.subVectors(handle,goal).normalize().dot(hand.aimDir) > .94
+      return goal.distanceTo(handle) < 1.65 && this.delta.subVectors(handle,goal).normalize().dot((hand.pullDir ?? hand.aimDir)!) > .94
         && this.clear(handle,goal) && this.clear(input.headPos,handle);
     })) this.focus.show([this.rig.group]);
 
@@ -106,8 +106,8 @@ export class LanternCarry {
         pulse(side,.38);
         break;
       }
-      if (this.reserved || distance > 1.65 || !hand.aimDir) continue;
-      const aimed = this.delta.subVectors(handle,goal).normalize().dot(hand.aimDir) > .94;
+      if (this.reserved || distance > 1.65 || !(hand.pullDir ?? hand.aimDir)) continue;
+      const aimed = this.delta.subVectors(handle,goal).normalize().dot((hand.pullDir ?? hand.aimDir)!) > .94;
       if ((aimed || (side === "left" && hand.source === "desktop")) &&
           this.clear(handle,goal) && this.clear(input.headPos,handle)) {
         this.pulling = side;
