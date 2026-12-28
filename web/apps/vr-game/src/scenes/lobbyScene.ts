@@ -134,7 +134,6 @@ export class LobbyScene {
 
   private elevatorLocalPos = new THREE.Vector3();
   private elevatorWorldPos = new THREE.Vector3();
-  private openLocalYaw = 0;
   private tileSize = 0.5;
   private pulseTime = 0;
 
@@ -316,13 +315,13 @@ export class LobbyScene {
     // Inlaid glowing brass chevron pointing into the Start Chamber opening
     const nodes = director.session.getNodes();
     const firstNbrId = director.session.getNeighbors(director.startNodeId)[0];
-    this.openLocalYaw = 0;
+    let openLocalYaw = 0;
     if (firstNbrId !== undefined && nodes[firstNbrId]) {
       const nbrTile = nodes[firstNbrId]!.tile;
       const dlx = (nbrTile[0] - director.startTile[0]) * s;
       const dlz = -(nbrTile[1] - director.startTile[1]) * s;
       const localYaw = Math.atan2(dlx, -dlz);
-      this.openLocalYaw = localYaw;
+      openLocalYaw = localYaw;
       const chevShape = new THREE.Shape();
       const cw = s * 0.16;
       const cl = s * 0.14;
@@ -351,7 +350,7 @@ export class LobbyScene {
 
     // Park the lamp and brake within reach of the seal, toward the room center.
     this.playSpaceGroup.add(this.pedestal.root);
-    this.pedestal.build(mats,layout.wide,s,layout.wide ? layout.yaw : this.openLocalYaw,elx,elz);
+    this.pedestal.build(mats,layout.wide,s,layout.wide ? layout.yaw : openLocalYaw,elx,elz);
     this.pedestal.root.visible = mode === "ready" && canDescend;
     this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
@@ -603,10 +602,6 @@ export class LobbyScene {
     }
 
     return { onElevatorTile };
-  }
-
-  getOpenLocalYaw(): number {
-    return this.openLocalYaw;
   }
 
   getElevatorWorldPosition(): THREE.Vector3 {
