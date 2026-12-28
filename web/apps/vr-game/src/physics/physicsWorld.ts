@@ -4,13 +4,15 @@ import type { PropColliderHint } from "../generators/core/types.js";
 
 import type { ContactMaterial } from "../generators/core/contactGeometry.js";
 
-const scenery = 1, prop = 2, lamp = 4, palm = 8;
+const scenery = 1, prop = 2, lamp = 4, palm = 8, loot = 16;
 export const groups = {
   scenery: (scenery << 16) | 0xffff,
   seal: (scenery << 16) | lamp,
   lantern: (lamp << 16) | 0xffff,
   prop: (prop << 16) | 0xffff,
-  palm: (palm << 16) | (scenery | prop | lamp),
+  palm: (palm << 16) | (scenery | prop | lamp | loot),
+  // Coins share the vessel center at fracture. Siblings must not eject one another.
+  loot: (loot << 16) | (scenery | prop | lamp | palm),
   occupied: (palm << 16) | scenery,
 };
 
@@ -31,6 +33,7 @@ export interface DynamicPropBodyOptions {
   readonly linearDamping?: number;
   readonly angularDamping?: number;
   readonly ccd?: boolean;
+  readonly collisionGroups?: number;
 }
 
 export interface DynamicPropBodyHandle {
@@ -117,7 +120,7 @@ export class PhysicsWorld {
       colDesc = this.rapier.ColliderDesc.ball(safeDim(hint.radius, 0.012));
     } else if (hint.kind === "cylinder") {
       colDesc = this.rapier.ColliderDesc.cylinder(
-        safeDim(hint.halfHeight, 0.008),
+        safeDim(hint.halfHeight, opts?.collisionGroups === groups.loot ? .004 : .008),
         safeDim(hint.radius, 0.012)
       );
     } else {
@@ -129,7 +132,7 @@ export class PhysicsWorld {
     }
 
     colDesc
-      .setCollisionGroups(groups.prop)
+      .setCollisionGroups(opts?.collisionGroups ?? groups.prop)
       .setTranslation(
         safeNum(hint.center[0], 0),
         safeNum(hint.center[1], 0),

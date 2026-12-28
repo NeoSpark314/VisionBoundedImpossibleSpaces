@@ -11,6 +11,7 @@ import { getPropGenerator } from "../src/generators/core/registry.js";
 import { PoseDrive, gripLimits } from "../src/physics/poseDrive.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
+import { CoinSystem } from "../src/world/coinSystem.js";
 import { ContactSpace, PickupFocus } from "../src/world/contactSpace.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
@@ -320,6 +321,53 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(director.getNodeState(id).collectedIds.test).toBeUndefined();
     manager.dispose();
     tiles.clear();
+    mats.dispose();
+  });
+
+  it("contains spilled gold in a rotated thin corner and interrupts pulls against fixed geometry", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined,128);
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42);
+    const root = new THREE.Group();
+    const coins = new CoinSystem(root,mats,createMockSound(),new ContactSpace(),physics);
+    const haptics = {pulseLeftHaptic:vi.fn(),pulseRightHaptic:vi.fn()};
+    const yaw = .67;
+    const axis = new THREE.Vector3(0,1,0);
+    const rotate = (x:number,y:number,z:number) => new THREE.Vector3(x,y,z).applyAxisAngle(axis,yaw);
+    physics.setTileColliders("corner",[
+      {center:rotate(0,-.04,0),halfExtents:new THREE.Vector3(4,.04,4)},
+      {center:rotate(.25,1,0),halfExtents:new THREE.Vector3(.006,1,4),rotationYaw:yaw},
+      {center:rotate(0,1,.25),halfExtents:new THREE.Vector3(4,1,.006),rotationYaw:yaw},
+    ]);
+    const id = dir.startNodeId;
+    for (let k=0;k<4;k++)
+      coins.spawn("spill"+k,id,rotate(.2,.6,.2),dir.getNodeState(id),rotate(k+.55,1.35,3.55-k));
+    expect(physics.world.bodies.len()).toBe(4);
+    for (let i=0;i<50;i++) {
+      physics.step(.05);
+      coins.syncBodiesAndPockets(dir);
+      coins.update(.05,{},dir,haptics,1);
+      for (const mesh of root.children) {
+        const p = mesh.position.clone().applyAxisAngle(axis,-yaw);
+        expect(Math.max(p.x,p.z)).toBeLessThan(.245);
+        expect(p.y).toBeGreaterThan(-.008);
+      }
+    }
+    coins.unmount(id);
+    expect(physics.world.bodies.len()).toBe(0);
+    const pos = rotate(.1,.5,0);
+    coins.spawn("blocked",id,pos,dir.getNodeState(id),new THREE.Vector3());
+    const right = makeHand({pos:rotate(.5,.5,0),aimDir:rotate(1,0,0),gripDown:true});
+    coins.target(right,haptics,"right");
+    for (let i=0;i<10;i++) coins.update(.05,{right},dir,haptics,1);
+    expect(coins.total).toBe(0);
+    expect(root.children[0]!.position.distanceTo(pos)).toBeLessThan(.001);
+    physics.step(.05);
+    coins.syncBodiesAndPockets(dir);
+    coins.update(.05,{},dir,haptics,1);
+    expect(root.children[0]!.position.y).toBeLessThan(pos.y);
+    coins.clear(true);
+    expect(physics.world.bodies.len()).toBe(0);
     mats.dispose();
   });
 

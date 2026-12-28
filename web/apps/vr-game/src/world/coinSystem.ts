@@ -1,3 +1,4 @@
+import { groups, type PhysicsWorld, type DynamicPropBodyHandle } from "../physics/physicsWorld.js";
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
@@ -15,10 +16,9 @@ interface LiveCoin {
   readonly id: string;
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
-  readonly basePos: THREE.Vector3;
-  popVel: THREE.Vector3 | null;
-  floorY: number;
-  spinPhase: number;
+  readonly body?: DynamicPropBodyHandle["body"];
+  readonly spinPhase: number;
+  readonly spillOrigin?: THREE.Vector3;
   pull: {
     side: HandSide;
     delay: number;
@@ -36,21 +36,44 @@ const DIRECT_COIN_RADIUS = 0.28;
 
 export class CoinSystem {
   private readonly coins = new Map<string, LiveCoin>();
+  private readonly sweep;
+  private readonly rotation = new THREE.Quaternion();
+  private readonly travel = new THREE.Vector3();
+  private readonly next = new THREE.Vector3();
   private elapsed = 0;
   private totalCoins = 0;
   private plingStreak = 0;
   private plingIdleTimer = 0;
 
   constructor(private root: THREE.Group, private mats: MaterialLibrary,
-              private sound: SoundEngine, private space: ContactSpace) {}
+              private sound: SoundEngine, private space: ContactSpace, private physics: PhysicsWorld) {
+    // Shallow disc clears the support surface when a resting coin starts a pull.
+    this.sweep = new physics.rapier.Cylinder(.002,.019);
+  }
+
+  private dispose(coin: LiveCoin) {
+    if (coin.body) this.physics.removeDynamicBody(coin.body);
+    this.root.remove(coin.built.root);
+    coin.built.dispose();
+  }
+
+  private cancel(coin: LiveCoin) {
+    coin.built.root.position.copy(coin.pull!.startPos);
+    coin.built.root.rotation.x = 0;
+    coin.pull = null;
+    if (coin.body) {
+      coin.body.setEnabled(true);
+      coin.body.wakeUp();
+      coin.built.root.quaternion.copy(coin.body.rotation());
+    }
+  }
 
   get count() { return this.coins.size; }
   get total() { return this.totalCoins; }
 
   clear(reset: boolean) {
     for (const c of this.coins.values()) {
-      this.root.remove(c.built.root);
-      c.built.dispose();
+      this.dispose(c);
     }
     this.coins.clear();
 
@@ -62,15 +85,22 @@ export class CoinSystem {
   unmount(nodeId: number) {
     for (const [id, c] of [...this.coins.entries()]) {
       if (c.ownerNodeId === nodeId) {
-        this.root.remove(c.built.root);
-        c.built.dispose();
+        this.dispose(c);
         this.coins.delete(id);
       }
     }
   }
 
-  syncPockets(director: DungeonDirector) {
+  syncBodiesAndPockets(director: DungeonDirector) {
     for (const coin of this.coins.values()) {
+      if (coin.body && !coin.pull) {
+        const mesh = coin.built.root;
+        mesh.position.copy(coin.body.translation());
+        mesh.quaternion.copy(coin.body.rotation());
+        if (coin.shelfNormal && coin.spillOrigin &&
+            coin.shelfNormal.dot(mesh.position)-coin.shelfNormal.dot(coin.spillOrigin) > .12)
+          coin.shelfNormal = undefined;
+      }
       if (coin.pocket) coin.built.root.visible = !!coin.pull || director.wallProgress.get(coin.pocket) === 1;
     }
   }
@@ -87,13 +117,20 @@ export class CoinSystem {
     built.root.position.copy(worldPos);
     built.root.rotation.y = hashInt(17, id.length + Math.round(worldPos.x * 100), 5) * Math.PI * 2;
     this.root.add(built.root);
+    let body;
+    if (popVel && built.colliderHint) {
+      body = this.physics.createDynamicPropBody(built.colliderHint,worldPos,built.root.quaternion,{
+        mass:.027, ccd:true, collisionGroups:groups.loot, restitution:.31, friction:.62,
+        angularDamping:2.2, linearDamping:.55,
+      }).body;
+      body.setLinvel(popVel,true);
+      body.setAngvel({x:popVel.z*16,y:8,z:-popVel.x*16},true);
+    }
     this.coins.set(id, {
       id,
       ownerNodeId, shelfNormal, pocket,
       built,
-      basePos: worldPos.clone(),
-      popVel,
-      floorY: popVel ? 0.002 : worldPos.y,
+      body, spillOrigin:body ? worldPos.clone() : undefined,
       spinPhase: Math.random() * Math.PI * 2,
       pull: null,
       collected: false,
@@ -129,7 +166,7 @@ export class CoinSystem {
       const arcMid = startPos.clone().lerp(handPos, 0.5);
       if (coin.shelfNormal) arcMid.addScaledVector(coin.shelfNormal, .11);
       arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
-      coin.popVel = null;
+      coin.body?.setEnabled(false);
       coin.pull = {
         side,
         delay: launchBatch * 0.065,
@@ -167,9 +204,7 @@ export class CoinSystem {
       if (coin.pull && (!handPos || !this.space.canReach(coin.pull.startPos, coin.shelfNormal, handPos) ||
           !this.space.visible(coin.ownerNodeId, coin.built.root.position) ||
           (coin.pocket && director.wallProgress.get(coin.pocket) !== 1))) {
-        coin.built.root.position.copy(coin.pull.startPos);
-        coin.pull = null;
-        coin.built.root.rotation.x = 0;
+        this.cancel(coin);
         continue;
       }
 
@@ -183,11 +218,22 @@ export class CoinSystem {
         const t = Math.min(1, coin.pull.elapsed / coin.pull.duration);
         const ease = t * t * (3 - 2 * t);
         const inv = 1 - ease;
-        coin.built.root.position.set(
+        const next = this.next.set(
           inv * inv * coin.pull.startPos.x + 2 * inv * ease * coin.pull.arcMid.x + ease * ease * handPos.x,
           inv * inv * coin.pull.startPos.y + 2 * inv * ease * coin.pull.arcMid.y + ease * ease * handPos.y,
           inv * inv * coin.pull.startPos.z + 2 * inv * ease * coin.pull.arcMid.z + ease * ease * handPos.z
         );
+        // A clear line to the hand does not imply a clear curved flight.
+        const { world,rapier } = this.physics;
+        const from = coin.built.root.position;
+        const hit = world.castShape({x:from.x,y:from.y+.004,z:from.z},this.rotation,
+          this.travel.subVectors(next,from),this.sweep,0,1,false,
+          rapier.QueryFilterFlags.ONLY_FIXED,groups.loot);
+        if (hit) {
+          this.cancel(coin);
+          continue;
+        }
+        from.copy(next);
         coin.built.root.rotation.y += dt * 18;
         coin.built.root.rotation.x += dt * 9;
 
@@ -198,22 +244,7 @@ export class CoinSystem {
         continue;
       }
 
-      if (coin.popVel) {
-        coin.popVel.y -= 9.81 * dt;
-        coin.built.root.position.addScaledVector(coin.popVel, dt);
-        coin.built.root.rotation.y += dt * 8;
-        if (coin.built.root.position.y <= coin.floorY) {
-          coin.built.root.position.y = coin.floorY;
-          if (Math.abs(coin.popVel.y) > 0.45) {
-            coin.popVel.y = -coin.popVel.y * 0.35;
-            coin.popVel.x *= 0.65;
-            coin.popVel.z *= 0.65;
-          } else {
-            coin.popVel = null;
-            coin.basePos.copy(coin.built.root.position);
-          }
-        }
-      } else {
+      if (!coin.body) {
         coin.built.root.rotation.y = coin.spinPhase + this.elapsed * 0.6;
       }
 
@@ -231,8 +262,7 @@ export class CoinSystem {
   ): void {
     coin.collected = true;
     director.getNodeState(coin.ownerNodeId).collectedIds[coin.id] = true;
-    this.root.remove(coin.built.root);
-    coin.built.dispose();
+    this.dispose(coin);
 
     this.totalCoins++;
     this.sound.playCoinPling(this.plingStreak);

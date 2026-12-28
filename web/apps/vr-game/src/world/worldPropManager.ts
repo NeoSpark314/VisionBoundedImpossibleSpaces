@@ -112,7 +112,7 @@ export class WorldPropManager {
       right: new PropHand("right", this.root, physics, mats, sound, architecture),
     };
     this.handList = [this.hands.right, this.hands.left];
-    this.coins = new CoinSystem(this.root, mats, sound, this.space);
+    this.coins = new CoinSystem(this.root, mats, sound, this.space, physics);
     this.chains = new ChainSystem(this.root, mats, sound, this.space);
     this.effects = new BreakEffects(this.root, physics, mats);
     this.mats = mats;
@@ -280,7 +280,7 @@ export class WorldPropManager {
         if (stone) this.grabProp(wallHand, stone, haptics, available[wallSide]?.quat);
       }, wallSide, obstacles
     );
-    this.coins.syncPockets(director);
+    this.coins.syncBodiesAndPockets(director);
     for (const slot of this.handList) {
       const hand = available[slot.side];
       if (!hand?.pos) continue;
@@ -748,6 +748,9 @@ export class WorldPropManager {
     prop.disposed = true;
     const worldPos = prop.built.root.position.clone();
     const worldQuat = prop.built.root.quaternion.clone();
+    // The mesh pivot is at the base. A tipped vessel's pivot may already be
+    // against a wall while its actual contents still have full clearance.
+    const popOrigin = new THREE.Vector3().copy(prop.body.worldCom());
     const inheritVel = this.physics.isBodyAlive(prop.body)
       ? prop.body.linvel()
       : { x: 0, y: 0, z: 0 };
@@ -779,9 +782,8 @@ export class WorldPropManager {
       const count = minC + (Math.abs(prop.variantSeed) % Math.max(1, maxC - minC + 1));
       for (let k = 0; k < count; k++) {
         const a = (k / count) * Math.PI * 2 + 0.4;
-        const popOrigin = worldPos.clone().add(new THREE.Vector3(0, 0.12, 0));
         const popVel = new THREE.Vector3(Math.cos(a) * 0.55, 1.35 + k * 0.15, Math.sin(a) * 0.55);
-        this.coins.spawn(`${prop.id}_loot_${k}`, prop.ownerNodeId, popOrigin, state, popVel);
+        this.coins.spawn(`${prop.id}_loot_${k}`, prop.ownerNodeId, popOrigin, state, popVel, prop.shelfNormal);
       }
     }
   }
