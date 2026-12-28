@@ -205,11 +205,11 @@ export interface PropBuildResult<TSockets extends Record<string, unknown> = Reco
  * Displayed as green/amber/red telemetry in `preview.html` and test summaries (not hard failures).
  */
 export const GENERATOR_BUDGET_GUIDELINES = {
-  wall: { maxExtraDrawCalls: 0, targetTriangles: 2200 },
+  wall: { maxExtraDrawCalls: 0, targetTriangles: 4000 },
   floor: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
   ceiling: { maxExtraDrawCalls: 0, targetTriangles: 1400 },
-  tileTotal: { maxDrawCalls: 8, targetTriangles: 8000 },
-  propHero: { maxDrawCalls: 6, targetTriangles: 4000 },
+  tileTotal: { maxDrawCalls: 8, targetTriangles: 12000 },
+  propHero: { maxDrawCalls: 6, targetTriangles: 6000 },
   propInteractive: { maxDrawCalls: 5, targetTriangles: 2800 },
   propDynamic: { maxDrawCalls: 3, targetTriangles: 2000 },
   propCollectible: { maxDrawCalls: 2, targetTriangles: 1200 },

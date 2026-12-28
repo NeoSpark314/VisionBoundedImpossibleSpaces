@@ -501,6 +501,7 @@ function bootstrapStudio(): void {
   document.body.appendChild(renderer.domElement);
 
   const mats = new MaterialLibrary(renderer, 1024);
+  mats.deepStone = true;
   mats.ensureFloorReady();
   const warmupInfo = mats.getWarmupStatus();
 

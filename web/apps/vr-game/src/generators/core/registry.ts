@@ -18,6 +18,8 @@ import type {
 } from "./types.js";
 
 export interface WallBuildContext {
+  /** Visual relief only, enabled after checking physical backing. */
+  readonly deepStone?: boolean;
   readonly tileSize: number;
   readonly wallHeight: number;
   readonly depthTier: DepthTier;

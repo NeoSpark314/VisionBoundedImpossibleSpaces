@@ -93,6 +93,7 @@ export class GameApp {
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
     const mats = new MaterialLibrary(renderer, 1024);
+  mats.deepStone = true;
     const lighting = new LightingRig(scene, renderer);
 
     const desktopInput = new DesktopInput(camera, renderer.domElement);

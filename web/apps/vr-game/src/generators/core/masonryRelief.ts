@@ -208,7 +208,50 @@ function emitFracture(batch: GeometryBatcher, mat: THREE.Material, o: BeveledSto
   }
 }
 
+// Exact returns at 4% of a tile from each end. At every vertex the setback
+// is smaller than the distance to the end, even on a 50 cm tile. This also
+// holds on each triangle by convexity. A rectangular bay begins >= 27% in.
+export const QUARRY_SETBACK = 0.048;
+function quarryProfile(s: number) {
+  const edge = 0.46 * s, shoulder = 0.32 * s;
+  const cuts = [-s / 2, -edge, -shoulder, shoulder, edge, s / 2];
+  const deform = ([x, y, z]: RgbColor): RgbColor => {
+    const t = Math.max(0, Math.min(1, (edge - Math.abs(x)) / (edge - shoulder)));
+    // Keep proud crowns in place, pull the roots into the wall.
+    const relief = Math.max(0, (z + s / 2) / 0.022);
+    return [x, y, z - QUARRY_SETBACK * t * (1 - relief)];
+  };
+  return { cuts, deform };
+}
+
+/** A continuous five-panel lining, with closed top and bottom returns.
+ * No flat shell behind the exposed joints, which would mask the relief. */
+export function emitQuarryBacking(batch: GeometryBatcher, mat: THREE.Material, s: number, h: number, u: number) {
+  const { cuts, deform } = quarryProfile(s);
+  const at = (x: number, y: number) => deform([x, y, -s / 2]);
+  const uv = (x: number, y: number) => [u + x + s / 2, y] as const;
+  const dark: RgbColor = [0.45, 0.45, 0.45];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1]!, b = cuts[i]!;
+    for (const y of [0, h / 2]) {
+      const top = y + h / 2;
+      batch.addQuad(mat, at(a, y), at(b, y), at(b, top), at(a, top),
+        uv(a, y), uv(b, y), uv(b, top), uv(a, top), dark, dark, dark, dark);
+    }
+    if (i === 1 || i === cuts.length - 1) continue;
+    for (const y of [0, h]) {
+      const [l, r] = y === 0 ? [a, b] : [b, a];
+      const p = (x: number, z: number) => ({ p: [x, y, z] as const, uv: uv(x, z), c: dark });
+      const bl = p(l, -s / 2), br = p(r, -s / 2);
+      const tl = p(l, at(l, y)[2]), tr = p(r, at(r, y)[2]);
+      batch.addTriangle(mat, bl, br, tr);
+      batch.addTriangle(mat, bl, tr, tl);
+    }
+  }
+}
+
 export interface MasonryReliefInput {
+  readonly deepStone?: boolean;
   readonly style: MasonryReliefStyle;
   readonly depthTier: DepthTier;
   readonly tileSize: number;
@@ -229,12 +272,17 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
   const left = -half + input.insetL, right = half - input.insetR;
   const cuts = [yMin, ...keepOuts.flatMap(k => [k.minY, k.maxY]).filter(y => y > yMin && y < yMax), yMax]
     .sort((a, b) => a - b);
-  const windows = cuts.slice(1).flatMap((top, i) => {
+  const spans = cuts.slice(1).flatMap((top, i) => {
     const bottom = cuts[i]!;
     if (bottom >= top) return [];
     return subtractKeepOuts(left, right, bottom, top, keepOuts)
       .map(({ x0, x1 }) => ({ left: x0, right: x1, bottom, top, axis: 1 as const }));
   });
+  const profile = input.deepStone ? quarryProfile(tileSize) : null;
+  const windows = profile ? spans.flatMap(w => profile.cuts.slice(1).map((end, i) => ({
+    ...w, left: Math.max(w.left, profile.cuts[i]!), right: Math.min(w.right, end),
+    deform: i === 0 || i === 4 ? undefined : profile.deform,
+  })).filter(p => p.right > p.left)) : spans;
   const pitch = 0.432;
   let y = 0.025;
   for (let row = 0; y < yMax + 0.025; row++) {
@@ -255,7 +303,7 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
       const emit = () => (fracture ? emitFracture : emitRock)(batch, mats.stoneBlock, rock, seed + row * 137 + col * 27);
       const relevant = windows.filter(w => w.bottom < next + 0.025 && w.top > y - 0.025
         && w.left < x1 + 0.019 && w.right > x0 - 0.019);
-      if (relevant.some(w => w.left < x0 - 0.019 && w.right > x1 + 0.019 && w.bottom < y - 0.025 && w.top > next + 0.025)) emit();
+      if (!profile && relevant.some(w => w.left < x0 - 0.019 && w.right > x1 + 0.019 && w.bottom < y - 0.025 && w.top > next + 0.025)) emit();
       else if (relevant.length) batch.withClipWindows(relevant, emit);
     }
     y = next;

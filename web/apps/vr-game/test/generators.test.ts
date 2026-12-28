@@ -101,7 +101,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     const half = tileSize / 2;
     const edge = (left: boolean, floor: boolean) => {
       const batch = new GeometryBatcher(), group = new THREE.Group();
-      const ctx = { tileSize, wallHeight: 2.35, depthTier: left ? "upper" as const : "damp" as const,
+      const ctx = { deepStone: left, tileSize, wallHeight: 2.35, depthTier: left ? "upper" as const : "damp" as const,
         cardinal: "N" as const, virtualCoord: [left ? -1 : 0, 2] as const, nodeId: left ? 12 : 13,
         worldSeed: 42, faceSeed: left ? 173 : 54, romanLabel: null, insetL: 0, insetR: 0,
         mats: Object.assign(Object.create(mats), { stoneBlock: stone }) };
@@ -126,6 +126,37 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       expect(edge(false, floor)).toEqual(a);
     }
     stone.dispose();
+  });
+
+  it.each([0.5, 0.65, 0.8, 1])("seals tapered quarry walls and leaves corner clearance at %s m", tileSize => {
+    const half = tileSize / 2;
+    for (const id of ["brick_plain", "irregular_stones", "brick_cracked"]) {
+      const group = new THREE.Group(), batch = new GeometryBatcher();
+      getWallKit(id).emit({
+        mats, deepStone: true, tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
+        virtualCoord: [1, 2], nodeId: 7, worldSeed: 42, faceSeed: 71, romanLabel: null, insetL: 0, insetR: 0,
+      }, batch, group);
+      batch.flushToGroup(group);
+      const box = new THREE.Box3().setFromObject(group);
+      expect(box.min.z).toBeCloseTo(-half - 0.048, 5);
+      group.traverse(mesh => {
+        if (!(mesh instanceof THREE.Mesh)) return;
+        const pos = mesh.geometry.getAttribute("position");
+        let margin = Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          const setback = -half - pos.getZ(i);
+          if (setback > 1e-6) margin = Math.min(margin, half - Math.abs(pos.getX(i)) - setback);
+        }
+        expect(margin).toBeGreaterThan(0.019);
+      });
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 0, -1));
+      for (let i = 0; i < 80; i++) {
+        ray.ray.origin.set(tileSize * ((i + 0.5) / 80 - 0.5), 0.21 + (i * 13 % 61) * 0.031, 0);
+        const hit = ray.intersectObject(group)[0];
+        expect(hit?.distance).toBeLessThanOrEqual(half + 0.04801);
+      }
+      disposeOwnedGeometries(group);
+    }
   });
 
   it("validates every registered WallKit for corner-safety, slot keep-outs, AO colors, and determinism", () => {

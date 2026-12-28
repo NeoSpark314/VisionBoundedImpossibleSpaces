@@ -3,7 +3,7 @@ import * as THREE from "three";
 export type RgbColor = readonly [number, number, number];
 
 type Vertex = { p: RgbColor; uv: readonly [number, number]; c: RgbColor };
-type ClipWindow = { left: number; right: number; bottom: number; top: number; axis: 1 | 2 };
+type ClipWindow = { left: number; right: number; bottom: number; top: number; axis: 1 | 2; deform?: (p: Vertex["p"]) => Vertex["p"] };
 
 // Sutherland–Hodgman in local space. Interpolate all varyings at the exact
 // boundary so independently streamed pieces retain the source triangle's shading.
@@ -132,7 +132,7 @@ export class GeometryBatcher {
   private windows?: readonly ClipWindow[];
 
   withClipWindows(windows: readonly ClipWindow[], emit: () => void): void {
-    const saved = this.windows;
+    const saved: readonly ClipWindow[] | undefined = this.windows;
     this.windows = windows;
     try { emit(); } finally { this.windows = saved; }
   }
@@ -220,7 +220,9 @@ export class GeometryBatcher {
     const count = p2 === p3 ? 3 : 4;
     if (this.windows) {
       const vertices = pts.map((p, i) => ({ p, uv: uvs[i]!, c: cols[i]! }));
-      for (const { left, right, bottom, top, axis } of this.windows) {
+      for (const { left, right, bottom, top, axis, deform } of this.windows) {
+        if (pts.every(p => p[0] < left) || pts.every(p => p[0] > right) ||
+            pts.every(p => p[axis] < bottom) || pts.every(p => p[axis] > top)) continue;
         for (let k = 1; k < count - 1; k++) {
           let poly = [vertices[0]!, vertices[k]!, vertices[k + 1]!];
           poly = clipPlane(poly, 0, left, 1);
@@ -228,6 +230,17 @@ export class GeometryBatcher {
           poly = clipPlane(poly, axis, bottom, 1);
           poly = clipPlane(poly, axis, top, -1);
           if (poly.length < 3) continue;
+          if (deform) {
+            // Deform after cutting the source triangles, preserving interpolation
+            // at streaming boundaries. Recompute normals on the resulting facets.
+            const face = poly.map(v => ({ ...v, p: deform(v.p) }));
+            const saved: readonly ClipWindow[] | undefined = this.windows;
+            this.windows = undefined;
+            try {
+              for (let j = 2; j < face.length; j++) this.addTriangle(mat, face[0]!, face[j - 1]!, face[j]!);
+            } finally { this.windows = saved; }
+            continue;
+          }
           const start = b.positions.length / 3;
           for (const { p, uv, c } of poly) {
             b.positions.push(p[0] * tf.cosY + p[2] * tf.sinY + tf.tx, p[1] + tf.ty,

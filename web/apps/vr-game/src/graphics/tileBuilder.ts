@@ -186,6 +186,8 @@ export function buildTileAssembly(
           wallHeight: h,
           depthTier: deco.depthTier,
           cardinal: f.dir,
+          deepStone: mats.deepStone && !excludeBay &&
+            (!input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir)),
           virtualCoord,
           nodeId: cell.virtualNodeId!,
           worldSeed,

@@ -1,4 +1,4 @@
-import { emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
+import { emitQuarryBacking, emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
 import type { WallKitSpec } from "../core/registry.js";
 import {
   CORNICE_HEIGHT,
@@ -15,86 +15,30 @@ import {
   wallLineSeed,
 } from "./shared.js";
 
-export const brickPlainKit: WallKitSpec = {
-  id: "brick_plain",
-  artStatus: "polished",
-  label: "Split Quarry Boulders",
-  recessHalfWidthRatio: 0,
-  recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.045,
-  emit: (ctx, batcher) => {
-    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, ctx.tileSize);
-    const style: MasonryReliefStyle =
-      ctx.depthTier === "deep" ? "dressed_ashlar" : "running_bond";
+function quarry(id: string, label: string, style: MasonryReliefStyle): WallKitSpec {
+  return {
+    id, label, artStatus: "polished",
+    recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.045,
+    emit(ctx, batch) {
+      const { tileSize: s, wallHeight: h, mats } = ctx;
+      const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
+      const keepOuts = collectWallKeepOuts(ctx);
+      const deepStone = ctx.deepStone && !keepOuts.length;
+      if (deepStone) emitQuarryBacking(batch, mats.stoneMortarBed, s, h, worldU0);
+      else emitWallBaseShell(batch, mats.stoneMortarBed, s, h, worldU0);
+      emitMasonryRelief(batch, mats, {
+        style, deepStone, depthTier: ctx.depthTier, tileSize: s,
+        yMin: PLINTH_HEIGHT, yMax: h - CORNICE_HEIGHT, insetL: ctx.insetL, insetR: ctx.insetR,
+        worldU0, seed: wallLineSeed(ctx), keepOuts,
+      });
+      emitSocketTrimBands(batch, ctx, worldU0, false);
+    },
+  };
+}
 
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, ctx.tileSize, ctx.wallHeight, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
-      style,
-      depthTier: ctx.depthTier,
-      tileSize: ctx.tileSize,
-      yMin: PLINTH_HEIGHT,
-      yMax: ctx.wallHeight - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
-      worldU0,
-      seed: wallLineSeed(ctx),
-      keepOuts: collectWallKeepOuts(ctx),
-    });
-    emitSocketTrimBands(batcher, ctx, worldU0, false);
-  },
-};
-
-export const brickCrackedKit: WallKitSpec = {
-  id: "brick_cracked",
-  artStatus: "polished",
-  label: "Fractured Quarry Stone",
-  recessHalfWidthRatio: 0,
-  recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.045,
-  emit: (ctx, batcher) => {
-    const s = ctx.tileSize;
-    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
-      style: "cracked_bond",
-      depthTier: ctx.depthTier,
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: ctx.wallHeight - CORNICE_HEIGHT,
-      insetL: ctx.insetL, insetR: ctx.insetR,
-      worldU0, seed: wallLineSeed(ctx), keepOuts: collectWallKeepOuts(ctx),
-    });
-    emitSocketTrimBands(batcher, ctx, worldU0, false);
-  },
-};
-
-export const irregularStonesKit: WallKitSpec = {
-  id: "irregular_stones",
-  artStatus: "polished",
-  label: "Irregular Fieldstone",
-  recessHalfWidthRatio: 0,
-  recessDepthRatio: 0,
-  maxChestProtrusionRatio: 0.045,
-  emit: (ctx, batcher) => {
-    const s = ctx.tileSize;
-    const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
-      style: "irregular_fieldstone",
-      depthTier: ctx.depthTier,
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: ctx.wallHeight - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
-      worldU0,
-      seed: wallLineSeed(ctx),
-      keepOuts: collectWallKeepOuts(ctx),
-    });
-
-    emitSocketTrimBands(batcher, ctx, worldU0, false);
-  },
-};
+export const brickPlainKit = quarry("brick_plain", "Split Quarry Boulders", "running_bond");
+export const brickCrackedKit = quarry("brick_cracked", "Fractured Quarry Stone", "cracked_bond");
+export const irregularStonesKit = quarry("irregular_stones", "Irregular Fieldstone", "irregular_fieldstone");
 
 export const buttressWallKit: WallKitSpec = {
   id: "buttress_wall",

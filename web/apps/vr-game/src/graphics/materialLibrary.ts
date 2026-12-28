@@ -200,6 +200,8 @@ interface FloorBakeTask {
  *    ahead of future elevator transitions between dungeon floors.
  */
 export class MaterialLibrary {
+  /** Standalone builders opt in. Game and studio select this at startup. */
+  deepStone = false;
   readonly lanternXZUniform: { value: THREE.Vector2 } = { value: new THREE.Vector2(0, 0) };
   readonly resolution: number;
 
