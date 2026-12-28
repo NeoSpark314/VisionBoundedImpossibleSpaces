@@ -71,9 +71,11 @@ export class InteractionRoom {
 
   props([x,y]: Tile, s: number, ceiling: number): PlannedProp[] {
     const props: PlannedProp[] = [];
+    if (this.open && x === 0 && y === this.height-1)
+      props.push({id:"lab_hook", role:"hook", localPos:[0,1.56,-s/2+.18], localYaw:0});
     if (x === this.width - 1 && y === this.height - 1) {
       props.push({ id: "lab_chain", role: "chain", localPos: [s*.21, ceiling, -.14*s],
-        localYaw: 0, linkCount: 10 });
+        localYaw: 0, linkCount: 10, hooked:true });
     }
     if (!x && y === this.height - 1) {
       // Stack on the clear strip alongside the row. Leave the compact room vial in front.

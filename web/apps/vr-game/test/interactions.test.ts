@@ -122,9 +122,10 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const physics = await PhysicsWorld.create();
     const lamp = new LanternRig(physics,createMockSound(),new THREE.MeshStandardMaterial(),new THREE.MeshStandardMaterial(),.5);
     const carry = new LanternCarry(lamp,physics);
+    const hooks: THREE.Object3D[] = [];
     const head = new THREE.Vector3(0,1.6,.2);
     const tick = (right = makeHand({pos:null}), left?: HandState) => {
-      carry.update(1/90,{...makeInput(head,right),leftHand:left,leftHandPos:left?.pos ?? null},()=>false,()=>{});
+      carry.update(1/90,{...makeInput(head,right),leftHand:left,leftHandPos:left?.pos ?? null},()=>false,()=>{},hooks);
       physics.step(1/90);
       lamp.syncVisual(true);
     };
@@ -139,6 +140,25 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(carry.owner).toBeUndefined();
     for (let i=0;i<60;i++) tick({...aimed,gripPressed:false});
     expect(carry.owner).toBe("right");
+    const hook = new THREE.Object3D();
+    hook.position.copy(lamp.getGripPosition()).y += .015;
+    hooks.push(hook);
+    tick(makeHand({pos,gripReleased:true}));
+    for (let i=0;i<60;i++) tick();
+    expect(carry.hanging).toBe(true);
+    expect(carry.owner).toBeUndefined();
+    expect(lamp.getGripPosition().distanceTo(hook.position)).toBeLessThan(.05);
+    tick(aimed);
+    expect(carry.hanging).toBe(true);
+    tick({...aimed,gripPressed:false,pos:pos.clone().setY(1.07)});
+    expect(carry.hanging).toBe(false);
+    expect(carry.owner).toBe("right");
+    tick(makeHand({pos,gripReleased:true}));
+    expect(carry.hanging).toBe(true);
+    hooks.pop();
+    tick();
+    expect(carry.hanging).toBe(false);
+    tick(aimed);
     const transfer = makeHand({pos:lamp.getGripPosition(),gripPressed:true,gripDown:true});
     tick(makeHand({pos,gripReleased:true}),transfer);
     expect(carry.owner).toBe("left");

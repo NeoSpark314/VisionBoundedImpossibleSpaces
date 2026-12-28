@@ -40,7 +40,10 @@ export class DungeonController implements GamePhaseController {
 
   driveLantern(dt: number, input: FrameInput) {
     const s = this.services;
-    this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value));
+    const before = this.carry.hanging;
+    this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value),
+      s.worldProps.hooks());
+    if (before !== this.carry.hanging) s.sound.playChainClank(.48);
   }
 
   enter(): void {

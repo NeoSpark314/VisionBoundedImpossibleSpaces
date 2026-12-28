@@ -1,3 +1,4 @@
+import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
@@ -16,6 +17,7 @@ interface LiveChain {
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<HangingChainSockets>;
   readonly controller: PendulumChainController;
+  readonly saddle?: THREE.Object3D;
   clankCooldown: number;
   taut: boolean;
   brushing: boolean;
@@ -34,6 +36,10 @@ export class ChainSystem {
     const ch = this.chains.get(this.heldChainId!)!;
     const index = ch.controller.getGrabbedIndex();
     return index === null ? undefined : ch.built.sockets.links[index]?.getWorldPosition(new THREE.Vector3());
+  }
+
+  *hooks() {
+    for (const ch of this.chains.values()) if (ch.saddle) yield ch.saddle;
   }
 
   get count() { return this.chains.size; }
@@ -68,7 +74,7 @@ export class ChainSystem {
     ownerNodeId: number,
     anchorWorldPos: THREE.Vector3,
     linkCount: number,
-    rotY: number
+    rotY: number, hooked = false
   ): void {
     if (this.chains.has(id)) return;
     const built = getPropGenerator<HangingChainSockets, { linkCount?: number }>("hanging_chain").build(
@@ -78,13 +84,15 @@ export class ChainSystem {
     built.root.position.copy(anchorWorldPos);
     built.root.rotation.y = rotY;
     this.root.add(built.root);
+    const hook = hooked ? buildHook(this.mats) : undefined;
+    if (hook) built.sockets.tipSocket.add(hook.root);
     prepareCasters(built.root);
     const controller = new PendulumChainController(
       built.root,
       built.sockets.links,
       built.sockets.anchorTop
     );
-    this.chains.set(id, { id, ownerNodeId, built, controller, clankCooldown: 0, taut: false, brushing: false });
+    this.chains.set(id, { id, ownerNodeId, built, controller, saddle:hook?.sockets.saddle, clankCooldown: 0, taut: false, brushing: false });
   }
 
   release(velocity?: THREE.Vector3) {

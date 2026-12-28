@@ -1,3 +1,4 @@
+import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import { PropHand, type LiveGrabbable } from "./propHand.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
 import { CoinSystem } from "./coinSystem.js";
@@ -141,6 +142,14 @@ export class WorldPropManager {
 
   getHeldPropId(side: HandSide = "right"): string | null {
     return this.hands[side].heldPropId;
+  }
+
+  *hooks() {
+    yield* this.chains.hooks();
+    for (const d of this.staticDecors) {
+      const saddle = d.built.sockets.saddle;
+      if (saddle instanceof THREE.Object3D) yield saddle;
+    }
   }
 
   getActiveCounts(): { coins: number; grabbables: number; chains: number; shards: number } {
@@ -385,9 +394,10 @@ export class WorldPropManager {
       } else if (item.role === "grabbable") {
         this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
-        this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw);
+        this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else {
-        const built = getPropGenerator(item.propId).build(this.mats, undefined, item.variantSeed);
+        const built = item.role === 'hook' ? buildHook(this.mats,true) :
+          getPropGenerator(item.propId).build(this.mats, undefined, item.variantSeed);
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
         this.root.add(built.root);

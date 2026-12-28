@@ -27,7 +27,14 @@ export type PlannedProp =
     }
   | {
       readonly id: string;
+      readonly role: "hook";
+      readonly localPos: readonly [number, number, number];
+      readonly localYaw: number;
+    }
+  | {
+      readonly id: string;
       readonly role: "chain";
+      readonly hooked?: boolean;
       readonly linkCount: number;
       readonly localPos: readonly [number, number, number];
       readonly localYaw: number;
@@ -187,7 +194,7 @@ export class DungeonContentPlanner {
         {
           id: `n${nodeId}_start_chain`,
           role: "chain",
-          linkCount: 9,
+          linkCount: 9, hooked: true,
           localPos: [s * 0.24, h + (kind === "room" ? 0.3 : 0), s * 0.18],
           localYaw: 0,
         }
@@ -268,7 +275,7 @@ export class DungeonContentPlanner {
         props.push({
           id: `n${nodeId}_room_chain`,
           role: "chain",
-          linkCount: 10,
+          linkCount: 10, hooked: nodeId % 2 === 0,
           localPos: [(r0 - 0.5) * s * 0.35, h + 0.3, (r1 - 0.5) * s * 0.35],
           localYaw: 0,
         });

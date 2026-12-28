@@ -9,6 +9,9 @@ const sides = ["left","right"] as const;
 /** Owns the bail constraint. Only a completed grasp can authorize progression. */
 export class LanternCarry {
   owner?: HandSide;
+  private saddle?: THREE.Object3D;
+  private lifting?: { side: HandSide; start: THREE.Vector3 };
+  get hanging() { return !!this.saddle; }
   private pulling?: HandSide;
   private first = true;
   private focus = new PickupFocus();
@@ -25,10 +28,11 @@ export class LanternCarry {
     this.probe = new physics.rapier.Ball(.018);
   }
 
-  get reserved() { return this.owner ?? this.pulling; }
+  get reserved() { return this.owner ?? this.pulling ?? this.lifting?.side; }
 
   reset(entry?: THREE.Vector3) {
     this.focus.dispose();
+    this.saddle = this.lifting = undefined;
     this.entry = entry;
     this.owner = this.pulling = undefined;
     this.first = true;
@@ -67,7 +71,8 @@ export class LanternCarry {
   }
 
   update(dt: number, input: FrameInput, busy: (side: HandSide) => boolean,
-         pulse: (side: HandSide, strength: number) => void) {
+         pulse: (side: HandSide, strength: number) => void,
+         hooks: Iterable<THREE.Object3D> = []) {
     this.focus.show([]);
     const handle = this.rig.getGripPosition();
     const hands = { left: input.leftHand, right: input.rightHand };
@@ -85,6 +90,31 @@ export class LanternCarry {
       }
     }
 
+    // Capture only on an intentional release. The socket belongs to a mounted
+    // fixture, so streaming it out immediately removes the support.
+    const released = this.owner && hands[this.owner]?.gripReleased && hands[this.owner]?.pos;
+    if (this.saddle || released) {
+      let support: THREE.Object3D | undefined;
+      let radius = this.saddle ? .23 : .072;
+      for (const hook of hooks) {
+        if (this.saddle && this.saddle !== hook) continue;
+        const seat = hook.getWorldPosition(this.target);
+        seat.y -= .015;
+        const d = handle.distanceTo(seat);
+        if (d < radius && (this.saddle || (handle.y >= seat.y-.025 && this.rig.getTiltRadians()<.85))
+            && this.clear(handle,seat)) {
+          support = hook;
+          radius = d;
+        }
+      }
+      if (!support) this.lifting = undefined;
+      else if (!this.saddle && this.owner) {
+        pulse(this.owner,.48);
+        this.owner = undefined;
+      }
+      this.saddle = support;
+    }
+
     if (!this.reserved && sides.some(side => {
       const hand = hands[side];
       if (!hand?.pos || !(hand.pullDir ?? hand.aimDir) || busy(side)) return false;
@@ -100,6 +130,11 @@ export class LanternCarry {
       const goal = position(hand);
       const distance = goal.distanceTo(handle);
       if (distance < .13 && this.clear(handle,goal)) {
+        if (this.saddle) {
+          this.lifting = { side, start:goal.clone() };
+          pulse(side,.2);
+          break;
+        }
         this.owner = side;
         this.pulling = undefined;
         this.strain = this.missed = 0;
@@ -110,6 +145,7 @@ export class LanternCarry {
       const aimed = this.delta.subVectors(handle,goal).normalize().dot((hand.pullDir ?? hand.aimDir)!) > .94;
       if ((aimed || (side === "left" && hand.source === "desktop")) &&
           this.clear(handle,goal) && this.clear(input.headPos,handle)) {
+        this.saddle = undefined;
         this.pulling = side;
         this.elapsed = 0;
         pulse(side,.14);
@@ -117,6 +153,24 @@ export class LanternCarry {
       }
     }
 
+    if (this.saddle) {
+      if (this.lifting) {
+        const {side,start} = this.lifting;
+        const hand = hands[side];
+        if (!hand?.pos || !hand.gripDown || position(hand).distanceTo(handle) > .25) this.lifting = undefined;
+        else if (position(hand).y > start.y + .045 || hand.source === "desktop") {
+          this.lifting = this.saddle = undefined;
+          this.owner = side;
+          pulse(side,.35);
+        }
+      }
+      if (this.saddle) {
+        this.saddle.getWorldPosition(this.target);
+        this.target.y -= LANTERN_PIVOT_Y + .015;
+        this.rig.updateTarget(this.target,dt);
+        return;
+      }
+    }
     const side = this.reserved;
     const hand = side && hands[side];
     if (side && hand?.pos && hand.gripDown && !hand.gripReleased) {
