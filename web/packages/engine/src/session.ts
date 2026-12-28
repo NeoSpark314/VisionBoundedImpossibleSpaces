@@ -164,6 +164,27 @@ export class SpaceSession {
     return s;
   }
 
+  /** Finite rectangular fixture with induced grid adjacency and no frontier.
+   * Validate before replacing the current graph. Visibility uses the usual local BFS. */
+  loadFixedRoom(origin: Tile, size: RoomSize, start: Tile): void {
+    const { width, height } = size;
+    if (![...origin, width, height].every(Number.isInteger) || width < 1 || height < 1 ||
+        width > this.playArea.width || height > this.playArea.height) throw new RangeError("Invalid room extent");
+    const tiles = roomTiles(origin, width, height);
+    if (!tiles.some(t => tileEq(t, start)) || tiles.some(t =>
+      !inGrid(this.playArea.width, this.playArea.height, t) || this.blockedSet.has(tileKey(t)))) {
+      throw new RangeError("Room or start outside fitted area");
+    }
+    this.resetGraph();
+    const ids = tiles.map(([x, y]) => this.addNode([x,y], [x-origin[0], y-origin[1]], "room", 0, null));
+    for (let i = 0; i < ids.length; i++) {
+      if (i >= height) this.addEdge(ids[i-height]!, ids[i]!);
+      if (i % height) this.addEdge(ids[i-1]!, ids[i]!);
+    }
+    this.rooms.push({ id: 0, origin, width, height, role: "start", nodeIds: ids, doorNodeIds: [] });
+    this.timeline.push(ids[tiles.findIndex(t => tileEq(t, start))]!);
+  }
+
   /** Reset and load an explicit corridor walk (for Paper 1-3 canonical demos). */
   loadFixedWalk(walk: readonly Tile[]): void {
     this.resetGraph();

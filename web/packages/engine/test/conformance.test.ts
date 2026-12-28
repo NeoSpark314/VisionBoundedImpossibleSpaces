@@ -289,3 +289,16 @@ describe("SpaceSession high-level facade", () => {
     }
   });
 });
+
+it("keeps a fixed room inside its mask and uses radius-one visibility", () => {
+  const session = new SpaceSession({ playArea: { width: 5, height: 4, blocked: [[0, 0]] } });
+  const size = { width: 3, height: 2 };
+  session.loadFixedRoom([1, 1], size, [2, 1]);
+  const start = session.getTimeline()[0]!;
+  expect(session.getNeighbors(start)).toHaveLength(3);
+  expect(session.getVisibleWorld(start).visibleNodeIds).toHaveLength(6);
+  expect(session.getVisibleWorld(0).visibleNodeIds).toHaveLength(4);
+  expect(() => session.loadFixedRoom([0, 0], size, [1, 0])).toThrow(RangeError);
+  expect(() => session.loadFixedRoom([1, 1], size, [4, 1])).toThrow(RangeError);
+  expect(session.getNodes()).toHaveLength(6);
+});
