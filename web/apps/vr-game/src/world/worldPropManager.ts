@@ -68,6 +68,10 @@ export class WorldPropManager {
   private labSerial = 0;
   gripStrength = 1;
 
+  setDesktopGloves(show: boolean) {
+    for (const hand of this.handList) hand.visual.showDesktop = show;
+  }
+
   tuneGrip(scale: number) {
     this.gripStrength = scale;
     for (const hand of this.handList) hand.grip.tune(scale);
@@ -295,7 +299,9 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
       const item = slot.heldPropId ? this.grabbables.get(slot.heldPropId) : undefined;
-      slot.present(stepDt, tracked, item, lanternOwner === slot.side ? lanternGrip : undefined);
+      const handle = lanternOwner === slot.side ? lanternGrip :
+        this.chains.gripPoint(slot.side) ?? this.wallInteractions.gripPoint(slot.side);
+      slot.present(stepDt, tracked, item, handle);
     }
     this.effects.update(stepDt);
     if (this.inspector) {

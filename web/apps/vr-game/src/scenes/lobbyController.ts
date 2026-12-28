@@ -26,7 +26,7 @@ export class LobbyController implements GamePhaseController {
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
-  private lab: boolean | "open" = new URLSearchParams(location.search).get("lab") === "1";
+  private lab: boolean | "open" = false;
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
@@ -34,6 +34,8 @@ export class LobbyController implements GamePhaseController {
 
   constructor(services: GameServices) {
     this.services = services;
+    const lab = new URLSearchParams(location.search).get("lab");
+    this.lab = lab === "open" ? "open" : lab === "1";
 
     // Register both Adjust Mode floor handles and the Ready Mode Lift Pedestal button
     // (PointerInteractionRouter only hits visible objects, so Ready & Adjust never collide)
@@ -388,6 +390,7 @@ export class LobbyController implements GamePhaseController {
   }
 
   exit(): void {
+    this.lab = false;
     this.active = false;
     this.router.cancelDrag();
     this.services.lobby.menuPanel.clearHover();

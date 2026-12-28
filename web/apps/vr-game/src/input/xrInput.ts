@@ -312,7 +312,7 @@ export class XrInput {
     return poly;
   }
 
-  /** Trigger subtle haptic pulse on left lantern hand when clanking against a wall. */
+  /** Trigger subtle haptic pulse on the left hand when clanking against a wall. */
   pulseLeftHaptic(strength: number, durationMs = 45): void {
     this.pulseInputSource(this.leftInputSource, strength, durationMs);
   }

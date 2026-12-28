@@ -47,7 +47,7 @@ export class DesktopInput {
 
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
-      if (e.code === "KeyG" && !e.repeat) this.carryLeft = !this.carryLeft;
+      if (e.code === "KeyV" && !e.repeat) this.carryLeft = !this.carryLeft;
       if (e.code === "KeyM" || e.code === "Tab") {
         e.preventDefault();
         this.onTogglePause?.();

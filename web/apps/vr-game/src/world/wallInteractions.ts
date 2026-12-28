@@ -28,6 +28,17 @@ export class WallInteractions {
   private readonly point = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
 
+  gripPoint(side: HandSide) {
+    if (!this.hold || this.owner !== side) return;
+    const { part, angle } = this.hold;
+    if (part.kind === "crank") {
+      const rim = part.root.localToWorld(new THREE.Vector3(.122*Math.cos(angle),.122*Math.sin(angle),.02));
+      const knob = part.root.getObjectByName("socket_grip")?.getWorldPosition(new THREE.Vector3());
+      return knob && knob.distanceTo(rim) < .07 ? knob : rim;
+    }
+    return part.root.getObjectByName("socket_grip")?.getWorldPosition(new THREE.Vector3());
+  }
+
   cancel() { this.owner = undefined; this.hold = undefined; }
   reset() { this.poses = new WeakMap(); this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
 

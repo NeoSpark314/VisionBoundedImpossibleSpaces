@@ -4,6 +4,7 @@ import type { FrameInput } from "../core/types.js";
 
 export class LabTools {
   inspect = false;
+  gloves = false;
   lighting = false;
   status = "";
   private index = 0;
@@ -18,7 +19,8 @@ export class LabTools {
   }
 
   clear() {
-    this.inspect = this.lighting = false;
+    this.inspect = this.lighting = this.gloves = false;
+    this.services.worldProps.setDesktopGloves(false);
     this.services.worldProps.inspect(false);
   }
 
@@ -63,6 +65,13 @@ export class LabTools {
           props.tuneGrip(values[(values.indexOf(props.gripStrength)+1)%values.length]!);
           refresh();
         }},
+        ...(this.services.getRuntime().isEmulator ? [{
+          id: "gloves", label: this.gloves ? "Hide gloves" : "Gloves", onClick: () => {
+            this.gloves = !this.gloves;
+            props.setDesktopGloves(this.gloves);
+            resume();
+          },
+        }] : []),
         { id: "resumeLab", label: "Resume", primary: true, onClick: resume },
       ] },
     ];

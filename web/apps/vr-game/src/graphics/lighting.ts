@@ -14,7 +14,7 @@ export const FOG_FAR_RATIO = 0.90;
 /**
  * Configures scene lighting and r = 1 darkness fog tightly coupled to `tileSize`.
  * In the passthrough lobby, gentle neutral illumination makes the 3D elevator & menu crisp;
- * inside the dungeon, ambient light drops to zero so the left-hand lantern is the sole light.
+ * inside the dungeon, ambient light drops to zero so the lantern is the sole light.
  */
 export class LightingRig {
   readonly lobbyHemi: THREE.HemisphereLight;

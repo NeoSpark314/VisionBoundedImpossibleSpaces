@@ -29,6 +29,13 @@ export class ChainSystem {
 
   private owner: HandSide = 'right';
   heldBy(side: HandSide) { return this.heldChainId !== null && this.owner === side; }
+  gripPoint(side: HandSide) {
+    if (!this.heldBy(side)) return;
+    const ch = this.chains.get(this.heldChainId!)!;
+    const index = ch.controller.getGrabbedIndex();
+    return index === null ? undefined : ch.built.sockets.links[index]?.getWorldPosition(new THREE.Vector3());
+  }
+
   get count() { return this.chains.size; }
 
   syncWalls() {

@@ -84,6 +84,10 @@ export const slidingBoltKit: WallKitSpec = {
     root.position.set(0, 1.125, face);
     slide.name = "socket_bolt";
     root.add(slide);
+    const grip = new THREE.Object3D();
+    grip.name = "socket_grip";
+    grip.position.z = .023;
+    slide.add(grip);
     host.add(root);
     for (const x of [-.099, .099]) {
       block(m.ironGrate, x - .014, x + .014, 1.03, 1.38, -.095, .016);

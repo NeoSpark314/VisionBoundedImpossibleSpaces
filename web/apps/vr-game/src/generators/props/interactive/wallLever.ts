@@ -42,6 +42,10 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
   handlePivot.position.set(0, 0, 0.046);
   handlePivot.rotation.z = -0.72;
   root.add(handlePivot);
+  const gripSocket = new THREE.Object3D();
+  gripSocket.name = "socket_grip";
+  gripSocket.position.set(0,.136,.025);
+  handlePivot.add(gripSocket);
 
   const handleBatch = new GeometryBatcher();
   // Forged lever arm + chunky brass/oak grip bar

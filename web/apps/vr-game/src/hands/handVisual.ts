@@ -13,6 +13,7 @@ export interface GripPose {
 
 /** Presentation follows solved poses. Optical providers can replace controller curl estimates. */
 export class HandVisual {
+  showDesktop = false;
   private glove: Glove;
   private marker = new THREE.Mesh(new THREE.TorusGeometry(.026,.0015,5,20),
     new THREE.MeshBasicMaterial({ color:0xd9ad72, transparent:true, depthWrite:false }));
@@ -31,7 +32,7 @@ export class HandVisual {
 
   update(dt: number, hand: HandState | undefined, palm: PhysicalPalm, grip?: GripPose) {
     const mesh = this.glove.mesh;
-    mesh.visible = !!hand?.pos && hand.source !== "desktop";
+    mesh.visible = !!hand?.pos && (this.showDesktop || hand.source !== "desktop");
     this.marker.visible = false;
     if (!mesh.visible || !hand?.pos) return;
     mesh.quaternion.copy(grip && hand.quat ? hand.quat : palm.rotation);

@@ -22,7 +22,7 @@ function boundaryError(source: string, specifier: string) {
   const art = ["generators", "graphics", "preview"].includes(layer);
   if (art && ["physics", "input", "@dimforge"].includes(dependency))
     return "Use geometry, hints and sockets for art";
-  if (art || ["input", "physics", "audio"].includes(layer)) {
+  if (art || ["input", "physics", "audio", "hands"].includes(layer)) {
     if (["scenes", "world"].includes(dependency) || /^core\/(gameApp|phaseController)(\.|$)/.test(target))
       return "Keep lower layers independent of gameplay";
   }

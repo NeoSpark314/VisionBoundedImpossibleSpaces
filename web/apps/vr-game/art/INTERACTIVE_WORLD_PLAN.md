@@ -4,9 +4,20 @@ Every discovery is optional. Pockets remain sealed, including behind open grille
 
 ## Interaction test room
 
-Open **Test Room** on the lobby plaque, or append `?lab=1` to the game URL. In VR, enter the session normally, check the fitted floor and activate the pedestal on the brass seal. The test room skips the elevator ride. **Play Dungeon** switches back to regular generation in the lobby.
+Open the developer drawer by tapping the version stamp three times in VR or pressing **F2** on desktop. Fit the space first. Lab entry skips the elevator and uses the current tracked tile in VR. Stand inside the selected footprint.
 
-For desktop use [the direct launch](http://localhost:5174/?lab=1&skip=1) on the default game dev server. Click the view to lock the mouse, use WASD and mouse look, hold F or right mouse for grip and left click to tap or throw. Aim at the wheel rim and trace a circle, or follow the lever or bolt. Desktop pulls a loose stone automatically while you hold grip.
+- **Interaction Lab** uses the entire rectangular grid, or the largest clear rectangle when tiles are blocked. Its outer walls have no reachable recesses. Use this for carrying, walking, dropping and handoffs. [Desktop launch](http://localhost:5174/?lab=open&skip=1)
+- **Shelf Lab** reserves an outer ring for the stations below. Use this for precision pickups, mechanisms and extraction tests. [Desktop launch](http://localhost:5174/?lab=1&skip=1)
+
+On desktop, click to lock the mouse, use WASD and mouse look, hold F or right mouse for the right grip and left click to tap or throw. **V** toggles the left grip, initially holding the lantern. Aim at a wheel rim and trace a circle, or follow the lever or bolt.
+
+### Lantern and hands
+
+Hold a grip as you enter the dungeon to carry the light. With neither grip held, it starts upright on the entry tile. To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Recover light** returns it to the active tile if it becomes unreachable.
+
+Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. The lantern tolerates a 100 ms tracking gap. A loose lamp must never advance the active tile. Each hand can carry one item. Try swapping a vase while holding the other grip. Chains and wall controls each allow a single active grasp.
+
+### Shelf lab stations
 
 The full fixture uses a 3 × 2 tile room inside a clear 5 × 4 grid. The surrounding cells provide backing for the recessed walls. At 50 cm this gives 1.5 × 1 m of floor. The engine uses ordinary radius-one visibility, so walk the lantern up to each station. The room stays fixed across resets.
 
@@ -15,7 +26,7 @@ The full fixture uses a 3 × 2 tile room inside a clear 5 × 4 grid. The surroun
 | Ahead | Crank on the left, lever in the middle, grille on the right | Turn half a revolution and release. Finish a turn, collect the coins, then reverse and reopen. |
 | Left wall | Shelves of glazed urns | Aim between two vessels. Cancel a pull, catch another, shake it and throw it. |
 | Front right | Forged chain near a corner | Brush it slowly, grab a lower link, tug, swing into the wall and release. |
-| Right wall | Shuttered niche and 13 � 14 cm clearance slot | Guide the little block through the opening. The large block should stop at the jambs. |
+| Right wall | Shuttered niche and 13 × 14 cm clearance slot | Guide the little block through the opening. The large block should stop at the jambs. |
 | Floor on left | Iron-bound blocks weighing 180 g, 550 g and 1.35 kg | Lift each quickly. Stack them largest first, push the top one off, then release a block against the wall. |
 | Behind | Loose block, fractured cache and oak bolt | Compare a gentle knock with a breaking strike. Slide the bolt up and back. |
 | Floor | Coins, glass vial, pot and loose stone | Compare the highlights, catch timing, sounds and breakage. |
@@ -31,9 +42,11 @@ Open Pause with either left controller face button or **M** on desktop. **Reset 
 - **Prop catches** counts completed assisted prop flights against launches, including canceled attempts. It excludes direct grabs and gold. Record wrong-target catches separately.
 - Use the [rendering controls](ASSET_HANDOFF_CHECKLIST.md#compare-rendering-cost) to compare shadows and frame times at the same station.
 
+**Pause > Lab tools** offers independent prop and control resets, spawn selection, grip strength, studio light, controller status and a physics overlay. Amber crosses show tracked targets and item centers. Red bars show peak contact impulse at 10 cm per N s, capped at 20 cm. Desktop also offers a glove preview. Disable diagnostics for timing comparisons. Studio light is limited to inspection.
+
 ## Live gestures
 
-| Feature | Right-hand action in VR | Response |
+| Feature | Free-hand action in VR | Response |
 | --- | --- | --- |
 | Vessel or loose object | Grip nearby, or aim and hold grip through the catch | A warm edge follows the target. An assisted pickup clears the shelf and arcs to the moving palm. Release to drop or throw. Trigger while holding launches it forward. |
 | Treasure pot | Shake while held | The coins inside rattle. A hard impact releases loot. |
@@ -50,7 +63,7 @@ Open Pause with either left controller face button or **M** on desktop. **Reset 
 - `InteractionRoom` selects a fixed room using the physical mask. `TileReconciler` mounts ordinary wall kits and the director stores shared mechanism progress. A span advances once per frame. The gate slice owns the shelf. Reopening restores uncollected rewards only.
 - `WorldPropManager` places dynamic props at generated shelf anchors. `ContactSpace` tests visit adjacency, lantern range and mounted wall segments. Recesses use a local exit to the lip. The Rapier seal only blocks the lantern. Other bodies meet the shelf, jambs and back. The lit highlight retains fog and depth testing.
 - `PhysicalGrab` follows a center-of-mass target at 120 Hz. The hand can outrun a heavy body. Sustained separation above 30 cm for 120 ms breaks grip. Tracking loss drops it immediately. Canceled pulls keep momentum, so cancel early to leave a jar on the shelf.
-- `PhysicalPalm` pushes when empty and waits for separation after release. The other hand uses the lantern grip. Check that stationary pressure stays quiet and that neither hand can push objects through a wall.
+- `PhysicalPalm` pushes when empty and waits for separation after release. Each free hand has a separate palm. The lantern hand follows the physical bail. Check that stationary pressure stays quiet and that neither hand can push objects through a wall.
 - `PendulumChainController` uses constrained link centers and nearby wall planes. Contacts approximate the visible masonry. Thrown props disturb links and can dislodge shelf vessels near the mouth. This is a lightweight contact response, with no rigid body per iron link.
 - Run `python build.py check web` at the repository root. Interaction tests cover blocked targets, canceled and completed pulls, shared gate motion, rollback and remounts, rotated chain contacts, breakage and the fitted room.
 - On headset check seated and standing reach, tracking interruptions, false pulses at rest, wall clearance, wrong-target grabs and shadowed frame time. Compare an ordinary stone, a hollow cache, timber and iron by sound and touch alone.

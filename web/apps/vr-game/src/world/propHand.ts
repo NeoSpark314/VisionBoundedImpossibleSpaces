@@ -29,10 +29,10 @@ export class PropHand {
     this.feedback = new ContactFeedback(mats, sound, architecture);
   }
 
-  present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, lanternGrip?: THREE.Vector3) {
+  present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3) {
     let pose: GripPose | undefined;
-    if (lanternGrip)
-      pose = { kind: "handle", center: lanternGrip, radius: .015 };
+    if (handle && !item)
+      pose = { kind: "handle", center: handle, radius: .015 };
     else if (item) {
       const shape = item.built.colliderHint;
       const radius = !shape ? .04 : shape.kind === "box" ? Math.min(...shape.halfExtents) : shape.radius;
