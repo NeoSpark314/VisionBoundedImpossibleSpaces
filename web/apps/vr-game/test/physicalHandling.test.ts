@@ -111,7 +111,8 @@ it("pushes a loose body, respects a wall on reacquisition and waits for separati
   target.x = .35;
   for (let i=0;i<15;i++) {
     tick();
-    expect(palm.position.x).toBeLessThan(.075);
+    // The palm has a 26 mm half-width against the wall at x = .11.
+    expect(palm.position.x).toBeLessThan(.087);
   }
   palm.clear();
   physics.step(.05);

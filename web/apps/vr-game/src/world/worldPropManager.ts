@@ -1,3 +1,4 @@
+import { HandVisual, type GripPose } from "../hands/handVisual.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
 import { ContactFeedback } from "./contactFeedback.js";
 import { CoinSystem } from "./coinSystem.js";
@@ -24,6 +25,7 @@ import type { DungeonDirector } from "./dungeonDirector.js";
 import { getItemBehavior, type ItemBehaviorSpec } from "./itemBehaviors.js";
 
 class PropHand {
+  readonly visual: HandVisual;
   readonly feedback: ContactFeedback;
   readonly palm: PhysicalPalm;
   aimed = "";
@@ -33,14 +35,16 @@ class PropHand {
     goal: THREE.Vector3; elapsed: number; duration: number; fromShelf: boolean };
   heldPropId: string | null = null;
 
-  constructor(readonly side: HandSide, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
+  constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
+    this.visual = new HandVisual(side, root, mats, physics);
     this.grip = new PhysicalGrab(physics);
-    this.palm = new PhysicalPalm(physics);
+    this.palm = new PhysicalPalm(physics, side);
     this.feedback = new ContactFeedback(mats, sound, architecture);
   }
 
   clear() {
     this.aimed = "";
+    this.visual.hide();
     this.palm.clear();
     this.feedback.reset();
     this.grip.release();
@@ -125,8 +129,8 @@ export class WorldPropManager {
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
     this.physics = physics;
     this.hands = {
-      left: new PropHand("left", physics, mats, sound, architecture),
-      right: new PropHand("right", physics, mats, sound, architecture),
+      left: new PropHand("left", this.root, physics, mats, sound, architecture),
+      right: new PropHand("right", this.root, physics, mats, sound, architecture),
     };
     this.handList = [this.hands.right, this.hands.left];
     this.coins = new CoinSystem(this.root, mats, sound, this.space);
@@ -295,7 +299,7 @@ export class WorldPropManager {
         if (slot.flight) this.stepFlight(slot, stepDt, hand, haptics);
         else this.handleHandActions(slot, hand, haptics, activeNodeId, stepDt);
       }
-      const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt);
+      const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt, hand.quat);
       const pulse = actuator(haptics, slot.side);
       if (hit && !wall) slot.feedback.palm(slot.palm.position, hit.impulse, this.physics.surfaces.get(hit.other),
         this.grabbableByCollider.get(hit.other)?.behavior, mechanisms, director, pulse);
@@ -311,6 +315,20 @@ export class WorldPropManager {
       right: this.busy("right") ? undefined : available.right,
     }, director, haptics, this.feel.speed);
     this.stepChains(stepDt, available, lanternOwner, lanternGrip, lanternWorldPos, input.headPos, haptics, headForward);
+    for (const slot of this.handList) {
+      const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
+      const item = slot.heldPropId ? this.grabbables.get(slot.heldPropId) : undefined;
+      let pose: GripPose | undefined;
+      if (lanternOwner === slot.side && lanternGrip)
+        pose = { kind: "handle", center: lanternGrip, radius: .015 };
+      else if (item) {
+        const shape = item.built.colliderHint;
+        const radius = !shape ? .04 : shape.kind === "box" ? Math.min(...shape.halfExtents) : shape.radius;
+        pose = { kind: shape?.kind === "box" ? "block" : "wrap",
+          center: new THREE.Vector3().copy(item.body.worldCom()), radius };
+      }
+      slot.visual.update(stepDt, tracked, slot.palm, pose);
+    }
     this.effects.update(stepDt);
     if (this.inspector) {
       const sockets = [...this.grabbables.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
@@ -358,6 +376,7 @@ export class WorldPropManager {
 
   dispose(): void {
     this.inspect(false);
+    for (const hand of this.handList) hand.visual.dispose();
     this.unsubscribeContact();
     this.clear(true);
   }

@@ -235,6 +235,17 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const right = makeHand({ pos: head.clone().add(new THREE.Vector3(.13,-1.53,-.13)), gripDown:true, gripPressed:true });
     const output = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
     manager.update(.016,{...makeInput(head,right),leftHand,leftHandPos:leftHand.pos},head,director,output);
+    for (const side of ["left","right"]) {
+      const glove = manager.root.getObjectByName(side+"_gauntlet") as THREE.SkinnedMesh;
+      expect(glove.visible).toBe(true);
+      expect(glove.skeleton.bones).toHaveLength(15);
+      glove.updateMatrixWorld(true);
+      glove.skeleton.update();
+      glove.computeBoundingBox();
+      const bounds = glove.boundingBox!.getSize(new THREE.Vector3());
+      expect(bounds.z).toBeGreaterThan(.13);
+      expect(bounds.z).toBeLessThan(.25);
+    }
     expect(manager.getHeldPropId("left")).toContain("vase");
     expect(manager.getHeldPropId("right")).toContain("skull");
     expect(output.pulseLeftHaptic).toHaveBeenCalled();
