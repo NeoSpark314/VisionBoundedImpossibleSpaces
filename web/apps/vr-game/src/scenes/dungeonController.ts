@@ -243,7 +243,7 @@ export class DungeonController implements GamePhaseController {
       res.activeNodeId,
       s.reconciler.mechanisms,
       runtime.getHeadPose().forwardXZ,
-      s.lantern.getGripPosition()
+      "left", s.lantern.getGripPosition()
     );
 
     if (runtime.isEmulator) {

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
-import type { FrameInput } from "../core/types.js";
+import type { FrameInput, HandSide } from "../core/types.js";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
 import type { WallMechanism } from "../generators/core/types.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import type { PropHapticCallbacks } from "./interactionContracts.js";
+import type { Pulse } from "./interactionContracts.js";
 
 interface Hold {
   part: WallMechanism;
@@ -19,6 +19,7 @@ type Reward = (id: string, node: number, pos: THREE.Vector3, part: WallMechanism
 
 /** Store only numbers across streaming. Object references expire with the visual tile. */
 export class WallInteractions {
+  owner?: HandSide;
   private hold?: Hold;
   private readonly returns = new Map<string, { grace: number; speed: number }>();
   private afterClick = 0;
@@ -27,20 +28,20 @@ export class WallInteractions {
   private readonly point = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
 
-  cancel() { this.hold = undefined; }
+  cancel() { this.owner = undefined; this.hold = undefined; }
   reset() { this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, obstructed?: THREE.Vector3, held?: THREE.Vector3): boolean {
-    const hand = input.rightHand;
-    const mouse = input.rightHandPos === null;
+         sound: SoundEngine, haptics: Pulse, reward: Reward, extract: (part: WallMechanism) => void, side: HandSide, obstacles: THREE.Vector3[]): boolean {
+    const hand = side === "left" ? input.leftHand : input.rightHand;
+    const mouse = side === "right" && input.rightHandPos === null;
     const progress = director.wallProgress;
-    if (this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics.pulseRightHaptic(.4, 22);
+    if (this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics(.4, 22);
     const blocked = new Set<string>();
     for (const part of parts) {
       if ((part.kind !== "gate" && part.kind !== "bolt") || !progress.get(part.key)) continue;
-      for (const point of [hand?.pos, input.leftHandPos, obstructed, held]) {
+      for (const point of [hand?.pos, side === "left" ? input.rightHandPos : input.leftHandPos, ...obstacles]) {
         if (!point || (part.kind === "bolt" && point === hand?.pos && this.hold?.part === part)) continue;
         const p = part.root.worldToLocal(this.point.copy(point));
         if (Math.abs(p.x) < .14 && p.z > -.14 && p.z < .06 &&
@@ -77,7 +78,7 @@ export class WallInteractions {
         this.impactDelay = 0.23;
         next = Math.min(1, old + 0.5);
         sound.playBoneClatter(next);
-        haptics.pulseRightHaptic(0.55 + next * 0.35, 44);
+        haptics(0.55 + next * 0.35, 44);
       } else {
         const angle = Math.atan2(p.y, p.x);
         if (!this.hold) {
@@ -88,7 +89,7 @@ export class WallInteractions {
           if (kind === "bolt" && (Math.abs(p.x) > .086 || Math.abs(p.y - .155 * old) > .067)) continue;
           this.hold = { part, angle, z: p.z, offset: p.y - .155 * old, reverse: 0 };
           sound.playGrabPop(true);
-          haptics.pulseRightHaptic(0.24, 18);
+          haptics(0.24, 18);
         }
         if (kind === "pull") {
           next = mouse ? old + dt * 1.8 : (p.z - this.hold.z) / 0.12;
@@ -117,11 +118,11 @@ export class WallInteractions {
           if (next === 1 || next === 0) {
             sound.playContact("wood", .85);
             sound.playContact("iron", .55, 0, .055);
-            haptics.pulseRightHaptic(.7, 31);
+            haptics(.7, 31);
             this.afterClick = .062;
           } else {
             sound.playContact(kind === "bolt" ? "scrape" : "iron", .27);
-            haptics.pulseRightHaptic(.21, 12);
+            haptics(.21, 12);
           }
         }
       }
@@ -169,6 +170,7 @@ export class WallInteractions {
         reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part);
       }
     }
+    this.owner = this.hold ? side : undefined;
     return used;
   }
 }

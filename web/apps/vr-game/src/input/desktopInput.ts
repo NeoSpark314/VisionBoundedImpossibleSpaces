@@ -277,6 +277,7 @@ export class DesktopInput {
     this.prevEmulatedGrip = emulatedGrip;
 
     const rightHand: HandState = {
+      source: 'desktop',
       pos: rightHandPos,
       quat: camQuat,
       aimDir: camFwd,
@@ -290,6 +291,7 @@ export class DesktopInput {
     };
 
     const leftHand: HandState = {
+      source: 'desktop',
       pos: lanternTargetPos.clone(),
       quat: camQuat.clone(),
       aimDir: camFwd.clone(),

@@ -1,4 +1,4 @@
-import type { PropHapticCallbacks } from "./interactionContracts.js";
+import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { getPropGenerator } from "../generators/core/registry.js";
@@ -6,7 +6,7 @@ import type { PropBuildResult } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import type { HandState } from "../core/types.js";
+import type { HandState, HandSide } from "../core/types.js";
 import type { ContactSpace } from "./contactSpace.js";
 
 interface LiveCoin {
@@ -20,6 +20,7 @@ interface LiveCoin {
   floorY: number;
   spinPhase: number;
   pull: {
+    side: HandSide;
     delay: number;
     elapsed: number;
     duration: number;
@@ -105,7 +106,7 @@ export class CoinSystem {
       this.space.canReach(p, coin.shelfNormal, hand);
   }
 
-  target(hand: HandState, haptics: PropHapticCallbacks) {
+  target(hand: HandState, haptics: PropHapticCallbacks, side: HandSide) {
     const handPos = hand.pos!;
     const aimDir = hand.aimDir;
     const cluster: LiveCoin[] = [];
@@ -130,6 +131,7 @@ export class CoinSystem {
       arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
       coin.popVel = null;
       coin.pull = {
+        side,
         delay: launchBatch * 0.065,
         elapsed: 0,
         duration: Math.max(0.16, Math.min(0.32, 0.14 + dist * 0.1)),
@@ -138,15 +140,15 @@ export class CoinSystem {
       };
       launchBatch++;
     }
-    if (launchBatch > 0) haptics.pulseRightHaptic(0.2, 16);
+    if (launchBatch > 0) actuator(haptics, side)(0.2, 16);
     return cluster;
   }
 
   update(
     dt: number,
-    rightHand: HandState | undefined,
+    hands: Partial<Record<HandSide, HandState>>,
     director: DungeonDirector,
-    haptics: PropHapticCallbacks, speed: number, allowTouch: boolean
+    haptics: PropHapticCallbacks, speed: number
   ): void {
     this.elapsed += dt;
     if (this.plingIdleTimer > 0) {
@@ -154,9 +156,11 @@ export class CoinSystem {
       if (this.plingIdleTimer === 0) this.plingStreak = 0;
     }
 
-    const handPos = rightHand?.pos ?? null;
+
     for (const [id, coin] of [...this.coins.entries()]) {
       if (coin.collected) continue;
+      const side = coin.pull?.side ?? (hands.left?.pos && hands.left.pos.distanceToSquared(coin.built.root.position) <= .015 ? "left" : "right");
+      const handPos = hands[side]?.pos;
 
       // A tracking dropout or a newly obstructed path must never collect a
       // delayed coin from another visit. Return it to its original shelf.
@@ -188,7 +192,7 @@ export class CoinSystem {
         coin.built.root.rotation.x += dt * 9;
 
         if (t >= 1) {
-          this.collectCoin(coin, director, haptics);
+          this.collectCoin(coin, director, haptics, side);
           this.coins.delete(id);
         }
         continue;
@@ -213,8 +217,8 @@ export class CoinSystem {
         coin.built.root.rotation.y = coin.spinPhase + this.elapsed * 0.6;
       }
 
-      if (allowTouch && handPos && coin.built.root.position.distanceToSquared(handPos) <= 0.015 && this.canTakeCoin(coin, handPos)) {
-        this.collectCoin(coin, director, haptics);
+      if (handPos && coin.built.root.position.distanceToSquared(handPos) <= 0.015 && this.canTakeCoin(coin, handPos)) {
+        this.collectCoin(coin, director, haptics, side);
         this.coins.delete(id);
       }
     }
@@ -223,7 +227,7 @@ export class CoinSystem {
   private collectCoin(
     coin: LiveCoin,
     director: DungeonDirector,
-    haptics: PropHapticCallbacks
+    haptics: PropHapticCallbacks, side: HandSide
   ): void {
     coin.collected = true;
     director.getNodeState(coin.ownerNodeId).collectedIds[coin.id] = true;
@@ -234,7 +238,7 @@ export class CoinSystem {
     this.sound.playCoinPling(this.plingStreak);
     this.plingStreak = Math.min(7, this.plingStreak + 1);
     this.plingIdleTimer = 0.85;
-    haptics.pulseRightHaptic(0.36, 18);
+    actuator(haptics, side)(0.36, 18);
   }
 
 }

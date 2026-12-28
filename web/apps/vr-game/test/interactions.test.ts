@@ -224,6 +224,28 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
+  it("holds independent items and drops only the untracked hand", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
+    const manager = new WorldPropManager(physics, mats, createMockSound());
+    manager.sync(director, director.startNodeId);
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    const leftHand = makeHand({ pos: head.clone().add(new THREE.Vector3(-.14,-1.48,-.13)), gripDown:true, gripPressed:true });
+    const right = makeHand({ pos: head.clone().add(new THREE.Vector3(.13,-1.53,-.13)), gripDown:true, gripPressed:true });
+    const output = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    manager.update(.016,{...makeInput(head,right),leftHand,leftHandPos:leftHand.pos},head,director,output);
+    expect(manager.getHeldPropId("left")).toContain("vase");
+    expect(manager.getHeldPropId("right")).toContain("skull");
+    expect(output.pulseLeftHaptic).toHaveBeenCalled();
+    physics.step(.016);
+    manager.update(.016,makeInput(head,right),head,director,output);
+    expect(manager.getHeldPropId("left")).toBeNull();
+    expect(manager.getHeldPropId("right")).toContain("skull");
+    manager.dispose();
+    mats.dispose();
+  });
+
   it("grabs a clay vase, preserves it across V_box unmount, and shatters it into 5 sculpted shards + bonus coins", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);

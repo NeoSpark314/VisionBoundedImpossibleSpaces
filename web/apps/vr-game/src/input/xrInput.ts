@@ -31,10 +31,12 @@ class HandTracker {
 
   sample(
     ctrl: THREE.XRTargetRaySpace | null,
+    grip: THREE.XRGripSpace | undefined,
     src: XRInputSource | null,
     dt: number
   ): HandState {
-    if (!ctrl) {
+    if (!ctrl?.visible || !src) {
+      this.prevGripDown = this.prevTriggerDown = false;
       this.prevPos = null;
       this.vel.set(0, 0, 0);
       return {
@@ -51,9 +53,10 @@ class HandTracker {
       };
     }
 
-    const pos = ctrl.getWorldPosition(new THREE.Vector3());
-    const quat = ctrl.getWorldQuaternion(new THREE.Quaternion());
-    const aimDir = new THREE.Vector3(0, 0, -1).applyQuaternion(quat).normalize();
+    const pose = grip?.visible ? grip : ctrl;
+    const pos = pose.getWorldPosition(new THREE.Vector3());
+    const quat = pose.getWorldQuaternion(new THREE.Quaternion());
+    const aimDir = new THREE.Vector3(0, 0, -1).transformDirection(ctrl.matrixWorld);
 
     const safeDt = Math.max(0.004, Math.min(0.1, dt));
     if (this.prevPos) {
@@ -82,6 +85,7 @@ class HandTracker {
       pos,
       quat,
       aimDir,
+      source: 'controller',
       linearVel: this.vel.clone(),
       gripDown,
       gripPressed,
@@ -109,6 +113,7 @@ export class XrInput {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly raycaster = new THREE.Raycaster();
   private readonly tempMatrix = new THREE.Matrix4();
+  private readonly grips = new Map<THREE.XRTargetRaySpace | null, THREE.XRGripSpace>();
   private leftController: THREE.XRTargetRaySpace | null = null;
   private rightController: THREE.XRTargetRaySpace | null = null;
   private leftInputSource: XRInputSource | null = null;
@@ -144,7 +149,9 @@ export class XrInput {
 
     for (const idx of [0, 1]) {
       const ctrl = renderer.xr.getController(idx);
-      rigParent.add(ctrl);
+      const grip = renderer.xr.getControllerGrip(idx);
+      this.grips.set(ctrl, grip);
+      rigParent.add(ctrl, grip);
 
       ctrl.addEventListener("connected", (event) => {
         const src = (event as unknown as { data: XRInputSource }).data;
@@ -346,8 +353,8 @@ export class XrInput {
     const stickY = Math.abs(rawStickY) > 0.16 ? rawStickY : 0;
 
     // Sample full per-hand pose, aim, throw velocity, grip & trigger states
-    const leftHand = this.leftTracker.sample(this.leftController, this.leftInputSource, dt);
-    const rightHand = this.rightTracker.sample(this.rightController, this.rightInputSource, dt);
+    const leftHand = this.leftTracker.sample(this.leftController, this.grips.get(this.leftController), this.leftInputSource, dt);
+    const rightHand = this.rightTracker.sample(this.rightController, this.grips.get(this.rightController), this.rightInputSource, dt);
     const leftHandPos = leftHand.pos;
     const rightHandPos = rightHand.pos;
 

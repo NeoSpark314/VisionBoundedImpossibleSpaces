@@ -127,7 +127,11 @@ export interface PlayAreaFit {
 }
 
 /** Unified per-hand VR tracking & action snapshot (real WebXR controller or Desktop Emulator hand). */
+export type HandSide = "left" | "right";
 export interface HandState {
+  /** Aim and physical palm are distinct. Joint providers can supply normalized finger curls. */
+  readonly source?: "controller" | "joints" | "desktop";
+  readonly curls?: readonly [number, number, number, number, number];
   readonly pos: THREE.Vector3 | null;
   readonly quat: THREE.Quaternion | null;
   readonly aimDir: THREE.Vector3 | null;

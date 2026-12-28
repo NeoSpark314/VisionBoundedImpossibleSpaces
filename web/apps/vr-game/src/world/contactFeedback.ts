@@ -1,4 +1,4 @@
-import type { PropHapticCallbacks } from "./interactionContracts.js";
+import type { Pulse } from "./interactionContracts.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
@@ -38,22 +38,22 @@ export class ContactFeedback {
 
   palm(point: THREE.Vector3, impulse: number, surface: ContactMaterial | undefined,
        item: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[],
-       director: DungeonDirector, haptics: PropHapticCallbacks) {
+       director: DungeonDirector, haptics: Pulse) {
     const strength = Math.min(.85, .12 + impulse * 1.45);
     if (surface) this.sound.playContact(this.hollowAt(point, parts, director) ? "hollow" : surface, strength);
     if (item && impulse <= .15) this.impact(item, strength);
-    haptics.pulseRightHaptic(strength, surface === "wood" ? 30 : 16);
+    haptics(strength, surface === "wood" ? 30 : 16);
     this.tapDelay = .12;
   }
 
   gesture(hand: HandState, held: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[], director: DungeonDirector,
-                    haptics: PropHapticCallbacks) {
+                    haptics: Pulse) {
     const pos = hand.pos!;
     if (held?.breakLootCoins && this.shakeDelay <= 0 &&
         hand.linearVel.lengthSq() > .36 && this.lastVelocity.distanceTo(hand.linearVel) > .48) {
       this.sound.playContact("coin", .31);
       this.sound.playContact("coin", .19, 0, .04);
-      haptics.pulseRightHaptic(.13, 12);
+      haptics(.13, 12);
       this.shakeDelay = .19;
     }
     this.lastVelocity.copy(hand.linearVel);
@@ -73,7 +73,7 @@ export class ContactFeedback {
       mat === this.mats.ironGrate || mat === this.mats.brass ? "iron" : "stone";
     const energy = Math.min(.85, .21 + hand.linearVel.length() * .28);
     this.sound.playContact(kind, energy);
-    haptics.pulseRightHaptic(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
+    haptics(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
     this.tapDelay = .16;
   }
 

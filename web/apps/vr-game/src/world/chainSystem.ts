@@ -1,4 +1,4 @@
-import type { PropHapticCallbacks } from "./interactionContracts.js";
+import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
@@ -9,7 +9,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { PendulumChainController, type ChainBrushDisturber } from "../physics/pendulumChain.js";
 
 import type { ContactSpace } from "./contactSpace.js";
-import type { HandState } from "../core/types.js";
+import type { HandState, HandSide } from "../core/types.js";
 
 interface LiveChain {
   readonly id: string;
@@ -27,7 +27,8 @@ export class ChainSystem {
   constructor(private root: THREE.Group, private mats: MaterialLibrary,
               private sound: SoundEngine, private space: ContactSpace) {}
 
-  get held() { return this.heldChainId !== null; }
+  private owner: HandSide = 'right';
+  heldBy(side: HandSide) { return this.heldChainId !== null && this.owner === side; }
   get count() { return this.chains.size; }
 
   syncWalls() {
@@ -96,7 +97,8 @@ export class ChainSystem {
     return true;
   }
 
-  tryGrab(hand: HandState, haptics: PropHapticCallbacks) {
+  tryGrab(hand: HandState, haptics: PropHapticCallbacks, side: HandSide) {
+    if (this.heldChainId) return false;
     const handPos = hand.pos!;
     for (const ch of this.chains.values()) {
       const idx = ch.controller.findClosestLink(handPos, 0.16);
@@ -104,10 +106,11 @@ export class ChainSystem {
       const linkPos = ch.built.sockets.links[idx]!.getWorldPosition(new THREE.Vector3());
       if (this.space.visible(ch.ownerNodeId, linkPos) && this.space.clear(handPos, linkPos)) {
         if (!hand.gripPressed) return true;
+        this.owner = side;
         this.heldChainId = ch.id;
         ch.controller.setGrab(idx, handPos);
         this.sound.playChainClank(0.42);
-        haptics.pulseRightHaptic(0.28, 22);
+        actuator(haptics, side)(0.28, 22);
         return true;
       }
     }
@@ -132,7 +135,7 @@ export class ChainSystem {
         const pan = ((source.z - headPos.z) * forward.x - (source.x - headPos.x) * forward.z) * 1.6;
         this.sound.playChainClank(intensity, pan, strike);
         ch.clankCooldown = strike ? .15 : .095;
-        if (held && (strike || tug)) haptics.pulseRightHaptic(intensity * .69, 29);
+        if (held && (strike || tug)) actuator(haptics, this.owner)(intensity * .69, 29);
         else if (brush && res.touchedHand === "right") haptics.pulseRightHaptic(intensity * .45, 20);
         else if (brush && res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * .4, 20);
       }
