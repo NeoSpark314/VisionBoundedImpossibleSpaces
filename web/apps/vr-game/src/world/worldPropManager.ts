@@ -1,4 +1,5 @@
 import { ContactSpace, PickupFocus } from "./contactSpace.js";
+import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
@@ -124,6 +125,11 @@ export class WorldPropManager {
 
   private readonly space = new ContactSpace();
   private readonly focus = new PickupFocus();
+  private tapDelay = 0;
+  private shakeDelay = 0;
+  private readonly lastVelocity = new THREE.Vector3();
+  private touching = false;
+  private readonly knockRay = new THREE.Raycaster();
   private aimed = "";
   private aimTime = 0;
   private flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
@@ -138,7 +144,7 @@ export class WorldPropManager {
   private elapsed = 0;
   private lastDirectorSeed: number | null = null;
 
-  constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine) {
+  constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
     this.physics = physics;
     this.mats = mats;
     this.sound = sound;
@@ -232,18 +238,35 @@ export class WorldPropManager {
       if (this.plingIdleTimer === 0) this.plingStreak = 0;
     }
 
-    const rightHand = input.rightHand;
+    if (pauseOpen) {
+      this.focus.show([]);
+      this.cancelFlight();
+      this.wallInteractions.cancel();
+      this.pendingImpacts.length = 0;
+      return;
+    }
+    // Keep the strongest simultaneous event on each actuator, including coin clusters.
+    const output = haptics;
+    let left = 0, right = 0, leftMs = 0, rightMs = 0;
+    haptics = {
+      pulseRightHaptic: (s, ms = 24) => { if (s > right) { right = s; rightMs = ms; } },
+      pulseLeftHaptic: (s, ms = 24) => { if (s > left) { left = s; leftMs = ms; } },
+    };
+    const rightHand = input.rightHandPos === null && this.architecture && input.rightHand?.aimDir
+      ? this.desktopPalm(input.headPos, input.rightHand) : input.rightHand;
     const leftHandPos = input.leftHandPos ?? input.leftHand?.pos ?? null;
 
     this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
     this.focus.show([]);
-    if (pauseOpen || !rightHand?.pos) {
+    if (!rightHand?.pos) {
+      if (this.heldChainId) this.chains.get(this.heldChainId)?.controller.setGrab(null);
+      this.heldChainId = null;
       this.cancelFlight();
       this.aimed = "";
     }
     const usingWall = this.wallInteractions.update(
       stepDt, mechanisms, director, activeNodeId, input, this.mats.lanternXZUniform.value,
-      !pauseOpen && !this.flight && !this.heldPropId && !this.heldChainId, this.sound, haptics,
+      !this.flight && !this.heldPropId && !this.heldChainId, this.sound, haptics,
       (id, nodeId, pos, part) => {
         this.spawnCoin(id, nodeId, pos, director.getNodeState(nodeId));
         const coin = this.coins.get(id);
@@ -258,19 +281,25 @@ export class WorldPropManager {
           part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
         const stone = this.grabbables.get(id);
         if (stone) this.grabProp(stone, haptics);
-      }, pauseOpen, this.flight?.prop.built.root.position
+      }, this.flight?.prop.built.root.position
     );
     for (const coin of this.coins.values()) {
       if (coin.pocket) coin.built.root.visible = !!coin.pull || director.wallProgress.get(coin.pocket) === 1;
     }
-    if (!pauseOpen && rightHand?.pos && !usingWall) {
+    if (rightHand?.pos && !usingWall) {
       if (this.flight) this.stepFlight(stepDt, rightHand, haptics);
       else this.handleRightHandActions(rightHand, haptics, activeNodeId, stepDt);
     }
+    this.tapDelay -= stepDt;
+    this.shakeDelay -= stepDt;
+    if (rightHand?.pos && !usingWall && !this.flight && !this.heldChainId)
+      this.touchRoom(rightHand, mechanisms, director, haptics);
     this.stepGrabbables(stepDt, rightHand, director, haptics);
-    this.stepCoins(stepDt, pauseOpen ? undefined : rightHand, director, haptics);
-    if (!pauseOpen) this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, input.uiRaycaster.ray.direction);
+    this.stepCoins(stepDt, rightHand, director, haptics);
+    this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, input.uiRaycaster.ray.direction);
     this.stepTransients(stepDt);
+    if (right) output.pulseRightHaptic(right, rightMs);
+    if (left) output.pulseLeftHaptic(left, leftMs);
   }
 
   clear(resetCoins = true): void {
@@ -591,6 +620,7 @@ export class WorldPropManager {
         else {
           const start = target.built.root.position.clone();
           const lip = this.lip(start, target.shelfNormal);
+          if (target.shelfNormal) this.sound.playContact("scrape", .33);
           this.flight = { prop: target, start, lip, elapsed: 0, rotation: target.built.root.quaternion.clone(),
             duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: !!target.shelfNormal };
           target.body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
@@ -746,6 +776,7 @@ export class WorldPropManager {
   }
 
   private grabProp(prop: LiveGrabbable, haptics: PropHapticCallbacks): void {
+    this.shakeDelay = .21;
     this.heldPropId = prop.id;
     prop.held = true;
     prop.shelfNormal = undefined;
@@ -818,6 +849,7 @@ export class WorldPropManager {
       }
     }
 
+    this.knockShelves();
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
@@ -841,10 +873,95 @@ export class WorldPropManager {
     }
   }
 
+  // Recesses deliberately have an unbroken Rapier wall. A thrown body can
+  // dislodge a vessel at the lip without ever entering the cavity.
+  private knockShelves() {
+    for (const g of this.grabbables.values()) {
+      if (g.held || g.shelfNormal || this.flight?.prop === g || g.body.isSleeping()) continue;
+      const v = g.body.linvel();
+      for (const jar of this.grabbables.values()) {
+        const n = jar.shelfNormal;
+        if (!n || this.flight?.prop === jar || n.dot(v) > -.85) continue;
+        const lip = jar.built.root.localToWorld(jar.grabLocalOffset.clone().negate()).addScaledVector(n, .115);
+        const point = g.built.root.localToWorld(g.grabLocalOffset.clone().negate());
+        if (point.distanceToSquared(lip) > .105 ** 2 || !this.space.clear(point, lip)) continue;
+        const p = this.lip(jar.built.root.position, n);
+        jar.shelfNormal = undefined;
+        jar.armTimer = .15;
+        jar.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
+        jar.body.setTranslation(p, true);
+        jar.body.setLinvel(n.clone().multiplyScalar(.48).setY(.34), true);
+        jar.body.setAngvel({ x: n.z * 3, y: 1, z: -n.x * 3 }, true);
+        this.playImpactFoley(jar.behavior, .9);
+        break;
+      }
+    }
+  }
+
+  private desktopPalm(eye: THREE.Vector3, hand: HandState): HandState {
+    const aim = hand.aimDir!;
+    let reach = .32;
+    for (const { normal, center, half } of this.space.walls) {
+      const rate = normal.dot(aim);
+      if (rate >= -.01) continue;
+      const distance = (normal.dot(center) - normal.dot(eye)) / rate;
+      if (distance < 0 || distance > reach + .085) continue;
+      const d = eye.clone().addScaledVector(aim, distance).sub(center);
+      if (Math.abs(d.x * normal.z - d.z * normal.x) < half)
+        reach = Math.min(reach, Math.max(.025, distance - .085));
+    }
+    return { ...hand, pos: eye.clone().addScaledVector(aim, reach) };
+  }
+
+  private touchRoom(hand: HandState, parts: readonly WallMechanism[], director: DungeonDirector,
+                    haptics: PropHapticCallbacks) {
+    const held = this.heldPropId ? this.grabbables.get(this.heldPropId) : undefined;
+    const pos = hand.pos!;
+    if (held?.behavior.breakLootCoins && this.shakeDelay <= 0 &&
+        hand.linearVel.lengthSq() > .36 && this.lastVelocity.distanceTo(hand.linearVel) > .48) {
+      this.sound.playContact("coin", .31);
+      this.sound.playContact("coin", .19, 0, .04);
+      haptics.pulseRightHaptic(.13, 12);
+      this.shakeDelay = .19;
+    }
+    this.lastVelocity.copy(hand.linearVel);
+    const reach = held ? .115 : .063;
+    const wall = this.space.walls.find(({ normal: n, center: c, half }) => {
+      const d = n.dot(pos) - n.dot(c);
+      return d >= -.04 && d <= reach && Math.abs((pos.x-c.x)*n.z - (pos.z-c.z)*n.x) <= half;
+    });
+    const wasTouching = this.touching;
+    this.touching = !!wall;
+    if ((!wall || wasTouching || hand.linearVel.dot(wall.normal) > -.14) &&
+        !(hand.triggerPressed && hand.aimDir && !held)) return;
+    if (this.tapDelay > 0 || !this.architecture) return;
+    const ray = this.knockRay;
+    const dir = wall ? wall.normal.clone().negate() : hand.aimDir!;
+    ray.set(pos.clone().addScaledVector(dir, -.14), dir);
+    ray.far = .14 + (wall ? reach + .08 : .32);
+    const hit = ray.intersectObject(this.architecture, true).find(h => h.object instanceof THREE.Mesh && h.object.visible);
+    if (!hit) return;
+    const fog = this.mats.lanternXZUniform.value;
+    if (Math.hypot(hit.point.x - fog.x, hit.point.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) return;
+    const mat = (hit.object as THREE.Mesh).material;
+    const hollow = parts.some(p => {
+      if ((p.kind !== "pull" && p.kind !== "fracture") || director.wallProgress.get(p.key) === 1) return false;
+      const local = p.root.worldToLocal(hit.point.clone());
+      return Math.abs(local.x) < .116 && Math.abs(local.y) < .15 && Math.abs(local.z) < .09;
+    });
+    const kind = hollow ? "hollow" : mat === this.mats.timberWood ? "wood" :
+      mat === this.mats.ironGrate || mat === this.mats.brass ? "iron" : "stone";
+    const energy = Math.min(.85, .21 + hand.linearVel.length() * .28 + (held?.behavior.massKg ?? 0) * .15);
+    this.sound.playContact(kind, energy);
+    if (held) this.playImpactFoley(held.behavior, energy);
+    haptics.pulseRightHaptic(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
+    this.tapDelay = .16;
+  }
+
   private playImpactFoley(beh: ItemBehaviorSpec, impulse: number): void {
     const intensity = Math.min(1, impulse * 0.45);
-    if (beh.foley === "metal") this.sound.playChainClank(intensity);
-    else this.sound.playBoneClatter(intensity);
+    const kind = beh.foley === "metal" ? "iron" : beh.foley === "bone" ? "hollow" : beh.foley;
+    this.sound.playContact(kind, intensity);
   }
 
   private breakItem(

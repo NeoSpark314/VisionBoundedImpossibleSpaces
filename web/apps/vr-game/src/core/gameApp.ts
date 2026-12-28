@@ -114,7 +114,7 @@ export class GameApp {
     const reconciler = new TileReconciler(physics, mats);
     scene.add(reconciler.root);
 
-    const worldProps = new WorldPropManager(physics, mats, sound);
+    const worldProps = new WorldPropManager(physics, mats, sound, reconciler.root);
     worldProps.root.visible = false;
     scene.add(worldProps.root);
 

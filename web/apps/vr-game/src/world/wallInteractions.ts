@@ -32,11 +32,11 @@ export class WallInteractions {
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, paused = false, obstructed?: THREE.Vector3): boolean {
+         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, obstructed?: THREE.Vector3): boolean {
     const hand = input.rightHand;
     const mouse = input.rightHandPos === null;
     const progress = director.wallProgress;
-    if (!paused && this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics.pulseRightHaptic(.4, 22);
+    if (this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics.pulseRightHaptic(.4, 22);
     const blocked = new Set<string>();
     for (const part of parts) {
       if ((part.kind !== "gate" && part.kind !== "bolt") || progress.get(part.key) !== 1) continue;
@@ -132,7 +132,7 @@ export class WallInteractions {
     // Advance a shared winch once, regardless of which slices are mounted.
     const stepped = new Set<string>();
     for (const { key, kind } of parts) {
-      if (paused || stepped.has(key) || key === this.hold?.part.key || kind === "pull" || kind === "fracture") continue;
+      if (stepped.has(key) || key === this.hold?.part.key || kind === "pull" || kind === "fracture") continue;
       stepped.add(key);
       const old = progress.get(key) ?? 0;
       if (old === 1 || old === 0) { this.returns.delete(key); continue; }
