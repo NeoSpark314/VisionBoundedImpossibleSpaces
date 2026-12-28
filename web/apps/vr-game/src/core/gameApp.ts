@@ -12,6 +12,7 @@ import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { DesktopInput } from "../input/desktopInput.js";
 import { XrInput } from "../input/xrInput.js";
 import { DesktopXrEmulator, WebXrRuntime, type IXrRuntime } from "../input/xrRuntime.js";
+import { LanternCarry } from "../world/lanternCarry.js";
 import { LanternRig } from "../physics/lanternRig.js";
 import { PhysicsWorld } from "../physics/physicsWorld.js";
 import { DescentController } from "../scenes/descentController.js";
@@ -154,6 +155,7 @@ export class GameApp {
       mats,
       lighting,
       lantern,
+      carry: new LanternCarry(lantern,physics),
       reconciler,
       worldProps,
       guard,
@@ -321,6 +323,7 @@ export class GameApp {
     if (this.phase === "dungeon") this.dungeonCtrl.exit();
     if (this.phase === "descending") this.descentCtrl.exit();
     this.phase = "lobby";
+    this.desktopInput.resetLampGrip();
     this.lobbyCtrl.enter(notice, preserveMenuTransform);
   }
 
@@ -351,6 +354,7 @@ export class GameApp {
       return;
     }
 
+    if (this.phase === "dungeon") this.dungeonCtrl.exit();
     this.lobbyCtrl.exit();
     this.phase = "descending";
     this.descentCtrl.enter(skipAnimation, entry);
@@ -393,10 +397,21 @@ export class GameApp {
 
     if (!pauseOpen) {
       if (this.phase === "dungeon") this.dungeonCtrl.driveLantern(dt, input);
-      else s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
+      else if (this.phase === "descending" || s.lantern.group.visible) {
+        const brake = this.phase === "lobby" ? s.lobby.pedestal.driver : undefined;
+        s.carry.update(dt,input,side => brake === side,(side,value) => {
+          if (side === "left") runtime.pulseLeftHaptic(value,26);
+          else runtime.pulseRightHaptic(value,26);
+        });
+      }
       s.physics.step(dt);
     }
-    s.lantern.syncVisual(this.phase !== "lobby");
+    s.lantern.syncVisual(!!s.carry.owner);
+    if (this.phase !== "dungeon") {
+      const brake = this.phase === "lobby" ? s.lobby.pedestal.driver : undefined;
+      s.worldProps.presentLiftHands(dt,input,s.carry.owner,s.lantern.getGripPosition(),brake,
+        brake ? s.lobby.pedestal.grip() : undefined);
+    }
 
     const lanternPos = s.lantern.getWorldPosition();
     if (this.phase === "dungeon") {

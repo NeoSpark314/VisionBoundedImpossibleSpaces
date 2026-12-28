@@ -1,5 +1,5 @@
 import { LabTools } from "../development/labTools.js";
-import { LanternCarry } from "../world/lanternCarry.js";
+import type { LanternCarry } from "../world/lanternCarry.js";
 import * as THREE from "three";
 import { DEPTH_TIER_LABELS, nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
@@ -26,7 +26,7 @@ export class DungeonController implements GamePhaseController {
   constructor(services: GameServices) {
     this.services = services;
     this.lab = new LabTools(services);
-    this.carry = new LanternCarry(services.lantern, services.physics);
+    this.carry = services.carry;
     services.lantern.setHapticCallback(strength => {
       if (this.carry.owner) this.pulse(this.carry.owner, strength);
     });
@@ -49,8 +49,7 @@ export class DungeonController implements GamePhaseController {
   enter(): void {
     const s = this.services;
     const director = s.getDirector();
-    const node = director.session.getNodes()[s.guard.getActiveNodeId()]!;
-    this.carry.reset(gridToWorld(node.tile,director.transform));
+    s.physics.removeTileColliders("lift");
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
     s.meter.reset();

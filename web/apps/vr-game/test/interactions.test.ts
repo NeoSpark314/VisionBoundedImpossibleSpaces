@@ -1,3 +1,6 @@
+import { ElevatorPedestal } from "../src/scenes/elevatorPedestal.js";
+import { ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { liftLayout } from "../src/scenes/liftLayout.js";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
@@ -115,6 +118,47 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       expect(piece.bounds.max.x).toBeLessThan(.041);
       piece.dispose();
     }
+    mats.dispose();
+  });
+
+  it("supports the lamp on a rotated lift and interlocks the free-hand brake", async () => {
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
+    const dir = new DungeonDirector(fit,42);
+    const layout = liftLayout(dir);
+    expect(layout.span).toBe(1);
+    const stand = new ElevatorPedestal();
+    const mats = new MaterialLibrary(undefined,128);
+    const parent = new THREE.Group();
+    parent.rotation.y = .8;
+    parent.add(stand.root);
+    stand.build(mats,true,.5,layout.yaw,.1,.3);
+    const physics = await PhysicsWorld.create();
+    const lamp = new LanternRig(physics,createMockSound(),mats.brass,mats.lanternGlass,.5);
+    const carry = new LanternCarry(lamp,physics);
+    physics.setTileColliders("stand",stand.colliders());
+    carry.place(stand.rest());
+    const pos = stand.grip();
+    const frame = (drop:number,pressed=false) => makeInput(new THREE.Vector3(0,1.6,0),
+      makeHand({pos:pos.clone().setY(pos.y-drop),gripPressed:pressed,gripDown:true}));
+    for (let i=0;i<100;i++) {
+      carry.update(.01,frame(0),()=>false,()=>{});
+      physics.step(.01);
+      lamp.syncVisual();
+    }
+    expect(lamp.getWorldPosition().distanceTo(stand.rest())).toBeLessThan(.012);
+    expect(carry.owner).toBeUndefined();
+    stand.setArmed(true);
+    stand.update(.01,frame(0,true),undefined,Infinity);
+    expect(stand.driver).toBeUndefined();
+    stand.update(.01,frame(0,true),"left",Infinity);
+    expect(stand.driver).toBe("right");
+    expect(stand.update(.01,frame(.11),"left",Infinity)).toBe(false);
+    expect(stand.update(.01,frame(.21),"left",Infinity)).toBe(true);
+    expect(stand.update(.01,frame(.21),"left",Infinity)).toBe(false);
+    const before = stand.grip();
+    const rig = new ElevatorRig();
+    rig.start(layout.center,layout.span,2.35,mats,.8,stand.root);
+    expect(stand.grip().distanceTo(before)).toBeLessThan(.0001);
     mats.dispose();
   });
 

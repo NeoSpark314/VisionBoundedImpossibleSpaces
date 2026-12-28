@@ -9,6 +9,7 @@ import type { LightingRig } from "../graphics/lighting.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { IXrRuntime } from "../input/xrRuntime.js";
+import type { LanternCarry } from "../world/lanternCarry.js";
 import type { LanternRig } from "../physics/lanternRig.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { ElevatorRig } from "../scenes/elevatorRig.js";
@@ -36,6 +37,7 @@ export interface GameServices {
   readonly sound: SoundEngine;
   readonly mats: MaterialLibrary;
   readonly lighting: LightingRig;
+  readonly carry: LanternCarry;
   readonly lantern: LanternRig;
   readonly reconciler: TileReconciler;
   readonly worldProps: WorldPropManager;

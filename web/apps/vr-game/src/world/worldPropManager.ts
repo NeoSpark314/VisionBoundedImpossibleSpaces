@@ -323,6 +323,19 @@ export class WorldPropManager {
     if (left && this.feel.haptics) output.pulseLeftHaptic(Math.min(1, left * this.feel.haptics), leftMs);
   }
 
+  presentLiftHands(dt: number,input: FrameInput,owner: HandSide | undefined,bail: THREE.Vector3,
+                   driver?: HandSide, brake?: THREE.Vector3) {
+    this.root.visible = true;
+    for (const slot of this.handList) {
+      const hand = slot.side === "left" ? input.leftHand : input.rightHand;
+      const handle = owner === slot.side ? bail : driver === slot.side ? brake : undefined;
+      if (hand?.pos && hand.source !== "desktop" && !handle)
+        slot.palm.update(input.headPos,hand.pos,false,dt,hand.quat);
+      else slot.palm.clear();
+      slot.present(dt,hand,undefined,handle);
+    }
+  }
+
   clear(resetCoins = true): void {
     for (const slot of this.handList) slot.clear();
     this.highlights.clear();

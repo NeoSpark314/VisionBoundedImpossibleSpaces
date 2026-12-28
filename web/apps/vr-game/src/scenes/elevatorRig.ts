@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { applyBoxWorldUvs } from "../generators/core/uvTools.js";
-import { buildElevatorPedestalProp } from "../generators/props/hero/elevatorPedestal.js";
+import { buildLiftDeck } from "../generators/props/hero/liftDeck.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 
 export interface ElevatorUpdateResult {
@@ -45,7 +45,7 @@ export function computeElevatorTravelFraction(moveU: number): number {
  * High-vection physical elevator descent transitioning from the live Passthrough room
  * down through a stone floor pit into the dark subterranean Start Chamber:
  *
- * 1. (0.00..0.13) Engage & Lock: Brass pedestal latches down, iron safety gates close cleanly.
+ * 1. (0.00..0.13) Engage & Lock: Brake latches down, iron safety gates close cleanly.
  * 2. (0.13..0.40) Slow Breakaway from Real World: Heavy beveled stone pit collar creeps slowly
  *    up from floor level past knees, waist, and eyes while live AR passthrough stays 100% open
  *    above the rising stone rim — physically occluding your real room from the floor up!
@@ -114,7 +114,7 @@ export class ElevatorRig {
     ceilingHeight: number,
     mats: MaterialLibrary,
     rotationYaw = 0,
-    openLocalYaw = 0
+    pedestal?: THREE.Group
   ): void {
     this.clearAll();
     this.ceilingHeight = ceilingHeight;
@@ -132,21 +132,7 @@ export class ElevatorRig {
     const h = ceilingHeight;
 
     // --- 1. Stationary Iron & Brass Lift Cage (floor stays rock-solid for VR comfort) ---
-    const floor = new THREE.Mesh(
-      new THREE.CylinderGeometry(s * 0.45, s * 0.47, 0.03, 8),
-      mats.ironGrate
-    );
-    floor.rotation.y = Math.PI / 8;
-    floor.position.y = -0.015;
-    this.cageGroup.add(floor);
-
-    const floorRim = new THREE.Mesh(
-      new THREE.CylinderGeometry(s * 0.485, s * 0.5, 0.018, 8),
-      mats.brass
-    );
-    floorRim.rotation.y = Math.PI / 8;
-    floorRim.position.y = -0.009;
-    this.cageGroup.add(floorRim);
+    this.cageGroup.add(buildLiftDeck(mats,s,h));
 
     // Open-frame canopy rim so player can look straight UP at their receding living room ceiling!
     const rimT = 0.044;
@@ -160,30 +146,23 @@ export class ElevatorRig {
       this.cageGroup.add(holder);
     }
 
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, h, 8), mats.brass);
-        rail.position.set(sx * s * 0.43, h / 2, sz * s * 0.43);
-        this.cageGroup.add(rail);
-      }
-    }
-
-    // Grounded riding pedestal silhouette (matches Lobby pedestal pose, retracts smoothly on arrival)
-    this.buildRidingPedestal(s, openLocalYaw, mats);
+    this.ridingPedestalGroup.position.y = 0;
+    this.root.updateWorldMatrix(true,true);
+    if (pedestal) this.ridingPedestalGroup.attach(pedestal);
 
     // --- 2. Sliding Iron Lattice Gates (close smoothly at start, retract upward on arrival) ---
     for (const side of [0, 1, 2, 3]) {
       const sideG = new THREE.Group();
       sideG.rotation.y = (side * Math.PI) / 2;
       for (let i = -1; i <= 1; i++) {
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, h * 0.88, 6), mats.ironGrate);
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, h * 0.88, 8), mats.ironGrate);
         bar.position.set(i * s * 0.21, h * 0.45, -s * 0.438);
         sideG.add(bar);
       }
-      const crossMid = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.022, 0.016), mats.brass);
+      const crossMid = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.055, 0.032), mats.brass);
       crossMid.position.set(0, h * 0.46, -s * 0.438);
       sideG.add(crossMid);
-      const crossLow = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.018, 0.014), mats.ironGrate);
+      const crossLow = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.045, 0.028), mats.ironGrate);
       crossLow.position.set(0, h * 0.16, -s * 0.438);
       sideG.add(crossLow);
       this.gateGroup.add(sideG);
@@ -460,23 +439,9 @@ export class ElevatorRig {
     this.root.visible = false;
   }
 
-  private buildRidingPedestal(tileSize: number, openYaw: number, mats: MaterialLibrary): void {
-    const fwdDist = Math.min(0.28, tileSize * 0.42);
-    const rightDist = Math.min(0.14, tileSize * 0.21);
-    const px = Math.sin(openYaw) * fwdDist + Math.cos(openYaw) * rightDist;
-    const pz = -Math.cos(openYaw) * fwdDist + Math.sin(openYaw) * rightDist;
-
-    // Reuse the exact same procedural `elevator_pedestal` generator as LobbyScene (zero duplication!)
-    const prop = buildElevatorPedestalProp(mats, { unFogged: false, latchedCap: true });
-    prop.root.position.set(px, 0.015, pz);
-    prop.root.rotation.y = Math.atan2(-px, -pz);
-
-    this.ridingPedestalGroup.position.y = 0;
-    this.ridingPedestalGroup.add(prop.root);
-  }
-
   private clearAll(): void {
-    for (const g of [this.gateGroup, this.ridingPedestalGroup]) {
+    this.ridingPedestalGroup.clear();
+    for (const g of [this.gateGroup]) {
       while (g.children.length > 0) {
         const c = g.children.pop()!;
         c.traverse((obj) => {

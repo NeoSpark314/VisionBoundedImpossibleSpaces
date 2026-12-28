@@ -39,6 +39,13 @@ export class LanternCarry {
     this.missed = this.strain = this.elapsed = 0;
   }
 
+  place(center: THREE.Vector3) {
+    this.reset();
+    this.first = false;
+    this.rig.teleport(center);
+    this.rig.free(0);
+  }
+
   /** Explicit menu recovery. Always within the current visit, never at the tracked head. */
   recover(center: THREE.Vector3) {
     this.reset();

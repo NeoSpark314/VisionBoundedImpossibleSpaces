@@ -1,4 +1,5 @@
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
+import { liftLayout } from "./liftLayout.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
 
 /**
@@ -29,15 +30,19 @@ export class DescentController implements GamePhaseController {
     } else {
       s.lobby.menuPanel.mesh.visible = false;
       s.lobby.handles.setVisible(false);
-      // Hand off smoothly to the riding pedestal inside ElevatorRig so there is zero double pedestal
-      s.lobby.pedestal.root.visible = false;
+      s.lobby.root.visible = false;
     }
     s.debugPanel.setVisible(false);
     s.getCornerControls()?.setLobbyControlsVisible(false);
     runtime.emulatorSetUiOverlayOpen?.(false);
 
     const elevPos = gridToWorld(director.session.getNodes()[entry]!.tile, director.transform, 0);
-    s.lantern.teleport(elevPos.clone().setY(1.15));
+    s.lantern.group.visible = true;
+    if (skipAnimation) {
+      s.physics.removeTileColliders("lift");
+      s.lantern.teleport(elevPos.clone().setY(1.15));
+      s.carry.reset(elevPos);
+    }
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
     s.guard.reset(entry, director.transform.tileSize);
     s.mats.prepareFloor(1);
@@ -51,13 +56,14 @@ export class DescentController implements GamePhaseController {
     }
 
     s.reconciler.root.visible = false;
+    const layout = liftLayout(director);
     s.elevator.start(
-      elevPos,
-      director.transform.tileSize,
+      layout.center,
+      layout.span,
       director.transform.ceilingHeight,
       s.mats,
       director.transform.rotationYaw ?? 0,
-      s.lobby.getOpenLocalYaw()
+      s.lobby.pedestal.root
     );
     s.sound.playElevatorDescent(s.elevator.duration);
     return true;
@@ -73,6 +79,7 @@ export class DescentController implements GamePhaseController {
     const res = s.elevator.update(dt);
     if (res.shaftEnclosed) s.lobby.root.visible = false;
     if (res.revealDungeon) {
+      s.physics.removeTileColliders('lift');
       s.mats.ensureFloorReady();
       s.reconciler.root.visible = true;
     }

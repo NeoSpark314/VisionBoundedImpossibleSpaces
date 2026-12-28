@@ -9,6 +9,8 @@ import {
 } from "../ui/spatialPanel.js";
 import { MultiTapTrigger, THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
+import { liftLayout } from "./liftLayout.js";
+import { buildLiftDeck } from "../generators/props/hero/liftDeck.js";
 import { ElevatorPedestal } from "./elevatorPedestal.js";
 import { PlaySpaceHandles } from "./playSpaceHandles.js";
 
@@ -304,35 +306,11 @@ export class LobbyScene {
     this.elevatorLocalPos.set(elx, 0, elz);
     this.elevatorWorldPos = gridToWorld(director.startTile, tf, 0);
 
-    const plat = new THREE.Mesh(
-      new THREE.CylinderGeometry(s * 0.45, s * 0.47, 0.028, 8),
-      mats.ironGrate
-    );
-    plat.rotation.y = Math.PI / 8;
-    plat.position.set(elx, 0.014, elz);
-    this.previewGroup.add(plat);
-
-    const bezel = new THREE.Mesh(
-      new THREE.CylinderGeometry(s * 0.485, s * 0.5, 0.016, 8),
-      mats.brass
-    );
-    bezel.rotation.y = Math.PI / 8;
-    bezel.position.set(elx, 0.008, elz);
-    this.previewGroup.add(bezel);
-
-    // 4 subtle brass corner stanchions with finial caps
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const px = elx + sx * (s * 0.44);
-        const pz = elz + sz * (s * 0.44);
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.78, 8), mats.brass);
-        post.position.set(px, 0.39, pz);
-        this.previewGroup.add(post);
-
-        const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), mats.brass);
-        finial.position.set(px, 0.80, pz);
-        this.previewGroup.add(finial);
-      }
+    const layout = liftLayout(director);
+    if (mode === "ready" && canDescend) {
+      const deck = buildLiftDeck(mats,layout.span,tf.ceilingHeight);
+      deck.position.copy(layout.local);
+      this.previewGroup.add(deck);
     }
 
     // Inlaid glowing brass chevron pointing into the Start Chamber opening
@@ -371,8 +349,9 @@ export class LobbyScene {
     this.elevatorBeacon.position.set(elx, 0.035, elz);
     this.elevatorBeacon.scale.set(scale, 1, scale);
 
-    // Grounded Brass Lift Pedestal mounted cleanly at front-right rim of the Brass Seal
-    this.pedestal.placeOnLiftTile(elx, elz, s, this.openLocalYaw);
+    // Park the lamp and brake within reach of the seal, toward the room center.
+    this.playSpaceGroup.add(this.pedestal.root);
+    this.pedestal.build(mats,layout.wide,s,layout.wide ? layout.yaw : this.openLocalYaw,elx,elz);
     this.pedestal.root.visible = mode === "ready" && canDescend;
     this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
@@ -445,7 +424,7 @@ export class LobbyScene {
         statusBadge: !canDescend
           ? { text: "Play Space Too Small  ·  Adjust to Begin", tone: "warn" }
           : onElevatorTile
-            ? { text: "On Brass Seal  ·  Push Pedestal Button", tone: "ready" }
+            ? { text: "Take the lantern and pull the brake", tone: "ready" }
             : { text: `Play Space Ready  ·  ${widthM} × ${depthM} m`, tone: "ready" },
         lines: [
           statusNotice
@@ -453,8 +432,8 @@ export class LobbyScene {
             : !canDescend
               ? "! Open Adjust Play Space to widen your floor area."
               : onElevatorTile
-                ? "Press the glowing brass button on the lift pedestal to descend."
-                : "Step onto the Brass Seal, then press the lift pedestal button.",
+                ? "Hold the lantern. Grip the wooden bar and pull down."
+                : "Stand on the ring, take the lantern and pull the brake.",
         ],
         buttons,
         versionStamp: GAME_VERSION,
@@ -593,19 +572,17 @@ export class LobbyScene {
   }
 
   /**
-   * Animate lift seal beacon, update physical VR hand proximity on the Lift Pedestal button,
+   * Animate the lift seal beacon
    * and report whether the player stands on the Brass Lift Seal.
    */
   update(
     dt: number,
     headPos: THREE.Vector3,
-    leftHandPos: THREE.Vector3 | null,
-    rightHandPos: THREE.Vector3 | null,
     showFloorGuide = false
   ): { onElevatorTile: boolean } {
     this.pulseTime += dt;
     this.handles.update(dt);
-    this.pedestal.update(dt, leftHandPos, rightHandPos);
+
 
     const pulse = 1.0 + 0.06 * Math.sin(this.pulseTime * 3.6);
     const base = this.tileSize / 0.5;

@@ -14,8 +14,8 @@ export class DesktopInput {
   readonly playerRig = new THREE.Group();
   readonly camera: THREE.PerspectiveCamera;
 
-  private carryLeft = true;
-  private previousLeft = true;
+  private carryLeft = false;
+  private previousLeft = false;
   private readonly keys = new Set<string>();
   private readonly ndcMouse = new THREE.Vector2(0, 0);
   private readonly raycaster = new THREE.Raycaster();
@@ -138,6 +138,8 @@ export class DesktopInput {
   setTileSize(tileSize: number): void {
     this.lateralOffset = Math.min(0.13, Math.max(0.075, tileSize * 0.19));
   }
+
+  resetLampGrip() { this.carryLeft = this.previousLeft = false; }
 
   getLateralOffset(): number {
     return this.lateralOffset;

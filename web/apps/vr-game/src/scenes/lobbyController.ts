@@ -1,5 +1,6 @@
 import { nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
+import { Vector3 } from "three";
 import { gridToWorld, type FrameInput } from "../core/types.js";
 import { PointerInteractionRouter } from "../input/interactionRouter.js";
 import { DungeonDirector } from "../world/dungeonDirector.js";
@@ -10,7 +11,7 @@ import type { LobbyCallbacks, LobbyMode } from "./lobbyScene.js";
  * - Runs the EXACT same gameplay path for real WebXR headsets and Desktop VR Emulator
  * - NEVER teleports or moves the player's physical rig
  * - Always opens in serene **Ready Mode**; descending is an intentional physical action
- *   via the grounded waist-high **Brass Lift Pedestal** (VR hand push OR pointer click)
+ *   with a held lantern and a free hand on the lift brake
  * - Manages **Adjust Mode** (`W × D`, `Tile Size`, 3D Move/Rotate handles, thumbstick fine-nudge,
  *   and 3-tier persistence on `Save & Done`)
  * - Docks the isolated `DebugPanel` Dev Drawer strictly when `debugMode === true`
@@ -30,43 +31,18 @@ export class LobbyController implements GamePhaseController {
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
-  private lastTouchHapticTime = 0;
+
 
   constructor(services: GameServices) {
     this.services = services;
     const lab = new URLSearchParams(location.search).get("lab");
     this.lab = lab === "open" ? "open" : lab === "1";
 
-    // Register both Adjust Mode floor handles and the Ready Mode Lift Pedestal button
+    // The pointer router owns calibration handles. The brake reads physical grip input.
     // (PointerInteractionRouter only hits visible objects, so Ready & Adjust never collide)
     for (const handle of this.services.lobby.handles.getInteractables()) {
       this.router.register(handle);
     }
-    this.router.register(this.services.lobby.pedestal.button);
-
-    this.services.lobby.pedestal.setCallbacks({
-      onHoverTick: () => {
-        this.services.sound.playUiHover();
-        this.services.getRuntime().pulseRightHaptic(0.14, 16);
-      },
-      onPhysicalTouch: (side, depth) => {
-        const now = performance.now();
-        if (depth > 0.2 && now - this.lastTouchHapticTime > 90) {
-          this.lastTouchHapticTime = now;
-          const rt = this.services.getRuntime();
-          if (side === "left") rt.pulseLeftHaptic(0.12 + depth * 0.16, 18);
-          else rt.pulseRightHaptic(0.12 + depth * 0.16, 18);
-        }
-      },
-      onActivate: (source) => {
-        this.services.sound.playPedestalPress();
-        const rt = this.services.getRuntime();
-        if (source === "left") rt.pulseLeftHaptic(0.65, 45);
-        else rt.pulseRightHaptic(0.65, 45);
-        this.services.beginDescent(!!this.services.getDirector().lab);
-      },
-    });
-
     this.services.lobby.handles.setCallbacks({
       onHoverTick: () => {
         this.services.sound.playUiHover();
@@ -167,6 +143,20 @@ export class LobbyController implements GamePhaseController {
       this.statusNotice,
       preserveMenuTransform
     );
+
+    const stand = s.lobby.pedestal;
+    s.lantern.group.visible = stand.root.visible;
+    s.physics.removeTileColliders("lift");
+    s.carry.reset();
+    if (stand.root.visible) {
+      s.physics.setTileColliders("lift",[
+        {center:new Vector3(elevPos.x,-.03,elevPos.z),halfExtents:new Vector3(12,.05,12)},
+        ...stand.colliders(),
+      ]);
+      s.carry.place(stand.rest());
+    } else {
+      s.lantern.teleport(elevPos.clone().setY(-2));
+    }
 
     if (!preserveMenuTransform) {
       if (headPose.pos.y > 0.3) {
@@ -287,6 +277,8 @@ export class LobbyController implements GamePhaseController {
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
+    // The parked lift already uses the dungeon's oak and iron materials.
+    if (!s.mats.getWarmupStatus().ready) s.mats.stepFloorWarmup(1);
 
     if (this.needsMenuAlign && input.headPos.y > 0.3) {
       const pose = runtime.getHeadPose();
@@ -312,7 +304,7 @@ export class LobbyController implements GamePhaseController {
       s.debugPanel.panel.clearHover();
     }
 
-    // 2. Route 3D interactables (Lift Pedestal button in Ready Mode; Move/Rotate handles in Adjust Mode)
+    // 2. Route 3D interactables (Move/Rotate handles in Adjust Mode)
     this.router.update(input, closestUiDist);
     if (!this.active) return;
 
@@ -339,13 +331,11 @@ export class LobbyController implements GamePhaseController {
       }
     }
 
-    // 3. Animate Brass Lift Seal, check physical VR hand proximity on the Pedestal Button,
+    // 3. Animate Brass Lift Seal, check the brake interlock,
     //    and update armed state & plaque smoothly when stepping onto/off the Seal.
     const { onElevatorTile } = s.lobby.update(
       dt,
       input.headPos,
-      input.leftHandPos,
-      input.rightHandPos,
       this.mode === "ready"
     );
     if (!this.active) return;
@@ -366,6 +356,15 @@ export class LobbyController implements GamePhaseController {
       if (s.debug.debugMode) this.refreshDebugDrawer();
     }
 
+    const brake = s.lobby.pedestal;
+    if (this.mode === "ready" && brake.root.visible && brake.update(dt,input,s.carry.owner,closestUiDist)) {
+      s.sound.playPedestalPress();
+      if (brake.driver === "left") runtime.pulseLeftHaptic(.65,45);
+      else runtime.pulseRightHaptic(.65,45);
+      s.beginDescent(!!director.lab);
+      return;
+    }
+
     // 4. Emulator-only bottom control bar (auto-hidden during real WebXR sessions)
     if (runtime.isEmulator) {
       s.desktopHud.setCrosshairVisible(false);
@@ -382,8 +381,8 @@ export class LobbyController implements GamePhaseController {
       } else {
         s.desktopHud.setText(
           onElevatorTile
-            ? "On Brass Seal — click the glowing brass pedestal button to descend · WASD · Right-Drag Look"
-            : "Walk onto the Brass Seal with WASD, then click the lift pedestal button · Right-Drag Look"
+            ? "V to take lantern, then hold click on wooden brake to descend"
+            : "Walk onto the brass ring with WASD · Right-drag to look"
         );
       }
     }
