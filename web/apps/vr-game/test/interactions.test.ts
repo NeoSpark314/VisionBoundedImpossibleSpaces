@@ -201,6 +201,39 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
+  it("slides a shelf urn out before catching it and restores canceled pulls", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
+    const manager = new WorldPropManager(physics, mats, createMockSound());
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const id = director.startNodeId;
+    manager.sync(director, id, n => n !== id ? [] : [{
+      kind: "alcove_shelf", cardinal: "N", localPos: [0, 1, -.3], localYaw: 0,
+      width: .1, depth: .11, urn: { height: .16, radius: .04, jade: true }
+    }]);
+    const urn = manager.root.getObjectByName("prop_shelf_urn")!;
+    const start = urn.position.clone();
+    const hand = start.clone().add(new THREE.Vector3(0, .08, .39));
+    const tick = (down: boolean, pressed = false) => {
+      physics.step(.016);
+      manager.update(.016, makeInput(hand, makeHand({ pos: hand, gripDown: down, gripPressed: pressed })),
+        hand, director, haptics, false, id);
+    };
+    mats.setLanternFogPosition(hand);
+    tick(true, true);
+    tick(true);
+    expect(urn.position.z).toBeGreaterThan(start.z);
+    expect(manager.getHeldPropId()).toBeNull();
+    tick(false);
+    expect(urn.position.distanceTo(start)).toBeCloseTo(0);
+    tick(true, true);
+    for (let i = 0; i < 30; i++) tick(true);
+    expect(manager.getHeldPropId()).toBe(`n${id}_urn_N_0`);
+    manager.dispose();
+    mats.dispose();
+  });
+
   it("swings hanging forged iron chain links physically when brushed by a hand and reports clank speed", () => {
     const mats = new MaterialLibrary(undefined, 128);
     try {
@@ -487,6 +520,11 @@ describe("Recessed exploration mechanisms", () => {
     if (span) expect(parts[2]!.root.getObjectByName("socket_gateLeaf")!.position.y).toBeCloseTo(0.245);
     expect(manager.getActiveCounts().coins).toBe(3);
     const coin = manager.root.children.find(o => o.name === "prop_gold_coin")!;
+    if (span) {
+      frame(coin.position.clone(), {});
+      expect(manager.getTotalCoins()).toBe(0); // lantern still at the distant control
+    }
+    mats.setLanternFogPosition(coin.position);
     frame(coin.position.clone(), {});
     expect(manager.getTotalCoins()).toBe(3);
     manager.clear(false);

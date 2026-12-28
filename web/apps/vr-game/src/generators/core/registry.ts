@@ -39,7 +39,9 @@ export interface WallBuildContext {
   /** Present when this face is one slice of a contiguous multi-tile wall structure (`length >= 2`). */
   readonly span?: WallSpanContext;
   /** Optional callback to publish geometric mount anchors (e.g., alcove shelf surface) in wall-face coordinates. */
+  readonly liveShelves?: boolean;
   readonly addMountAnchor?: (anchor: {
+    readonly urn?: WallMountAnchor["urn"];
     readonly kind: WallMountAnchor["kind"];
     readonly faceX: number;
     readonly faceY: number;

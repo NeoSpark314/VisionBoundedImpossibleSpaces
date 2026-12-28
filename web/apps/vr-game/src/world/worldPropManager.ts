@@ -1,3 +1,4 @@
+import { ContactSpace, PickupFocus } from "./contactSpace.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
@@ -7,7 +8,7 @@ import { getPropGenerator } from "../generators/core/registry.js";
 import { WallInteractions } from "./wallInteractions.js";
 import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
-import { buildClayVaseShards } from "../generators/props/dynamic/clayVase.js";
+import { buildClayVaseShards, buildUrn } from "../generators/props/dynamic/clayVase.js";
 import type { HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { PendulumChainController, type ChainBrushDisturber } from "../physics/pendulumChain.js";
@@ -22,6 +23,8 @@ export interface PropHapticCallbacks {
 }
 
 interface LiveCoin {
+  shelfNormal?: THREE.Vector3;
+  pocket?: string;
   readonly id: string;
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
@@ -52,6 +55,8 @@ interface LiveGrabbable {
   armTimer: number;
   broken: boolean;
   disposed: boolean;
+  shelfNormal?: THREE.Vector3;
+  readonly originNode: number;
   readonly grabLocalOffset: THREE.Vector3;
 }
 
@@ -85,7 +90,7 @@ const MAX_ACTIVE_SHARDS = 25;
 const FORCE_PULL_RANGE = 1.95;
 const FORCE_PULL_COS_HALF_ANGLE = Math.cos((38 * Math.PI) / 180);
 const DIRECT_COIN_RADIUS = 0.28;
-const DIRECT_GRAB_RADIUS = 0.24;
+const DIRECT_GRAB_RADIUS = 0.125;
 const ASSIST_GRAB_RANGE = 1.05;
 const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
 
@@ -115,6 +120,12 @@ export class WorldPropManager {
   private readonly shards: TransientShard[] = [];
   private readonly bursts: TransientVaporBurst[] = [];
 
+  private readonly space = new ContactSpace();
+  private readonly focus = new PickupFocus();
+  private aimed = "";
+  private aimTime = 0;
+  private flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
+    rotation: THREE.Quaternion; elapsed: number; duration: number; fromShelf: boolean };
   private heldPropId: string | null = null;
   private heldChainId: string | null = null;
   private pendingImpacts: Array<{ prop: LiveGrabbable; impulse: number }> = [];
@@ -174,6 +185,7 @@ export class WorldPropManager {
       this.lastDirectorSeed = director.worldSeed;
     }
 
+    this.space.sync(director, activeNodeId);
     const vis = director.getVisibleWorld(activeNodeId);
     const visibleNodeIds = new Set<number>();
 
@@ -186,9 +198,7 @@ export class WorldPropManager {
       const plan = this.planner.getTilePlan(director, nid, cell.kind, cell.walls);
       const anchors = getMountAnchors ? getMountAnchors(nid) : [];
       const anchorProps =
-        nid === director.startNodeId
-          ? []
-          : this.planner.planAnchorProps(director.worldSeed, nid, anchors);
+        this.planner.planAnchorProps(director.worldSeed, nid, anchors);
       this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps]);
       this.mountedNodes.add(nid);
     }
@@ -222,10 +232,23 @@ export class WorldPropManager {
     const rightHand = input.rightHand;
     const leftHandPos = input.leftHandPos ?? input.leftHand?.pos ?? null;
 
+    this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
+    this.focus.show([]);
+    if (pauseOpen || !rightHand?.pos) {
+      this.cancelFlight();
+      this.aimed = "";
+    }
     const usingWall = this.wallInteractions.update(
       stepDt, mechanisms, director, activeNodeId, input, this.mats.lanternXZUniform.value,
-      !pauseOpen && !this.heldPropId && !this.heldChainId, this.sound, haptics,
-      (id, nodeId, pos) => this.spawnCoin(id, nodeId, pos, director.getNodeState(nodeId)),
+      !pauseOpen && !this.flight && !this.heldPropId && !this.heldChainId, this.sound, haptics,
+      (id, nodeId, pos, part) => {
+        this.spawnCoin(id, nodeId, pos, director.getNodeState(nodeId));
+        const coin = this.coins.get(id);
+        if (coin) {
+          coin.pocket = part.key;
+          coin.shelfNormal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
+        }
+      },
       part => {
         const id = part.key + ":stone";
         this.spawnGrabbable(id, "secret_brick", 0, part.nodeId,
@@ -234,16 +257,22 @@ export class WorldPropManager {
         if (stone) this.grabProp(stone, haptics);
       }
     );
+    for (const coin of this.coins.values()) {
+      if (coin.pocket) coin.built.root.visible = !!coin.pull || director.wallProgress.get(coin.pocket) === 1;
+    }
     if (!pauseOpen && rightHand?.pos && !usingWall) {
-      this.handleRightHandActions(rightHand, haptics, activeNodeId);
+      if (this.flight) this.stepFlight(stepDt, rightHand, haptics);
+      else this.handleRightHandActions(rightHand, haptics, activeNodeId, stepDt);
     }
     this.stepGrabbables(stepDt, rightHand, director, haptics);
-    this.stepCoins(stepDt, rightHand, director, haptics);
+    this.stepCoins(stepDt, pauseOpen ? undefined : rightHand, director, haptics);
     this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics);
     this.stepTransients(stepDt);
   }
 
   clear(resetCoins = true): void {
+    this.focus.dispose();
+    this.flight = undefined;
     this.wallInteractions.cancel();
     this.heldPropId = null;
     this.heldChainId = null;
@@ -328,8 +357,11 @@ export class WorldPropManager {
       const wp = toWorld(item.localPos);
       if (item.role === "coin") {
         this.spawnCoin(item.id, nodeId, wp, state);
+        const coin = this.coins.get(item.id);
+        if (coin && item.shelfYaw !== undefined)
+          coin.shelfNormal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + item.shelfYaw);
       } else if (item.role === "grabbable") {
-        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf);
+        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
         this.spawnChain(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw);
       } else {
@@ -376,13 +408,13 @@ export class WorldPropManager {
     worldPos: THREE.Vector3,
     rotY: number,
     state: { brokenIds: Record<string, boolean> },
-    onShelf = false
+    onShelf = false, urn?: WallMountAnchor["urn"]
   ): void {
     if (state.brokenIds[id] || this.grabbables.has(id)) return;
     const behavior = getItemBehavior(propId);
     if (!behavior) return;
 
-    const built = getPropGenerator(propId).build(this.mats, undefined, variantSeed);
+    const built = urn ? buildUrn(this.mats, urn) : getPropGenerator(propId).build(this.mats, undefined, variantSeed);
     const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     built.root.position.copy(worldPos);
     built.root.quaternion.copy(quat);
@@ -415,7 +447,8 @@ export class WorldPropManager {
       armTimer: 0.45,
       broken: false,
       disposed: false,
-      grabLocalOffset,
+      grabLocalOffset, originNode: ownerNodeId,
+      shelfNormal: onShelf ? new THREE.Vector3(0, 0, 1).applyQuaternion(quat) : undefined,
     };
     this.grabbables.set(id, live);
     this.grabbableByCollider.set(collider.handle, live);
@@ -455,6 +488,7 @@ export class WorldPropManager {
     }
     for (const [id, g] of [...this.grabbables.entries()]) {
       if (g.ownerNodeId === nodeId && !g.held) {
+        if (this.flight?.prop === g) this.flight = undefined;
         g.disposed = true;
         this.root.remove(g.built.root);
         this.physics.removeDynamicBody(g.body);
@@ -490,7 +524,7 @@ export class WorldPropManager {
   private handleRightHandActions(
     hand: HandState,
     haptics: PropHapticCallbacks,
-    activeNodeId?: number
+    activeNodeId: number | undefined, dt: number
   ): void {
     const handPos = hand.pos!;
     const aimDir = hand.aimDir;
@@ -528,15 +562,15 @@ export class WorldPropManager {
       }
     }
 
-    if (hand.gripPressed) {
-      const directProp = this.findGrabbableForHand(handPos, aimDir);
-      if (directProp) {
-        this.grabProp(directProp, haptics);
-        return;
-      }
+    const target = this.findGrabbableForHand(handPos, aimDir);
+    const direct = target && !target.shelfNormal && target.built.root.localToWorld(
+      target.grabLocalOffset.clone().negate()).distanceTo(handPos) <= DIRECT_GRAB_RADIUS;
+    if (!direct) {
       for (const ch of this.chains.values()) {
         const idx = ch.controller.findClosestLink(handPos, 0.16);
-        if (idx !== null) {
+        if (idx !== null && this.space.visible(ch.ownerNodeId, handPos) &&
+            this.space.clear(handPos, ch.built.sockets.links[idx]!.getWorldPosition(new THREE.Vector3()))) {
+          if (!hand.gripPressed) return;
           this.heldChainId = ch.id;
           ch.controller.setGrab(idx, handPos);
           this.sound.playChainClank(0.42);
@@ -546,11 +580,28 @@ export class WorldPropManager {
       }
     }
 
-    if (hand.gripDown) {
+    if (target && (hand.gripPressed || !hand.gripDown)) {
+      this.showFocus([target], dt, haptics);
+      if (hand.gripPressed) {
+        this.focus.show([]);
+        if (direct) this.grabProp(target, haptics);
+        else {
+          const start = target.built.root.position.clone();
+          const lip = this.lip(start, target.shelfNormal);
+          this.flight = { prop: target, start, lip, elapsed: 0, rotation: target.built.root.quaternion.clone(),
+            duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: !!target.shelfNormal };
+          target.body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
+          haptics.pulseRightHaptic(.16, 12);
+        }
+      }
+      return;
+    }
+    {
+      const cluster: LiveCoin[] = [];
       let launchBatch = 0;
       const toCoin = new THREE.Vector3();
       for (const coin of this.coins.values()) {
-        if (coin.collected || coin.pull) continue;
+        if (coin.collected || coin.pull || !this.canTakeCoin(coin, handPos)) continue;
         toCoin.subVectors(coin.built.root.position, handPos);
         const dist = toCoin.length();
         if (dist > FORCE_PULL_RANGE) continue;
@@ -560,8 +611,11 @@ export class WorldPropManager {
           aimDir !== null && dist > 1e-4 && toCoin.dot(aimDir) / dist >= FORCE_PULL_COS_HALF_ANGLE;
         if (!inDirectPalm && !inAimCone) continue;
 
+        cluster.push(coin);
+        if (!hand.gripDown) continue;
         const startPos = coin.built.root.position.clone();
         const arcMid = startPos.clone().lerp(handPos, 0.5);
+        if (coin.shelfNormal) arcMid.addScaledVector(coin.shelfNormal, .11);
         arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
         coin.popVel = null;
         coin.pull = {
@@ -573,7 +627,80 @@ export class WorldPropManager {
         };
         launchBatch++;
       }
+      if (!hand.gripDown) this.showFocus(cluster, dt, haptics);
       if (launchBatch > 0) haptics.pulseRightHaptic(0.2, 16);
+    }
+  }
+
+  private lip(point: THREE.Vector3, normal?: THREE.Vector3) {
+    return normal ? point.clone().addScaledVector(normal, .16) : point;
+  }
+
+  private canTakeCoin(coin: LiveCoin, hand: THREE.Vector3) {
+    const p = coin.built.root.position;
+    return coin.built.root.visible && this.space.visible(coin.ownerNodeId, p) &&
+      this.space.clear(this.lip(p, coin.shelfNormal), hand);
+  }
+
+  private showFocus(items: (LiveCoin | LiveGrabbable)[], dt: number, haptics: PropHapticCallbacks) {
+    const id = items[0]?.id ?? "";
+    if (id !== this.aimed) {
+      this.aimed = id;
+      this.aimTime = 0;
+    }
+    if (!id) return;
+    this.focus.show(items.map(item => item.built.root));
+    this.aimTime += dt;
+    if (this.aimTime >= .075 && this.aimTime - dt < .075) haptics.pulseRightHaptic(.09, 9);
+  }
+
+  private cancelFlight() {
+    const flight = this.flight;
+    if (!flight) return;
+    this.flight = undefined;
+    const { prop, start, rotation } = flight;
+    if (!this.physics.isBodyAlive(prop.body)) return;
+    if (prop.shelfNormal) {
+      prop.body.setTranslation(start, true);
+      prop.body.setRotation(rotation, true);
+      prop.body.setNextKinematicTranslation(start);
+      prop.body.setNextKinematicRotation(rotation);
+      prop.built.root.position.copy(start);
+      prop.built.root.quaternion.copy(rotation);
+    } else {
+      prop.body.setBodyType(this.physics.rapier.RigidBodyType.Dynamic, true);
+      prop.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      prop.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    }
+  }
+
+  private stepFlight(dt: number, hand: HandState, haptics: PropHapticCallbacks) {
+    const f = this.flight!;
+    const g = f.prop;
+    if (!hand.gripDown || !hand.pos || !this.space.clear(f.lip, hand.pos) ||
+        !this.space.visible(g.ownerNodeId, g.built.root.position)) {
+      this.cancelFlight();
+      return;
+    }
+    const t = Math.min(1, (f.elapsed += dt) / f.duration);
+    const u = f.fromShelf ? Math.max(0, (t - .36) / .64) : t;
+    const q = hand.quat ?? new THREE.Quaternion();
+    const root = g.built.root;
+    if (f.fromShelf && t < .36) {
+      root.position.lerpVectors(f.start, f.lip, t / .36);
+      root.position.y += .012 * Math.sin(Math.PI * t / .36);
+    } else {
+      g.shelfNormal = undefined;
+      const end = g.grabLocalOffset.clone().applyQuaternion(q).add(hand.pos);
+      root.position.lerpVectors(f.lip, end, u * u * (3 - 2 * u));
+      root.position.y += .09 * Math.sin(Math.PI * u);
+      root.quaternion.slerpQuaternions(f.rotation, q, u);
+    }
+    g.body.setNextKinematicTranslation(root.position);
+    g.body.setNextKinematicRotation(root.quaternion);
+    if (t === 1) {
+      this.flight = undefined;
+      this.grabProp(g, haptics);
     }
   }
 
@@ -595,6 +722,7 @@ export class WorldPropManager {
       if (com) com.getWorldPosition(wp);
       else g.built.root.getWorldPosition(wp);
 
+      if (!this.space.visible(g.ownerNodeId, wp) || !this.space.clear(this.lip(wp, g.shelfNormal), handPos)) continue;
       const dist = wp.distanceTo(handPos);
       if (dist < bestDirectDist) {
         bestDirectDist = dist;
@@ -603,7 +731,7 @@ export class WorldPropManager {
         toObj.subVectors(wp, handPos).divideScalar(Math.max(1e-4, dist));
         const align = toObj.dot(aimDir);
         if (align >= ASSIST_GRAB_COS) {
-          const score = dist * (1.2 - align);
+          const score = (1 - align + dist * .015) * (this.aimed === g.id ? .78 : 1);
           if (score < bestAssistScore) {
             bestAssistScore = score;
             bestAssist = g;
@@ -617,9 +745,11 @@ export class WorldPropManager {
   private grabProp(prop: LiveGrabbable, haptics: PropHapticCallbacks): void {
     this.heldPropId = prop.id;
     prop.held = true;
+    prop.shelfNormal = undefined;
+    this.aimed = "";
     prop.body.setBodyType(this.physics.rapier.RigidBodyType.KinematicPositionBased, true);
     this.sound.playGrabPop(true);
-    haptics.pulseRightHaptic(0.32, 22);
+    haptics.pulseRightHaptic(Math.min(.55, .19 + prop.behavior.massKg * .31), 23);
   }
 
   private releaseHeldProp(
@@ -669,6 +799,7 @@ export class WorldPropManager {
       if (g.broken || g.disposed || !this.physics.isBodyAlive(g.body)) continue;
       if (g.armTimer > 0) g.armTimer = Math.max(0, g.armTimer - dt);
 
+      if (this.flight?.prop === g) continue;
       if (g.held && rightHand?.pos) {
         const q = rightHand.quat ?? new THREE.Quaternion();
         targetPos.copy(g.grabLocalOffset).applyQuaternion(q).add(rightHand.pos);
@@ -688,7 +819,7 @@ export class WorldPropManager {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
       for (const { prop, impulse } of impacts) {
-        if (prop.broken || prop.disposed || prop.held || !this.physics.isBodyAlive(prop.body)) continue;
+        if (prop.broken || prop.disposed || prop.held || prop.shelfNormal || this.flight?.prop === prop || !this.physics.isBodyAlive(prop.body)) continue;
         const lv = prop.body.linvel();
         const speed = Math.hypot(lv.x, lv.y, lv.z);
         const beh = prop.behavior;
@@ -727,7 +858,7 @@ export class WorldPropManager {
       ? prop.body.linvel()
       : { x: 0, y: 0, z: 0 };
 
-    director.getNodeState(prop.ownerNodeId).brokenIds[prop.id] = true;
+    director.getNodeState(prop.originNode).brokenIds[prop.id] = true;
     this.root.remove(prop.built.root);
     this.physics.removeDynamicBody(prop.body);
     this.grabbableByCollider.delete(prop.colliderHandle);
@@ -884,7 +1015,7 @@ export class WorldPropManager {
         coin.built.root.rotation.y = coin.spinPhase + this.elapsed * 0.6;
       }
 
-      if (handPos && coin.built.root.position.distanceToSquared(handPos) <= 0.015) {
+      if (!this.flight && handPos && coin.built.root.position.distanceToSquared(handPos) <= 0.015 && this.canTakeCoin(coin, handPos)) {
         this.collectCoin(coin, director, haptics);
         this.coins.delete(id);
       }

@@ -80,6 +80,7 @@ export interface WallKeepOutRect {
  * Eliminates hard-coded shelf heights/depths in gameplay code when art adjusts wall proportions.
  */
 export interface WallMountAnchor {
+  readonly urn?: import("../props/dynamic/clayVase.js").UrnShape;
   readonly kind: "alcove_shelf" | "shutter_frame" | "wall_mount";
   readonly cardinal: Cardinal;
   readonly localPos: readonly [number, number, number];

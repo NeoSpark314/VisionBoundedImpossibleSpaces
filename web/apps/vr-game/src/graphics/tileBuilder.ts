@@ -38,6 +38,7 @@ export interface TileCutawayOptions {
 export interface TileBuildInput {
   readonly cell: VisibleTileCell;
   /** Live physical fit. Standalone art fixtures have no room boundary. */
+  readonly liveShelves?: boolean;
   readonly playArea?: WalkableMask;
   readonly addMechanism?: (part: WallMechanism) => void;
   readonly virtualCoord: Tile;
@@ -205,12 +206,13 @@ export function buildTileAssembly(
                 isRoomWall: planned.isRoomWall,
               }
             : undefined,
+          liveShelves: input.liveShelves,
           addMountAnchor: (a) => {
             // Rotate wall-face (faceX, faceY, faceZ) into tile-local space around Y by f.angleY
             const lx = a.faceX * cosY + a.faceZ * sinY;
             const lz = -a.faceX * sinY + a.faceZ * cosY;
             mountAnchors.push({
-              kind: a.kind,
+              kind: a.kind, urn: a.urn,
               cardinal: f.dir,
               localPos: [lx, a.faceY, lz],
               localYaw: f.angleY,

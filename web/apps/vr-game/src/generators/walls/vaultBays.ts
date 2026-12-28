@@ -1,3 +1,4 @@
+import { emitUrn } from "../props/dynamic/clayVase.js";
 import * as THREE from "three";
 import { hewnOak } from "../core/hewnOak.js";
 import type { GeometryBatcher, RgbColor } from "../core/geometryBatcher.js";
@@ -87,7 +88,7 @@ export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: 
       batch.addBufferGeometry(m.collectibleMetal, boss.translate(x, top - 0.028, face), { tone: bronze });
     }
   }
-  return { m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, reveal, u: u + half };
+  return { ctx, m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, reveal, u: u + half };
 }
 
 type Bay = NonNullable<ReturnType<typeof buildBay>>;
@@ -129,21 +130,14 @@ function vault({ m, batch, face, l, r, spring, top, frame, first, rand, reveal, 
 }
 
 // Sealed funerary vessels. The foot, belly, collar and lid share a single profile.
-function urn({ batch, m, face, depth }: Bay, x: number, y: number, h: number, jade: boolean) {
-  const radius = Math.min(depth * 0.435, h * 0.32);
+function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: number, jade: boolean) {
+  const radius = Math.min(depth * 0.435, height * 0.32);
   const z = face - depth * 0.48;
-  const belly = jade ? 0.42 : 0.63;
-  const profile = [[0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
-    [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
-  const segments = h > 0.2 ? 10 : 8;
-  const jar = new THREE.LatheGeometry(profile.map(([r, t]) => new THREE.Vector2(radius * r, h * t)), segments);
-  // Seat the foot just into the shelf's sloping bevel at mid-depth.
-  y -= 0.004;
-  batch.addBufferGeometry(m.glazedClay, jar.translate(x, y, z), {
-    tone: jade ? [0.073, 0.35, 0.31] : [0.58, 0.17, 0.066],
-  });
-  const band = new THREE.CylinderGeometry(radius * 1.012, radius, 0.011, segments, 1, true);
-  batch.addBufferGeometry(m.collectibleMetal, band.translate(x, y + h * belly - 0.005, z), { tone: bronze });
+  const shape = { height, jade, radius };
+  if (ctx.liveShelves && ctx.addMountAnchor) {
+    ctx.addMountAnchor({ kind: "alcove_shelf", faceX: x, faceY: y - 0.004, faceZ: z,
+      width: radius * 2, depth, urn: shape });
+  } else emitUrn(batch, m, x, y - 0.004, z, shape);
 }
 
 export const concaveNicheKit: WallKitSpec = {

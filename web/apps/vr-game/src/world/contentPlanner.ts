@@ -12,11 +12,13 @@ export type PlannedProp =
   | {
       readonly id: string;
       readonly role: "coin";
+      readonly shelfYaw?: number;
       readonly localPos: readonly [number, number, number];
     }
   | {
       readonly id: string;
       readonly role: "grabbable";
+      readonly urn?: WallMountAnchor["urn"];
       readonly onShelf?: boolean;
       readonly propId: string;
       readonly variantSeed: number;
@@ -97,7 +99,10 @@ export class DungeonContentPlanner {
       const roll = hashInt(worldSeed, nodeId * 7 + i, 311);
       const [lx, ly, lz] = a.localPos;
       // Respect the free shelf footprint, including clearance behind the item.
-      if (roll < 0.50 && a.width >= 0.096 && a.depth >= 0.10) {
+      if (a.urn) {
+        out.push({ role: "grabbable", id: `n${nodeId}_urn_${a.cardinal}_${i}`, onShelf: true,
+          propId: "clay_vase", urn: a.urn, localPos: a.localPos, localYaw: a.localYaw, variantSeed: nodeId + i });
+      } else if (roll < 0.50 && a.width >= 0.096 && a.depth >= 0.10) {
         out.push({
           id: `n${nodeId}_shelf_${a.cardinal}_${i}_vial`,
           role: "grabbable",
@@ -115,7 +120,7 @@ export class DungeonContentPlanner {
           out.push({
             id: `n${nodeId}_shelf_${a.cardinal}_${i}_c${k}`,
             role: "coin",
-            localPos: [lx + ox, ly, lz + oz],
+            shelfYaw: a.localYaw, localPos: [lx + ox, ly, lz + oz],
           });
         }
       }

@@ -1,0 +1,98 @@
+import * as THREE from "three";
+import { gridToWorld } from "../core/types.js";
+import type { DungeonDirector } from "./dungeonDirector.js";
+import { FOG_FAR_RATIO } from "../graphics/lighting.js";
+
+export interface WallPlane {
+  center: THREE.Vector3;
+  normal: THREE.Vector3;
+  half: number;
+}
+
+/** Physical faces of this mounted visit. Never trace into another copy of a tile. */
+export class ContactSpace {
+  walls: WallPlane[] = [];
+  private visits = new Set<number>();
+  private range = 0;
+  private active?: number;
+  private fog = new THREE.Vector2();
+
+  sync(director: DungeonDirector, active: number) {
+    this.walls = [];
+    const tf = director.transform;
+    const half = tf.tileSize / 2;
+    for (const cell of director.getVisibleWorld(active).cells) {
+      if (!cell.isFloor) continue;
+      for (const [index, dir] of (["N", "E", "S", "W"] as const).entries()) {
+        if (!cell.walls[dir]) continue;
+        const yaw = (tf.rotationYaw ?? 0) - index * Math.PI / 2;
+        const normal = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+        const center = gridToWorld(cell.tile, tf, 0).addScaledVector(normal, -half);
+        this.walls.push({ center, normal, half });
+      }
+    }
+    this.active = undefined;
+  }
+
+  focus(director: DungeonDirector, active: number | undefined, fog: THREE.Vector2) {
+    this.fog.copy(fog);
+    this.range = director.transform.tileSize * FOG_FAR_RATIO;
+    if (this.active === active) return;
+    this.active = active;
+    this.visits = new Set(active === undefined ? [] : [active, ...director.session.getNeighbors(active)]);
+  }
+
+  visible(id: number, p: THREE.Vector3) {
+    return this.active === undefined || (this.visits.has(id) &&
+      Math.hypot(p.x - this.fog.x, p.z - this.fog.y) < this.range);
+  }
+
+  clear(from: THREE.Vector3, to: THREE.Vector3) {
+    for (const { center, normal, half } of this.walls) {
+      const a = normal.dot(from) - normal.dot(center);
+      const b = normal.dot(to) - normal.dot(center);
+      if (a * b >= 0) continue;
+      const t = a / (a - b);
+      const x = from.x + t * (to.x - from.x) - center.x;
+      const z = from.z + t * (to.z - from.z) - center.z;
+      if (Math.abs(x * normal.z - z * normal.x) <= half + 0.001) return false;
+    }
+    return true;
+  }
+}
+
+/** Tint the lit albedo at grazing angles. Preserve the source fog shader and depth test. */
+export class PickupFocus {
+  private materials = new Map<THREE.Material, THREE.Material>();
+  private selected = new Map<THREE.Mesh, THREE.Material>();
+
+  show(roots: THREE.Object3D[]) {
+    for (const [mesh, source] of this.selected) mesh.material = source;
+    this.selected.clear();
+    for (const root of roots) root.traverse(obj => {
+      if (!(obj instanceof THREE.Mesh) || !obj.material.isMeshStandardMaterial) return;
+      const source: THREE.Material = obj.material;
+      let lit = this.materials.get(source);
+      if (!lit) {
+        lit = source.clone();
+        lit.customProgramCacheKey = () => source.customProgramCacheKey() + "-focus";
+        lit.onBeforeCompile = (shader, renderer) => {
+          source.onBeforeCompile(shader, renderer);
+          shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_fragment>", `
+            float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .72, .29), .08 + .58 * rim);
+            #include <lights_physical_fragment>`);
+        };
+        this.materials.set(source, lit);
+      }
+      this.selected.set(obj, source);
+      obj.material = lit;
+    });
+  }
+
+  dispose() {
+    this.show([]);
+    for (const mat of this.materials.values()) mat.dispose();
+    this.materials.clear();
+  }
+}

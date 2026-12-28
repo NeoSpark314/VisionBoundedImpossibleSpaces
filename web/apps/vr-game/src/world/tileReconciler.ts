@@ -138,6 +138,7 @@ export class TileReconciler {
         {
           cell,
           playArea: director.fit.mask,
+          liveShelves: true,
           addMechanism: part => mechanisms.push(part),
           virtualCoord: node.virtualCoord,
           backboneIndex: node.backboneIndex,

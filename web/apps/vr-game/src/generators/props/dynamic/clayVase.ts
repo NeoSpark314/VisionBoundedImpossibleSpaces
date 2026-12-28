@@ -132,6 +132,37 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuild
   };
 }
 
+export interface UrnShape { height: number; radius: number; jade: boolean }
+
+export function emitUrn(batch: GeometryBatcher, m: MaterialLibrary, x: number, y: number, z: number,
+                        { height: h, radius, jade }: UrnShape) {
+  const belly = jade ? 0.42 : 0.63;
+  const profile = [[0, 0], [0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
+    [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
+  const segments = h > 0.2 ? 10 : 8;
+  const jar = new THREE.LatheGeometry(profile.map(([r, t]) => new THREE.Vector2(radius * r, h * t)), segments);
+
+  batch.addBufferGeometry(m.glazedClay, jar.translate(x, y, z), {
+    tone: jade ? [0.073, 0.35, 0.31] : [0.58, 0.17, 0.066],
+  });
+  const band = new THREE.CylinderGeometry(radius * 1.012, radius, 0.011, segments, 1, true);
+  batch.addBufferGeometry(m.collectibleMetal, band.translate(x, y + h * belly - 0.005, z), { tone: [0.83, 0.43, 0.13] });
+}
+
+export function buildUrn(mats: MaterialLibrary, shape: UrnShape): PropBuildResult<ClayVaseSockets> {
+  const batch = new GeometryBatcher();
+  emitUrn(batch, mats, 0, 0, 0, shape);
+  const root = new THREE.Group();
+  root.name = "prop_shelf_urn";
+  const stats = batch.flushToGroup(root);
+  const centerOfMass = new THREE.Object3D();
+  centerOfMass.position.y = shape.height / 2;
+  root.add(centerOfMass);
+  return { root, sockets: { centerOfMass }, stats, bounds: new THREE.Box3().setFromObject(root),
+    colliderHint: { kind: "cylinder", center: centerOfMass.position.toArray(), radius: shape.radius, halfHeight: shape.height / 2 },
+    dispose: () => disposeOwnedGeometries(root) };
+}
+
 export function buildClayVaseProp(mats: MaterialLibrary, seed = 0): PropBuildResult<ClayVaseSockets> {
   return pottery(mats, seed);
 }

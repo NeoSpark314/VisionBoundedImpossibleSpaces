@@ -13,7 +13,7 @@ interface Hold {
   z: number;
 }
 
-type Reward = (id: string, node: number, pos: THREE.Vector3) => void;
+type Reward = (id: string, node: number, pos: THREE.Vector3, part: WallMechanism) => void;
 
 /** Store only numbers across streaming. Object references expire with the visual tile. */
 export class WallInteractions {
@@ -112,7 +112,7 @@ export class WallInteractions {
       const [x, y, z] = part.shelf;
       for (let i = 0; i < 3; i++) {
         const local = new THREE.Vector3(x + (i - 1) * 0.048, y, z);
-        reward(key + ":gold:" + i, nodeId, root.localToWorld(local));
+        reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part);
       }
     }
     return used;
