@@ -117,8 +117,36 @@ export class WorldPropManager {
   private inspector?: PhysicsInspector;
   inspect(enabled: boolean) {
     this.inspector?.dispose();
-    this.inspector = enabled ? new PhysicsInspector(this.root) : undefined;
+    this.inspector = enabled ? new PhysicsInspector(this.root, this.physics) : undefined;
   }
+  private labSerial = 0;
+  gripStrength = 1;
+
+  tuneGrip(scale: number) {
+    this.gripStrength = scale;
+    for (const hand of this.handList) hand.grip.tune(scale);
+  }
+
+  resetMechanisms() { this.wallInteractions.reset(); }
+
+  spawnLabItem(item: string, director: DungeonDirector, nodeId: number) {
+    if (!director.lab || !getItemBehavior(item)) return false;
+    const tf = director.transform;
+    const center = gridToWorld(director.session.getNodes()[nodeId]!.tile, tf);
+    const { rapier, world } = this.physics;
+    world.updateSceneQueries();
+    const volume = new rapier.Cuboid(.09,.16,.09);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), tf.rotationYaw ?? 0);
+    for (const z of [0,.12,-.12]) for (const x of [0,-.12,.12]) {
+      const p = new THREE.Vector3(x,.175,z).applyQuaternion(q).add(center);
+      if (world.intersectionWithShape(p,q,volume)) continue;
+      const id = "lab_spawn_" + ++this.labSerial;
+      this.spawnGrabbable(id,item,this.labSerial,nodeId,p.setY(.016),tf.rotationYaw ?? 0,director.getNodeState(nodeId));
+      return true;
+    }
+    return false;
+  }
+
   private readonly hands: Record<HandSide, PropHand>;
   private readonly handList: PropHand[];
   private pendingImpacts: Array<{ prop: LiveGrabbable; impulse: number }> = [];
@@ -336,7 +364,8 @@ export class WorldPropManager {
     if (this.inspector) {
       const sockets = [...this.grabbables.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
       for (const hand of [input.leftHand, input.rightHand]) if (hand?.pos) sockets.push(hand.pos);
-      this.inspector.update(this.physics, sockets);
+      if (lanternGrip) sockets.push(lanternGrip);
+      this.inspector.update(sockets);
     }
     if (right && this.feel.haptics) output.pulseRightHaptic(Math.min(1, right * this.feel.haptics), rightMs);
     if (left && this.feel.haptics) output.pulseLeftHaptic(Math.min(1, left * this.feel.haptics), leftMs);

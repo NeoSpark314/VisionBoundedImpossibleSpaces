@@ -188,8 +188,11 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull"]);
     expect(manager.getActiveCounts().chains).toBe(1);
     expect(manager.root.children.filter(o => o.name === "prop_shelf_urn").length).toBeGreaterThan(2);
+    manager.inspect(true);
+    manager.tuneGrip(1.35);
+    expect(manager.spawnLabItem("block_light", director, id)).toBe(true);
     const blocks = manager.root.children.filter(o => o.name.startsWith("prop_block_"));
-    expect(blocks).toHaveLength(3);
+    expect(blocks).toHaveLength(4);
     const urns = manager.root.children.filter(o => o.name === "prop_shelf_urn");
     const before = urns.map(o => o.position.clone());
     for (let i=0;i<60;i++) physics.step(1/60);

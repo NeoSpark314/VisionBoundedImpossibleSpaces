@@ -13,8 +13,7 @@ export interface PauseMenuCallbacks {
   readonly feel: { haptics: number; speed: number };
   readonly onTune: (key: "haptics" | "speed") => void;
   readonly onRecover: () => void;
-  readonly inspect: boolean;
-  readonly onInspect: () => void;
+  readonly lab?: { status: string; rows: PanelButtonRowSpec[] };
   readonly onResetLab: () => void;
   readonly onResume: () => void;
   readonly onReturnLobby: () => void;
@@ -30,6 +29,7 @@ export class PauseMenu {
   readonly panel: SpatialPanel;
   private readonly versionTapTrigger = new MultiTapTrigger(3, 1500);
   private open = false;
+  private tools = false;
 
   constructor() {
     this.panel = new SpatialPanel(0.64, 0.53, true, 640, 530);
@@ -42,6 +42,7 @@ export class PauseMenu {
 
   close() {
     this.open = false;
+    this.tools = false;
     this.panel.mesh.visible = false;
     this.panel.clearHover();
   }
@@ -96,9 +97,15 @@ export class PauseMenu {
         { id: "speed", label: "Pull " + cb.feel.speed + "×", onClick: () => cb.onTune("speed") },
       ],
     });
-    if (director.lab) rows.splice(3, 0, {
-      height: 1, items: [{ id: "inspect", label: cb.inspect ? "Hide physics" : "Show physics", onClick: cb.onInspect }],
-    });
+    if (cb.lab) {
+      if (this.tools) rows.splice(0,rows.length,...cb.lab.rows);
+      rows.splice(this.tools ? rows.length : 3, 0, {
+        height: 1, items: [{ id: "tools", label: this.tools ? "Back" : "Lab tools", onClick: () => {
+          this.tools = !this.tools;
+          this.refresh(director,cb);
+        }}],
+      });
+    }
     const buttons = layoutButtonRows(rows, {
       top: 0.38,
       bottom: 0.87,
@@ -113,7 +120,7 @@ export class PauseMenu {
         text: director.lab ? `Prop catches  ${cb.pullStats.caught} / ${cb.pullStats.launched} pulls` : `${visited} Tiles Explored  ·  ${roomLabel}`,
         tone: "neutral",
       },
-      lines: [cb.stats === "Sampling…" ? "Resume to measure gameplay" : cb.stats],
+      lines: [this.tools && cb.lab ? cb.lab.status : cb.stats === "Sampling…" ? "Resume to measure gameplay" : cb.stats],
       buttons,
       versionStamp: GAME_VERSION,
       onVersionStampTap: () => {

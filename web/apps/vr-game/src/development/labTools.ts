@@ -1,0 +1,70 @@
+import type { GameServices } from "../core/phaseController.js";
+import type { PanelButtonRowSpec } from "../ui/spatialPanel.js";
+import type { FrameInput } from "../core/types.js";
+
+export class LabTools {
+  inspect = false;
+  lighting = false;
+  status = "";
+  private index = 0;
+  private items = ["block_light","block_medium","block_heavy","clay_vase","potion_vial","secret_brick"];
+
+  constructor(private services: GameServices) {}
+
+  sample(input: FrameInput) {
+    const report = (hand: typeof input.leftHand) => !hand?.pos ? "lost" :
+      (hand.source ?? "tracked") + (hand.gripDown ? " grip" : " open");
+    this.status = "L " + report(input.leftHand) + "   R " + report(input.rightHand);
+  }
+
+  clear() {
+    this.inspect = this.lighting = false;
+    this.services.worldProps.inspect(false);
+  }
+
+  rows(refresh: () => void, resume: () => void, resetProps: () => void): PanelButtonRowSpec[] {
+    const s = this.services;
+    const director = s.getDirector();
+    const props = s.worldProps;
+    const item = this.items[this.index]!;
+    return [
+      { height: 1, items: [
+        { id: "inspect", label: this.inspect ? "Hide physics" : "Show physics", onClick: () => {
+          this.inspect = !this.inspect;
+          props.inspect(this.inspect);
+          resume();
+        }},
+        { id: "illumination", label: this.lighting ? "Lantern only" : "Studio light", onClick: () => {
+          this.lighting = !this.lighting;
+          resume();
+        }},
+      ] },
+      { height: 1, items: [
+        { id: "item", label: item.replaceAll("_"," ") + " >", onClick: () => {
+          this.index = (this.index+1)%this.items.length;
+          refresh();
+        }},
+        { id: "spawn", label: "Spawn", onClick: () => {
+          if (props.spawnLabItem(item,director,s.guard.getActiveNodeId())) resume();
+          else { this.status = "Clear space on this tile first"; refresh(); }
+        }},
+      ] },
+      { height: 1, items: [
+        { id: "resetProps", label: "Reset props", onClick: resetProps },
+        { id: "resetWalls", label: "Reset controls", onClick: () => {
+          director.wallProgress.clear();
+          props.resetMechanisms();
+          resume();
+        }},
+      ] },
+      { height: 1, items: [
+        { id: "drive", label: "Grip " + props.gripStrength + "x", onClick: () => {
+          const values = [.65,1,1.35];
+          props.tuneGrip(values[(values.indexOf(props.gripStrength)+1)%values.length]!);
+          refresh();
+        }},
+        { id: "resumeLab", label: "Resume", primary: true, onClick: resume },
+      ] },
+    ];
+  }
+}

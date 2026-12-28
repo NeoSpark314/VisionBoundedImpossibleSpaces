@@ -1,3 +1,4 @@
+import { LabTools } from "../development/labTools.js";
 import { LanternCarry } from "../world/lanternCarry.js";
 import * as THREE from "three";
 import { DEPTH_TIER_LABELS, nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
@@ -18,12 +19,13 @@ export class DungeonController implements GamePhaseController {
 
   private readonly services: GameServices;
   private readonly carry: LanternCarry;
-  private inspect = false;
+  private readonly lab: LabTools;
   private debugNote = "";
   private active = false;
 
   constructor(services: GameServices) {
     this.services = services;
+    this.lab = new LabTools(services);
     this.carry = new LanternCarry(services.lantern, services.physics);
     services.lantern.setHapticCallback(strength => {
       if (this.carry.owner) this.pulse(this.carry.owner, strength);
@@ -82,7 +84,7 @@ export class DungeonController implements GamePhaseController {
       panel.position.set(0, 0, -.66).applyQuaternion(panel.quaternion).add(runtime.getHeadPose().pos);
     }
     this.refreshDebugDrawer();
-    s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, nextOpen && s.debug.debugMode && s.debug.inspectorLight);
+    s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, this.lab.lighting || (nextOpen && s.debug.debugMode && s.debug.inspectorLight));
     runtime.emulatorSetUiOverlayOpen?.(nextOpen);
   }
 
@@ -128,6 +130,7 @@ export class DungeonController implements GamePhaseController {
           this.refreshDebugDrawer();
         },
         onSteerFinal: () => {
+          if (s.getDirector().lab) return;
           s.sound.playUiClick();
           const res = s.getDirector().steerToFinalRoom();
           if (res) {
@@ -226,6 +229,7 @@ export class DungeonController implements GamePhaseController {
     const runtime = s.getRuntime();
     const director = s.getDirector();
     const pauseOpen = s.pauseMenu.isOpen();
+    if (director.lab && !pauseOpen) this.lab.sample(input);
 
     if (pauseOpen) {
       s.pauseMenu.panel.handleRay(input.uiRaycaster, input.uiTriggerPressed);
@@ -302,8 +306,7 @@ export class DungeonController implements GamePhaseController {
     const runtime = s.getRuntime();
     const dir = s.getDirector();
     this.carry.reset();
-    this.inspect = false;
-    s.worldProps.inspect(false);
+    this.lab.clear();
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
     s.quality.apply(s.lantern.light, false);
     s.renderer.shadowMap.enabled = false;
@@ -386,12 +389,21 @@ export class DungeonController implements GamePhaseController {
         this.carry.recover(gridToWorld(node.tile, dir.transform));
         this.togglePause(false);
       },
-      inspect: this.inspect,
-      onInspect: () => {
-        this.inspect = !this.inspect;
-        s.worldProps.inspect(this.inspect);
-        this.togglePause(false);
-      },
+      lab: s.getDirector().lab ? {
+        status: this.lab.status,
+        rows: this.lab.rows(
+          () => s.pauseMenu.refresh(s.getDirector(),this.makePauseCallbacks()),
+          () => this.togglePause(false),
+          () => {
+            const director = s.getDirector();
+            const progress = new Map(director.wallProgress);
+            s.worldProps.clear();
+            director.resetLab();
+            for (const [key,value] of progress) director.wallProgress.set(key,value);
+            this.syncDungeonWorld(director,s.guard.getActiveNodeId());
+            this.togglePause(false);
+          }),
+      } : undefined,
       onResetLab: () => {
         const director = s.getDirector();
         if (!director.lab) return;

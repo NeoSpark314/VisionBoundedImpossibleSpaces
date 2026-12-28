@@ -9,6 +9,13 @@ export class PhysicalGrab {
   private detach?: () => void;
   private offset = new THREE.Quaternion();
   private strain = 0;
+  private limits = { ...gripLimits };
+
+  tune(scale: number) {
+    this.limits.frequency = gripLimits.frequency * Math.sqrt(scale);
+    this.limits.force = gripLimits.force * scale;
+    this.limits.torque = gripLimits.torque * scale;
+  }
 
   constructor(private physics: PhysicsWorld) {}
 
@@ -29,7 +36,7 @@ export class PhysicalGrab {
   }
 
   hold(body: RAPIER.RigidBody, rotation: THREE.Quaternion | null | undefined) {
-    this.attach(new PoseDrive(body, gripLimits));
+    this.attach(new PoseDrive(body, this.limits));
     this.offset.identity();
     if (rotation) this.offset.copy(rotation).invert();
     this.offset.multiply(new THREE.Quaternion().copy(body.rotation()));

@@ -24,12 +24,12 @@ export class WallInteractions {
   private readonly returns = new Map<string, { grace: number; speed: number }>();
   private afterClick = 0;
   private impactDelay = 0;
-  private readonly poses = new WeakMap<WallMechanism, number>();
+  private poses = new WeakMap<WallMechanism, number>();
   private readonly point = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
 
   cancel() { this.owner = undefined; this.hold = undefined; }
-  reset() { this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
+  reset() { this.poses = new WeakMap(); this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
