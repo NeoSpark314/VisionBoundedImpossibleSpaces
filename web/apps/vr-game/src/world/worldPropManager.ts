@@ -66,6 +66,8 @@ interface LiveChain {
   readonly built: PropBuildResult<HangingChainSockets>;
   readonly controller: PendulumChainController;
   clankCooldown: number;
+  taut: boolean;
+  brushing: boolean;
 }
 
 interface LiveStaticDecor {
@@ -203,6 +205,7 @@ export class WorldPropManager {
       this.mountedNodes.add(nid);
     }
 
+    for (const ch of this.chains.values()) ch.controller.setRoom(this.space.walls);
     for (const nid of [...this.mountedNodes]) {
       if (visibleNodeIds.has(nid)) continue;
       this.unmountNodeProps(nid);
@@ -266,7 +269,7 @@ export class WorldPropManager {
     }
     this.stepGrabbables(stepDt, rightHand, director, haptics);
     this.stepCoins(stepDt, pauseOpen ? undefined : rightHand, director, haptics);
-    this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics);
+    if (!pauseOpen) this.stepChains(stepDt, rightHand, leftHandPos, lanternWorldPos, input.headPos, haptics, input.uiRaycaster.ray.direction);
     this.stepTransients(stepDt);
   }
 
@@ -475,7 +478,7 @@ export class WorldPropManager {
       built.sockets.links,
       built.sockets.anchorTop
     );
-    this.chains.set(id, { id, ownerNodeId, built, controller, clankCooldown: 0 });
+    this.chains.set(id, { id, ownerNodeId, built, controller, clankCooldown: 0, taut: false, brushing: false });
   }
 
   private unmountNodeProps(nodeId: number): void {
@@ -1045,7 +1048,7 @@ export class WorldPropManager {
     leftHandPos: THREE.Vector3 | null,
     lanternWorldPos: THREE.Vector3,
     headPos: THREE.Vector3,
-    haptics: PropHapticCallbacks
+    haptics: PropHapticCallbacks, forward: THREE.Vector3
   ): void {
     const disturbers: ChainBrushDisturber[] = [
       { worldPos: lanternWorldPos, radius: 0.095, handSide: "left" },
@@ -1063,15 +1066,32 @@ export class WorldPropManager {
       disturbers.push({ worldPos: leftHandPos, radius: 0.08, handSide: "left" });
     }
 
+    for (const g of this.grabbables.values()) {
+      if (g.shelfNormal || this.flight?.prop === g || !this.physics.isBodyAlive(g.body)) continue;
+      const velocity = g.held ? rightHand?.linearVel : new THREE.Vector3().copy(g.body.linvel());
+      if (!velocity || velocity.lengthSq() < .04) continue;
+      disturbers.push({ worldPos: g.built.root.localToWorld(g.grabLocalOffset.clone().negate()),
+        worldVel: velocity, radius: .075, handSide: g.held ? "right" : undefined });
+    }
     for (const ch of this.chains.values()) {
       if (ch.clankCooldown > 0) ch.clankCooldown = Math.max(0, ch.clankCooldown - dt);
       const res = ch.controller.update(dt, disturbers);
-      if (res.maxContactSpeed > 0.35 && ch.clankCooldown <= 0) {
-        const intensity = Math.min(0.85, res.maxContactSpeed * 0.35);
-        this.sound.playChainClank(intensity);
-        ch.clankCooldown = 0.2;
-        if (res.touchedHand === "right") haptics.pulseRightHaptic(intensity * 0.45, 20);
-        else if (res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * 0.4, 20);
+      const held = ch.id === this.heldChainId;
+      const tug = held && res.tension > .045 && !ch.taut;
+      ch.taut = held && res.tension > (ch.taut ? .015 : .045);
+      const brush = res.maxContactSpeed > .35 && !ch.brushing;
+      ch.brushing = res.maxContactSpeed > .1;
+      const strike = res.impact > .18;
+      if (tug || ((brush || strike || res.rattle > .32) && ch.clankCooldown <= 0)) {
+        const intensity = Math.min(.95, Math.max(tug ? .61 : 0, strike ? .3 + res.impact : 0,
+          brush ? res.maxContactSpeed * .3 : 0, res.rattle * .23));
+        const source = ch.built.root.position;
+        const pan = ((source.z - headPos.z) * forward.x - (source.x - headPos.x) * forward.z) * 1.6;
+        this.sound.playChainClank(intensity, pan, strike);
+        ch.clankCooldown = strike ? .15 : .095;
+        if (held && (strike || tug)) haptics.pulseRightHaptic(intensity * .69, 29);
+        else if (brush && res.touchedHand === "right") haptics.pulseRightHaptic(intensity * .45, 20);
+        else if (brush && res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * .4, 20);
       }
     }
   }

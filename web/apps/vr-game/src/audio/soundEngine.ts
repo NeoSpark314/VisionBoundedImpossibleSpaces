@@ -462,27 +462,16 @@ export class SoundEngine {
   }
 
   /** Forged iron hanging chain clank when brushed by hand/lantern or whipped. */
-  playChainClank(intensity = 0.5): void {
-    if (!this.ctx || !this.masterGain) return;
+  playChainClank(intensity = .5, pan = 0, wall = false): void {
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    if (now - this.lastChainClankTime < 0.11) return;
+    if (now - this.lastChainClankTime < (wall ? .035 : .075)) return;
     this.lastChainClankTime = now;
-
-    const gain = Math.min(0.75, Math.max(0.08, intensity));
-    const partials = [390, 860, 1620, 2410];
-    for (let i = 0; i < partials.length; i++) {
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = i % 2 === 0 ? "triangle" : "sine";
-      const jitter = 0.94 + Math.random() * 0.12;
-      osc.frequency.setValueAtTime(partials[i]! * jitter, now);
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime((gain * 0.14) / (i + 1), now + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.11 + 0.05 / (i + 1));
-      osc.connect(env);
-      env.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.18);
+    if (wall) this.playContact("stone", intensity, pan);
+    let delay = 0;
+    for (let i = 0; i < (intensity > .4 ? 4 : 2); i++) {
+      this.playContact(i === 1 ? "coin" : "iron", intensity * Math.pow(.63, i), pan, delay);
+      delay += .012 + Math.random() * .028;
     }
   }
 

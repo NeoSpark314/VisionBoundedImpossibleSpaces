@@ -8,6 +8,9 @@ export interface ChainBrushDisturber {
 }
 
 export interface ChainUpdateResult {
+  readonly impact: number;
+  readonly rattle: number;
+  readonly tension: number;
   readonly maxContactSpeed: number;
   readonly touchedHand: "left" | "right" | null;
 }
@@ -64,6 +67,46 @@ export class PendulumChainController {
     );
   }
 
+  private planes: { center: THREE.Vector3; normal: THREE.Vector3; half: number }[] = [];
+  private floor = -Infinity;
+  private tension = 0;
+
+  setRoom(walls: readonly { center: THREE.Vector3; normal: THREE.Vector3; half: number }[]) {
+    this.root.updateWorldMatrix(true, false);
+    const inverse = this.root.matrixWorld.clone().invert();
+    this.floor = new THREE.Vector3().applyMatrix4(inverse).y + .073;
+    const reach = this.segLengths.reduce((a,b) => a+b, .12);
+    this.planes = walls.map(w => ({ half: w.half, center: w.center.clone().applyMatrix4(inverse),
+      normal: w.normal.clone().transformDirection(inverse) }))
+      .filter(w => Math.hypot(w.center.x, w.center.z) < reach + w.half);
+  }
+
+  // Swept link centers against finite wall segments. Use the previous side to
+  // handle opposite-facing copies of a closed wall and high-speed throws.
+  private contain(i: number, dt: number) {
+    const p = this.pos[i]!, prev = this.prev[i]!;
+    let hit = 0;
+    if (p.y < this.floor) {
+      hit = Math.max(0, prev.y - p.y) / dt;
+      prev.y = p.y = this.floor;
+    }
+    const radius = .072;
+    for (const { center: c, normal: n, half } of this.planes) {
+      const d0 = (prev.x - c.x) * n.x + (prev.z - c.z) * n.z;
+      const d1 = (p.x - c.x) * n.x + (p.z - c.z) * n.z;
+      const side = d0 >= 0 ? 1 : -1;
+      if (d1 * side >= radius) continue;
+      const t = Math.abs(d1 - d0) < 1e-6 ? 1 : THREE.MathUtils.clamp((radius * side - d0) / (d1 - d0), 0, 1);
+      const along = (p.x - c.x) * n.z - (p.z - c.z) * n.x;
+      const before = (prev.x - c.x) * n.z - (prev.z - c.z) * n.x;
+      if (Math.abs(along) > half + radius && Math.abs(before + (along - before) * t) > half + radius) continue;
+      hit = Math.max(hit, (Math.abs(d0) - radius) / dt);
+      p.addScaledVector(n, side * radius - d1);
+      prev.addScaledVector(n, side * radius - d0).lerp(p, .16);
+    }
+    return hit;
+  }
+
   getLinkCount(): number {
     return this.links.length;
   }
@@ -101,11 +144,17 @@ export class PendulumChainController {
       this.prev[idx]!.copy(this.pos[idx]!).addScaledVector(localVel, -1 / 72);
     }
 
+    this.tension = 0;
     this.grabbedIndex = index;
     if (index !== null && worldTarget) {
       this.root.updateMatrixWorld(true);
       this.grabbedLocalTarget.copy(worldTarget);
       this.root.worldToLocal(this.grabbedLocalTarget);
+      let reach = 0;
+      for (let i = 0; i <= index; i++) reach += this.segLengths[i]!;
+      const delta = this.grabbedLocalTarget.sub(this.anchorLocal);
+      this.tension = Math.max(0, delta.length() - reach);
+      delta.clampLength(0, reach).add(this.anchorLocal);
     }
   }
 
@@ -113,7 +162,7 @@ export class PendulumChainController {
     const stepDt = Math.min(0.033, Math.max(0.004, dt));
     const dt2 = stepDt * stepDt;
     const n = this.pos.length;
-    if (n === 0) return { maxContactSpeed: 0, touchedHand: null };
+    if (n === 0) return { maxContactSpeed: 0, touchedHand: null, tension: 0, impact: 0, rattle: 0 };
 
     // 1. Verlet integration with smooth air/iron damping
     const damping = Math.pow(0.28, stepDt); // calm heavy iron settle
@@ -173,8 +222,15 @@ export class PendulumChainController {
       }
     }
 
-    // 3. Distance constraints (4 iterations keep chain inextensible and crisp)
-    for (let iter = 0; iter < 4; iter++) {
+    let impact = 0, rattle = 0;
+    for (let i = 0; i < n; i++) {
+      impact = Math.max(impact, this.contain(i, stepDt));
+      const velocity = this.tmpDir.subVectors(this.pos[i]!, this.prev[i]!);
+      if (i) velocity.sub(this.pos[i-1]!).add(this.prev[i-1]!);
+      rattle = Math.max(rattle, velocity.length() / stepDt);
+    }
+    // Alternate length and contact constraints so the last solve cannot push links through masonry.
+    for (let iter = 0; iter < (this.grabbedIndex === null ? 5 : 12); iter++) {
       for (let i = 0; i < n; i++) {
         const p = this.pos[i]!;
         const targetLen = this.segLengths[i]!;
@@ -215,6 +271,7 @@ export class PendulumChainController {
           }
         }
       }
+      for (let i = 0; i < n; i++) impact = Math.max(impact, this.contain(i, stepDt));
     }
 
     // 4. Write local transforms back into `sockets.links[i]` (ChainRoot updates InstancedMesh)
@@ -230,6 +287,6 @@ export class PendulumChainController {
       this.links[i]!.position.copy(p);
     }
 
-    return { maxContactSpeed, touchedHand };
+    return { maxContactSpeed, touchedHand, rattle, impact, tension: this.tension };
   }
 }

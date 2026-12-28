@@ -263,6 +263,28 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     }
   });
 
+  it("constrains a grabbed chain and a fast release against a rotated wall", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const chain = buildHangingChainProp(mats, { linkCount: 9 });
+    chain.root.position.set(.5, 2, .5);
+    chain.root.rotation.y = Math.PI / 2;
+    const ctrl = new PendulumChainController(chain.root, chain.sockets.links);
+    ctrl.setRoom([{ center: new THREE.Vector3(.5, 0, .28), normal: new THREE.Vector3(0,0,1), half: .5 }]);
+    ctrl.setGrab(8, new THREE.Vector3(.5, 1, -.4));
+    let hit = 0;
+    for (let frame = 0; frame < 60; frame++) {
+      if (frame === 25) ctrl.setGrab(null, undefined, new THREE.Vector3(0,0,-6));
+      const feedback = ctrl.update(1 / 72, []);
+      if (frame === 0) expect(feedback.tension).toBeGreaterThan(0);
+      hit = Math.max(hit, feedback.impact);
+      for (const link of chain.sockets.links)
+        expect(link.getWorldPosition(new THREE.Vector3()).z).toBeGreaterThan(.35);
+    }
+    expect(hit).toBeGreaterThan(0);
+    chain.dispose();
+    mats.dispose();
+  });
+
   it("never panics in Rapier WASM when a tile unmounts in the exact same frame a prop registers a contact impact", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);
