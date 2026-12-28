@@ -47,6 +47,23 @@ export class ContactSpace {
       Math.hypot(p.x - this.fog.x, p.z - this.fog.y) < this.range);
   }
 
+  readonly eye = new THREE.Vector3();
+
+  lip(point: THREE.Vector3, normal?: THREE.Vector3) {
+    return normal ? point.clone().addScaledVector(normal, .16) : point;
+  }
+
+  canReach(p: THREE.Vector3, normal: THREE.Vector3 | undefined, hand: THREE.Vector3) {
+    if (normal && (normal.dot(this.eye) < normal.dot(p) - .025 ||
+        normal.dot(hand) < normal.dot(p) - .025)) return false;
+    const lip = this.lip(p, normal);
+    if (!this.clear(this.eye, lip)) return false;
+    // Fingers can already be inside the mouth. The shelf seal is intentional.
+    if (normal && p.distanceToSquared(hand) < .125 ** 2 &&
+        normal.dot(hand) >= normal.dot(p) - .025) return true;
+    return this.clear(lip, hand);
+  }
+
   clear(from: THREE.Vector3, to: THREE.Vector3) {
     for (const { center, normal, half } of this.walls) {
       const a = normal.dot(from) - normal.dot(center);

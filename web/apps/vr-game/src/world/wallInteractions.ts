@@ -5,7 +5,7 @@ import { poseMechanisms } from "../generators/core/mechanismPose.js";
 import type { WallMechanism } from "../generators/core/types.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import type { PropHapticCallbacks } from "./worldPropManager.js";
+import type { PropHapticCallbacks } from "./interactionContracts.js";
 
 interface Hold {
   part: WallMechanism;

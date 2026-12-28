@@ -1,0 +1,141 @@
+import type { PropHapticCallbacks } from "./interactionContracts.js";
+import { prepareCasters } from "../graphics/renderQuality.js";
+import * as THREE from "three";
+import type { SoundEngine } from "../audio/soundEngine.js";
+import { getPropGenerator } from "../generators/core/registry.js";
+import type { PropBuildResult } from "../generators/core/types.js";
+import type { HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
+import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { PendulumChainController, type ChainBrushDisturber } from "../physics/pendulumChain.js";
+
+import type { ContactSpace } from "./contactSpace.js";
+import type { HandState } from "../core/types.js";
+
+interface LiveChain {
+  readonly id: string;
+  readonly ownerNodeId: number;
+  readonly built: PropBuildResult<HangingChainSockets>;
+  readonly controller: PendulumChainController;
+  clankCooldown: number;
+  taut: boolean;
+  brushing: boolean;
+}
+
+export class ChainSystem {
+  private readonly chains = new Map<string, LiveChain>();
+  private heldChainId: string | null = null;
+  constructor(private root: THREE.Group, private mats: MaterialLibrary,
+              private sound: SoundEngine, private space: ContactSpace) {}
+
+  get held() { return this.heldChainId !== null; }
+  get count() { return this.chains.size; }
+
+  syncWalls() {
+    for (const ch of this.chains.values()) ch.controller.setRoom(this.space.walls);
+  }
+
+  clear() {
+    this.heldChainId = null;
+    for (const ch of this.chains.values()) {
+      this.root.remove(ch.built.root);
+      ch.built.dispose();
+    }
+    this.chains.clear();
+
+  }
+
+  unmount(nodeId: number) {
+    for (const [id, ch] of [...this.chains.entries()]) {
+      if (ch.ownerNodeId === nodeId) {
+        if (this.heldChainId === id) this.heldChainId = null;
+        this.root.remove(ch.built.root);
+        ch.built.dispose();
+        this.chains.delete(id);
+      }
+    }
+  }
+
+  spawn(
+    id: string,
+    ownerNodeId: number,
+    anchorWorldPos: THREE.Vector3,
+    linkCount: number,
+    rotY: number
+  ): void {
+    if (this.chains.has(id)) return;
+    const built = getPropGenerator<HangingChainSockets, { linkCount?: number }>("hanging_chain").build(
+      this.mats,
+      { linkCount }
+    );
+    built.root.position.copy(anchorWorldPos);
+    built.root.rotation.y = rotY;
+    this.root.add(built.root);
+    prepareCasters(built.root);
+    const controller = new PendulumChainController(
+      built.root,
+      built.sockets.links,
+      built.sockets.anchorTop
+    );
+    this.chains.set(id, { id, ownerNodeId, built, controller, clankCooldown: 0, taut: false, brushing: false });
+  }
+
+  release(velocity?: THREE.Vector3) {
+    if (this.heldChainId) this.chains.get(this.heldChainId)?.controller.setGrab(null, undefined, velocity);
+    this.heldChainId = null;
+  }
+
+  follow(hand: HandState) {
+    if (!this.heldChainId) return false;
+    if (hand.gripReleased || !hand.gripDown || !hand.pos) {
+      this.release(hand.linearVel);
+      this.sound.playChainClank(.45);
+      return false;
+    }
+    const ch = this.chains.get(this.heldChainId)!;
+    ch.controller.setGrab(ch.controller.getGrabbedIndex(), hand.pos);
+    return true;
+  }
+
+  tryGrab(hand: HandState, haptics: PropHapticCallbacks) {
+    const handPos = hand.pos!;
+    for (const ch of this.chains.values()) {
+      const idx = ch.controller.findClosestLink(handPos, 0.16);
+      if (idx === null) continue;
+      const linkPos = ch.built.sockets.links[idx]!.getWorldPosition(new THREE.Vector3());
+      if (this.space.visible(ch.ownerNodeId, linkPos) && this.space.clear(handPos, linkPos)) {
+        if (!hand.gripPressed) return true;
+        this.heldChainId = ch.id;
+        ch.controller.setGrab(idx, handPos);
+        this.sound.playChainClank(0.42);
+        haptics.pulseRightHaptic(0.28, 22);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  update(dt: number, disturbers: ChainBrushDisturber[], headPos: THREE.Vector3,
+         forward: THREE.Vector3, haptics: PropHapticCallbacks) {
+    for (const ch of this.chains.values()) {
+      if (ch.clankCooldown > 0) ch.clankCooldown = Math.max(0, ch.clankCooldown - dt);
+      const res = ch.controller.update(dt, disturbers);
+      const held = ch.id === this.heldChainId;
+      const tug = held && res.tension > .045 && !ch.taut;
+      ch.taut = held && res.tension > (ch.taut ? .015 : .045);
+      const brush = res.maxContactSpeed > .35 && !ch.brushing;
+      ch.brushing = res.maxContactSpeed > .1;
+      const strike = res.impact > .18;
+      if (tug || ((brush || strike || res.rattle > .32) && ch.clankCooldown <= 0)) {
+        const intensity = Math.min(.95, Math.max(tug ? .61 : 0, strike ? .3 + res.impact : 0,
+          brush ? res.maxContactSpeed * .3 : 0, res.rattle * .23));
+        const source = ch.built.root.position;
+        const pan = ((source.z - headPos.z) * forward.x - (source.x - headPos.x) * forward.z) * 1.6;
+        this.sound.playChainClank(intensity, pan, strike);
+        ch.clankCooldown = strike ? .15 : .095;
+        if (held && (strike || tug)) haptics.pulseRightHaptic(intensity * .69, 29);
+        else if (brush && res.touchedHand === "right") haptics.pulseRightHaptic(intensity * .45, 20);
+        else if (brush && res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * .4, 20);
+      }
+    }
+  }
+}

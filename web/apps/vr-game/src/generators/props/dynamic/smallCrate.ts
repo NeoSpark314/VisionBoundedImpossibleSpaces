@@ -42,7 +42,7 @@ export const blockSpecs: PropGeneratorSpec<SmallCrateSockets>[] = ([
   ["light", .09], ["medium", .14], ["heavy", .17],
 ] as const).map(([label, width]) => {
   const id = "block_" + label;
-  return { id, label: "Stacking block · " + label, category: "dynamic", artStatus: "placeholder",
+  return { id, label: "Stacking block - " + label, category: "dynamic", artStatus: "placeholder",
     requiredSockets: ["centerOfMass"], build: mats => buildSmallCrateProp(mats, width - .012, id) };
 });
 
