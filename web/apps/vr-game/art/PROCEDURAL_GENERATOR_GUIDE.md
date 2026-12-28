@@ -30,19 +30,20 @@ This guide is the technical contract for humans and coding agents authoring proc
    - Use `batcher.addBox(...)`, `batcher.addBeveledStone(...)`, `batcher.addBeveledFloorSlab(...)`, `batcher.addQuad(...)`, and **`batcher.addBufferGeometry(mat, geo, { matrix, tone, ao })`** (which merges any `CylinderGeometry`, `LatheGeometry`, `TorusGeometry`, `ExtrudeGeometry`, or `OctahedronGeometry` into 1 shared draw call per material and disposes the temp geometry automatically!).
    - Keep **only moving/animated parts** (e.g., `plungerGroup`, `lidPivot`, `handlePivot`, `flameMesh`, articulated chain links) as separate child meshes/groups attached to named `sockets`.
 2. **Bake Weight & Depth With Vertex AO + 3D Chamfers**:
-   - Give quarry blocks a broken crown, two chipped edge rings and dark roots. At 50 cm aim for 13–22 mm of stone relief. Use lengthwise grain and hewn edges on oak. Keep fasteners large enough to catch grazing light.
+   - Give quarry blocks a broken crown, two chipped edge rings and dark roots. Use 13–22 mm crowns on shallow walls. For deep quarry walls, use the shared tapered profile and closed lining in `masonryRelief.ts` to pull the roots back by up to 48 mm. Omit the original flat shell on those faces. Use lengthwise grain and hewn edges on oak. Keep fasteners large enough to catch grazing light.
    - Use wall-line coordinates for courses. Build whole rocks and floor slabs before clipping with `GeometryBatcher.withClipWindows`. Carry UVs, colors and normals across the cut. Only apply local shape changes to stones wholly inside the tile.
 3. **Reuse Shared Materials (Zero Ad-Hoc Material Leaks)**:
    - For dungeon assets: draw from `MaterialLibrary` (`mats.stoneBlock`, `mats.stoneMortarBed`, `mats.trimStone`, `mats.timberWood`, `mats.ironGrate`, `mats.brass`, `mats.collectibleMetal`, `mats.firedClay`, `mats.glazedClay`, `mats.agedBone`, `mats.pitDarkStone`, `mats.ceilingStone`, `mats.lanternGlass`) so every mesh automatically obeys horizontal $r = 1$ lantern fog.
+   - Tile batches merge stone, mortar, trim and ceiling via a per-vertex layer index. Keep repeating albedo and normal/roughness array layers aligned. The split mode uses the same textures for comparison. Leave timber, metals and moving parts separate.
    - For Lobby/un-fogged assets: share module-scoped materials with `fog: false` (or dispose any per-instance animated material inside `result.dispose()`).
 4. **Advisory VR Performance Guidelines** *(soft targets displayed in `preview.html`, not hard build failures)*:
 
 | Category | Draw-Call Guideline | Triangle Guideline |
 |---|---|---|
-| Wall | 0 extra, batched into tile | 2,200 triangles |
+| Wall | 0 extra, batched into tile | 4,000 triangles |
 | Floor or ceiling | 0 extra, batched into tile | 1,400 triangles each |
-| Full tile | 8 | 8,000 triangles |
-| Hero Prop (`hero/`) | `<= 6` draw calls | `<= 4,000` tris |
+| Full tile | 8 | 12,000 triangles |
+| Hero Prop (`hero/`) | `<= 6` draw calls | `<= 6,000` tris |
 | Interactive Mechanism (`interactive/`) | `<= 5` draw calls | `<= 2,800` tris |
 | Dynamic Toy (`dynamic/`) | `<= 3` draw calls | `<= 2,000` tris |
 | Collectible (`collectibles/`) | `<= 2` draw calls | `<= 1,200` tris |
@@ -60,9 +61,10 @@ These are asset review targets. Profile frame times in stereo on the target head
    - **EVERY** dungeon wall, floor, ceiling, and prop material MUST come from `MaterialLibrary` with `fog: true` and `userData.hasLanternXzFog === true`.
 2. **Wall Kits (Single-Tile & Multi-Tile Spans)**:
    - In live play, pass the physical mask to the tile builder. Check the backing cell of every span slice using `hasInteriorBacking`. Replace an excluded span as a unit. Standalone previews intentionally allow all kits.
-   - Keep `recessHalfWidthRatio + recessDepthRatio <= 0.46`. Also check mixed corners against the widest and deepest neighbors. Current maxima are 0.23 each. A new kit that trades width for depth must still pass the mixed checks.
+   - For rectangular bays, keep `recessHalfWidthRatio + recessDepthRatio <= 0.46`. Also check mixed corners against the widest and deepest neighbors. Current maxima are 0.23 each. A new kit that trades width for depth must still pass the mixed checks.
    - Keep a continuous opaque back and the existing collider. Restrict shelf props to the open footprint. Position pickups within 55 mm of the shelf mouth and keep them kinematic until grabbed. Confirm the player can collect them from the passage.
    - **Chest-height walkway clearance**: `maxChestProtrusionRatio <= 0.07` (`<= 3.5 cm` at `50 cm` tiles).
+   - **Tapered quarry walls** use a separate profile. On each side the setback starts 4% of a tile from the cut and reaches 48 mm at 18%. Preserve the undeformed outer strip, a setback smaller than the distance to the nearest end, and closed top and bottom returns. Use the shallow profile on perimeter faces and around slots.
    - **Non-recessed walls**: strictly inside `[-tileSize/2, +tileSize/2]^2` (zero outward backing slabs poking into neighbor tiles → zero convex-corner z-fighting).
    - **Multi-tile slicing (`ctx.span`)**: Multi-tile wall kits declare `supportedSpanLengths: [2]` or `[2, 3]` and emit ONLY their own `[-tileSize/2, +tileSize/2]` slice for `ctx.span.index` (`0` = Left Cap, `length - 1` = Right Cap, ordered along local `+X`). Never overhang geometry onto neighbor tiles—`TileReconciler` mounts tiles individually as they enter $V_\square$.
    - **Geometric mount anchors (`ctx.addMountAnchor`)**: When a wall kit builds a shelf or recessed niche surface (e.g., `concave_niche`, `grand_arch_alcove`), call `ctx.addMountAnchor?.({ kind: "alcove_shelf", faceX, faceY, faceZ, width, depth })` so gameplay props snap flush automatically even if art changes shelf heights or depths!
