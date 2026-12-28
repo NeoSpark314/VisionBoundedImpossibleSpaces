@@ -34,6 +34,8 @@ export type ContactCallback = (handleA: number, handleB: number, forceMagnitude:
 export class PhysicsWorld {
   readonly rapier: typeof RAPIER;
   readonly world: RAPIER.World;
+  private readonly drives = new Set<(dt: number) => void>();
+  private remainder = 0;
   private readonly eventQueue: RAPIER.EventQueue;
   private readonly tileColliders = new Map<string, RAPIER.Collider[]>();
   private readonly contactListeners: ContactCallback[] = [];
@@ -61,7 +63,7 @@ export class PhysicsWorld {
   isBodyAlive(body: RAPIER.RigidBody | null | undefined): boolean {
     if (!body) return false;
     try {
-      return this.world.getRigidBody(body.handle) !== null;
+      return this.world.getRigidBody(body.handle) === body;
     } catch {
       return false;
     }
@@ -128,7 +130,7 @@ export class PhysicsWorld {
 
   /** Safely remove a dynamic rigidbody and all of its attached colliders. */
   removeDynamicBody(body: RAPIER.RigidBody): void {
-    if (this.world.getRigidBody(body.handle)) {
+    if (this.isBodyAlive(body)) {
       this.world.removeRigidBody(body);
     }
   }
@@ -173,9 +175,26 @@ export class PhysicsWorld {
     }
   }
 
+  /** Forces and drives are evaluated once per solver step, independent of display rate. */
+  beforeStep(drive: (dt: number) => void) {
+    this.drives.add(drive);
+    return () => this.drives.delete(drive);
+  }
+
   /** Step Rapier simulation and dispatch frame-rate-independent contact impulses (N·s = kg·m/s). */
   step(dt: number): void {
-    const stepDt = Math.min(0.05, Math.max(0.002, dt));
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    // At most six substeps on a stalled frame. Never integrate a whole tracking dropout.
+    this.remainder += Math.min(.05, dt);
+    const stepDt = 1 / 120;
+    while (this.remainder + 1e-10 >= stepDt) {
+      this.remainder -= stepDt;
+      this.integrate(stepDt);
+    }
+  }
+
+  private integrate(stepDt: number) {
+    for (const drive of this.drives) drive(stepDt);
     this.world.timestep = stepDt;
     this.world.step(this.eventQueue);
 
