@@ -240,7 +240,8 @@ export class DungeonController implements GamePhaseController {
       },
       pauseOpen,
       res.activeNodeId,
-      s.reconciler.mechanisms
+      s.reconciler.mechanisms,
+      runtime.getHeadPose().forwardXZ
     );
 
     if (runtime.isEmulator) {
@@ -346,6 +347,7 @@ export class DungeonController implements GamePhaseController {
         s.meter.reset();
         s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
       },
+      pullStats: s.worldProps.pullStats,
       feel: s.worldProps.feel,
       onTune: key => {
         const choices = key === "speed" ? [.7, 1, 1.4] : [0, .5, 1, 1.4];

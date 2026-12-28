@@ -4,6 +4,8 @@ import type { SoundEngine } from "../src/audio/soundEngine.js";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
+import { ContactSpace, PickupFocus } from "../src/world/contactSpace.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { makeCell, makeDeco } from "../src/preview/fixtures.js";
@@ -81,6 +83,35 @@ function makeInput(headPos: THREE.Vector3, rightHand: HandState): FrameInput {
 
 describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & Clanking Chains", () => {
   ensureGeneratorsRegistered();
+
+  it("blocks paths through masonry and restores only the focused material", () => {
+    const space = new ContactSpace();
+    space.walls = [{ center: new THREE.Vector3(), normal: new THREE.Vector3(0,0,1), half: .25 }];
+    expect(space.clear(new THREE.Vector3(0, 1, .1), new THREE.Vector3(.1, 1, -.1))).toBe(false);
+    expect(space.clear(new THREE.Vector3(.35, 1, .1), new THREE.Vector3(.35, 1, -.1))).toBe(true);
+    const focus = new PickupFocus();
+    const material = new THREE.MeshStandardMaterial();
+    const selected = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    const other = selected.clone();
+    focus.show([selected]);
+    expect(selected.material).not.toBe(material);
+    expect(selected.material.emissive.getHex()).toBe(0);
+    expect(other.material).toBe(material);
+    focus.dispose();
+    expect(selected.material).toBe(material);
+  });
+
+  it("keeps the shattering vessel's original shelf dimensions", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const shards = buildClayVaseShards(mats, 0, { radius: .04, height: .14, jade: true });
+    expect(shards).toHaveLength(5);
+    for (const piece of shards) {
+      expect(piece.bounds.max.y).toBeCloseTo(.14);
+      expect(piece.bounds.max.x).toBeLessThan(.041);
+      piece.dispose();
+    }
+    mats.dispose();
+  });
 
   it("mounts the fitted interaction room with shared machinery, resettable loot and shelf props", async () => {
     const physics = await PhysicsWorld.create();
@@ -242,9 +273,17 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const hand = start.clone().add(new THREE.Vector3(0, .08, .39));
     const tick = (down: boolean, pressed = false) => {
       physics.step(.016);
-      manager.update(.016, makeInput(hand, makeHand({ pos: hand, gripDown: down, gripPressed: pressed })),
+      manager.update(.016, makeInput(hand, makeHand({ pos: hand, gripDown: down, gripPressed: pressed, aimDir: new THREE.Vector3(0,0,hand.z < start.z ? 1 : -1) })),
         hand, director, haptics, false, id);
     };
+    mats.setLanternFogPosition(start);
+    const original = hand.clone();
+    hand.z = start.z - .16;
+    tick(true, true);
+    for (let i = 0; i < 30; i++) tick(true);
+    expect(manager.getHeldPropId()).toBeNull();
+    tick(false);
+    hand.copy(original);
     mats.setLanternFogPosition(hand);
     tick(true, true);
     tick(true);
@@ -255,6 +294,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     tick(true, true);
     for (let i = 0; i < 30; i++) tick(true);
     expect(manager.getHeldPropId()).toBe(`n${id}_urn_N_0`);
+    expect(manager.pullStats).toEqual({ launched: 2, caught: 1 });
     manager.dispose();
     mats.dispose();
   });

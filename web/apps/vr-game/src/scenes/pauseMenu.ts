@@ -9,6 +9,7 @@ export interface PauseMenuCallbacks {
   readonly quality: RenderQuality;
   readonly stats: string;
   readonly onQuality: (key: QualityControl) => void;
+  readonly pullStats: { launched: number; caught: number };
   readonly feel: { haptics: number; speed: number };
   readonly onTune: (key: "haptics" | "speed") => void;
   readonly onResetLab: () => void;
@@ -103,7 +104,7 @@ export class PauseMenu {
       title: director.lab ? "TEST ROOM" : "PAUSED",
       centerHeader: true,
       statusBadge: {
-        text: `${visited} Tiles Explored  ·  ${roomLabel}`,
+        text: director.lab ? `Prop catches  ${cb.pullStats.caught} / ${cb.pullStats.launched} pulls` : `${visited} Tiles Explored  ·  ${roomLabel}`,
         tone: "neutral",
       },
       lines: [cb.stats === "Sampling…" ? "Resume to measure gameplay" : cb.stats],

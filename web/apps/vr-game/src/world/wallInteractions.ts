@@ -32,16 +32,16 @@ export class WallInteractions {
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, obstructed?: THREE.Vector3): boolean {
+         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, obstructed?: THREE.Vector3, held?: THREE.Vector3): boolean {
     const hand = input.rightHand;
     const mouse = input.rightHandPos === null;
     const progress = director.wallProgress;
     if (this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics.pulseRightHaptic(.4, 22);
     const blocked = new Set<string>();
     for (const part of parts) {
-      if ((part.kind !== "gate" && part.kind !== "bolt") || progress.get(part.key) !== 1) continue;
-      for (const point of [hand?.pos, obstructed]) {
-        if (!point) continue;
+      if ((part.kind !== "gate" && part.kind !== "bolt") || !progress.get(part.key)) continue;
+      for (const point of [hand?.pos, input.leftHandPos, obstructed, held]) {
+        if (!point || (part.kind === "bolt" && point === hand?.pos && this.hold?.part === part)) continue;
         const p = part.root.worldToLocal(this.point.copy(point));
         if (Math.abs(p.x) < .14 && p.z > -.14 && p.z < .06 &&
             p.y > -.14 && p.y < (part.kind === "bolt" ? .064 : .25)) blocked.add(part.key);
@@ -104,9 +104,12 @@ export class WallInteractions {
         next = THREE.MathUtils.clamp(next, 0, 1);
         if (kind !== "pull" && old === 1) {
           this.hold.reverse = kind === "bolt" ? 1 - next : Math.max(0, this.hold.reverse + 1 - next);
-          next = blocked.has(key) || this.hold.reverse < .032 ? 1 : 1 - this.hold.reverse;
+          if (blocked.has(key)) this.hold.reverse = 0;
+          next = this.hold.reverse < .032 ? 1 : 1 - this.hold.reverse;
+          if (next < 1) this.hold.reverse = 0;
         }
         next = THREE.MathUtils.clamp(next, 0, 1);
+        if (next < old && blocked.has(key)) next = old;
         if (next > .985) next = 1;
         if (next < .015 && next < old) next = 0;
         if (kind !== "pull") this.returns.set(key, { grace: .15, speed: 0 });
@@ -141,6 +144,7 @@ export class WallInteractions {
       if ((motion.grace -= dt) > 0) continue;
       motion.speed += (1.12 - motion.speed) * Math.min(1, dt * 4);
       const open = kind === "bolt" && old >= .5;
+      if (!open && blocked.has(key)) continue;
       const next = THREE.MathUtils.clamp(old + (open ? 1 : -1) * dt * motion.speed, 0, 1);
       progress.set(key, next);
       if (next === 0 || next === 1) sound.playContact("wood", .56);

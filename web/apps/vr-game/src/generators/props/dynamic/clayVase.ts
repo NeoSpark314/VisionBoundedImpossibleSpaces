@@ -42,11 +42,13 @@ const tones = [[.66,.215,.082], [.13,.078,.054], [.76,.425,.21]] as const;
 const shardCount = 5;
 const segments = 20;
 
-function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuildResult<ClayVaseSockets> {
-  const variant = Math.abs(Math.trunc(seed)) % profiles.length;
-  const rows = profiles[variant]!;
-  const tone = tones[variant]!;
-  const material = variant === 1 ? mats.glazedClay : mats.firedClay;
+function pottery(mats: MaterialLibrary, seed: number, piece?: number, urn?: UrnShape): PropBuildResult<ClayVaseSockets> {
+  const variant = urn ? 0 : Math.abs(Math.trunc(seed)) % profiles.length;
+  const rows: readonly Row[] = urn
+    ? urnProfile(urn.jade).map(([r,t]) => [urn.radius*r*1000, urn.height*t*1000, 1])
+    : profiles[variant]!;
+  const tone = urn ? urnTone(urn.jade) : tones[variant]!;
+  const material = urn || variant === 1 ? mats.glazedClay : mats.firedClay;
   const batch = new GeometryBatcher();
   const arc = 2 * Math.PI / shardCount;
   const start = piece === undefined ? -arc / 2 : (piece - 0.5) * arc;
@@ -57,7 +59,7 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuild
   // Offset each course equally on both sides of a break. Adjacent shards
   // therefore meet on the same zigzag even when generated independently.
   function point(r: number, y: number, angle: number): THREE.Vector3 {
-    const turn = angle + 0.076 * Math.sin(y * 0.057) + 0.036 * Math.sin(y * 0.13);
+    const turn = urn ? angle : angle + 0.076 * Math.sin(y * 0.057) + 0.036 * Math.sin(y * 0.13);
     const chip = variant === 2 && y > 222 && Math.cos(angle) > 0.999 ? (y - 222) * 0.74 : 0;
     return new THREE.Vector3(Math.sin(turn) * r, y - chip, Math.cos(turn) * r);
   }
@@ -91,7 +93,7 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuild
     }
   }
 
-  if (variant !== 2) {
+  if (!urn && variant !== 2) {
     for (const sign of [-1, 1]) {
       if (piece !== undefined && piece !== (sign > 0 ? 1 : 4)) continue;
       const path: [number, number][] = variant === 0
@@ -103,7 +105,7 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuild
     }
   }
 
-  if (variant === 2 && (piece === undefined || piece === 0)) {
+  if (!urn && variant === 2 && (piece === undefined || piece === 0)) {
     // Hairline fracture running down from the chipped lip along the front course.
     const crack = rows.slice(6, 18).map(([r, y]) => point(r + .3, y, 0));
     for (let i = 1; i < crack.length; i++) {
@@ -134,16 +136,25 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number): PropBuild
 
 export interface UrnShape { height: number; radius: number; jade: boolean }
 
+function urnTone(jade: boolean) {
+  return jade ? [0.073, 0.35, 0.31] as const : [0.58, 0.17, 0.066] as const;
+}
+
+function urnProfile(jade: boolean) {
+  const belly = jade ? .42 : .63;
+  return [[0, 0], [0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
+    [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
+}
+
 export function emitUrn(batch: GeometryBatcher, m: MaterialLibrary, x: number, y: number, z: number,
                         { height: h, radius, jade }: UrnShape) {
   const belly = jade ? 0.42 : 0.63;
-  const profile = [[0, 0], [0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
-    [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
+  const profile = urnProfile(jade);
   const segments = h > 0.2 ? 10 : 8;
   const jar = new THREE.LatheGeometry(profile.map(([r, t]) => new THREE.Vector2(radius * r, h * t)), segments);
 
   batch.addBufferGeometry(m.glazedClay, jar.translate(x, y, z), {
-    tone: jade ? [0.073, 0.35, 0.31] : [0.58, 0.17, 0.066],
+    tone: urnTone(jade),
   });
   const band = new THREE.CylinderGeometry(radius * 1.012, radius, 0.011, segments, 1, true);
   batch.addBufferGeometry(m.collectibleMetal, band.translate(x, y + h * belly - 0.005, z), { tone: [0.83, 0.43, 0.13] });
@@ -168,8 +179,8 @@ export function buildClayVaseProp(mats: MaterialLibrary, seed = 0): PropBuildRes
 }
 
 /** Generate on impact only. Each piece starts in the intact vessel's local frame. */
-export function buildClayVaseShards(mats: MaterialLibrary, seed = 0): PropBuildResult<ClayVaseSockets>[] {
-  return Array.from({ length: shardCount }, (_, index) => pottery(mats, seed, index));
+export function buildClayVaseShards(mats: MaterialLibrary, seed = 0, urn?: UrnShape): PropBuildResult<ClayVaseSockets>[] {
+  return Array.from({ length: shardCount }, (_, index) => pottery(mats, seed, index, urn));
 }
 
 export const clayVasePropSpec: PropGeneratorSpec<ClayVaseSockets> = {
