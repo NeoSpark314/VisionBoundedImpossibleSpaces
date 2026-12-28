@@ -259,7 +259,10 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       const dropped = slot.heldPropId && this.grabbables.get(slot.heldPropId);
       if (!available[slot.side]) {
-        slot.palm.clear();
+        const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
+        if (lanternOwner === slot.side && !lanternGrip && tracked?.pos)
+          slot.palm.update(this.space.eye, tracked.pos, true, stepDt, tracked.quat);
+        else slot.palm.clear();
         if (dropped) this.releaseHeldProp(slot, dropped, haptics, activeNodeId);
         if (this.chains.heldBy(slot.side)) this.chains.release();
         this.cancelFlight(slot);

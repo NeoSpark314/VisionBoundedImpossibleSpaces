@@ -1,3 +1,4 @@
+import { LanternCarry } from "../world/lanternCarry.js";
 import * as THREE from "three";
 import { DEPTH_TIER_LABELS, nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
@@ -16,15 +17,32 @@ export class DungeonController implements GamePhaseController {
   readonly phase = "dungeon" as const;
 
   private readonly services: GameServices;
+  private readonly carry: LanternCarry;
   private inspect = false;
   private debugNote = "";
   private active = false;
 
   constructor(services: GameServices) {
     this.services = services;
+    this.carry = new LanternCarry(services.lantern, services.physics);
+    services.lantern.setHapticCallback(strength => {
+      if (this.carry.owner) this.pulse(this.carry.owner, strength);
+    });
+  }
+
+  private pulse(side: "left" | "right", strength: number) {
+    const runtime = this.services.getRuntime();
+    if (side === "left") runtime.pulseLeftHaptic(strength, 26);
+    else runtime.pulseRightHaptic(strength, 26);
+  }
+
+  driveLantern(dt: number, input: FrameInput) {
+    const s = this.services;
+    this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value));
   }
 
   enter(): void {
+    this.carry.reset();
     const s = this.services;
     const director = s.getDirector();
     s.quality.apply(s.lantern.light);
@@ -224,7 +242,8 @@ export class DungeonController implements GamePhaseController {
       input.headPos,
       lanternPos,
       dt,
-      input.leftHandPos ?? input.lanternTargetPos
+      this.carry.owner === "left" ? input.leftHandPos : this.carry.owner === "right" ? input.rightHandPos : null,
+      !!this.carry.owner && !pauseOpen
     );
     if (res.activeNodeChanged) {
       this.syncDungeonWorld(director, res.activeNodeId);
@@ -243,7 +262,7 @@ export class DungeonController implements GamePhaseController {
       res.activeNodeId,
       s.reconciler.mechanisms,
       runtime.getHeadPose().forwardXZ,
-      "left", s.lantern.getGripPosition()
+      this.carry.reserved, this.carry.owner ? s.lantern.getGripPosition() : undefined
     );
 
     if (runtime.isEmulator) {
@@ -282,6 +301,7 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     const runtime = s.getRuntime();
     const dir = s.getDirector();
+    this.carry.reset();
     this.inspect = false;
     s.worldProps.inspect(false);
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
@@ -359,6 +379,12 @@ export class DungeonController implements GamePhaseController {
         feel[key] = choices[(choices.indexOf(feel[key]) + 1) % choices.length]!;
         if (key === "haptics" && feel.haptics) s.getRuntime().pulseRightHaptic(.4 * feel.haptics, 28);
         s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
+      },
+      onRecover: () => {
+        const dir = s.getDirector();
+        const node = dir.session.getNodes()[s.guard.getActiveNodeId()]!;
+        this.carry.recover(gridToWorld(node.tile, dir.transform));
+        this.togglePause(false);
       },
       inspect: this.inspect,
       onInspect: () => {

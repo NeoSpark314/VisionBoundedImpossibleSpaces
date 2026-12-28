@@ -60,14 +60,14 @@ export function distanceOutsideValidFloor(
 
 /**
  * Enforces the two core VR spatial invariants:
- * 1. Linear lantern progression: `activeNodeId` advances ONLY when the left-hand lantern
+ * 1. Linear lantern progression: `activeNodeId` advances ONLY when a carried lantern
  *    steps cleanly into a direct unblocked neighbor of `activeNodeId` (or open same-room tile).
  * 2. Distance-locked head-near-wall comfort blackout (11 cm -> 6 cm = 100% black BEFORE clipping),
  *    kept calm & uncluttered on casual wall leans.
  * 3. Fixed-anchor lantern Return Marker: activates ONLY once the player genuinely steps outside
  *    the valid play area (> 14 cm outside valid floor) or moves the lantern off-path past grace,
  *    latching fixed at the exact spot where they exited valid space and tethering cleanly from
- *    their physical lantern/left-hand back to that fixed return point.
+ *    their physical lantern/hand back to that fixed return point.
  */
 export class ProgressionGuard {
   readonly beaconGroup = new THREE.Group();
@@ -201,7 +201,8 @@ export class ProgressionGuard {
     headWorldPos: THREE.Vector3,
     lanternWorldPos: THREE.Vector3,
     dt: number,
-    lanternHandWorldPos?: THREE.Vector3 | null
+    lanternHandWorldPos?: THREE.Vector3 | null,
+    carried = true
   ): GuardUpdateResult {
     const tf = director.transform;
     const nodes = director.session.getNodes();
@@ -262,7 +263,7 @@ export class ProgressionGuard {
             headTileKeyInitial !== null &&
             nextVis.cells.some((c) => c.isFloor && tileKey(c.tile) === headTileKeyInitial);
 
-          if (!headInCurFloor || headInNextFloor) {
+          if (carried && (!headInCurFloor || headInNextFloor)) {
             this.activeNodeId = matchingNbr;
             director.markVisited(this.activeNodeId);
             director.ensureFrontierAhead(this.activeNodeId);

@@ -10,7 +10,7 @@ export const groups = {
   seal: (scenery << 16) | lamp,
   lantern: (lamp << 16) | 0xffff,
   prop: (prop << 16) | 0xffff,
-  palm: (palm << 16) | (scenery | prop),
+  palm: (palm << 16) | (scenery | prop | lamp),
   occupied: (palm << 16) | scenery,
 };
 

@@ -14,6 +14,8 @@ export class DesktopInput {
   readonly playerRig = new THREE.Group();
   readonly camera: THREE.PerspectiveCamera;
 
+  private carryLeft = true;
+  private previousLeft = true;
   private readonly keys = new Set<string>();
   private readonly ndcMouse = new THREE.Vector2(0, 0);
   private readonly raycaster = new THREE.Raycaster();
@@ -45,6 +47,7 @@ export class DesktopInput {
 
     window.addEventListener("keydown", (e) => {
       this.keys.add(e.code);
+      if (e.code === "KeyG" && !e.repeat) this.carryLeft = !this.carryLeft;
       if (e.code === "KeyM" || e.code === "Tab") {
         e.preventDefault();
         this.onTogglePause?.();
@@ -296,14 +299,15 @@ export class DesktopInput {
       quat: camQuat.clone(),
       aimDir: camFwd.clone(),
       linearVel: new THREE.Vector3(),
-      gripDown: false,
-      gripPressed: false,
-      gripReleased: false,
+      gripDown: this.carryLeft,
+      gripPressed: this.carryLeft && !this.previousLeft,
+      gripReleased: !this.carryLeft && this.previousLeft,
       triggerDown: false,
       triggerPressed: false,
       triggerReleased: false,
     };
 
+    this.previousLeft = this.carryLeft;
     return {
       headPos,
       lanternTargetPos,

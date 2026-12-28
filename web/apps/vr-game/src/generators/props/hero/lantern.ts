@@ -38,7 +38,7 @@ export function buildLanternProp(
 
   // Base pedestal cup
   m.makeTranslation(0, -0.09, 0);
-  batcher.addBufferGeometry(brassMat, new THREE.CylinderGeometry(0.052, 0.062, 0.032, 8), {
+  batcher.addBufferGeometry(brassMat, new THREE.CylinderGeometry(0.055, 0.065, 0.034, 8), {
     matrix: m,
     ao: 0.92,
   });
@@ -52,7 +52,7 @@ export function buildLanternProp(
 
   // Top bail handle ring
   m.makeTranslation(0, LANTERN_PIVOT_Y - 0.008, 0);
-  batcher.addBufferGeometry(brassMat, new THREE.TorusGeometry(0.034, 0.006, 6, 12), {
+  batcher.addBufferGeometry(brassMat, new THREE.TorusGeometry(0.042, 0.009, 8, 16), {
     matrix: m,
     ao: 1.0,
   });
@@ -61,7 +61,7 @@ export function buildLanternProp(
   for (let i = 0; i < 4; i++) {
     const ang = (i * Math.PI) / 2 + Math.PI / 4;
     m.makeTranslation(Math.cos(ang) * 0.049, 0, Math.sin(ang) * 0.049);
-    batcher.addBufferGeometry(brassMat, new THREE.CylinderGeometry(0.005, 0.005, 0.16, 6), {
+    batcher.addBufferGeometry(brassMat, new THREE.CylinderGeometry(0.007, 0.007, 0.16, 6), {
       matrix: m,
       ao: 0.9,
     });

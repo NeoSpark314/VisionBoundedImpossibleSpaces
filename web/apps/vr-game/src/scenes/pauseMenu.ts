@@ -12,6 +12,7 @@ export interface PauseMenuCallbacks {
   readonly pullStats: { launched: number; caught: number };
   readonly feel: { haptics: number; speed: number };
   readonly onTune: (key: "haptics" | "speed") => void;
+  readonly onRecover: () => void;
   readonly inspect: boolean;
   readonly onInspect: () => void;
   readonly onResetLab: () => void;
@@ -80,7 +81,7 @@ export class PauseMenu {
       { height: 1, items: [control("depth"), control("batch")] },
       {
         height: 1.35,
-        items: [{ id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
+        items: [{ id: "recover", label: "Recover light", onClick: cb.onRecover }, { id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
       },
       {
         height: 1.0,

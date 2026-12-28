@@ -15,6 +15,8 @@ import type { WallMechanism } from "../src/generators/core/types.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { PendulumChainController } from "../src/physics/pendulumChain.js";
+import { LanternCarry } from "../src/world/lanternCarry.js";
+import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { ProgressionGuard } from "../src/world/progressionGuard.js";
@@ -36,6 +38,7 @@ function createMockSound(): SoundEngine & {
     shatters,
     pops,
     clanks,
+    playLanternClank: vi.fn(),
     playCoinPling: (s: number) => plings.push(s),
     playCeramicShatter: (i: number) => shatters.push(i),
     playGlassPop: (i: number) => pops.push(i),
@@ -113,6 +116,54 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       piece.dispose();
     }
     mats.dispose();
+  });
+
+  it("sets down the lamp, pulls it up, transfers it, loses tracking and recovers it", async () => {
+    const physics = await PhysicsWorld.create();
+    const lamp = new LanternRig(physics,createMockSound(),new THREE.MeshStandardMaterial(),new THREE.MeshStandardMaterial(),.5);
+    const carry = new LanternCarry(lamp,physics);
+    const head = new THREE.Vector3(0,1.6,.2);
+    const tick = (right = makeHand({pos:null}), left?: HandState) => {
+      carry.update(1/90,{...makeInput(head,right),leftHand:left,leftHandPos:left?.pos ?? null},()=>false,()=>{});
+      physics.step(1/90);
+      lamp.syncVisual(true);
+    };
+    physics.setTileColliders("floor",[{center:new THREE.Vector3(0,-.04,0),halfExtents:new THREE.Vector3(2,.04,2)}]);
+    for (let i=0;i<120;i++) tick();
+    expect(lamp.getWorldPosition().y).toBeCloseTo(.107,2);
+    expect(lamp.getTiltRadians()).toBeLessThan(.05);
+    const pos = new THREE.Vector3(0,1,0);
+    const aimed = makeHand({pos,gripPressed:true,gripDown:true,aimDir:new THREE.Vector3(0,-1,0)});
+    tick(aimed);
+    expect(carry.reserved).toBe("right");
+    expect(carry.owner).toBeUndefined();
+    for (let i=0;i<60;i++) tick({...aimed,gripPressed:false});
+    expect(carry.owner).toBe("right");
+    const transfer = makeHand({pos:lamp.getGripPosition(),gripPressed:true,gripDown:true});
+    tick(makeHand({pos,gripReleased:true}),transfer);
+    expect(carry.owner).toBe("left");
+    tick();
+    expect(carry.owner).toBe("left");
+    for (let i=0;i<40;i++) tick();
+    expect(carry.owner).toBeUndefined();
+    expect(lamp.getWorldPosition().y).toBeLessThan(.4);
+    carry.recover(new THREE.Vector3(.2,0,0));
+    expect(lamp.getWorldPosition().x).toBeCloseTo(.2);
+    expect(lamp.handLagGroup.visible).toBe(false);
+    physics.setTileColliders("wall",[{center:new THREE.Vector3(.1,1,0),halfExtents:new THREE.Vector3(.02,1,1)}]);
+    tick();
+    tick({...aimed, aimDir:lamp.getGripPosition().sub(pos).normalize()});
+    expect(carry.reserved).toBeUndefined();
+  });
+
+  it("keeps the active visit fixed until a moving lantern is carried", () => {
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42,"open");
+    const guard = new ProgressionGuard();
+    guard.reset(dir.startNodeId,.5);
+    const id = dir.session.getNeighbors(dir.startNodeId)[0]!;
+    const p = gridToWorld(dir.session.getNodes()[id]!.tile,dir.transform,1);
+    expect(guard.update(dir,p,p,.016,null,false).activeNodeId).toBe(dir.startNodeId);
+    expect(guard.update(dir,p,p,.016,p,true).activeNodeId).toBe(id);
   });
 
   it("uses the entire unobstructed grid in the open lab", () => {

@@ -9,7 +9,7 @@ import type { PhysicsWorld } from "./physicsWorld.js";
 export { LANTERN_PIVOT_Y };
 
 /**
- * Physically-jointed pendulum lantern rig coupled to the left hand (VR controller or desktop rig).
+ * Physically-jointed pendulum lantern rig carried by either hand (VR controller or desktop rig).
  *
  * Architecture:
  * - `gripBody`: zero-gravity dynamic bail hook driven toward the hand via PD velocity spring
@@ -27,6 +27,9 @@ export class LanternRig {
   readonly light: THREE.PointLight;
   readonly colliderHandle: number;
 
+  private held = true;
+  private impactCooldown = 0;
+  private readonly gripCollider: RAPIER.Collider;
   private readonly gripBody: RAPIER.RigidBody;
   private readonly body: RAPIER.RigidBody;
   private readonly flameMesh: THREE.Mesh;
@@ -106,10 +109,11 @@ export class LanternRig {
     this.gripBody = physics.world.createRigidBody(gripDesc);
 
     const gripColDesc = physics.rapier.ColliderDesc.ball(.028).setCollisionGroups(groups.lantern)
+      .setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setMass(0.6)
       .setRestitution(0.1)
       .setFriction(0.15);
-    physics.world.createCollider(gripColDesc, this.gripBody);
+    this.gripCollider = physics.world.createCollider(gripColDesc, this.gripBody);
 
     // 2. Dynamic hanging brass lantern (real gravity + unlocked 3D rotations + smooth capsule collider)
     const bodyDesc = physics.rapier.RigidBodyDesc.dynamic()
@@ -121,14 +125,18 @@ export class LanternRig {
     this.body = physics.world.createRigidBody(bodyDesc);
 
     // Smooth capsule collider glides around 90-degree corners & tilts realistically on wall/floor contact
-    const colDesc = physics.rapier.ColliderDesc.capsule(0.055, 0.058).setCollisionGroups(groups.lantern)
-      .setMass(0.8) // realistic ~800g brass lantern mass
+    const colDesc = physics.rapier.ColliderDesc.capsule(.042, .058).setCollisionGroups(groups.lantern)
+      .setMass(.49)
       .setRestitution(0.32)
       .setFriction(0.18)
       .setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
     const collider = physics.world.createCollider(colDesc, this.body);
     this.colliderHandle = collider.handle;
 
+    // A broad weighted foot provides a stable support polygon when the handle is released.
+    const foot = physics.world.createCollider(physics.rapier.ColliderDesc.cylinder(.014,.064)
+      .setTranslation(0,-.093,0).setMass(.31).setRestitution(.04).setFriction(.82)
+      .setCollisionGroups(groups.lantern).setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS), this.body);
     // 3. Spherical pendulum joint attaching top handle ring of lantern to hand grip anchor
     const jointData = physics.rapier.JointData.spherical(
       { x: 0, y: 0, z: 0 },
@@ -138,12 +146,15 @@ export class LanternRig {
     joint.setContactsEnabled(false);
 
     physics.onContactForce((h1, h2, impulse) => {
-      if (h1 === this.colliderHandle || h2 === this.colliderHandle) {
+      if (h1 === this.gripCollider.handle || h2 === this.gripCollider.handle || h1 === this.colliderHandle || h2 === this.colliderHandle || h1 === foot.handle || h2 === foot.handle) {
         // Frame-rate-independent impulse (kg·m/s): gentle tap ~0.12, firm clank ~1.2
         const norm = Math.min(1.0, impulse / 1.2);
-        if (norm > 0.08) {
-          this.sound.playLanternClank(norm);
-          this.onImpactHaptic?.(norm);
+        if (norm > .105) {
+          if (this.impactCooldown <= 0) {
+            this.sound.playLanternClank(norm);
+            if (this.held) this.onImpactHaptic?.(norm);
+          }
+          this.impactCooldown = .11;
         }
       }
     });
@@ -161,6 +172,7 @@ export class LanternRig {
 
   /** Immediately snap grip & lantern body upright (used on scene transitions / elevator arrival). */
   teleport(lanternCenterPos: THREE.Vector3): void {
+    this.setHeld(true);
     const gx = lanternCenterPos.x;
     const gy = lanternCenterPos.y + LANTERN_PIVOT_Y;
     const gz = lanternCenterPos.z;
@@ -183,11 +195,12 @@ export class LanternRig {
   }
 
   /**
-   * Drive spring-coupled hand grip anchor toward desired left-hand world position;
+   * Drive spring-coupled hand grip anchor toward desired hand world position;
    * the hanging lantern follows organically via its spherical pendulum joint.
    * `allowSnap` stays false inside the dungeon so players can never teleport through walls.
    */
   updateTarget(desiredLanternPos: THREE.Vector3, dt: number, allowSnap = false): void {
+    this.setHeld(true);
     // Shift grip anchor to the top handle ring above desired lantern center
     this.targetPos.set(desiredLanternPos.x, desiredLanternPos.y + LANTERN_PIVOT_Y, desiredLanternPos.z);
     const gt = this.gripBody.translation();
@@ -217,6 +230,26 @@ export class LanternRig {
       this.gripBody.setLinvel({ x: vx, y: vy, z: vz }, true);
     }
 
+    this.flicker(dt);
+  }
+
+  private setHeld(held: boolean) {
+    if (this.held === held) return;
+    this.held = held;
+    this.gripCollider.setMass(held ? .6 : .045);
+    this.gripBody.setGravityScale(held ? 0 : 1, true);
+    this.gripBody.setLinearDamping(held ? 10 : 2);
+    this.body.setLinearDamping(held ? 1.6 : 3.5);
+    this.body.setAngularDamping(held ? 3.2 : 5);
+  }
+
+  free(dt: number) {
+    this.setHeld(false);
+    this.flicker(dt);
+  }
+
+  private flicker(dt: number) {
+    this.impactCooldown -= dt;
     // Gentle organic flame flicker (slightly livelier when swinging!)
     this.timeAcc += dt;
     const swingBoost = Math.min(0.12, this.getTiltRadians() * 0.16);
@@ -243,7 +276,7 @@ export class LanternRig {
     this.flameMesh.quaternion.copy(this.tempQuat);
 
     const lag = this.getHandLagDistance();
-    const visible = showHandLag && lag > 0.08;
+    const visible = this.held && showHandLag && lag > 0.08;
     this.handLagGroup.visible = visible;
     if (visible) {
       const fade = Math.min(1, (lag - 0.08) / 0.14);

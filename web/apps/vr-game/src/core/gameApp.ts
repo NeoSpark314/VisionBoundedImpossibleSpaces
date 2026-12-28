@@ -142,7 +142,7 @@ export class GameApp {
     const playSpace = new PlaySpaceManager(emulatorRuntime.anchorService);
 
     let appRef!: GameApp;
-    lantern.setHapticCallback((strength) => appRef?.activeRuntime.pulseLeftHaptic(strength));
+
 
     const services: GameServices = {
       meter, quality,
@@ -392,7 +392,8 @@ export class GameApp {
     });
 
     if (!pauseOpen) {
-      s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
+      if (this.phase === "dungeon") this.dungeonCtrl.driveLantern(dt, input);
+      else s.lantern.updateTarget(input.lanternTargetPos, dt, this.phase === "lobby");
       s.physics.step(dt);
     }
     s.lantern.syncVisual(this.phase !== "lobby");
