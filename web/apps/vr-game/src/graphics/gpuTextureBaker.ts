@@ -420,7 +420,7 @@ void main() {
   float dX = (tr + 2.0 * mr + br - (tl + 2.0 * ml + bl)) * uStrength;
   float dY = (tl + 2.0 * tc + tr - (bl + 2.0 * bc + br)) * uStrength;
   vec3 n = normalize(vec3(-dX, -dY, 1.0));
-  gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
+  gl_FragColor = vec4(n * 0.5 + 0.5, texture2D(uHeightTex, vUv).g);
 }
 `;
 
@@ -453,6 +453,21 @@ export class GpuTextureBaker {
   private readonly sobelMat: THREE.ShaderMaterial;
   private readonly roughMat: THREE.ShaderMaterial;
   private readonly recipeMaterials = new Map<ProceduralTextureRecipe["kind"], THREE.ShaderMaterial>();
+  private stoneTargets?: readonly [THREE.WebGLArrayRenderTarget, THREE.WebGLArrayRenderTarget];
+
+  private stoneArray(color: boolean) {
+    const target = new THREE.WebGLArrayRenderTarget(this.resolution, this.resolution, 4, { depthBuffer: false });
+    const t = target.texture;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = this.maxAnisotropy;
+    t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    this.ownedTargets.push(target);
+    return target;
+  }
+
   private readonly ownedTargets: THREE.WebGLRenderTarget[] = [];
 
   constructor(renderer: THREE.WebGLRenderer, resolution = 1024) {
@@ -553,7 +568,7 @@ export class GpuTextureBaker {
   /**
    * Bake one procedural PBR recipe into GPU textures (safely preserving WebXR & renderer state).
    */
-  bake(recipe: ProceduralTextureRecipe, includeRoughnessMap = false): BakedPbrTextures {
+  bake(recipe: ProceduralTextureRecipe, includeRoughnessMap = false, layer?: number): BakedPbrTextures {
     const mat = this.getRecipeMaterial(recipe.kind);
     mat.uniforms.uSeed!.value = recipe.seed;
 
@@ -583,9 +598,13 @@ export class GpuTextureBaker {
       mat.uniforms.uRoughBase!.value = recipe.roughnessBase;
     }
 
-    const albedoRt = this.createOutputTarget(this.resolution, true);
-    const normalRt = this.createOutputTarget(this.resolution, false);
-    const roughRt = includeRoughnessMap
+    // Bake straight into the final layers. Normal alpha carries roughness,
+    // avoiding a third array and copies of the separate stone textures.
+    const arrays = layer === undefined ? undefined
+      : this.stoneTargets ??= [this.stoneArray(true), this.stoneArray(false)];
+    const albedoRt = arrays?.[0] ?? this.createOutputTarget(this.resolution, true);
+    const normalRt = arrays?.[1] ?? this.createOutputTarget(this.resolution, false);
+    const roughRt = !arrays && includeRoughnessMap
       ? this.createOutputTarget(Math.max(256, this.resolution >> 1), false)
       : null;
 
@@ -607,7 +626,7 @@ export class GpuTextureBaker {
       // Pass 1a: Albedo -> albedoRt (1024x1024)
       mat.uniforms.uMode!.value = 0;
       this.quadMesh.material = mat;
-      this.renderer.setRenderTarget(albedoRt);
+      this.renderer.setRenderTarget(albedoRt, layer ?? 0);
       this.renderer.render(this.scene, this.camera);
 
       // Pass 1b: Height(R) + Roughness(G) -> shared heightRt (1024x1024)
@@ -620,7 +639,7 @@ export class GpuTextureBaker {
       this.sobelMat.uniforms.uTexel!.value = 1 / this.resolution;
       this.sobelMat.uniforms.uStrength!.value = recipe.normalStrength;
       this.quadMesh.material = this.sobelMat;
-      this.renderer.setRenderTarget(normalRt);
+      this.renderer.setRenderTarget(normalRt, layer ?? 0);
       this.renderer.render(this.scene, this.camera);
 
       // Pass 3 (optional): Roughness -> roughRt (512x512)

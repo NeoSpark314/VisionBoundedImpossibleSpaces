@@ -202,6 +202,9 @@ interface FloorBakeTask {
 export class MaterialLibrary {
   /** Standalone builders opt in. Game and studio select this at startup. */
   deepStone = false;
+  batchStone = true;
+  readonly quarry: THREE.MeshStandardMaterial;
+  readonly stoneLayers: readonly THREE.MeshStandardMaterial[];
   readonly lanternXZUniform: { value: THREE.Vector2 } = { value: new THREE.Vector2(0, 0) };
   readonly resolution: number;
 
@@ -282,6 +285,9 @@ export class MaterialLibrary {
       roughness: 1.0,
       normalScale: 0.72,
     });
+
+    this.quarry = this.createFoggedShell({ color: 0xffffff, roughness: 1, vertexColors: true });
+    this.stoneLayers = [this.stoneBlock, this.stoneMortarBed, this.trimStone, this.ceilingStone];
 
     this.pitDarkStone = this.createFoggedShell({
       color: 0x262420,
@@ -375,6 +381,47 @@ export class MaterialLibrary {
     return applyHorizontalLanternFog(mat, this.lanternXZUniform);
   }
 
+  /** The standalone prop materials use a fixed layer. Tile architecture
+   * selects the same maps per triangle, so batching never changes the art. */
+  private bindStone(mat: THREE.MeshStandardMaterial, maps: BakedPbrTextures, layer?: number) {
+    if (mat.userData.stoneArray) return;
+    mat.userData.stoneArray = true;
+    const fog = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "quarry-array-v1-" + (layer ?? "mesh");
+    mat.color.setHex(0xffffff);
+    mat.onBeforeCompile = (shader, renderer) => {
+      fog.call(mat, shader, renderer);
+      shader.uniforms.quarryColor = { value: maps.map };
+      shader.uniforms.quarrySurface = { value: maps.normalMap };
+      shader.vertexShader = `
+        ${layer === undefined ? "attribute float stoneLayer;" : ""}
+        varying vec3 quarryUV;
+      ` + shader.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
+        quarryUV = vec3(uv, ${layer === undefined ? "stoneLayer" : layer.toFixed(1)});`);
+      shader.fragmentShader = `
+        #define USE_NORMALMAP_TANGENTSPACE
+        varying vec3 quarryUV;
+        uniform highp sampler2DArray quarryColor;
+        uniform highp sampler2DArray quarrySurface;
+      ` + shader.fragmentShader
+        .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("vUv", "quarryUV.xy"))
+        .replace("#include <map_fragment>", `
+          vec4 surface = texture(quarrySurface, quarryUV);
+          float layerId = floor(quarryUV.z + 0.5);
+          diffuseColor.rgb *= texture(quarryColor, quarryUV).rgb;
+          if (layerId == 1.0) diffuseColor.rgb *= vec3(0.0648, 0.0630, 0.0685);
+        `)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = surface.a;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = layerId == 1.0 ? 0.84 : 0.0;")
+        .replace("#include <normal_fragment_maps>", `
+          vec3 relief = surface.xyz * 2.0 - 1.0;
+          relief.xy *= layerId == 0.0 ? 0.64 : (layerId == 1.0 ? 0.65 : (layerId == 2.0 ? 0.70 : 0.72));
+          normal = normalize(tbn * relief);
+        `);
+    };
+    mat.needsUpdate = true;
+  }
+
   private bakeIntoMaterial(
     target: THREE.MeshStandardMaterial,
     recipe: ProceduralTextureRecipe,
@@ -382,6 +429,13 @@ export class MaterialLibrary {
   ): void {
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
+      const layer = this.stoneLayers.indexOf(target);
+      if (layer >= 0) {
+        const maps = this.gpuBaker.bake(recipe, includeRoughnessMap, layer);
+        this.bindStone(target, maps, layer);
+        if (layer === 0) this.bindStone(this.quarry, maps);
+        return;
+      }
       const baked: BakedPbrTextures = this.gpuBaker.bake(recipe, includeRoughnessMap);
       if (recipe.kind !== "mortar_bed") target.color.setHex(0xffffff);
       target.map = baked.map;
@@ -713,6 +767,8 @@ export class MaterialLibrary {
 
   dispose(): void {
     this.gpuBaker?.dispose();
+    this.quarry.dispose();
+    for (const mat of this.stoneLayers) mat.dispose();
     this.ironGrate.dispose();
     this.collectibleMetal.dispose();
     this.firedClay.dispose();

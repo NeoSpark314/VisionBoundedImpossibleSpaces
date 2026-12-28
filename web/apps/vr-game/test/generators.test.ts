@@ -735,6 +735,27 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     lib.dispose();
   });
 
+  it("merges four stone layers into one draw without changing the triangle count", () => {
+    const lib = new MaterialLibrary(undefined, 128);
+    const build = (merge: boolean) => {
+      const group = new THREE.Group(), batch = new GeometryBatcher();
+      lib.stoneLayers.forEach((mat, i) => batch.addFrontRect(mat, i, i + 1, 0, 1, 0, 0, 0, 1));
+      const stats = batch.flushToGroup(group, merge ? lib : undefined);
+      if (merge) {
+        const mesh = group.children[0] as THREE.Mesh;
+        expect(mesh.material).toBe(lib.quarry);
+        const layers = mesh.geometry.getAttribute("stoneLayer");
+        const indices = mesh.geometry.index!;
+        for (let i = 0; i < indices.count; i++) expect(layers.getX(indices.getX(i))).toBe(Math.floor(i / 6));
+      }
+      disposeOwnedGeometries(group);
+      return stats;
+    };
+    expect(build(false)).toEqual({ drawCalls: 4, triangles: 8 });
+    expect(build(true)).toEqual({ drawCalls: 1, triangles: 8 });
+    lib.dispose();
+  });
+
   it.each(shots)("isolates the $name preview lights from its dungeon assets", shot => {
     const lib = new MaterialLibrary(undefined, 128);
     const set = buildShowcase(shot, "upper", 0.5, 42, lib);

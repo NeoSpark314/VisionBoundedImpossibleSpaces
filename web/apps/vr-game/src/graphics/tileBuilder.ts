@@ -258,7 +258,7 @@ export function buildTileAssembly(
     draws++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position!.count) / 3;
   });
-  const shell = batcher.flushToGroup(group);
+  const shell = batcher.flushToGroup(group, mats.batchStone ? mats : undefined);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
   return { group, stats, mountAnchors };
 }

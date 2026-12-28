@@ -76,7 +76,7 @@ export class TileReconciler {
     const nodes = director.session.getNodes();
     const rooms = director.session.getRooms();
     const desiredKeys = new Set<string>();
-    const ovTag = `${this.mats.deepStone}:${overrides?.tierOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
+    const ovTag = `${this.mats.deepStone}:${this.mats.batchStone}:${overrides?.tierOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
 
     for (const cell of vis.cells) {
       if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;

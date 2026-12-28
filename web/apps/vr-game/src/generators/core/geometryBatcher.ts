@@ -926,7 +926,24 @@ export class GeometryBatcher {
   /**
    * Build one merged THREE.Mesh per material bucket and attach them to `parent`.
    */
-  flushToGroup(parent: THREE.Group): BatchBuildStats {
+  flushToGroup(parent: THREE.Group, stone?: {
+    quarry: THREE.Material; stoneLayers: readonly THREE.Material[];
+  }): BatchBuildStats {
+    const layers: number[] = [];
+    if (stone) {
+      const merged = this.getBucket(stone.quarry);
+      stone.stoneLayers.forEach((mat, layer) => {
+        const part = this.buckets.get(mat);
+        if (!part || !part.indices.length) return;
+        const offset = layers.length;
+        for (const index of part.indices) merged.indices.push(index + offset);
+        for (let i = 0; i < part.positions.length; i += 3) layers.push(layer);
+        for (const key of ["positions", "normals", "uvs", "colors"] as const) {
+          for (const v of part[key]) merged[key].push(v);
+        }
+        this.buckets.delete(mat);
+      });
+    }
     let drawCalls = 0;
     let triangles = 0;
 
@@ -937,6 +954,7 @@ export class GeometryBatcher {
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.normals, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(b.uvs, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(b.colors, 3));
+      if (mat === stone?.quarry) geo.setAttribute("stoneLayer", new THREE.Uint8BufferAttribute(layers, 1));
       geo.setIndex(b.indices);
       geo.computeBoundingSphere();
 
