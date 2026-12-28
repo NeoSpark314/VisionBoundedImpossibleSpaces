@@ -28,6 +28,7 @@ export interface DecorationOverrides {
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
 export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
+  "sliding_bolt",
   "loose_stone",
   "fractured_cache",
   "concave_niche",
@@ -66,7 +67,7 @@ function defaultWallForTier(tier: DepthTier, r: number): WallKitId {
   if (r < 0.78) return tier === "damp" ? "drainage_vent" : "brick_cracked";
   if (r < 0.86) return "drainage_vent";
   if (r < 0.94) return "loose_stone";
-  return "fractured_cache";
+  return r < .98 ? "fractured_cache" : "sliding_bolt";
 }
 
 /**

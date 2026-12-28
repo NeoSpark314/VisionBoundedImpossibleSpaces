@@ -1,6 +1,6 @@
 import { registerWallKit, type WallKitSpec } from "../core/registry.js";
 import { drainageVentKit, timberBracedKit } from "./featureWalls.js";
-import { looseStoneKit, fracturedCacheKit, winchGateKit } from "./exploration.js";
+import { slidingBoltKit, looseStoneKit, fracturedCacheKit, winchGateKit } from "./exploration.js";
 import { guildReliefWallKit } from "./multiTileWalls.js";
 import { grandArchAlcoveKit, sluiceKit, urnGalleryKit } from "./vaultBays.js";
 import { concaveNicheKit, romanPlaqueKit } from "./slotWalls.js";
@@ -25,6 +25,7 @@ function reserveMount(kit: WallKitSpec): WallKitSpec {
 
 export function registerBuiltinWallKits(): void {
   registerWallKit(brickPlainKit);
+  registerWallKit(reserveMount(slidingBoltKit));
   registerWallKit(reserveMount(looseStoneKit));
   registerWallKit(reserveMount(fracturedCacheKit));
   registerWallKit(winchGateKit);

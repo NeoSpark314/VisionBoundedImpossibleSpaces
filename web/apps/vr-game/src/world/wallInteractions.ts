@@ -11,6 +11,8 @@ interface Hold {
   part: WallMechanism;
   angle: number;
   z: number;
+  offset: number;
+  reverse: number;
 }
 
 type Reward = (id: string, node: number, pos: THREE.Vector3, part: WallMechanism) => void;
@@ -18,19 +20,33 @@ type Reward = (id: string, node: number, pos: THREE.Vector3, part: WallMechanism
 /** Store only numbers across streaming. Object references expire with the visual tile. */
 export class WallInteractions {
   private hold?: Hold;
+  private readonly returns = new Map<string, { grace: number; speed: number }>();
+  private afterClick = 0;
   private impactDelay = 0;
   private readonly poses = new WeakMap<WallMechanism, number>();
   private readonly point = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
 
   cancel() { this.hold = undefined; }
+  reset() { this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void): boolean {
+         sound: SoundEngine, haptics: PropHapticCallbacks, reward: Reward, extract: (part: WallMechanism) => void, paused = false, obstructed?: THREE.Vector3): boolean {
     const hand = input.rightHand;
     const mouse = input.rightHandPos === null;
     const progress = director.wallProgress;
+    if (!paused && this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics.pulseRightHaptic(.4, 22);
+    const blocked = new Set<string>();
+    for (const part of parts) {
+      if ((part.kind !== "gate" && part.kind !== "bolt") || progress.get(part.key) !== 1) continue;
+      for (const point of [hand?.pos, obstructed]) {
+        if (!point) continue;
+        const p = part.root.worldToLocal(this.point.copy(point));
+        if (Math.abs(p.x) < .14 && p.z > -.14 && p.z < .06 &&
+            p.y > -.14 && p.y < (part.kind === "bolt" ? .064 : .25)) blocked.add(part.key);
+      }
+    }
     this.impactDelay = Math.max(0, this.impactDelay - dt);
     if (!enabled || !hand?.gripDown || !hand.pos || (this.hold && !parts.includes(this.hold.part))) this.cancel();
     let used = false;
@@ -38,7 +54,7 @@ export class WallInteractions {
       if (!enabled || !hand?.pos || (!this.hold && !hand.gripPressed && part.kind !== "fracture") || part.kind === "gate" || (this.hold && this.hold.part !== part)) continue;
       const { root, key, kind } = part;
       const old = progress.get(key) ?? 0;
-      if (old >= 1) continue;
+      if (old >= 1 && (kind === "fracture" || kind === "pull")) continue;
       // Contacts cannot reach through a closed wall to a different virtual visit.
       if (active === undefined || (active !== part.nodeId &&
           !director.session.getNeighbors(active).includes(part.nodeId))) continue;
@@ -69,13 +85,16 @@ export class WallInteractions {
           if (kind === "crank" && Math.abs(Math.hypot(p.x, p.y) - 0.122) > 0.069) continue;
           const leverAngle = Math.PI / 2 - 0.72 + old * 1.44;
           if (kind === "lever" && Math.hypot(p.x - 0.136*Math.cos(leverAngle), p.y - 0.136*Math.sin(leverAngle)) > 0.09) continue;
-          this.hold = { part, angle, z: p.z };
+          if (kind === "bolt" && (Math.abs(p.x) > .086 || Math.abs(p.y - .155 * old) > .067)) continue;
+          this.hold = { part, angle, z: p.z, offset: p.y - .155 * old, reverse: 0 };
           sound.playGrabPop(true);
           haptics.pulseRightHaptic(0.24, 18);
         }
         if (kind === "pull") {
           next = mouse ? old + dt * 1.8 : (p.z - this.hold.z) / 0.12;
           if (next >= 0.95) next = 1;
+        } else if (kind === "bolt") {
+          next = (p.y - this.hold.offset) / .155;
         } else if (Math.hypot(p.x, p.y) > 0.04) {
           const delta = angle - this.hold.angle;
           const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
@@ -83,10 +102,24 @@ export class WallInteractions {
           this.hold.angle = angle;
         }
         next = THREE.MathUtils.clamp(next, 0, 1);
-        if (next > 0.985) next = 1;
-        if (Math.floor(old * 10) !== Math.floor(next * 10)) {
-          sound.playChainClank(next === 1 ? 0.8 : 0.32);
-          haptics.pulseRightHaptic(next === 1 ? 0.72 : 0.25, next === 1 ? 48 : 14);
+        if (kind !== "pull" && old === 1) {
+          this.hold.reverse = kind === "bolt" ? 1 - next : Math.max(0, this.hold.reverse + 1 - next);
+          next = blocked.has(key) || this.hold.reverse < .032 ? 1 : 1 - this.hold.reverse;
+        }
+        next = THREE.MathUtils.clamp(next, 0, 1);
+        if (next > .985) next = 1;
+        if (next < .015 && next < old) next = 0;
+        if (kind !== "pull") this.returns.set(key, { grace: .15, speed: 0 });
+        if ((next === 0 && old > 0) || Math.floor(old * 10) !== Math.floor(next * 10)) {
+          if (next === 1 || next === 0) {
+            sound.playContact("wood", .85);
+            sound.playContact("iron", .55, 0, .055);
+            haptics.pulseRightHaptic(.7, 31);
+            this.afterClick = .062;
+          } else {
+            sound.playContact(kind === "bolt" ? "scrape" : "iron", .27);
+            haptics.pulseRightHaptic(.21, 12);
+          }
         }
       }
       if (next === 1 && kind === "pull") extract(part);
@@ -96,6 +129,23 @@ export class WallInteractions {
     }
 
     if (!used) this.cancel();
+    // Advance a shared winch once, regardless of which slices are mounted.
+    const stepped = new Set<string>();
+    for (const { key, kind } of parts) {
+      if (paused || stepped.has(key) || key === this.hold?.part.key || kind === "pull" || kind === "fracture") continue;
+      stepped.add(key);
+      const old = progress.get(key) ?? 0;
+      if (old === 1 || old === 0) { this.returns.delete(key); continue; }
+      const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
+      this.returns.set(key, motion);
+      if ((motion.grace -= dt) > 0) continue;
+      motion.speed += (1.12 - motion.speed) * Math.min(1, dt * 4);
+      const open = kind === "bolt" && old >= .5;
+      const next = THREE.MathUtils.clamp(old + (open ? 1 : -1) * dt * motion.speed, 0, 1);
+      progress.set(key, next);
+      if (next === 0 || next === 1) sound.playContact("wood", .56);
+      else if (Math.floor(old * 8) !== Math.floor(next * 8)) sound.playContact("iron", .13 + .22 * next);
+    }
     for (const part of parts) {
       const { key, kind, root, nodeId } = part;
       let t = progress.get(key) ?? 0;

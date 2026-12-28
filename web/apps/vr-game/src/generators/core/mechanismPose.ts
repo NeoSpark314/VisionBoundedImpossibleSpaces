@@ -4,6 +4,7 @@ import * as THREE from "three";
 export function poseMechanisms(root: THREE.Object3D, t: number) {
   root.traverse(o => {
     switch (o.name) {
+      case "socket_bolt": o.position.y = .155 * t; break;
       case "socket_wheel": o.rotation.z = -2 * Math.PI * t; break;
       case "socket_handlePivot": o.rotation.z = -0.72 + 1.44 * t; break;
       case "preview_loot": o.visible = t === 1; break;

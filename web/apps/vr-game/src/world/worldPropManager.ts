@@ -255,7 +255,7 @@ export class WorldPropManager {
           part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
         const stone = this.grabbables.get(id);
         if (stone) this.grabProp(stone, haptics);
-      }
+      }, pauseOpen, this.flight?.prop.built.root.position
     );
     for (const coin of this.coins.values()) {
       if (coin.pocket) coin.built.root.visible = !!coin.pull || director.wallProgress.get(coin.pocket) === 1;
@@ -273,7 +273,7 @@ export class WorldPropManager {
   clear(resetCoins = true): void {
     this.focus.dispose();
     this.flight = undefined;
-    this.wallInteractions.cancel();
+    this.wallInteractions.reset();
     this.heldPropId = null;
     this.heldChainId = null;
     this.pendingImpacts = [];

@@ -36,6 +36,7 @@ function createMockSound(): SoundEngine & {
     playCeramicShatter: (i: number) => shatters.push(i),
     playGlassPop: (i: number) => pops.push(i),
     playBoneClatter: vi.fn(),
+    playContact: vi.fn(),
     playChainClank: (i: number) => clanks.push(i),
     playGrabPop: vi.fn(),
   } as unknown as SoundEngine & {
@@ -463,7 +464,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
   });
 });
 describe("Recessed exploration mechanisms", () => {
-  it.each(["pull", "fracture", "crank", "lever"])("drives %s from tracked hand poses and restores loot once", async kind => {
+  it.each(["pull", "fracture", "crank", "lever", "bolt"])("drives %s from tracked hand poses and restores loot once", async kind => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);
     const sound = createMockSound();
@@ -473,7 +474,7 @@ describe("Recessed exploration mechanisms", () => {
     const nodeId = director.startNodeId;
     const parts: WallMechanism[] = [];
     const span = kind === "crank" || kind === "lever";
-    const kitId = span ? "winch_gate" : kind === "pull" ? "loose_stone" : "fractured_cache";
+    const kitId = span ? "winch_gate" : kind === "bolt" ? "sliding_bolt" : kind === "pull" ? "loose_stone" : "fractured_cache";
     const mount = () => {
       const tiles = new THREE.Group();
       for (let i = 0; i < (span ? 3 : 1); i++) {
@@ -499,7 +500,7 @@ describe("Recessed exploration mechanisms", () => {
     const point = (t: number) => {
       const angle = kind === "crank" ? -2 * Math.PI * t : 0.85 + 1.44 * t;
       return part.root.localToWorld(new THREE.Vector3(span ? 0.123*Math.cos(angle) : 0,
-        span ? 0.123*Math.sin(angle) : 0, 0.045 + (kind === "pull" ? 0.12*t : 0)));
+        span ? 0.123*Math.sin(angle) : kind === "bolt" ? t * .155 : 0, 0.045 + (kind === "pull" ? 0.12*t : 0)));
     };
     mats.setLanternFogPosition(center.clone().addScalar(2));
     frame(point(0), grip);
@@ -507,6 +508,14 @@ describe("Recessed exploration mechanisms", () => {
     frame(point(0), grip, true);
     expect(director.wallProgress.size).toBe(0);
     frame(point(0), grip);
+    if (kind === "crank") {
+      for (let i = 1; i <= 8; i++) frame(point(i/16), { gripDown: true });
+      frame(point(.5), {});
+      expect(director.wallProgress.get(part.key)).toBeCloseTo(.5);
+      for (let i = 0; i < 21; i++) frame(point(.5), {});
+      expect(director.wallProgress.get(part.key)).toBe(0);
+      frame(point(0), grip);
+    }
     if (kind === "fracture") {
       expect(director.wallProgress.get(part.key)).toBe(0.5);
       for (let i = 0; i < 6; i++) frame(point(0), {});
@@ -527,6 +536,16 @@ describe("Recessed exploration mechanisms", () => {
     mats.setLanternFogPosition(coin.position);
     frame(coin.position.clone(), {});
     expect(manager.getTotalCoins()).toBe(3);
+    if (span || kind === "bolt") {
+      mats.setLanternFogPosition(center);
+      frame(point(1), {});
+      frame(point(1), grip);
+      for (let i = 15; i >= 0; i--) frame(point(i/16), { gripDown: true });
+      expect(director.wallProgress.get(part.key)).toBeCloseTo(0);
+      for (let i = 1; i <= 16; i++) frame(point(i/16), { gripDown: true });
+      expect(director.wallProgress.get(part.key)).toBe(1);
+      expect(manager.getActiveCounts().coins).toBe(0);
+    }
     manager.clear(false);
     disposeOwnedGeometries(tiles);
     parts.length = 0;

@@ -3,7 +3,7 @@ import type { Tile } from "@vision-spaces/engine";
 import type { BatchBuildStats } from "./geometryBatcher.js";
 
 export interface WallMechanism {
-  readonly kind: "pull" | "fracture" | "crank" | "lever" | "gate";
+  readonly kind: "pull" | "fracture" | "crank" | "lever" | "gate" | "bolt";
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];
@@ -24,6 +24,7 @@ export type CornerStyle = "stone_quoin" | "timber_post";
 /** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */
 export type BuiltinWallKitId =
   | "brick_plain"
+  | "sliding_bolt"
   | "loose_stone"
   | "fractured_cache"
   | "winch_gate"

@@ -1,3 +1,4 @@
+import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import * as THREE from "three";
 import type { WallMechanism } from "../core/types.js";
@@ -72,6 +73,30 @@ function cache(fractured: boolean): WallKitSpec {
     },
   };
 }
+
+export const slidingBoltKit: WallKitSpec = {
+  id: "sliding_bolt", label: "Oak sliding bolt", artStatus: "polished", ...recess,
+  emit(ctx, batch, host) {
+    const bay = buildBay(ctx, batch, 1.03, 1.38);
+    if (!bay) return;
+    const { m, face, block } = bay;
+    const root = new THREE.Group(), slide = new THREE.Group();
+    root.position.set(0, 1.125, face);
+    slide.name = "socket_bolt";
+    root.add(slide);
+    host.add(root);
+    for (const x of [-.099, .099]) {
+      block(m.ironGrate, x - .014, x + .014, 1.03, 1.38, -.095, .016);
+    }
+    const moving = new GeometryBatcher();
+    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: -.027, sx: .166, sy: .18, sz: .062 });
+    moving.addBox(m.ironGrate, { cx: 0, cy: 0, cz: .009, sx: .148, sy: .057, sz: .018 });
+    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: .115, sy: .043, sz: .024 });
+    moving.flushToGroup(slide);
+    mountPocket(ctx, { root, nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":bolt",
+      shelf: [0, -.093, -.078], kind: "bolt" });
+  },
+};
 
 export const looseStoneKit = cache(false);
 export const fracturedCacheKit = cache(true);
