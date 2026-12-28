@@ -44,9 +44,10 @@ export class DungeonController implements GamePhaseController {
   }
 
   enter(): void {
-    this.carry.reset();
     const s = this.services;
     const director = s.getDirector();
+    const node = director.session.getNodes()[s.guard.getActiveNodeId()]!;
+    this.carry.reset(gridToWorld(node.tile,director.transform));
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
     s.meter.reset();

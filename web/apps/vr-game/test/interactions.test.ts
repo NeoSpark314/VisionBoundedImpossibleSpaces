@@ -150,6 +150,12 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     carry.recover(new THREE.Vector3(.2,0,0));
     expect(lamp.getWorldPosition().x).toBeCloseTo(.2);
     expect(lamp.handLagGroup.visible).toBe(false);
+    const blocker = physics.createDynamicPropBody({ kind:"box", halfExtents:[.04,.04,.04], center:[0,0,0] },
+      new THREE.Vector3(.2,.04,0), new THREE.Quaternion());
+    carry.recover(new THREE.Vector3(.2,0,0));
+    expect(lamp.getWorldPosition().distanceTo(new THREE.Vector3(.2,.115,0))).toBeGreaterThan(.1);
+    physics.removeDynamicBody(blocker.body);
+    carry.recover(new THREE.Vector3(.2,0,0));
     physics.setTileColliders("wall",[{center:new THREE.Vector3(.1,1,0),halfExtents:new THREE.Vector3(.02,1,1)}]);
     tick();
     tick({...aimed, aimDir:lamp.getGripPosition().sub(pos).normalize()});
@@ -307,6 +313,10 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     manager.update(.016,makeInput(head,right),head,director,output);
     expect(manager.getHeldPropId("left")).toBeNull();
     expect(manager.getHeldPropId("right")).toContain("skull");
+    const receiving = makeHand({pos:right.pos,gripPressed:true,gripDown:true});
+    manager.update(.016,{...makeInput(head,{...right,gripPressed:false}),leftHand:receiving,leftHandPos:right.pos},head,director,output);
+    expect(manager.getHeldPropId("right")).toBeNull();
+    expect(manager.getHeldPropId("left")).toContain("skull");
     manager.dispose();
     mats.dispose();
   });

@@ -1,3 +1,4 @@
+import { PickupFocus } from './contactSpace.js';
 import * as THREE from "three";
 import type { FrameInput, HandSide, HandState } from "../core/types.js";
 import { LANTERN_PIVOT_Y, type LanternRig } from "../physics/lanternRig.js";
@@ -10,6 +11,8 @@ export class LanternCarry {
   owner?: HandSide;
   private pulling?: HandSide;
   private first = true;
+  private focus = new PickupFocus();
+  private entry?: THREE.Vector3;
   private missed = 0;
   private strain = 0;
   private elapsed = 0;
@@ -24,7 +27,9 @@ export class LanternCarry {
 
   get reserved() { return this.owner ?? this.pulling; }
 
-  reset() {
+  reset(entry?: THREE.Vector3) {
+    this.focus.dispose();
+    this.entry = entry;
     this.owner = this.pulling = undefined;
     this.first = true;
     this.missed = this.strain = this.elapsed = 0;
@@ -34,7 +39,24 @@ export class LanternCarry {
   recover(center: THREE.Vector3) {
     this.reset();
     this.first = false;
-    this.rig.teleport(center.clone().setY(.115));
+    const { rapier, world } = this.physics;
+    world.updateSceneQueries();
+    const volume = new rapier.Cuboid(.068,.145,.068);
+    const point = center.clone();
+    // Search inside the minimum half-tile. Do not materialize inside another prop.
+    for (const height of [.152,.465,.778]) {
+      for (const [x,z] of [[0,0],[.12,0],[-.12,0],[0,.12],[0,-.12]] as const) {
+        point.set(center.x+x,height,center.z+z);
+        const occupied = world.intersectionWithShape(point,this.orientation,volume,undefined,undefined,
+          undefined,undefined,c => c.collisionGroups() !== groups.lantern);
+        if (!occupied) {
+          this.rig.teleport(point.setY(height-.037));
+          this.rig.free(0);
+          return;
+        }
+      }
+    }
+    this.rig.teleport(center.clone().setY(1.1));
     this.rig.free(0);
   }
 
@@ -46,6 +68,7 @@ export class LanternCarry {
 
   update(dt: number, input: FrameInput, busy: (side: HandSide) => boolean,
          pulse: (side: HandSide, strength: number) => void) {
+    this.focus.show([]);
     const handle = this.rig.getGripPosition();
     const hands = { left: input.leftHand, right: input.rightHand };
     const position = (hand: HandState) => {
@@ -57,10 +80,18 @@ export class LanternCarry {
       this.first = false;
       this.owner = sides.find(side => hands[side]?.pos && hands[side]?.gripDown && !busy(side));
       if (!this.owner) {
-        this.recover(this.rig.getWorldPosition());
+        this.recover(this.entry ?? this.rig.getWorldPosition());
         return;
       }
     }
+
+    if (!this.reserved && sides.some(side => {
+      const hand = hands[side];
+      if (!hand?.pos || !hand.aimDir || busy(side)) return false;
+      const goal = position(hand);
+      return goal.distanceTo(handle) < 1.65 && this.delta.subVectors(handle,goal).normalize().dot(hand.aimDir) > .94
+        && this.clear(handle,goal) && this.clear(input.headPos,handle);
+    })) this.focus.show([this.rig.group]);
 
     // Accept a direct transfer before processing the previous hand's release edge.
     for (const side of sides) {

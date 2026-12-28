@@ -1,15 +1,11 @@
-import { HandVisual, type GripPose } from "../hands/handVisual.js";
+import { PropHand, type LiveGrabbable } from "./propHand.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
-import { ContactFeedback } from "./contactFeedback.js";
 import { CoinSystem } from "./coinSystem.js";
 import { ChainSystem } from "./chainSystem.js";
 import { BreakEffects } from "./breakEffects.js";
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
-import { PhysicalPalm } from "../physics/physicalPalm.js";
-import { PhysicalGrab } from "../physics/physicalGrab.js";
 import { ContactSpace, PickupFocus } from "./contactSpace.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
-import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
@@ -22,57 +18,7 @@ import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import { getItemBehavior, type ItemBehaviorSpec } from "./itemBehaviors.js";
-
-class PropHand {
-  readonly visual: HandVisual;
-  readonly feedback: ContactFeedback;
-  readonly palm: PhysicalPalm;
-  aimed = "";
-  aimTime = 0;
-  readonly grip: PhysicalGrab;
-  flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
-    goal: THREE.Vector3; elapsed: number; duration: number; fromShelf: boolean };
-  heldPropId: string | null = null;
-
-  constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
-    this.visual = new HandVisual(side, root, mats, physics);
-    this.grip = new PhysicalGrab(physics);
-    this.palm = new PhysicalPalm(physics, side);
-    this.feedback = new ContactFeedback(mats, sound, architecture);
-  }
-
-  clear() {
-    this.aimed = "";
-    this.visual.hide();
-    this.palm.clear();
-    this.feedback.reset();
-    this.grip.release();
-    this.flight = undefined;
-    this.heldPropId = null;
-  }
-}
-
-interface LiveGrabbable {
-  readonly id: string;
-  readonly propId: string;
-  readonly behavior: ItemBehaviorSpec;
-  readonly variantSeed: number;
-  ownerNodeId: number;
-  readonly built: PropBuildResult<Record<string, unknown>>;
-  readonly body: RAPIER.RigidBody;
-  readonly colliderHandle: number;
-  shelfOrigin?: THREE.Vector3;
-  lastImpact: number;
-  held: boolean;
-  armTimer: number;
-  broken: boolean;
-  disposed: boolean;
-  shelfNormal?: THREE.Vector3;
-  readonly originNode: number;
-  readonly urn?: WallMountAnchor["urn"];
-  readonly grabLocalOffset: THREE.Vector3;
-}
+import { getItemBehavior } from "./itemBehaviors.js";
 
 interface LiveStaticDecor {
   readonly ownerNodeId: number;
@@ -349,16 +295,7 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
       const item = slot.heldPropId ? this.grabbables.get(slot.heldPropId) : undefined;
-      let pose: GripPose | undefined;
-      if (lanternOwner === slot.side && lanternGrip)
-        pose = { kind: "handle", center: lanternGrip, radius: .015 };
-      else if (item) {
-        const shape = item.built.colliderHint;
-        const radius = !shape ? .04 : shape.kind === "box" ? Math.min(...shape.halfExtents) : shape.radius;
-        pose = { kind: shape?.kind === "box" ? "block" : "wrap",
-          center: new THREE.Vector3().copy(item.body.worldCom()), radius };
-      }
-      slot.visual.update(stepDt, tracked, slot.palm, pose);
+      slot.present(stepDt, tracked, item, lanternOwner === slot.side ? lanternGrip : undefined);
     }
     this.effects.update(stepDt);
     if (this.inspector) {
@@ -559,6 +496,20 @@ export class WorldPropManager {
     }
 
     if (this.chains.heldBy(slot.side) && this.chains.follow(hand)) return;
+
+    // A receiving grip at the actual body takes ownership without adding a second drive.
+    if (hand.gripPressed) {
+      const other = this.hands[slot.side === "left" ? "right" : "left"];
+      const offered = other.heldPropId && this.grabbables.get(other.heldPropId);
+      if (offered && this.physics.isBodyAlive(offered.body)) {
+        const center = new THREE.Vector3().copy(offered.body.worldCom());
+        if (center.distanceTo(handPos) < .095 && this.space.clear(handPos,center)) {
+          this.releaseHeldProp(other,offered,haptics,activeNodeId);
+          this.grabProp(slot,offered,haptics,hand.quat);
+          return;
+        }
+      }
+    }
 
     const target = this.findGrabbableForHand(slot, handPos, aimDir);
     const direct = target && target.built.root.localToWorld(
