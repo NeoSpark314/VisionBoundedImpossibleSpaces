@@ -32,7 +32,6 @@ export interface Mechanism {
   readonly hollow?: boolean;
   readonly fingertip?: boolean;
   readonly cooldown?: number;
-  readonly blocks?: (p: Vector3, ownHand: boolean) => boolean;
   /** Undefined misses, a number is instantaneous, a gesture captures the hand. */
   begin?(contact: Contact): Gesture | number | undefined;
   idle?(progress: number, dt: number, blocked: boolean, motion: Motion, sound: Cues): number;

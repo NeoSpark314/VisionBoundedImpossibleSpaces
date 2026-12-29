@@ -82,17 +82,11 @@ export const lever: Mechanism = {
   },
 };
 
-function inOpening(p: Vector3, top: number) {
-  return Math.abs(p.x) < .14 && p.z > -.14 && p.z < .06 && p.y > -.14 && p.y < top;
-}
-
 export const gate: Mechanism = {
-  blocks: p => inOpening(p, .25),
   idle: spring(),
 };
 
 export const bolt: Mechanism = {
-  blocks: (p, ownHand) => !ownHand && inOpening(p, .064),
   idle: spring(true),
   begin(c) {
     const offset = c.point.y - .155 * c.progress;

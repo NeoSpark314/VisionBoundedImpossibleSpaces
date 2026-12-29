@@ -5,6 +5,10 @@ import type { BatchBuildStats } from "./geometryBatcher.js";
 export interface WallMechanism {
   readonly kind: import("../../mechanisms/registry.js").MechanismKind;
   readonly grip?: THREE.Object3D;
+  /** Local volumes for hand contact and obstruction of returning parts. */
+  readonly touch?: THREE.Box3;
+  readonly clearance?: THREE.Box3;
+  readonly allowDrivingHand?: boolean;
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];

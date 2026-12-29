@@ -52,6 +52,8 @@ export interface WallBuildContext {
 }
 
 export interface WallKitSpec {
+  /** Opt into ordinary passage selection. Stable ordering preserves existing seeds. */
+  readonly passage?: { order: number; weight: number };
   readonly id: WallKitId;
   readonly label?: string;
   /** Art production status (`"placeholder"` until upgraded by the art/geometry pass). */
@@ -96,6 +98,8 @@ export interface CeilingBuildContext {
 }
 
 export interface CeilingKitSpec {
+  /** Resolve a planned anchor onto actual supporting geometry in tile metres. */
+  readonly mount: (size: number, height: number, x: number, z: number) => [number, number, number];
   readonly id: CeilingKitId;
   readonly label?: string;
   readonly emit: (ctx: CeilingBuildContext, batcher: GeometryBatcher) => void;
@@ -124,8 +128,25 @@ const floorKits = new Map<string, FloorKitSpec>();
 const ceilingKits = new Map<string, CeilingKitSpec>();
 const propGenerators = new Map<string, PropGeneratorSpec<Record<string, unknown>, unknown>>();
 
+let passage: WallKitSpec[] = [];
+let totalWeight = 0;
+
+export function passageWall(roll: number): WallKitId {
+  let sum = 0;
+  for (const kit of passage) {
+    sum += kit.passage!.weight;
+    if (roll < sum / totalWeight) return kit.id;
+  }
+  if (!passage.length) throw new Error("Register passage walls before decoration");
+  return passage[passage.length - 1]!.id;
+}
+
 export function registerWallKit(spec: WallKitSpec): void {
+  if (spec.passage && !(Number.isFinite(spec.passage.weight) && spec.passage.weight > 0))
+    throw new Error("Invalid passage weight for " + spec.id);
   wallKits.set(spec.id, spec);
+  passage = [...wallKits.values()].filter(k => k.passage).sort((a,b) => a.passage!.order - b.passage!.order);
+  totalWeight = passage.reduce((sum,k) => sum + k.passage!.weight, 0);
 }
 
 export function getWallKit(id: WallKitId): WallKitSpec {

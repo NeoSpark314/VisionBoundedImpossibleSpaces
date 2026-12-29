@@ -24,16 +24,16 @@ function reserveMount(kit: WallKitSpec): WallKitSpec {
 }
 
 export function registerBuiltinWallKits(): void {
-  registerWallKit(brickPlainKit);
-  registerWallKit(reserveMount(slidingBoltKit));
-  registerWallKit(reserveMount(looseStoneKit));
-  registerWallKit(reserveMount(fracturedCacheKit));
+  registerWallKit({ ...brickPlainKit, passage: { order: 3, weight: 11 } });
+  registerWallKit({ ...reserveMount(slidingBoltKit), passage: { order: 8, weight: 2 } });
+  registerWallKit({ ...reserveMount(looseStoneKit), passage: { order: 6, weight: 8 } });
+  registerWallKit({ ...reserveMount(fracturedCacheKit), passage: { order: 7, weight: 4 } });
   registerWallKit(winchGateKit);
-  registerWallKit(brickCrackedKit);
-  registerWallKit(irregularStonesKit);
-  registerWallKit(reserveMount(buttressWallKit));
-  registerWallKit(reserveMount(drainageVentKit));
-  registerWallKit(reserveMount(timberBracedKit));
+  registerWallKit({ ...brickCrackedKit, passage: { order: 4, weight: 12 } });
+  registerWallKit({ ...irregularStonesKit, passage: { order: 0, weight: 24 } });
+  registerWallKit({ ...reserveMount(buttressWallKit), passage: { order: 2, weight: 13 } });
+  registerWallKit({ ...reserveMount(drainageVentKit), passage: { order: 5, weight: 8 } });
+  registerWallKit({ ...reserveMount(timberBracedKit), passage: { order: 1, weight: 18 } });
   registerWallKit(concaveNicheKit);
   registerWallKit(clearanceSlotKit);
   registerWallKit(reserveMount(romanPlaqueKit));

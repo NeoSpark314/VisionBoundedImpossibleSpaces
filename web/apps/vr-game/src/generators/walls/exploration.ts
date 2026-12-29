@@ -70,6 +70,7 @@ function cache(fractured: boolean): WallKitSpec {
         plug.add(buildSecretBrickProp(m).root);
       }
       mountPocket(ctx, {
+        touch: new THREE.Box3(new THREE.Vector3(-.116,-.15,-.09), new THREE.Vector3(.116,.15,.09)),
         root: plug, kind: fractured ? "fracture" : "pull", shelf: [0, -halfHeight, -0.059],
         nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + (fractured ? ":fracture" : ":pull"),
       });
@@ -102,6 +103,8 @@ export const slidingBoltKit: WallKitSpec = {
     hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: .115, sy: .043, sz: .024 });
     moving.flushToGroup(slide);
     mountPocket(ctx, { root, nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":bolt",
+      clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.064,.06)),
+      allowDrivingHand: true,
       shelf: [0, -.093, -.078], kind: "bolt", grip });
   },
 };
@@ -140,6 +143,7 @@ export const winchGateKit: WallKitSpec = {
       bars.root.position.set(x, 0.883, face - 0.031);
       host.add(bars.root);
       mountPocket(ctx, {
+        clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.25,.06)),
         root: bars.root, nodeId: ctx.nodeId, key, kind: "gate", shelf: [0, -0.003, -0.04],
       });
       for (const edge of [l, r-0.033]) block(m.ironGrate, edge, edge+0.033, 0.88, 1.61, -0.098, 0.01);

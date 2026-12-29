@@ -6,18 +6,9 @@ const shaftInner = (s:number) => s - 2*Math.max(.05,s*.14);
 const rafterOffset = (s:number) => s*.25;
 const barOffset = (s:number) => shaftInner(s)*.22;
 
-/** Resolve a planned suspension point against the kit actually built, in tile metres. */
-export function ceilingMount(kit:string, s:number, h:number, x:number, z:number): [number,number,number] {
-  switch (kit) {
-    case "timber_rafters": return [x,h-rafterDepth,Math.sign(z || 1)*rafterOffset(s)];
-    case "room_vault": return [x,h-ribDepth,0];
-    case "shaft": return [Math.sign(x || 1)*barOffset(s),h+.02,0];
-    default: return [x,h,z];
-  }
-}
-
 export const slabCeilingKit: CeilingKitSpec = {
   id: "slab",
+  mount: (_s,h,x,z) => [x,h,z],
   label: "Stone Slab Ceiling",
   emit: (ctx, batcher) => {
     const halfS = ctx.tileSize * 0.5;
@@ -38,6 +29,7 @@ export const slabCeilingKit: CeilingKitSpec = {
 
 export const timberRaftersCeilingKit: CeilingKitSpec = {
   id: "timber_rafters",
+  mount: (s,h,x,z) => [x,h-rafterDepth,Math.sign(z || 1)*rafterOffset(s)],
   label: "Timber Rafters Ceiling",
   emit: (ctx, batcher) => {
     const s = ctx.tileSize;
@@ -76,6 +68,7 @@ export const timberRaftersCeilingKit: CeilingKitSpec = {
 
 export const roomVaultCeilingKit: CeilingKitSpec = {
   id: "room_vault",
+  mount: (_s,h,x) => [x,h-ribDepth,0],
   label: "Vaulted Chamber Ceiling",
   emit: (ctx, batcher) => {
     const s = ctx.tileSize;
@@ -120,6 +113,7 @@ export const roomVaultCeilingKit: CeilingKitSpec = {
 
 export const shaftCeilingKit: CeilingKitSpec = {
   id: "shaft",
+  mount: (s,h,x) => [Math.sign(x || 1)*barOffset(s),h+.02,0],
   label: "Barred Overhead Shaft",
   emit: (ctx, batcher) => {
     const s = ctx.tileSize;

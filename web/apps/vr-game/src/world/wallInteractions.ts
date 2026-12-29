@@ -50,12 +50,13 @@ export class WallInteractions {
     if (this.afterClick > 0 && (this.afterClick -= dt) <= 0) haptics(.4, 22);
     const blocked = new Set<string>();
     for (const part of parts) {
-      const blocks = mechanisms[part.kind].blocks;
+      const blocks = part.clearance;
       if (!blocks || !progress.get(part.key)) continue;
       for (const point of [hand?.pos, side === "left" ? input.rightHandPos : input.leftHandPos, ...obstacles]) {
         if (!point) continue;
         const p = part.root.worldToLocal(this.point.copy(point));
-        if (blocks(p, point === hand?.pos && this.hold?.part === part)) blocked.add(part.key);
+        if (part.allowDrivingHand && point === hand?.pos && this.hold?.part === part) continue;
+        if (blocks.containsPoint(p)) blocked.add(part.key);
       }
     }
     this.impactDelay = Math.max(0, this.impactDelay - dt);

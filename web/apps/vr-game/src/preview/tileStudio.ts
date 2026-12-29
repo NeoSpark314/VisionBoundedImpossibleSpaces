@@ -156,6 +156,7 @@ function disposeGroup(g: THREE.Group): void {
   while (g.children.length > 0) {
     const child = g.children.pop()!;
     child.traverse((obj) => {
+      if (obj instanceof THREE.Box3Helper) obj.dispose();
       if (obj instanceof THREE.Mesh) {
         obj.geometry?.dispose();
       }
@@ -696,6 +697,10 @@ function bootstrapStudio(): void {
               backboneIndex: 5 + i,
               doorwayArches: [],
               cutaway: { hideCeiling: true },
+              addMechanism: params.has("volumes") ? part => {
+                if (part.touch) part.root.add(new THREE.Box3Helper(part.touch, 0x7affc2));
+                if (part.clearance) part.root.add(new THREE.Box3Helper(part.clearance, 0xff9b54));
+              } : undefined,
               forcedDecoration: makeDeco({ wallKits: { N: join && i ? "brick_cracked" : spec.id }, romanLabel: "V" }),
               wallSpans:
                 !join && spanLen >= 2

@@ -9,7 +9,6 @@ import {
   type WallMountAnchor,
   type WallMechanism,
 } from "../generators/core/types.js";
-import { ceilingMount } from "../generators/ceilings/ceilingKits.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js";
 import { emitDoorwayArchLintel, type DoorwayMark } from "../generators/structures/doorwayArches.js";
@@ -137,9 +136,9 @@ export function buildTileAssembly(
     batcher
   );
 
-  // 2. Ceiling Kit
+  const ceiling = getCeilingKit(deco.ceilingKit);
   if (!cutaway?.hideCeiling) {
-    getCeilingKit(deco.ceilingKit).emit(
+    ceiling.emit(
       {
         tileSize: s,
         ceilingHeight: h,
@@ -261,5 +260,5 @@ export function buildTileAssembly(
   const shell = batcher.flushToGroup(group);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
   return { group, stats, mountAnchors, contacts,
-    suspension: (x,z) => ceilingMount(deco.ceilingKit,s,h,x,z) };
+    suspension: (x,z) => ceiling.mount(s,h,x,z) };
 }

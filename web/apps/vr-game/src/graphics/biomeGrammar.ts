@@ -1,3 +1,5 @@
+import { passageWall } from "../generators/core/registry.js";
+import { ensureGeneratorsRegistered } from "../generators/index.js";
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
 import type {
   Cardinal,
@@ -38,17 +40,6 @@ export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
   "roman_plaque",
 ];
 
-function wallKit(r: number): WallKitId {
-  // One quarry and one construction vocabulary. Moisture changes the mix locally.
-  if (r < 0.24) return "irregular_stones";
-  if (r < 0.42) return "timber_braced";
-  if (r < 0.55) return "buttress_wall";
-  if (r < 0.66) return "brick_plain";
-  if (r < 0.78) return "brick_cracked";
-  if (r < 0.86) return "drainage_vent";
-  if (r < 0.94) return "loose_stone";
-  return r < .98 ? "fractured_cache" : "sliding_bolt";
-}
 
 /**
  * Deterministic visual biome & architectural style grammar.
@@ -63,6 +54,7 @@ export function computeNodeDecoration(
   walls: TileWalls,
   overrides?: DecorationOverrides
 ): NodeDecoration {
+  ensureGeneratorsRegistered();
   const closedFaces = CARDINALS.filter((f) => walls[f]);
   const rFloor = hashInt(worldSeed, virtualNodeId, 2);
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);
@@ -96,10 +88,10 @@ export function computeNodeDecoration(
   }
 
   const wallKits: Record<Cardinal, WallKitId> = {
-    N: wallKit(hashInt(worldSeed, virtualNodeId, 21)),
-    E: wallKit(hashInt(worldSeed, virtualNodeId, 22)),
-    S: wallKit(hashInt(worldSeed, virtualNodeId, 23)),
-    W: wallKit(hashInt(worldSeed, virtualNodeId, 24)),
+    N: passageWall(hashInt(worldSeed, virtualNodeId, 21)),
+    E: passageWall(hashInt(worldSeed, virtualNodeId, 22)),
+    S: passageWall(hashInt(worldSeed, virtualNodeId, 23)),
+    W: passageWall(hashInt(worldSeed, virtualNodeId, 24)),
   };
 
   let romanLabel: string | null = null;
