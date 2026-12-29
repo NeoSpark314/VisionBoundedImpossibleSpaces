@@ -38,6 +38,7 @@ const MAX_DUST_MOTES = 32;
 
 export class BreakEffects {
   private readonly dustMesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
+  private readonly dustWarmupMesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
   private readonly dustPool: DustMote[];
   private readonly dustMatrix = new THREE.Matrix4();
   private dustCursor = 0;
@@ -61,6 +62,9 @@ export class BreakEffects {
     this.dustMesh.count = 0;
     this.mats.applyDungeonFog(this.dustMesh);
     this.root.add(this.dustMesh);
+    // Detached proxy sharing the same geometry & material so GeometryWarmup can upload
+    // the instanced shader variant & buffers without reparenting the live scene mesh.
+    this.dustWarmupMesh = new THREE.InstancedMesh(dustGeo, dustMat, 1);
     this.dustPool = Array.from({ length: MAX_DUST_MOTES }, () => ({
       active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, maxAge: 0.5, size: 0.008,
     }));
@@ -283,11 +287,12 @@ export class BreakEffects {
   private readonly vapor = new Map<number, THREE.Mesh>();
 
   *warmup() {
-    yield [this.dustMesh, ...[0,1,2].map(seed => this.cloud(seed))];
+    yield [this.dustWarmupMesh, ...[0,1,2].map(seed => this.cloud(seed))];
   }
 
   dispose() {
     this.clear();
+    this.dustWarmupMesh.dispose();
     this.dustMesh.removeFromParent();
     this.dustMesh.geometry.dispose();
     this.dustMesh.material.dispose();

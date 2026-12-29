@@ -6,8 +6,11 @@ import { buildUrn, buildClayVaseShards } from "../src/generators/props/dynamic/c
 import { buildHangingChainProp, createChainStock } from "../src/generators/props/dynamic/hangingChain.js";
 import { GeometryWarmup } from "../src/graphics/geometryWarmup.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { SoundEngine } from "../src/audio/soundEngine.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
 import { PropTemplates } from "../src/world/propTemplates.js";
+import { WorldPropManager } from "../src/world/worldPropManager.js";
 
 ensureGeneratorsRegistered();
 
@@ -137,4 +140,30 @@ it("restores the XR target and hidden meshes even when a warmup draw fails", () 
   expect(root.parent).toBeNull();
   upload.dispose();
   previous.dispose();
+});
+
+it("yields only detached objects from WorldPropManager.warmup() and draws every batch cleanly", async () => {
+  const physics = await PhysicsWorld.create();
+  const mats = new MaterialLibrary(undefined, 128);
+  const manager = new WorldPropManager(physics, mats, new SoundEngine());
+  const renderer = {
+    xr: { enabled: false },
+    getRenderTarget: () => null,
+    getActiveCubeFace: () => 0,
+    getActiveMipmapLevel: () => 0,
+    setRenderTarget: vi.fn(),
+    render: vi.fn(),
+  };
+  const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer);
+  let batches = 0;
+  for (const batch of manager.warmup()) {
+    for (const obj of batch) expect(obj.parent).toBeNull();
+    expect(() => upload.draw(batch)).not.toThrow();
+    batches++;
+  }
+  expect(batches).toBeGreaterThan(5);
+  expect(renderer.render).toHaveBeenCalledTimes(batches);
+  upload.dispose();
+  manager.dispose();
+  mats.dispose();
 });
