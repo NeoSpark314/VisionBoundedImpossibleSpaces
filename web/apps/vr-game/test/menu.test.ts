@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { renderLobbyMenu } from "../src/ui/lobbyMenu.js";
+import { playAreaCapabilityNotice, renderLobbyMenu } from "../src/ui/lobbyMenu.js";
 import { MultiTapTrigger } from "../src/ui/theme.js";
 import type { PanelRenderContent, SpatialPanel } from "../src/ui/spatialPanel.js";
 import { buildMenuFrame } from "../src/generators/props/hero/menuFrame.js";
@@ -41,4 +41,29 @@ it("batches each frame once and keeps its backing behind the UI plane", () => {
     const ray = new THREE.Raycaster(new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1));
     expect(ray.intersectObject(frame)[0]!.point.z).toBeLessThan(0);
   }
+});
+
+it("shows concise capability warnings below full-dungeon play area thresholds and clears them at 4x5+", () => {
+  expect(
+    playAreaCapabilityNotice({ dominantSccSize: 0, boundedWindingSccSize: null, supportedRoomSizes: [] }, "dungeon")
+  ).toContain("Increase the play area");
+  expect(
+    playAreaCapabilityNotice({ dominantSccSize: 8, boundedWindingSccSize: null, supportedRoomSizes: [] }, "dungeon")
+  ).toContain("corridors only");
+  expect(
+    playAreaCapabilityNotice(
+      { dominantSccSize: 36, boundedWindingSccSize: null, supportedRoomSizes: [{ width: 2, height: 2 }] },
+      "dungeon"
+    )
+  ).toContain("4×5+");
+  expect(
+    playAreaCapabilityNotice(
+      { dominantSccSize: 108, boundedWindingSccSize: 108, supportedRoomSizes: [{ width: 2, height: 2 }] },
+      "dungeon"
+    )
+  ).toBe("");
+  // Fixed Lab/Test Course fixtures stay clean of dungeon-size notices
+  expect(
+    playAreaCapabilityNotice({ dominantSccSize: 36, boundedWindingSccSize: null, supportedRoomSizes: [] }, "course")
+  ).toBe("");
 });

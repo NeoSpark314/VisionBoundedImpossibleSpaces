@@ -329,7 +329,7 @@ export class LobbyScene {
     const canDescend = director.capabilities.dominantSccSize > 0;
     if (mode === "ready") this.pedestal.setArmed(canDescend && onElevatorTile);
     renderLobbyMenu(this.menuPanel, this.versionTapTrigger, director.transform, director.mode,
-      mode, canDescend, onElevatorTile, cb, statusNotice);
+      mode, canDescend, onElevatorTile, cb, statusNotice, director.capabilities);
   }
 
   /**

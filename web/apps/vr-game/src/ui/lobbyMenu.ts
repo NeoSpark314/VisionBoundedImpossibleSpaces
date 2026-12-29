@@ -1,3 +1,4 @@
+import type { PlayAreaCapabilities } from "@vision-spaces/engine";
 import {
   GAME_VERSION,
   MAX_CEILING_HEIGHT,
@@ -23,9 +24,32 @@ export interface LobbyCallbacks {
   readonly onVersionStampTripleTap: () => void;
 }
 
+export type LobbyCapabilitySummary = Pick<
+  PlayAreaCapabilities,
+  "dominantSccSize" | "boundedWindingSccSize" | "supportedRoomSizes"
+>;
+
+/** Concise player-facing notice when the fitted play area cannot generate the full dungeon feature set. */
+export function playAreaCapabilityNotice(
+  caps: LobbyCapabilitySummary | undefined,
+  dungeonMode: DungeonMode
+): string {
+  if (!caps) return "";
+  if (caps.dominantSccSize === 0) return "Increase the play area to use the lift";
+  if (dungeonMode !== "dungeon") return "";
+  if (caps.supportedRoomSizes.length === 0) {
+    return "Small space · corridors only (4×5+ for full dungeon)";
+  }
+  if (caps.boundedWindingSccSize === null) {
+    return "Compact space · 4×5+ recommended for full variety";
+  }
+  return "";
+}
+
 export function renderLobbyMenu(
   panel: SpatialPanel, versionTap: MultiTapTrigger, tf: GridTransform, dungeonMode: DungeonMode,
-  mode: LobbyMode, canDescend: boolean, onElevatorTile: boolean, cb: LobbyCallbacks, statusNotice: string
+  mode: LobbyMode, canDescend: boolean, onElevatorTile: boolean, cb: LobbyCallbacks, statusNotice: string,
+  capabilities?: LobbyCapabilitySummary
 ) {
   const s = tf.tileSize;
   const h = tf.ceilingHeight;
@@ -41,15 +65,21 @@ export function renderLobbyMenu(
       if (versionTap.recordTap()) cb.onVersionStampTripleTap();
     },
   };
-  const notice = statusNotice || (!canDescend ? "Increase the play area to use the lift" : "");
+  const capNotice = playAreaCapabilityNotice(capabilities, dungeonMode);
+  const notice = statusNotice || (!canDescend ? "Increase the play area to use the lift" : capNotice);
 
   if (mode === "ready") {
     const fixture = dungeonMode === "lab" ? "Lab · " : dungeonMode === "course" ? "Test course · " : "";
-    const hint = notice || (onElevatorTile ? "Pull the handle down, then release" : "");
+    const liftHint = canDescend && onElevatorTile ? "Pull the handle down, then release" : "";
+    const lines = [
+      `${dimensions}  ·  ${tileSize}  ·  ${ceilingLabel} high`,
+      notice,
+      notice !== liftHint ? liftHint : "",
+    ].filter(Boolean);
     panel.setContent({
       ...stamp,
       title: `${fixture}${tf.width} × ${tf.height} tiles`,
-      lines: [`${dimensions}  ·  ${tileSize}  ·  ${ceilingLabel} high`, hint].filter(Boolean),
+      lines,
       buttons: layoutButtonRows([{ items: [{
         id: "adjust_space", label: "Adjust play area", primary: !canDescend, onClick: cb.onEnterAdjustMode,
       }] }], { top: 0.6, bottom: 0.86, marginX: 0.1 }),
