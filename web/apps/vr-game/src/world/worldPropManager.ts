@@ -7,6 +7,8 @@ import { ChainSystem } from "./chainSystem.js";
 import { BreakEffects } from "./breakEffects.js";
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import { ContactSpace, PickupFocus } from "./contactSpace.js";
+import { foleyToAcoustic } from "./contactFeedback.js";
+import type { AcousticMaterial } from "../audio/soundEngine.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
@@ -110,7 +112,7 @@ export class WorldPropManager {
 
   private readonly hands: Record<HandSide, PropHand>;
   private readonly handList: PropHand[];
-  private pendingImpacts: Array<{ prop: LiveGrabbable; impulse: number }> = [];
+  private pendingImpacts: Array<{ prop: LiveGrabbable; otherHandle: number; impulse: number }> = [];
 
   private elapsed = 0;
   private lastDirectorSeed: number | null = null;
@@ -136,10 +138,10 @@ export class WorldPropManager {
       const pA = this.items.byCollider.get(hA);
       const pB = this.items.byCollider.get(hB);
       if (pA && !pA.broken && !pA.disposed && pA.armTimer <= 0) {
-        this.pendingImpacts.push({ prop: pA, impulse });
+        this.pendingImpacts.push({ prop: pA, otherHandle: hB, impulse });
       }
       if (pB && !pB.broken && !pB.disposed && pB.armTimer <= 0) {
-        this.pendingImpacts.push({ prop: pB, impulse });
+        this.pendingImpacts.push({ prop: pB, otherHandle: hA, impulse });
       }
     });
   }
@@ -663,7 +665,7 @@ export class WorldPropManager {
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
-      for (const { prop, impulse } of impacts) {
+      for (const { prop, otherHandle, impulse } of impacts) {
         if (prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) continue;
         const lv = prop.body.linvel();
         const speed = Math.hypot(lv.x, lv.y, lv.z);
@@ -681,7 +683,18 @@ export class WorldPropManager {
         if (shouldBreak) {
           this.breakItem(prop, director, haptics);
         } else if (onset && impulse > .15) {
-          (owner ?? this.hands.right).feedback.impact(beh, impulse);
+          const otherItem = this.items.byCollider.get(otherHandle);
+          const otherSurface = this.physics.surfaces.get(otherHandle);
+          const otherMat: AcousticMaterial = otherItem
+            ? foleyToAcoustic(otherItem.behavior.foley)
+            : otherSurface ?? "stone";
+          (owner ?? this.hands.right).feedback.impact(
+            beh,
+            impulse,
+            otherMat,
+            prop.built.root.position,
+            otherItem?.behavior.massKg
+          );
           if (prop.held && owner) actuator(haptics, owner.side)(Math.min(.8, impulse * .65), 18);
         }
       }

@@ -2,13 +2,17 @@ import { mechanisms } from "../mechanisms/registry.js";
 import type { Pulse } from "./interactionContracts.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import * as THREE from "three";
-import type { SoundEngine } from "../audio/soundEngine.js";
+import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { HandState } from "../core/types.js";
 import type { WallMechanism } from "../generators/core/types.js";
 import type { ContactMaterial } from "../generators/core/contactGeometry.js";
-import type { ItemBehaviorSpec } from "../generators/props/items.js";
+import type { ItemBehaviorSpec, ItemFoleyKind } from "../generators/props/items.js";
+
+export function foleyToAcoustic(foley: ItemFoleyKind): AcousticMaterial {
+  return foley === "metal" ? "iron" : foley;
+}
 
 export class ContactFeedback {
   constructor(private mats: MaterialLibrary, private sound: SoundEngine, private architecture?: THREE.Group) {}
@@ -40,9 +44,17 @@ export class ContactFeedback {
   palm(point: THREE.Vector3, impulse: number, surface: ContactMaterial | undefined,
        item: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[],
        director: DungeonDirector, haptics: Pulse) {
-    const strength = Math.min(.85, .12 + impulse * 1.45);
-    if (surface) this.sound.playContact(this.hollowAt(point, parts, director) ? "hollow" : surface, strength);
-    if (item && impulse <= .15) this.impact(item, strength);
+    const strength = Math.min(.88, .14 + impulse * 1.45);
+    if (surface) {
+      const target: AcousticMaterial = this.hollowAt(point, parts, director) ? "hollow" : surface;
+      this.sound.playImpact("glove", target, strength, { pos: point });
+    }
+    if (item && impulse <= .15) {
+      this.sound.playImpact("glove", foleyToAcoustic(item.foley), strength, {
+        pos: point,
+        massB: item.massKg,
+      });
+    }
     haptics(strength, surface === "wood" ? 30 : 16);
     this.tapDelay = .12;
   }
@@ -52,8 +64,8 @@ export class ContactFeedback {
     const pos = hand.pos!;
     if (held?.breakLootCoins && this.shakeDelay <= 0 &&
         hand.linearVel.lengthSq() > .36 && this.lastVelocity.distanceTo(hand.linearVel) > .48) {
-      this.sound.playContact("coin", .31);
-      this.sound.playContact("coin", .19, 0, .04);
+      this.sound.playContact("coin", .31, 0, 0, pos);
+      this.sound.playContact("coin", .19, 0, .04, pos);
       haptics(.13, 12);
       this.shakeDelay = .19;
     }
@@ -70,18 +82,27 @@ export class ContactFeedback {
     if (Math.hypot(hit.point.x - fog.x, hit.point.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) return;
     const mat = (hit.object as THREE.Mesh).material;
     const hollow = this.hollowAt(hit.point, parts, director);
-    const kind = hollow ? "hollow" : mat === this.mats.timberWood ? "wood" :
+    const kind: AcousticMaterial = hollow ? "hollow" : mat === this.mats.timberWood ? "wood" :
       mat === this.mats.ironGrate || mat === this.mats.brass ? "iron" : "stone";
     const energy = Math.min(.85, .21 + hand.linearVel.length() * .28);
-    this.sound.playContact(kind, energy);
+    this.sound.playImpact("glove", kind, energy, { pos: hit.point });
     haptics(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
     this.tapDelay = .16;
   }
 
-  impact(beh: ItemBehaviorSpec, impulse: number): void {
-    const intensity = Math.min(1, impulse * 0.45);
-    const kind = beh.foley === "metal" ? "iron" : beh.foley === "bone" ? "hollow" : beh.foley;
-    this.sound.playContact(kind, intensity);
+  impact(
+    beh: ItemBehaviorSpec,
+    impulse: number,
+    otherMaterial: AcousticMaterial = "stone",
+    pos?: THREE.Vector3,
+    otherMassKg?: number
+  ): void {
+    const intensity = Math.min(1, impulse * 0.48);
+    this.sound.playImpact(foleyToAcoustic(beh.foley), otherMaterial, intensity, {
+      pos,
+      massA: beh.massKg,
+      massB: otherMassKg,
+    });
   }
 
 }

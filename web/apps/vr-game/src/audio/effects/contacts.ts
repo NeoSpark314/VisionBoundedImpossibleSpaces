@@ -1,109 +1,360 @@
-export class Contacts {
-  constructor(private ctx: AudioContext, private masterGain: GainNode) {  }
+import {
+  MATERIAL_PROFILES,
+  massPitchScale,
+  type AcousticMaterial,
+  type MaterialAcousticProfile,
+} from "../materials.js";
+import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
+export type ChainSoundMode = "brush" | "tug" | "strike" | "hook";
+
+export interface ImpactOptions {
+  readonly pan?: number;
+  readonly pos?: SoundVec3;
+  readonly delay?: number;
+  readonly massA?: number;
+  readonly massB?: number;
+}
+
+const MAX_ACTIVE_VOICES = 14;
+
+/**
+ * Physical modal impact & forged-iron chain synthesizer.
+ *
+ * Every impact combines Exciter hardness (`min(hardnessA, hardnessB)`) with the
+ * modal resonators of both colliding bodies, scaled by mass and velocity-to-timbre,
+ * and routes through the shared zero-GC AudioMixer (stereo pan + stone-crypt reverb).
+ */
+export class Contacts {
   private lastClankTime = 0;
   private lastChainClankTime = 0;
-  /** Metallic brass lantern vs. stone wall clank scaled by normalized impact speed (0..1). */
-  playLanternClank(intensity: number): void {
-    const now = this.ctx.currentTime;
-    if (now - this.lastClankTime < 0.09) return; // debounce rapid micro-contacts
+  private voices: number[] = [];
+
+  constructor(private readonly mixer: AudioMixer) {}
+
+  private claimVoice(endTime: number, priority = false): boolean {
+    const now = this.mixer.ctx.currentTime;
+    this.voices = this.voices.filter(end => end > now);
+    if (this.voices.length >= MAX_ACTIVE_VOICES) {
+      if (!priority) return false;
+      this.voices.shift();
+    }
+    this.voices.push(endTime);
+    return true;
+  }
+
+  /**
+   * True two-body physical impact: Exciter(min hardness) × (Resonator A + Resonator B).
+   * Example: `playImpact("glove", "stone", 0.7)` produces a warm meaty fist thud,
+   * while `playImpact("stone", "iron", 0.7)` rings out with a bright metallic clang.
+   */
+  playImpact(
+    matA: AcousticMaterial,
+    matB: AcousticMaterial,
+    strength: number,
+    opts?: ImpactOptions
+  ): void {
+    const ctx = this.mixer.ctx;
+    const energy = Math.min(1, Math.max(0.04, strength));
+    const spatial = this.mixer.spatialize(opts?.pos, opts?.pan ?? 0);
+    const level = energy * spatial.distGain;
+    if (level < 0.025) return;
+
+    const profA = MATERIAL_PROFILES[matA];
+    const profB = MATERIAL_PROFILES[matB];
+    const hardness = Math.min(profA.hardness, profB.hardness);
+    const bright = 0.32 + 0.68 * Math.pow(energy, 0.65);
+    const start = ctx.currentTime + (opts?.delay ?? 0);
+
+    const maxDecay = Math.max(
+      profA.modes[0]?.decay ?? 0.08,
+      profB.modes[0]?.decay ?? 0.08
+    ) * (0.8 + 0.35 * energy);
+    if (!this.claimVoice(start + maxDecay, energy > 0.65)) return;
+
+    const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale;
+    const bus = this.mixer.createVoiceBus(spatial.pan, reverbAmount);
+
+    // Hertzian contact pulse cutoff: softer exciters (gloves) naturally roll off sharp highs.
+    const exciterCutoff = Math.min(
+      spatial.airCutoffHz,
+      (680 + hardness * hardness * 9800) * (0.55 + 0.55 * bright)
+    );
+
+    // Weight both resonators (if glove hits stone, stone rings loudly while glove adds soft body).
+    const sameMat = matA === matB;
+    const weightA = sameMat ? 1.0 : matA === "glove" ? 0.36 : matB === "glove" ? 0.92 : 0.68;
+    const weightB = sameMat ? 0 : matB === "glove" ? 0.36 : matA === "glove" ? 0.92 : 0.68;
+
+    this.triggerResonator(bus, profA, level * weightA, hardness, bright, exciterCutoff, start, massPitchScale(opts?.massA));
+    if (weightB > 0) {
+      this.triggerResonator(bus, profB, level * weightB, hardness, bright, exciterCutoff, start, massPitchScale(opts?.massB));
+    }
+
+    // Contact transient noise burst shaped by the exciter hardness & surface grit
+    const dominantNoise = profB.hardness >= profA.hardness ? profB : profA;
+    const noiseFreq = Math.min(
+      exciterCutoff * 1.15,
+      Math.max(260, dominantNoise.noiseHz * (0.5 + 0.65 * hardness) * (0.75 + 0.35 * bright))
+    );
+    const noiseDur = dominantNoise.noiseDuration * (1.25 - 0.45 * hardness);
+    const noiseGain = level * dominantNoise.noiseGain * (0.52 + 0.55 * energy);
+    this.mixer.playNoiseBurst(bus, start, noiseDur, noiseFreq, dominantNoise.noiseQ, noiseGain);
+
+    // Tactile low-end body thump for fists, stone, wood, and heavy drops
+    const thumpHz = profA.thumpHz && profB.thumpHz
+      ? (profA.thumpHz + profB.thumpHz) * 0.5
+      : profA.thumpHz ?? profB.thumpHz;
+    const thumpGain = Math.max(profA.thumpGain ?? 0, profB.thumpGain ?? 0);
+    if (thumpHz && thumpGain > 0 && level > 0.08) {
+      const massScale = massPitchScale(
+        opts?.massA && opts?.massB ? Math.max(opts.massA, opts.massB) : opts?.massA ?? opts?.massB
+      );
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const f0 = thumpHz * massScale * (0.94 + Math.random() * 0.12);
+      const dur = 0.048 + 0.025 * (1 - hardness);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f0 * 1.28, start);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(38, f0 * 0.64), start + dur);
+      const amp = Math.min(0.42, level * thumpGain * (0.6 + 0.55 * energy));
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(Math.max(0.0002, amp), start + 0.003);
+      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(env);
+      env.connect(bus);
+      osc.start(start);
+      osc.stop(start + dur + 0.01);
+    }
+  }
+
+  private triggerResonator(
+    bus: GainNode,
+    profile: MaterialAcousticProfile,
+    level: number,
+    hardness: number,
+    bright: number,
+    exciterCutoff: number,
+    start: number,
+    pitchScale: number
+  ): void {
+    const ctx = this.mixer.ctx;
+    const nyquist = ctx.sampleRate * 0.44;
+    const jitter = (0.94 + Math.random() * 0.12) * pitchScale;
+
+    for (let i = 0; i < profile.modes.length; i++) {
+      const mode = profile.modes[i]!;
+      const hz = profile.baseHz * mode.ratio * jitter;
+      if (hz < 45 || hz > nyquist) continue;
+
+      // Soft exciters naturally attenuate modes well above the contact-pulse cutoff
+      const cutoffRatio = hz / Math.max(200, exciterCutoff);
+      const atten = cutoffRatio <= 1 ? 1 : 1 / (1 + (cutoffRatio - 1) * (2.6 - hardness * 1.2));
+      const modeAmp = level * mode.amp * atten * (i === 0 ? 1 : 0.45 + 0.65 * bright);
+      if (modeAmp < 0.0025) continue;
+
+      const dur = Math.max(0.02, mode.decay * (0.76 + 0.36 * bright) * (0.92 + Math.random() * 0.16));
+      this.spawnPartial(bus, mode.type ?? "sine", hz, modeAmp, start, dur);
+
+      // Detuned twin oscillator on metallic/glass primary modes creates realistic ring beating
+      if (mode.beat && modeAmp > 0.012) {
+        this.spawnPartial(bus, "sine", hz * mode.beat, modeAmp * 0.52, start, dur * 0.92);
+      }
+    }
+  }
+
+  private spawnPartial(
+    bus: GainNode,
+    type: OscillatorType,
+    hz: number,
+    amp: number,
+    start: number,
+    dur: number
+  ): void {
+    const ctx = this.mixer.ctx;
+    const osc = ctx.createOscillator();
+    const env = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, start);
+    if (hz < 900) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, hz * 0.975), start + dur);
+    }
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(Math.max(0.0002, Math.min(0.45, amp)), start + 0.0018);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(env);
+    env.connect(bus);
+    osc.start(start);
+    osc.stop(start + dur + 0.012);
+  }
+
+  /** Backward-compatible single-material contact cue (routes through the two-body modal engine). */
+  playContact(
+    kind: "stone" | "hollow" | "wood" | "iron" | "ceramic" | "glass" | "coin" | "scrape",
+    strength: number,
+    pan = 0,
+    delay = 0,
+    pos?: SoundVec3
+  ): void {
+    const exciter: AcousticMaterial =
+      kind === "coin" || kind === "scrape" || kind === "iron" ? kind : "glove";
+    this.playImpact(exciter, kind, strength, { pan, delay, pos });
+  }
+
+  /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */
+  playLanternClank(
+    intensity: number,
+    surface: AcousticMaterial = "stone",
+    pos?: SoundVec3
+  ): void {
+    const now = this.mixer.ctx.currentTime;
+    if (now - this.lastClankTime < 0.085) return;
     this.lastClankTime = now;
 
-    const gain = Math.min(0.85, Math.max(0.08, intensity));
-    // Inharmonic brass bell partials + short stone thud noise burst
-    const partials = [520, 1140, 1890, 2670];
-    for (let i = 0; i < partials.length; i++) {
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = i === 0 ? "triangle" : "sine";
-      const jitter = 0.96 + Math.random() * 0.08;
-      osc.frequency.setValueAtTime(partials[i]! * jitter, now);
-      osc.frequency.exponentialRampToValueAtTime(partials[i]! * jitter * 0.92, now + 0.18);
-
-      const amp = (gain * 0.24) / (i + 1);
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(amp, now + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.12 + 0.08 / (i + 1));
-
-      osc.connect(env);
-      env.connect(this.masterGain);
-      osc.start(now);
-      osc.stop(now + 0.28);
+    const gain = Math.min(0.9, Math.max(0.08, intensity));
+    this.playImpact("brass", surface, gain, { pos, massA: 0.8 });
+    // Subtle secondary glass cage rattle on firm bumps
+    if (gain > 0.24) {
+      this.playImpact("glass", "brass", gain * 0.34, { pos, delay: 0.014, massA: 0.25 });
     }
-
-    // Short filtered stone knock
-    const bufLen = Math.floor(this.ctx.sampleRate * 0.045);
-    const noiseBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
-    const ch = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) {
-      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.25));
-    }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = noiseBuf;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = 420;
-    filter.Q.value = 1.4;
-    const nGain = this.ctx.createGain();
-    nGain.gain.value = gain * 0.45;
-    noise.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(this.masterGain);
-    noise.start(now);
   }
 
-  /** Short inharmonic transients, with optional pan and delayed secondary impacts. */
-  private voices: number[] = [];
-  playContact(kind: "stone" | "hollow" | "wood" | "iron" | "ceramic" | "glass" | "coin" | "scrape",
-              strength: number, pan = 0, delay = 0) {
-    const ctx = this.ctx;
-    this.voices = this.voices.filter(end => end > ctx.currentTime);
-    if (this.voices.length >= 12) return;
-    const [base, ratio, decay] = {
-      stone: [118, 3.78, .074], hollow: [153, 1.65, .21], wood: [223, 2.71, .105],
-      iron: [487, 2.43, .18], ceramic: [740, 1.73, .135], glass: [1620, 1.57, .19],
-      coin: [2150, 1.46, .079], scrape: [290, 3.1, .14],
-    }[kind] as [number, number, number];
-    const start = ctx.currentTime + delay;
-    this.voices.push(start + decay);
-    const stereo = ctx.createStereoPanner();
-    stereo.pan.value = Math.max(-1, Math.min(1, pan));
-    stereo.connect(this.masterGain);
-    const pitch = .93 + Math.random() * .14;
-    for (const [i, hz] of [base, base * ratio, base * 4.17].entries()) {
-      const o = ctx.createOscillator(), gain = ctx.createGain();
-      o.type = i === 1 ? "triangle" : "sine";
-      o.frequency.value = hz * pitch;
-      const duration = decay * (1 - i * .24);
-      gain.gain.setValueAtTime(.0001, start);
-      gain.gain.linearRampToValueAtTime(Math.max(.0002, .22 * strength / (1 + i)), start + .002);
-      gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-      o.connect(gain).connect(stereo);
-      o.start(start);
-      o.stop(start + duration);
-    }
-    const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * (kind === "scrape" ? .13 : .018)), ctx.sampleRate);
-    const samples = noise.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = (Math.random() - .5) * (1 - i / samples.length);
-    const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), env = ctx.createGain();
-    source.buffer = noise;
-    filter.type = "bandpass";
-    filter.frequency.value = Math.min(6200, base * 5);
-    env.gain.value = strength * .7;
-    source.connect(filter).connect(env).connect(stereo);
-    source.start(start);
-  }
-
-  /** Forged iron hanging chain clank when brushed by hand/lantern or whipped. */
-  playChainClank(intensity = .5, pan = 0, wall = false): void {
-    const now = this.ctx.currentTime;
-    if (now - this.lastChainClankTime < (wall ? .035 : .075)) return;
+  /**
+   * Forged-iron hanging chain acoustics with dense high-Q steel link modes,
+   * twin-oscillator beating shimmer, sharp steel-on-steel clicks, and multi-link rattles.
+   */
+  playChainClank(
+    intensity = 0.5,
+    pan = 0,
+    wall = false,
+    mode?: ChainSoundMode,
+    pos?: SoundVec3
+  ): void {
+    const now = this.mixer.ctx.currentTime;
+    const resolvedMode: ChainSoundMode = mode ?? (wall ? "strike" : "brush");
+    const minInterval = resolvedMode === "strike" ? 0.04 : resolvedMode === "hook" ? 0.05 : 0.075;
+    if (now - this.lastChainClankTime < minInterval) return;
     this.lastChainClankTime = now;
-    if (wall) this.playContact("stone", intensity, pan);
+
+    const energy = Math.min(1, Math.max(0.08, intensity));
+    const spatial = this.mixer.spatialize(pos, pan);
+    const level = energy * spatial.distGain;
+    if (level < 0.025) return;
+
+    if (resolvedMode === "hook") {
+      this.playImpact("brass", "iron", energy * 0.85, { pan: spatial.pan, pos, massA: 0.6 });
+      this.playMetallicLink(now + 0.012, level * 0.68, spatial.pan + 0.04, 1.08, spatial.reverbScale, false);
+      this.playMetallicLink(now + 0.036, level * 0.42, spatial.pan - 0.04, 0.94, spatial.reverbScale, false);
+      return;
+    }
+
+    if (resolvedMode === "strike") {
+      // Heavy iron-against-stone wall whack + bright forged-steel clang + cascading link rattle
+      this.playImpact("iron", "stone", energy * 0.92, { pan: spatial.pan, pos, massA: 0.9 });
+      this.playMetallicLink(now + 0.004, level * 0.95, spatial.pan, 0.92, spatial.reverbScale, true);
+      let delay = 0.018;
+      const rattleCount = energy > 0.45 ? 5 : 3;
+      for (let i = 0; i < rattleCount; i++) {
+        const spread = (Math.random() - 0.5) * 0.16;
+        const pitch = 0.86 + Math.random() * 0.34;
+        this.playMetallicLink(
+          now + delay,
+          level * Math.pow(0.68, i + 1),
+          spatial.pan + spread,
+          pitch,
+          spatial.reverbScale,
+          i === 0 && energy > 0.6
+        );
+        delay += 0.013 + Math.random() * 0.024;
+      }
+      return;
+    }
+
+    if (resolvedMode === "tug") {
+      // Tight metallic double-clack as links lock taut + bright tension shimmer
+      this.playMetallicLink(now, level * 0.9, spatial.pan, 0.88, spatial.reverbScale, true);
+      this.playMetallicLink(now + 0.016, level * 0.72, spatial.pan + 0.05, 1.12, spatial.reverbScale, true);
+      this.playMetallicLink(now + 0.042, level * 0.44, spatial.pan - 0.05, 1.03, spatial.reverbScale, false);
+      this.playMetallicLink(now + 0.074, level * 0.26, spatial.pan, 0.95, spatial.reverbScale, false);
+      return;
+    }
+
+    // "brush": shimmering multi-link steel jingle/rattle cascade
+    const linkCount = energy > 0.45 ? 6 : 4;
     let delay = 0;
-    for (let i = 0; i < (intensity > .4 ? 4 : 2); i++) {
-      this.playContact(i === 1 ? "coin" : "iron", intensity * Math.pow(.63, i), pan, delay);
-      delay += .012 + Math.random() * .028;
+    for (let i = 0; i < linkCount; i++) {
+      const spread = (Math.random() - 0.5) * 0.16;
+      const pitch = 0.85 + Math.random() * 0.36;
+      const amp = level * (i === 0 ? 0.82 : Math.pow(0.74, i));
+      this.playMetallicLink(
+        now + delay,
+        amp,
+        spatial.pan + spread,
+        pitch,
+        spatial.reverbScale,
+        i === 0 && energy > 0.55
+      );
+      delay += 0.01 + Math.random() * 0.02;
+    }
+  }
+
+  /** Single forged-steel chain link clink: crisp high-passed click + dense beating steel modes. */
+  private playMetallicLink(
+    start: number,
+    level: number,
+    pan: number,
+    pitchScale: number,
+    reverbScale: number,
+    heavy: boolean
+  ): void {
+    if (level < 0.02) return;
+    const nyquist = this.mixer.ctx.sampleRate * 0.44;
+    const durScale = heavy ? 1.25 : 0.9;
+    if (!this.claimVoice(start + 0.16 * durScale, heavy)) return;
+
+    const bus = this.mixer.createVoiceBus(pan, 0.78 * reverbScale);
+
+    // Sharp steel-on-steel micro-click (5–8 kHz)
+    this.mixer.playNoiseBurst(
+      bus,
+      start,
+      heavy ? 0.01 : 0.006,
+      Math.min(nyquist, (5400 + Math.random() * 2200) * pitchScale),
+      2.3,
+      level * (heavy ? 0.72 : 0.58),
+      "bandpass"
+    );
+
+    // Forged steel link eigenmodes (dense inharmonic upper cluster + beating twin partials)
+    const base = (heavy ? 1240 : 1820) * pitchScale * (0.95 + Math.random() * 0.1);
+    const modes: readonly (readonly [number, number, number, number?])[] = heavy
+      ? [
+          [0.52, 0.22, 0.21, 1.007], // heavier mid-iron clank body
+          [1.0, 0.24, 0.18, 1.009],
+          [1.46, 0.22, 0.15],
+          [2.13, 0.2, 0.125, 1.012],
+          [2.89, 0.16, 0.095],
+          [3.74, 0.12, 0.072],
+          [4.82, 0.08, 0.052],
+        ]
+      : [
+          [1.0, 0.22, 0.14, 1.008],
+          [1.44, 0.24, 0.125],
+          [2.08, 0.21, 0.105, 1.011],
+          [2.84, 0.16, 0.08],
+          [3.69, 0.11, 0.06],
+        ];
+
+    for (let i = 0; i < modes.length; i++) {
+      const [ratio, amp, decay, beat] = modes[i]!;
+      const hz = base * ratio;
+      if (hz > nyquist) continue;
+      const a = level * amp;
+      const d = decay * durScale * (0.9 + Math.random() * 0.2);
+      this.spawnPartial(bus, i === 1 ? "triangle" : "sine", hz, a, start, d);
+      if (beat && a > 0.01) {
+        this.spawnPartial(bus, "sine", hz * beat, a * 0.56, start, d * 0.9);
+      }
     }
   }
 }

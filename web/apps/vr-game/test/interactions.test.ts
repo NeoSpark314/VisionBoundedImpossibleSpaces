@@ -55,6 +55,7 @@ function createMockSound(): SoundEngine & {
     playGlassPop: (i: number) => pops.push(i),
     playBoneClatter: vi.fn(),
     playContact: vi.fn(),
+    playImpact: vi.fn(),
     playChainClank: (i: number) => clanks.push(i),
     playGrabPop: vi.fn(),
   } as unknown as SoundEngine & {

@@ -2,40 +2,110 @@
 <meta charset="utf-8">
 <title>Sound workshop</title>
 <style>
-body { max-width:42rem; margin:4rem auto; background:#1b1815; color:#f7ecd9; font:1rem system-ui }
-button { margin:.3rem; padding:.7rem; background:#43382f; color:inherit; border:1px solid #927556; border-radius:.4rem }
-label { display:block; margin:1rem 0 } input { accent-color:#e4b775; vertical-align:middle }
+body { max-width:48rem; margin:3rem auto; background:#1b1815; color:#f7ecd9; font:1rem system-ui; padding:0 1rem }
+h2 { margin-top:1.8rem; font-size:1.05rem; color:#e4b775; letter-spacing:.04em; text-transform:uppercase }
+button { margin:.25rem; padding:.6rem .85rem; background:#43382f; color:inherit; border:1px solid #927556; border-radius:.4rem; cursor:pointer }
+button:hover { background:#59483b }
+label { display:block; margin:.75rem 0 }
+input, select { accent-color:#e4b775; vertical-align:middle; margin-left:.4rem }
+select { background:#2d251f; color:#f7ecd9; border:1px solid #927556; border-radius:.3rem; padding:.3rem .5rem }
+.row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem }
 </style>
 <h1>Sound workshop</h1>
-<label>Impact <input id="impact" type="range" min="0" max="1" step=".01" value=".6"></label>
-<label>Pan <input id="pan" type="range" min="-1" max="1" step=".01" value="0"></label>
+<label>Impact strength <input id="impact" type="range" min="0.05" max="1" step=".01" value=".65"> <span id="impactVal">0.65</span></label>
+<label>Pan <input id="pan" type="range" min="-1" max="1" step=".01" value="0"> <span id="panVal">0.00</span></label>
+<label>Object mass (kg) <input id="mass" type="range" min="0.15" max="3.5" step=".05" value=".6"> <span id="massVal">0.60</span></label>
+<label>Dungeon reverb <input id="reverb" type="range" min="0" max="0.5" step=".01" value=".24"> <span id="reverbVal">0.24</span></label>
 <label>Ambience <input id="ambient" type="range" min="0" max=".15" step=".005" value="0"></label>
-<section></section>
+
+<h2>Two-body impact lab</h2>
+<div class="row">
+  <label style="display:inline">Exciter <select id="matA"></select></label>
+  <label style="display:inline">Target <select id="matB"></select></label>
+  <button id="playPair">Strike Pair</button>
+</div>
+<section id="pairs"></section>
+
+<h2>Chains &amp; Lantern</h2>
+<section id="metal"></section>
+
+<h2>Single surfaces &amp; effects</h2>
+<section id="legacy"></section>
+
 <script type="module">
 import { SoundEngine } from "../src/audio/soundEngine.ts";
 const sound = new SoundEngine();
-const level = id => document.getElementById(id).valueAsNumber;
-document.querySelector("#ambient").oninput = () => {
+const el = id => document.getElementById(id);
+const num = id => el(id).valueAsNumber;
+
+for (const [id, out] of [["impact","impactVal"],["pan","panVal"],["mass","massVal"],["reverb","reverbVal"]]) {
+  el(id).oninput = () => {
+    el(out).textContent = num(id).toFixed(2);
+    if (id === "reverb") { sound.unlock(); sound.setReverbLevel(num("reverb")); }
+  };
+}
+el("ambient").oninput = () => {
   sound.unlock();
-  sound.setDungeonAmbience(level("ambient"));
+  sound.setDungeonAmbience(num("ambient"));
+  sound.setReverbLevel(num("reverb"));
 };
-function cue(label, play) {
+
+const mats = ["glove","stone","hollow","wood","iron","brass","chain","ceramic","glass","bone","coin"];
+for (const m of mats) {
+  el("matA").add(new Option(m, m));
+  el("matB").add(new Option(m, m));
+}
+el("matA").value = "glove";
+el("matB").value = "stone";
+
+function ensureReady() {
+  sound.unlock();
+  sound.setReverbLevel(num("reverb"));
+}
+function cue(parent, label, play) {
   const button = document.createElement("button");
   button.textContent = label;
-  button.onclick = () => { sound.unlock(); play(level("impact"), level("pan")); };
-  document.querySelector("section").append(button);
+  button.onclick = () => { ensureReady(); play(num("impact"), num("pan"), num("mass")); };
+  parent.append(button);
 }
+
+el("playPair").onclick = () => {
+  ensureReady();
+  sound.playImpact(el("matA").value, el("matB").value, num("impact"), { pan: num("pan"), massA: num("mass") });
+};
+
+for (const [label, a, b, m] of [
+  ["Fist → Stone", "glove", "stone", 0.6],
+  ["Fist → Hollow", "glove", "hollow", 0.6],
+  ["Fist → Wood", "glove", "wood", 0.6],
+  ["Fist → Iron", "glove", "iron", 0.6],
+  ["Heavy Stone → Iron", "stone", "iron", 3.2],
+  ["Light Wood → Stone", "wood", "stone", 0.18],
+  ["Heavy Wood → Stone", "wood", "stone", 1.35],
+  ["Vase → Wood", "ceramic", "wood", 0.65],
+  ["Vial → Stone", "glass", "stone", 0.3],
+  ["Skull → Stone", "bone", "stone", 0.55],
+]) {
+  cue(el("pairs"), label, (v, p) => sound.playImpact(a, b, v, { pan: p, massA: m }));
+}
+
+cue(el("metal"), "Chain Brush", (v, p) => sound.playChainClank(v, p, false, "brush"));
+cue(el("metal"), "Chain Tug", (v, p) => sound.playChainClank(v, p, false, "tug"));
+cue(el("metal"), "Chain Wall Strike", (v, p) => sound.playChainClank(v, p, true, "strike"));
+cue(el("metal"), "Lantern Hook", (v, p) => sound.playChainClank(v, p, false, "hook"));
+cue(el("metal"), "Lantern → Stone", v => sound.playLanternClank(v, "stone"));
+cue(el("metal"), "Lantern → Wood", v => sound.playLanternClank(v, "wood"));
+cue(el("metal"), "Lantern → Iron", v => sound.playLanternClank(v, "iron"));
+
 for (const kind of ["wood","iron","coin","glass","stone","hollow","ceramic","scrape"])
-  cue(kind, (v,p) => sound.playContact(kind,v,p));
-cue("Trace", v => {
-  const cue = sound.startScrape();
-  cue?.setIntensity(v);
-  setTimeout(() => cue?.stop(), 800);
+  cue(el("legacy"), kind, (v, p) => sound.playContact(kind, v, p));
+cue(el("legacy"), "Trace", v => {
+  const handle = sound.startScrape();
+  handle?.setIntensity(v);
+  setTimeout(() => handle?.stop(), 800);
 });
-cue("Chain", (v,p) => sound.playChainClank(v,p));
-cue("Lantern", v => sound.playLanternClank(v));
-cue("Vase", v => sound.playCeramicShatter(v));
-cue("Potion", v => sound.playGlassPop(v));
-cue("Lift", () => sound.playElevatorDescent());
-cue("Click", () => sound.playUiClick());
+cue(el("legacy"), "Vase Shatter", v => sound.playCeramicShatter(v));
+cue(el("legacy"), "Potion Pop", v => sound.playGlassPop(v));
+cue(el("legacy"), "Lift", () => sound.playElevatorDescent());
+cue(el("legacy"), "Click", () => sound.playUiClick());
 </script>

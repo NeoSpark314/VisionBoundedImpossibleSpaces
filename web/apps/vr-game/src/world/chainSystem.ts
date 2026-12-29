@@ -149,8 +149,9 @@ export class ChainSystem {
   follow(hand: HandState) {
     if (!this.heldChainId) return false;
     if (hand.gripReleased || !hand.gripDown || !hand.pos) {
+      const ch = this.chains.get(this.heldChainId);
       this.release(hand.linearVel);
-      this.sound.playChainClank(.45);
+      this.sound.playChainClank(.45, 0, false, "brush", ch?.built.root.position);
       return false;
     }
     const ch = this.chains.get(this.heldChainId)!;
@@ -170,7 +171,7 @@ export class ChainSystem {
         this.owner = side;
         this.heldChainId = ch.id;
         ch.controller.setGrab(idx, handPos);
-        this.sound.playChainClank(0.42);
+        this.sound.playChainClank(0.48, 0, false, "tug", linkPos);
         actuator(haptics, side)(0.28, 22);
         return true;
       }
@@ -191,12 +192,13 @@ export class ChainSystem {
       ch.brushing = res.maxContactSpeed > .1;
       const strike = res.impact > .18;
       if (tug || ((brush || strike || res.rattle > .32) && ch.clankCooldown <= 0)) {
-        const intensity = Math.min(.95, Math.max(tug ? .61 : 0, strike ? .3 + res.impact : 0,
-          brush ? res.maxContactSpeed * .3 : 0, res.rattle * .23));
+        const intensity = Math.min(.95, Math.max(tug ? .65 : 0, strike ? .35 + res.impact : 0,
+          brush ? res.maxContactSpeed * .34 : 0, res.rattle * .28));
         const source = ch.built.root.position;
         const pan = ((source.z - headPos.z) * forward.x - (source.x - headPos.x) * forward.z) * 1.6;
-        this.sound.playChainClank(intensity, pan, strike);
-        ch.clankCooldown = strike ? .15 : .095;
+        const mode = strike ? "strike" : tug ? "tug" : "brush";
+        this.sound.playChainClank(intensity, pan, strike, mode, source);
+        ch.clankCooldown = strike ? .14 : .09;
         if (held && (strike || tug)) actuator(haptics, this.owner)(intensity * .69, 29);
         else if (brush && res.touchedHand === "right") haptics.pulseRightHaptic(intensity * .45, 20);
         else if (brush && res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * .4, 20);

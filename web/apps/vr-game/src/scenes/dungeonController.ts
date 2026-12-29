@@ -44,7 +44,9 @@ export class DungeonController implements GamePhaseController {
     const before = this.carry.hanging;
     this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value),
       s.worldProps.hooks());
-    if (before !== this.carry.hanging) s.sound.playChainClank(.48);
+    if (before !== this.carry.hanging) {
+      s.sound.playChainClank(.55, 0, false, "hook", s.lantern.getGripPosition());
+    }
   }
 
   enter(): void {

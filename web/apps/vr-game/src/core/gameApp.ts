@@ -383,6 +383,8 @@ export class GameApp {
 
     const pauseOpen = this.phase === "dungeon" && this.dungeonCtrl.isPauseOpen();
     const showUiPointer = this.phase === "lobby" || pauseOpen;
+    const headPose = runtime.getHeadPose();
+    s.sound.setListener(headPose.pos, headPose.forwardXZ);
     const input = runtime.update(dt, {
       showUiPointer,
       allowEmulatorLocomotion:

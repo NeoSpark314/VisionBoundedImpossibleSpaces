@@ -146,12 +146,16 @@ export class LanternRig {
     joint.setContactsEnabled(false);
 
     physics.onContactForce((h1, h2, impulse) => {
-      if (h1 === this.gripCollider.handle || h2 === this.gripCollider.handle || h1 === this.colliderHandle || h2 === this.colliderHandle || h1 === foot.handle || h2 === foot.handle) {
+      const own1 = h1 === this.gripCollider.handle || h1 === this.colliderHandle || h1 === foot.handle;
+      const own2 = h2 === this.gripCollider.handle || h2 === this.colliderHandle || h2 === foot.handle;
+      if (own1 || own2) {
         // Frame-rate-independent impulse (kg·m/s): gentle tap ~0.12, firm clank ~1.2
         const norm = Math.min(1.0, impulse / 1.2);
         if (norm > .105) {
           if (this.impactCooldown <= 0) {
-            this.sound.playLanternClank(norm);
+            const otherHandle = own1 ? h2 : h1;
+            const surface = physics.surfaces.get(otherHandle) ?? "stone";
+            this.sound.playLanternClank(norm, surface, this.currentPos);
             if (this.held) this.onImpactHaptic?.(norm);
           }
           this.impactCooldown = .11;
