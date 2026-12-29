@@ -5,6 +5,10 @@ import type { PropTemplates } from "./propTemplates.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 
+import type { SoundEngine } from "../audio/soundEngine.js";
+import type { ItemBreakEffect } from "../generators/props/items.js";
+import type { Pulse } from "./interactionContracts.js";
+
 interface TransientShard {
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly body: RAPIER.RigidBody;
@@ -43,14 +47,35 @@ export class BreakEffects {
 
   }
 
-  spawnCeramicShards(
+  play(
+    effect: ItemBreakEffect, sound: SoundEngine, pulse: Pulse,
     variantSeed: number,
     worldPos: THREE.Vector3,
     worldQuat: THREE.Quaternion,
     inheritVel: { readonly x: number; readonly y: number; readonly z: number },
     urn?: WallMountAnchor["urn"]
   ): void {
-    const shardProps = this.templates.shards(variantSeed, urn);
+    let shardProps;
+    switch (effect) {
+      case "none": return;
+      case "potion_vapor_pop":
+        sound.playGlassPop(.88);
+        pulse(.36, 24);
+        this.spawnVaporBurst(variantSeed, worldPos.clone().add(new THREE.Vector3(0, .06, 0)));
+        return;
+      case "clay_vase_shards":
+        sound.playCeramicShatter(.92);
+        pulse(.45, 32);
+        shardProps = this.templates.shards(variantSeed, urn);
+        break;
+      case "wood_splinters":
+        sound.playContact("wood", 1);
+        sound.playContact("wood", .65, 0, .045);
+        pulse(.38, 26);
+        shardProps = this.templates.splinters();
+        break;
+      default: throw new Error("Unknown effect " + (effect satisfies never));
+    }
     for (let i = 0; i < shardProps.length; i++) {
       while (this.shards.length >= MAX_ACTIVE_SHARDS) {
         const oldest = this.shards.shift()!;

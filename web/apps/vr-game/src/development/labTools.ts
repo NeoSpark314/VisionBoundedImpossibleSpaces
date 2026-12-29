@@ -1,3 +1,4 @@
+import { listItemBehaviors } from "../generators/props/items.js";
 import type { GameServices } from "../core/phaseController.js";
 import type { PanelButtonRowSpec } from "../ui/spatialPanel.js";
 import { InputRecording } from "./inputRecording.js";
@@ -9,7 +10,7 @@ export class LabTools {
   lighting = false;
   status = "";
   private index = 0;
-  private items = ["block_light","block_medium","block_heavy","clay_vase","potion_vial","secret_brick"];
+  private readonly items = listItemBehaviors().map(item => item.model.id);
 
   constructor(private services: GameServices) {}
 

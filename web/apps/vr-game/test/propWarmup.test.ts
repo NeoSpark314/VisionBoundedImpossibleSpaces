@@ -6,7 +6,7 @@ import { buildUrn, buildClayVaseShards } from "../src/generators/props/dynamic/c
 import { buildHangingChainProp, createChainStock } from "../src/generators/props/dynamic/hangingChain.js";
 import { GeometryWarmup } from "../src/graphics/geometryWarmup.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
-import { listItemBehaviors } from "../src/world/itemBehaviors.js";
+import { listItemBehaviors } from "../src/generators/props/items.js";
 import { PropTemplates } from "../src/world/propTemplates.js";
 
 ensureGeneratorsRegistered();
@@ -23,10 +23,18 @@ it("reuses every warmed item variant with independent transforms and sockets", (
   const warmed = new Set([...library.warmup()].flat().flatMap(meshes).map(m => m.geometry));
   const dispose = vi.fn();
   for (const geometry of warmed) geometry.addEventListener("dispose",dispose);
-  for (const {propId} of listItemBehaviors()) {
+  for (const item of listItemBehaviors()) {
+    const propId = item.model.id;
+    expect(getPropGenerator(propId)).toBe(item.model);
+    expect(item.massKg).toBeGreaterThan(0);
+    expect(item.friction).toBeGreaterThanOrEqual(0);
+    expect(item.restitution).toBeGreaterThanOrEqual(0);
+    expect(item.restitution).toBeLessThanOrEqual(1);
+    expect(item.breakEffect !== "none").toBe(item.breakSpeed !== null || item.breakImpulse !== null);
     const count = getPropGenerator(propId).variantCount ?? 1;
     for (let seed=0; seed<count; seed++) {
       const first = library.spawn(propId,seed);
+      expect(first.colliderHint).toBeDefined();
       const second = library.spawn(propId,seed+count);
       for (const [i,mesh] of meshes(first.root).entries()) {
         expect(warmed.has(mesh.geometry)).toBe(true);
@@ -43,6 +51,7 @@ it("reuses every warmed item variant with independent transforms and sockets", (
   }
   for (const seed of [0,1,2,47]) for (const piece of library.shards(seed))
     for (const mesh of meshes(piece.root)) expect(warmed.has(mesh.geometry)).toBe(true);
+  for (const piece of library.splinters()) for (const mesh of meshes(piece.root)) expect(warmed.has(mesh.geometry)).toBe(true);
   expect(dispose).not.toHaveBeenCalled();
   library.dispose();
   expect(dispose).toHaveBeenCalledTimes(warmed.size);

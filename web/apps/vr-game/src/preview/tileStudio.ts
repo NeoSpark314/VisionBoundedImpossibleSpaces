@@ -1,3 +1,4 @@
+import { getItemBehavior } from "../generators/props/items.js";
 import { buildDioramaTiles } from "./dioramas.js";
 import { RenderQuality, prepareCasters, shadowSizes, shadowNames, strengths } from "../graphics/renderQuality.js";
 import { FrameMeter } from "../graphics/frameMeter.js";
@@ -655,7 +656,7 @@ function bootstrapStudio(): void {
           built.stats.drawCalls > guide.maxDrawCalls || built.stats.triangles > guide.targetTriangles;
         const statusTag = spec.artStatus === "polished" ? "[POLISHED]" : "[PLACEHOLDER]";
         const dimsCm = `${(size.x * 100).toFixed(1)}×${(size.y * 100).toFixed(1)}×${(size.z * 100).toFixed(1)} cm`;
-        p.title = `${spec.label} ${statusTag}`;
+        p.title = `${spec.label} ${statusTag}${getItemBehavior(spec.id) ? " [LAB ITEM]" : ""}`;
         p.subtitle = `id: ${spec.id} (${spec.category}) · ${dimsCm} · sockets: ${spec.requiredSockets.join(", ")}${spec.artBrief ? ` · brief: ${spec.artBrief}` : ""}`;
         p.drawCalls = built.stats.drawCalls;
         p.triangles = built.stats.triangles;

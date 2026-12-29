@@ -55,3 +55,20 @@ export const smallCratePropSpec: PropGeneratorSpec<SmallCrateSockets> = {
   requiredSockets: ["centerOfMass"],
   build: (mats) => buildSmallCrateProp(mats),
 };
+
+/** Five separated oak slats in the crate's local frame. */
+export function buildSplinters(mats: MaterialLibrary) {
+  return Array.from({length: 5}, (_, i) => {
+    const root = new THREE.Group();
+    const batch = new GeometryBatcher();
+    const x = (i - 2) * .046;
+    const h = .14 + (i % 3) * .034;
+    batch.addBox(mats.timberWood, {cx:x, cy:.13, cz:0, sx:.039, sy:h, sz:.032});
+    const stats = batch.flushToGroup(root);
+    return {
+      root, stats, sockets: {}, bounds: new THREE.Box3().setFromObject(root),
+      colliderHint: {kind:"box", center:[x,.13,0], halfExtents:[.0195,h/2,.016]} as const,
+      dispose: () => disposeOwnedGeometries(root),
+    };
+  });
+}

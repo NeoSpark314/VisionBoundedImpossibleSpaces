@@ -1,3 +1,4 @@
+import { listItemBehaviors } from "./items.js";
 import { registerPropGenerator } from "../core/registry.js";
 // Hero props (polished)
 import { elevatorPedestalPropSpec } from "./hero/elevatorPedestal.js";
@@ -10,20 +11,12 @@ import { portcullisGatePropSpec } from "./interactive/portcullisGate.js";
 import { pressurePlatePropSpec } from "./interactive/pressurePlate.js";
 import { pullChainPropSpec } from "./interactive/pullChain.js";
 import { pushButtonPropSpec } from "./interactive/pushButton.js";
-import { secretBrickPropSpec } from "./interactive/secretBrick.js";
 import { treasureChestPropSpec } from "./interactive/treasureChest.js";
 import { woodCrankSpec } from "./interactive/woodCrank.js";
 import { wallLeverPropSpec } from "./interactive/wallLever.js";
 // Dynamic physics toys & breakables
-import { clayVasePropSpec } from "./dynamic/clayVase.js";
-import { cryptSkullPropSpec } from "./dynamic/cryptSkull.js";
 import { hangingChainPropSpec } from "./dynamic/hangingChain.js";
-import { potionVialPropSpec } from "./dynamic/potionVial.js";
-import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
-import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 // Collectibles
-import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
-import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
 import { goldCoinPropSpec } from "./collectibles/goldCoin.js";
 // Diegetic guidance, lore & sensory decor
 import { cobwebPropSpec } from "./decor/cobweb.js";
@@ -58,22 +51,14 @@ export function registerBuiltinProps(): void {
   registerPropGenerator(pullChainPropSpec);
   registerPropGenerator(portcullisGatePropSpec);
   registerPropGenerator(keyedDoorPropSpec);
-  registerPropGenerator(secretBrickPropSpec);
   registerPropGenerator(pressurePlatePropSpec);
 
   // Dynamic
   registerPropGenerator(hangingChainPropSpec);
-  registerPropGenerator(clayVasePropSpec);
-  registerPropGenerator(cryptSkullPropSpec);
-  registerPropGenerator(potionVialPropSpec);
-  registerPropGenerator(rubbleStonePropSpec);
-  registerPropGenerator(smallCratePropSpec);
-  for (const block of blockSpecs) registerPropGenerator(block);
+  for (const {model} of listItemBehaviors()) registerPropGenerator(model);
 
   // Collectibles
   registerPropGenerator(goldCoinPropSpec);
-  registerPropGenerator(dungeonKeyPropSpec);
-  registerPropGenerator(cryptRelicPropSpec);
 
   // Decor & Diegetic Guidance
   registerPropGenerator(lorePlatePropSpec);

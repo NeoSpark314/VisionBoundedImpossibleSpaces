@@ -1,16 +1,18 @@
-/**
- * Declarative behavior registry for physical grabbable/throwable/breakable dungeon items.
- *
- * Adding a new throwable or breakable prop only requires adding a 6–10 line entry here
- * (plus registering its procedural generator under `src/generators/props/`). No switch
- * statements need editing across `WorldPropManager` or `PhysicsWorld`.
- */
+import { secretBrickPropSpec } from "./interactive/secretBrick.js";
+import { clayVasePropSpec } from "./dynamic/clayVase.js";
+import { cryptSkullPropSpec } from "./dynamic/cryptSkull.js";
+import { potionVialPropSpec } from "./dynamic/potionVial.js";
+import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
+import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
+import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
+import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
+import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
 export type ItemBreakEffect = "none" | "clay_vase_shards" | "potion_vapor_pop" | "wood_splinters";
 
 export interface ItemBehaviorSpec {
-  readonly propId: string;
+  readonly model: Omit<PropGeneratorSpec, "requiredSockets"> & { readonly requiredSockets: readonly string[] };
   /** Real SI mass in kg used by Rapier dynamic rigidbody. */
   readonly massKg: number;
   readonly restitution: number;
@@ -28,11 +30,12 @@ export interface ItemBehaviorSpec {
 const REGISTRY = new Map<string, ItemBehaviorSpec>();
 
 function registerBehavior(spec: ItemBehaviorSpec): void {
-  REGISTRY.set(spec.propId, spec);
+  if (REGISTRY.has(spec.model.id)) throw new Error("Duplicate item " + spec.model.id);
+  REGISTRY.set(spec.model.id, spec);
 }
 
 registerBehavior({
-  propId: "clay_vase",
+  model: clayVasePropSpec,
   massKg: 0.65,
   restitution: 0.16,
   friction: 0.68,
@@ -44,7 +47,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "potion_vial",
+  model: potionVialPropSpec,
   massKg: 0.3,
   restitution: 0.18,
   friction: 0.62,
@@ -55,7 +58,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "crypt_skull",
+  model: cryptSkullPropSpec,
   massKg: 0.55,
   restitution: 0.34,
   friction: 0.65,
@@ -66,7 +69,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "secret_brick",
+  model: secretBrickPropSpec,
   massKg: 3.2,
   restitution: 0.08,
   friction: 0.82,
@@ -77,7 +80,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "rubble_stone",
+  model: rubbleStonePropSpec,
   massKg: 0.8,
   restitution: 0.22,
   friction: 0.78,
@@ -87,13 +90,14 @@ registerBehavior({
   foley: "stone",
 });
 
-for (const [size, massKg] of [["light", .18], ["medium", .55], ["heavy", 1.35]] as const) {
-  registerBehavior({ propId: "block_" + size, massKg, restitution: .04, friction: .78,
+for (const model of blockSpecs) {
+  const masses: Record<string, number> = { block_light: .18, block_medium: .55, block_heavy: 1.35 };
+  registerBehavior({ model, massKg: masses[model.id]!, restitution: .04, friction: .78,
     breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "wood" });
 }
 
 registerBehavior({
-  propId: "small_crate",
+  model: smallCratePropSpec,
   massKg: 1.1,
   restitution: 0.15,
   friction: 0.72,
@@ -105,7 +109,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "dungeon_key",
+  model: dungeonKeyPropSpec,
   massKg: 0.2,
   restitution: 0.28,
   friction: 0.55,
@@ -116,7 +120,7 @@ registerBehavior({
 });
 
 registerBehavior({
-  propId: "crypt_relic",
+  model: cryptRelicPropSpec,
   massKg: 0.9,
   restitution: 0.2,
   friction: 0.6,

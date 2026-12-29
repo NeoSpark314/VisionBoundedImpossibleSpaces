@@ -2,9 +2,10 @@ import * as THREE from "three";
 import { getPropGenerator } from "../generators/core/registry.js";
 import type { PropBuildResult } from "../generators/core/types.js";
 import { buildClayVaseShards, buildUrn, urnBelly, type UrnShape } from "../generators/props/dynamic/clayVase.js";
+import { buildSplinters } from "../generators/props/dynamic/smallCrate.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { listItemBehaviors } from "./itemBehaviors.js";
+import { listItemBehaviors } from "../generators/props/items.js";
 
 type Template = PropBuildResult<Record<string, unknown>>;
 
@@ -70,12 +71,21 @@ export class PropTemplates {
     return parts;
   }
 
+  private boards() {
+    if (!this.pieces.has("wood")) this.pieces.set("wood", buildSplinters(this.mats));
+    return this.pieces.get("wood")!;
+  }
+
+  splinters() { return this.boards().map(instance); }
+
   *warmup(): Generator<THREE.Object3D[]> {
-    for (const {propId} of listItemBehaviors()) {
-      const count = getPropGenerator(propId).variantCount ?? 1;
+    for (const {model, breakEffect} of listItemBehaviors()) {
+      const propId = model.id;
+      if (breakEffect === "wood_splinters") yield this.boards().map(p => p.root);
+      const count = model.variantCount ?? 1;
       for (let i=0; i<count; i++) {
         yield [this.item(propId,i).root];
-        if (propId === "clay_vase") yield this.fragments(i).map(p => p.root);
+        if (breakEffect === "clay_vase_shards") yield this.fragments(i).map(p => p.root);
       }
     }
     for (const jade of [false,true]) {

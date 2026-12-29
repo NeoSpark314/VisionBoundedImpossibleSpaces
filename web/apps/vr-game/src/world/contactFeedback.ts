@@ -7,7 +7,7 @@ import type { DungeonDirector } from "./dungeonDirector.js";
 import type { HandState } from "../core/types.js";
 import type { WallMechanism } from "../generators/core/types.js";
 import type { ContactMaterial } from "../generators/core/contactGeometry.js";
-import type { ItemBehaviorSpec } from "./itemBehaviors.js";
+import type { ItemBehaviorSpec } from "../generators/props/items.js";
 
 export class ContactFeedback {
   constructor(private mats: MaterialLibrary, private sound: SoundEngine, private architecture?: THREE.Group) {}

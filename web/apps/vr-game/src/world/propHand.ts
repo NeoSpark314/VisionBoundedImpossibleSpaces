@@ -10,7 +10,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { HandSide, HandState } from "../core/types.js";
 import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.js";
-import type { ItemBehaviorSpec } from "./itemBehaviors.js";
+import type { ItemBehaviorSpec } from "../generators/props/items.js";
 
 export class PropHand {
   readonly guide: PickupGuide;

@@ -1,3 +1,4 @@
+import { LiveItems } from "./liveItems.js";
 import { instance, PropTemplates } from "./propTemplates.js";
 import { PropHand, type LiveGrabbable } from "./propHand.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
@@ -17,7 +18,7 @@ import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
-import { getItemBehavior } from "./itemBehaviors.js";
+import { getItemBehavior } from "../generators/props/items.js";
 
 interface LiveHook {
   readonly ownerNodeId: number;
@@ -33,7 +34,7 @@ const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
  * Pure VR-first dynamic prop & physics interaction host.
  *
  * Level placement lives strictly in `DungeonContentPlanner`, item properties live in
- * `itemBehaviors.ts`, and shelf coordinates come from `WallMountAnchor`s emitted by
+ * `generators/props/items.ts`, and shelf coordinates come from `WallMountAnchor`s emitted by
  * wall kits—so art, level generation, and item behaviors iterate independently.
  */
 export class WorldPropManager {
@@ -59,8 +60,7 @@ export class WorldPropManager {
 
   private readonly mountedNodes = new Set<number>();
   private readonly coins: CoinSystem;
-  private readonly grabbables = new Map<string, LiveGrabbable>();
-  private readonly grabbableByCollider = new Map<number, LiveGrabbable>();
+  private readonly items: LiveItems;
   private readonly chains: ChainSystem;
   private readonly mountedHooks: LiveHook[] = [];
   private readonly effects: BreakEffects;
@@ -99,7 +99,7 @@ export class WorldPropManager {
       const p = new THREE.Vector3(x,.175,z).applyQuaternion(q).add(center);
       if (world.intersectionWithShape(p,q,volume)) continue;
       const id = "lab_spawn_" + ++this.labSerial;
-      this.spawnGrabbable(id,item,this.labSerial,nodeId,p.setY(.016),tf.rotationYaw ?? 0,director.getNodeState(nodeId));
+      this.items.spawn(id,item,this.labSerial,nodeId,p.setY(.016),tf.rotationYaw ?? 0,director.getNodeState(nodeId));
       return true;
     }
     return false;
@@ -122,14 +122,15 @@ export class WorldPropManager {
     this.coins = new CoinSystem(this.root, mats, sound, this.space, physics);
     this.chains = new ChainSystem(this.root, mats, sound, this.space, physics);
     this.templates = new PropTemplates(mats);
+    this.items = new LiveItems(this.root, physics, this.templates);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates);
     this.mats = mats;
     this.sound = sound;
     this.root.name = "dungeon_props_root";
 
     this.unsubscribeContact = this.physics.onContactForce((hA, hB, impulse) => {
-      const pA = this.grabbableByCollider.get(hA);
-      const pB = this.grabbableByCollider.get(hB);
+      const pA = this.items.byCollider.get(hA);
+      const pB = this.items.byCollider.get(hB);
       if (pA && !pA.broken && !pA.disposed && pA.armTimer <= 0) {
         this.pendingImpacts.push({ prop: pA, impulse });
       }
@@ -163,7 +164,7 @@ export class WorldPropManager {
   getActiveCounts(): { coins: number; grabbables: number; chains: number; shards: number } {
     return {
       coins: this.coins.count,
-      grabbables: this.grabbables.size,
+      grabbables: this.items.byId.size,
       chains: this.chains.count,
       shards: this.effects.count,
     };
@@ -254,7 +255,7 @@ export class WorldPropManager {
     this.syncBodies(stepDt);
     const obstacles: THREE.Vector3[] = [];
     for (const slot of this.handList) {
-      const dropped = slot.heldPropId && this.grabbables.get(slot.heldPropId);
+      const dropped = slot.heldPropId && this.items.byId.get(slot.heldPropId);
       if (!available[slot.side]) {
         const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
         if (lanternOwner === slot.side && !lanternGrip && tracked?.pos)
@@ -284,9 +285,9 @@ export class WorldPropManager {
       },
       part => {
         const id = part.key + ":stone";
-        this.spawnGrabbable(id, "secret_brick", 0, part.nodeId,
+        this.items.spawn(id, "secret_brick", 0, part.nodeId,
           part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
-        const stone = this.grabbables.get(id);
+        const stone = this.items.byId.get(id);
         if (stone) this.grabProp(wallHand, stone, haptics, available[wallSide]?.quat);
       }, wallSide, obstacles
     );
@@ -302,10 +303,10 @@ export class WorldPropManager {
       const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt, hand.quat);
       const pulse = actuator(haptics, slot.side);
       if (hit && !wall) slot.feedback.palm(slot.palm.position, hit.impulse, this.physics.surfaces.get(hit.other),
-        this.grabbableByCollider.get(hit.other)?.behavior, mechanisms, director, pulse);
+        this.items.byCollider.get(hit.other)?.behavior, mechanisms, director, pulse);
       slot.feedback.tick(stepDt);
       if (!wall && !slot.flight && !this.chains.heldBy(slot.side))
-        slot.feedback.gesture(hand, slot.heldPropId ? this.grabbables.get(slot.heldPropId)?.behavior : undefined,
+        slot.feedback.gesture(hand, slot.heldPropId ? this.items.byId.get(slot.heldPropId)?.behavior : undefined,
           mechanisms, director, pulse);
     }
     this.focus.show([...this.highlights]);
@@ -317,14 +318,14 @@ export class WorldPropManager {
     this.stepChains(stepDt, available, lanternOwner, lanternGrip, lanternWorldPos, input.headPos, haptics, headForward);
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
-      const item = slot.heldPropId ? this.grabbables.get(slot.heldPropId) : undefined;
+      const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
       const handle = lanternOwner === slot.side ? lanternGrip :
         this.chains.gripPoint(slot.side) ?? this.wallInteractions.gripPoint(slot.side);
       slot.present(stepDt, tracked, item, handle);
     }
     this.effects.update(stepDt);
     if (this.inspector) {
-      const sockets = [...this.grabbables.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
+      const sockets = [...this.items.byId.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
       for (const hand of [input.leftHand, input.rightHand]) if (hand?.pos) sockets.push(hand.pos);
       if (lanternGrip) sockets.push(lanternGrip);
       this.inspector.update(sockets);
@@ -356,14 +357,7 @@ export class WorldPropManager {
 
     this.coins.clear(resetCoins);
 
-    for (const g of this.grabbables.values()) {
-      g.disposed = true;
-      this.root.remove(g.built.root);
-      this.physics.removeDynamicBody(g.body);
-      g.built.dispose();
-    }
-    this.grabbables.clear();
-    this.grabbableByCollider.clear();
+    this.items.clear();
 
     this.chains.clear();
 
@@ -425,7 +419,7 @@ export class WorldPropManager {
           new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + item.shelfYaw);
         this.coins.spawn(item.id, nodeId, wp, state, null, normal);
       } else if (item.role === "grabbable") {
-        this.spawnGrabbable(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
+        this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
         this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else {
@@ -439,69 +433,12 @@ export class WorldPropManager {
     }
   }
 
-  private spawnGrabbable(
-    id: string,
-    propId: string,
-    variantSeed: number,
-    ownerNodeId: number,
-    worldPos: THREE.Vector3,
-    rotY: number,
-    state: { brokenIds: Record<string, boolean> },
-    onShelf = false, urn?: WallMountAnchor["urn"]
-  ): void {
-    if (state.brokenIds[id] || this.grabbables.has(id)) return;
-    const behavior = getItemBehavior(propId);
-    if (!behavior) return;
-
-    const built = this.templates.spawn(propId,variantSeed,urn);
-    const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
-    built.root.position.copy(worldPos);
-    built.root.quaternion.copy(quat);
-    this.root.add(built.root);
-
-    prepareCasters(built.root);
-    const hint = built.colliderHint ?? { kind: "sphere" as const, center: [0, 0.08, 0] as const, radius: 0.08 };
-    const { body, collider } = this.physics.createDynamicPropBody(hint, worldPos, quat, {
-      mass: behavior.massKg,
-      restitution: behavior.restitution,
-      friction: behavior.friction,
-    });
-
-    const com = built.sockets.centerOfMass as THREE.Object3D | undefined;
-    const grabLocalOffset = com ? com.position.clone().negate() : new THREE.Vector3(0, -0.08, 0);
-
-    const live: LiveGrabbable = {
-      id,
-      propId,
-      behavior,
-      variantSeed,
-      ownerNodeId,
-      built,
-      body,
-      colliderHandle: collider.handle,
-      shelfOrigin: onShelf ? worldPos.clone() : undefined, lastImpact: -1,
-      held: false,
-      armTimer: 0.45,
-      broken: false,
-      disposed: false,
-      grabLocalOffset, originNode: ownerNodeId, urn,
-      shelfNormal: onShelf ? new THREE.Vector3(0, 0, 1).applyQuaternion(quat) : undefined,
-    };
-    this.grabbables.set(id, live);
-    this.grabbableByCollider.set(collider.handle, live);
-  }
-
   private unmountNodeProps(nodeId: number): void {
     this.coins.unmount(nodeId);
-    for (const [id, g] of [...this.grabbables.entries()]) {
+    for (const g of this.items.byId.values()) {
       if (g.ownerNodeId === nodeId && !g.held) {
         for (const slot of this.handList) if (slot.flight?.prop === g) this.cancelFlight(slot);
-        g.disposed = true;
-        this.root.remove(g.built.root);
-        this.physics.removeDynamicBody(g.body);
-        this.grabbableByCollider.delete(g.colliderHandle);
-        g.built.dispose();
-        this.grabbables.delete(id);
+        this.items.remove(g);
       }
     }
     if (this.pendingImpacts.length > 0) {
@@ -531,7 +468,7 @@ export class WorldPropManager {
     const aimDir = hand.aimDir;
 
     if (slot.heldPropId) {
-      const prop = this.grabbables.get(slot.heldPropId);
+      const prop = this.items.byId.get(slot.heldPropId);
       if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         slot.heldPropId = null;
         slot.grip.release();
@@ -548,7 +485,7 @@ export class WorldPropManager {
     // A receiving grip at the actual body takes ownership without adding a second drive.
     if (hand.gripPressed) {
       const other = this.hands[slot.side === "left" ? "right" : "left"];
-      const offered = other.heldPropId && this.grabbables.get(other.heldPropId);
+      const offered = other.heldPropId && this.items.byId.get(other.heldPropId);
       if (offered && this.physics.isBodyAlive(offered.body)) {
         const center = new THREE.Vector3().copy(offered.body.worldCom());
         if (center.distanceTo(handPos) < .095 && this.space.clear(handPos,center)) {
@@ -642,7 +579,7 @@ export class WorldPropManager {
     const wp = new THREE.Vector3();
     const toObj = new THREE.Vector3();
 
-    for (const g of this.grabbables.values()) {
+    for (const g of this.items.byId.values()) {
       if (g.broken || g.disposed || g.held || this.handList.some(h => h.flight?.prop === g)) continue;
       const com = g.built.sockets.centerOfMass as THREE.Object3D | undefined;
       if (com) com.getWorldPosition(wp);
@@ -697,7 +634,7 @@ export class WorldPropManager {
   // ---------------------------------------------------------------------------
 
   private syncBodies(dt: number) {
-    for (const g of this.grabbables.values()) {
+    for (const g of this.items.byId.values()) {
       if (g.broken || g.disposed || !this.physics.isBodyAlive(g.body)) continue;
       g.armTimer = Math.max(0, g.armTimer - dt);
       g.built.root.position.copy(g.body.translation());
@@ -765,7 +702,6 @@ export class WorldPropManager {
       owner.heldPropId = null;
     }
     prop.broken = true;
-    prop.disposed = true;
     const worldPos = prop.built.root.position.clone();
     const worldQuat = prop.built.root.quaternion.clone();
     // The mesh pivot is at the base. A tipped vessel's pivot may already be
@@ -776,25 +712,10 @@ export class WorldPropManager {
       : { x: 0, y: 0, z: 0 };
 
     director.getNodeState(prop.originNode).brokenIds[prop.id] = true;
-    this.root.remove(prop.built.root);
-    this.physics.removeDynamicBody(prop.body);
-    this.grabbableByCollider.delete(prop.colliderHandle);
-    prop.built.dispose();
-    this.grabbables.delete(prop.id);
+    this.items.remove(prop);
 
     const beh = prop.behavior;
-    if (beh.breakEffect === "clay_vase_shards") {
-      this.sound.playCeramicShatter(0.92);
-      pulse(0.45, 32);
-      this.effects.spawnCeramicShards(prop.variantSeed, worldPos, worldQuat, inheritVel, prop.urn);
-    } else if (beh.breakEffect === "potion_vapor_pop") {
-      this.sound.playGlassPop(0.88);
-      pulse(0.36, 24);
-      this.effects.spawnVaporBurst(prop.variantSeed, worldPos.clone().add(new THREE.Vector3(0, 0.06, 0)));
-    } else {
-      this.sound.playCeramicShatter(0.7);
-      pulse(0.38, 26);
-    }
+    this.effects.play(beh.breakEffect, this.sound, pulse, prop.variantSeed, worldPos, worldQuat, inheritVel, prop.urn);
 
     if (beh.breakLootCoins) {
       const [minC, maxC] = beh.breakLootCoins;
@@ -823,7 +744,7 @@ export class WorldPropManager {
       disturbers.push({ worldPos: palm.position, worldVel: palm.velocity, radius: .055, handSide: side });
     if (owner && grip) disturbers.push({ worldPos: grip, radius: .05, handSide: owner });
 
-    for (const g of this.grabbables.values()) {
+    for (const g of this.items.byId.values()) {
       if (g.shelfNormal || this.handList.some(h => h.flight?.prop === g) || !this.physics.isBodyAlive(g.body)) continue;
       const velocity = new THREE.Vector3().copy(g.body.linvel());
       if (!velocity || velocity.lengthSq() < .04) continue;
