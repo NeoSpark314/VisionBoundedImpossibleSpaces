@@ -267,7 +267,7 @@ export class EmbedWalkPreview {
   private elapsed = 0;
   private lanternSwayX = 0;
   private lanternSwayZ = 0;
-  private currentHoldFwd = 0.28;
+  private currentHoldFwd = 0.34;
   private prevVelX = 0;
   private prevVelZ = 0;
   private lastPostedDeg = 9999;
@@ -692,7 +692,7 @@ export class EmbedWalkPreview {
         : fwdZ <= 0
           ? "N"
           : "S";
-    return cell.walls[dominantDir] ? tileSize * 0.30 : tileSize * 0.62;
+    return cell.walls[dominantDir] ? tileSize * 0.34 : tileSize * 0.72;
   }
 
   private computeLookAheadYaw(nodeId: number, timelineIdx: number): number {
@@ -810,12 +810,12 @@ export class EmbedWalkPreview {
     const holdLeftZ = Math.sin(lanternYaw);
     const desiredReach = this.safeLanternReach(holdFwdX, holdFwdZ, s);
     this.currentHoldFwd += (desiredReach - this.currentHoldFwd) * (1 - Math.exp(-8.0 * dt));
-    const holdLeft = Math.min(0.115, s * 0.23);
+    const holdLeft = Math.min(0.068, s * 0.135);
     const lanternBob = Math.sin(this.walkPhase + 0.6) * 0.012 * Math.min(1, speed * 1.5);
 
     this.lanternGroup.position.set(
       this.currentPos.x + holdFwdX * this.currentHoldFwd + holdLeftX * holdLeft,
-      1.46 + lanternBob,
+      1.37 + lanternBob,
       this.currentPos.z + holdFwdZ * this.currentHoldFwd + holdLeftZ * holdLeft
     );
 

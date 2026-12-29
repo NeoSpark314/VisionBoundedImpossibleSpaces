@@ -557,6 +557,10 @@ a:hover {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 216px;
 }
 
+.panel-3d-wrap[hidden] {
+  display: none !important;
+}
+
 .panel-3d-wrap .embed-3d-stage {
   min-height: 250px;
 }
