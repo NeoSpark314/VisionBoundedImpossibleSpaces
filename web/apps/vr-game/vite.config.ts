@@ -142,6 +142,7 @@ function devRecordingsPlugin(): Plugin {
 
 export default defineConfig({
   base: "./",
+  assetsInclude: ["**/*.gz"],
   plugins: [devRecordingsPlugin(), ...(useHttps ? [basicSsl()] : [])],
   resolve: {
     alias: {

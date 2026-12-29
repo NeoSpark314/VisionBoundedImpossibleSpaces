@@ -126,7 +126,10 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
 
   guard.reset(startNodeId, fit.tileSize);
   carry.reset(startOrigin);
-  lantern.teleport(startOrigin.clone().setY(1.12));
+  const initLantern = clip.fixture.initialLanternPos
+    ? startOrigin.clone().add(new THREE.Vector3(...clip.fixture.initialLanternPos))
+    : startOrigin.clone().setY(1.12);
+  lantern.teleport(initLantern);
   reconciler.sync(director, startNodeId);
   props.sync(
     director,
@@ -296,7 +299,10 @@ export async function replayClipVisual(
 
   guard.reset(startNodeId, fit.tileSize);
   carry.reset(startOrigin);
-  lantern.teleport(startOrigin.clone().setY(1.12));
+  const initLantern = clip.fixture.initialLanternPos
+    ? startOrigin.clone().add(new THREE.Vector3(...clip.fixture.initialLanternPos))
+    : startOrigin.clone().setY(1.12);
+  lantern.teleport(initLantern);
   reconciler.sync(director, startNodeId);
   props.sync(
     director,

@@ -65,6 +65,8 @@ export interface InputClipFixture {
   origin: readonly [number, number];
   startNodeId: number;
   tile: readonly [number, number];
+  /** Initial lantern world position relative to recording origin/yaw so t=0 matches live play. */
+  initialLanternPos?: Point;
   device?: "xr" | "emulator";
   quality?: string;
 }

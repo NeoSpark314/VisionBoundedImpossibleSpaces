@@ -1,3 +1,4 @@
+import { Quaternion, Vector3 } from "three";
 import { listItemBehaviors } from "../generators/props/items.js";
 import type { GameServices } from "../core/phaseController.js";
 import type { PanelButtonRowSpec } from "../ui/spatialPanel.js";
@@ -53,7 +54,11 @@ export class LabTools {
     const node = director.session.getNodes()[nodeId]!;
     const originTile = director.fixture?.origin ?? [0, 0];
     const startOrigin = gridToWorld(node.tile, tf);
+    const yaw = tf.rotationYaw ?? 0;
     const runtime = s.getRuntime();
+    const invTurn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -yaw);
+    const lanternRel = s.lantern.getWorldPosition().sub(startOrigin).applyQuaternion(invTurn);
+    const q4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
     this.recording = new InputRecording(
       {
@@ -65,11 +70,12 @@ export class LabTools {
         origin: [originTile[0], originTile[1]],
         startNodeId: nodeId,
         tile: [node.tile[0] - originTile[0], node.tile[1] - originTile[1]],
+        initialLanternPos: [q4(lanternRel.x), q4(lanternRel.y), q4(lanternRel.z)],
         device: runtime.isEmulator ? "emulator" : "xr",
         quality: `${s.quality.label("shadow")} / ${s.quality.label("strength")}`,
       },
       startOrigin,
-      tf.rotationYaw ?? 0
+      yaw
     );
     this.recordNotice = "";
     this.prevCoins = s.worldProps.getTotalCoins();

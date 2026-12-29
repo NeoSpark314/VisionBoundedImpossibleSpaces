@@ -73,8 +73,13 @@ export class DescentController implements GamePhaseController {
 
     if (skipAnimation) {
       s.mats.ensureFloorReady();
-      // Direct lab entry has no loading animation.
+      // Direct lab/course entry has no loading animation — prewarm props and nearby tiles
+      // synchronously so the player's first tile step does not stall on geometry/GPU uploads.
       while (this.stepProps()) { /* drain the catalogue before play */ }
+      s.reconciler.queueNearby(director, entry, s.getDecoOverrides(), 16);
+      while (s.reconciler.stepWarmup((group) => this.uploads!.draw([group]))) {
+        /* prewarm fixed room / course tiles */
+      }
       this.finishWarmup();
       s.elevator.stop();
       s.finishDescent();

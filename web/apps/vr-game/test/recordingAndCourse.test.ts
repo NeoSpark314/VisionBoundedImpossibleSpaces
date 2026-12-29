@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import * as THREE from "three";
 import { checkWalk } from "@vision-spaces/engine";
 import { describe, expect, it } from "vitest";
@@ -7,7 +8,24 @@ import {
   InputRecording,
   replayInputs,
   selectKeyframeTimestamps,
+  type InputClip,
 } from "../src/development/inputRecording.js";
+
+const gzippedFixtures = import.meta.glob<string>("./fixtures/recordings/*.rec.json.gz", {
+  eager: true,
+  query: "?inline",
+  import: "default",
+});
+
+async function loadGzippedClip(key: string): Promise<InputClip> {
+  const dataUrl = gzippedFixtures[key];
+  if (!dataUrl) throw new Error(`Missing fixture ${key}`);
+  const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const jsonText = await new Response(stream).text();
+  return JSON.parse(jsonText) as InputClip;
+}
 import { replayClipHeadless } from "../src/development/replayRunner.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
@@ -239,5 +257,21 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
     expect(report.visitedNodes).toEqual([0, 1, 2, 3]);
     expect(report.finalNodeId).toBe(3);
     expect(report.blackoutFrames).toBe(0);
+  });
+
+  it("replays the real Quest 3 controller Test Course session deterministically with full interaction parity", async () => {
+    const clip = await loadGzippedClip("./fixtures/recordings/quest3_course_sample.rec.json.gz");
+
+    const report = await replayClipHeadless(clip);
+    expect(report.errors).toEqual([]);
+    expect(report.mode).toBe("course");
+    expect(report.frames).toBe(3575);
+    expect(report.visitedNodes).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(report.finalNodeId).toBe(4);
+    expect(report.brokenProps).toBe(3);
+    expect(report.mechanismProgress["4:W:fracture"]).toBe(1);
+    expect(report.coins).toBeGreaterThanOrEqual(17);
+    expect(report.offPathFrames).toBe(0);
+    expect(report.blackoutFrames).toBeGreaterThan(0);
   });
 });
