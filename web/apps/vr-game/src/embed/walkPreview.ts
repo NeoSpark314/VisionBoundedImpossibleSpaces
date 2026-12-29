@@ -255,8 +255,6 @@ export class EmbedWalkPreview {
   private baseYaw = 0;
   private lookYaw = 0;
   private lookPitch = -0.08;
-  private hoverYaw = 0;
-  private hoverPitch = 0;
   private dragging = false;
   private hasDragged = false;
   private dragStartX = 0;
@@ -781,12 +779,8 @@ export class EmbedWalkPreview {
       this.lookPitch += (-0.08 - this.lookPitch) * recenter;
     }
 
-    const totalYaw = this.baseYaw + this.lookYaw + (this.dragging ? 0 : this.hoverYaw);
-    const totalPitch = THREE.MathUtils.clamp(
-      this.lookPitch + (this.dragging ? 0 : this.hoverPitch),
-      -0.78,
-      0.78
-    );
+    const totalYaw = this.baseYaw + this.lookYaw;
+    const totalPitch = THREE.MathUtils.clamp(this.lookPitch, -0.78, 0.78);
 
     const bobY = speed > 0.05 ? Math.sin(this.walkPhase) * 0.015 * Math.min(1, speed * 1.4) : 0;
     const swayLat = speed > 0.05 ? Math.cos(this.walkPhase * 0.5) * 0.007 * Math.min(1, speed * 1.4) : 0;
@@ -903,23 +897,13 @@ export class EmbedWalkPreview {
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (this.dragging) {
-      const dx = e.clientX - this.dragStartX;
-      const dy = e.clientY - this.dragStartY;
-      const yawLimit = this.playing ? 1.36 : 2.88; // ±78° walking, ±165° paused
-      const pitchLimit = this.playing ? 0.62 : 0.78;
-      this.lookYaw = THREE.MathUtils.clamp(this.dragBaseYaw - dx * 0.0085, -yawLimit, yawLimit);
-      this.lookPitch = THREE.MathUtils.clamp(this.dragBasePitch - dy * 0.0065, -pitchLimit, pitchLimit);
-      return;
-    }
-    // Gentle hover parallax when pointer moves across the frame
-    if (rect.width > 0 && rect.height > 0) {
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-      this.hoverYaw = -nx * 0.09;
-      this.hoverPitch = -ny * 0.05;
-    }
+    if (!this.dragging) return;
+    const dx = e.clientX - this.dragStartX;
+    const dy = e.clientY - this.dragStartY;
+    const yawLimit = this.playing ? 1.36 : 2.88; // ±78° walking, ±165° paused
+    const pitchLimit = this.playing ? 0.62 : 0.78;
+    this.lookYaw = THREE.MathUtils.clamp(this.dragBaseYaw - dx * 0.0085, -yawLimit, yawLimit);
+    this.lookPitch = THREE.MathUtils.clamp(this.dragBasePitch - dy * 0.0065, -pitchLimit, pitchLimit);
   };
 
   private readonly onPointerUp = (e: PointerEvent): void => {
@@ -927,11 +911,6 @@ export class EmbedWalkPreview {
     this.dragging = false;
     this.renderer.domElement.releasePointerCapture?.(e.pointerId);
     this.renderer.domElement.style.cursor = "grab";
-  };
-
-  private readonly onPointerLeave = (): void => {
-    this.hoverYaw = 0;
-    this.hoverPitch = 0;
   };
 
   private bindInput(): void {
@@ -942,7 +921,6 @@ export class EmbedWalkPreview {
     el.addEventListener("pointermove", this.onPointerMove);
     el.addEventListener("pointerup", this.onPointerUp);
     el.addEventListener("pointercancel", this.onPointerUp);
-    el.addEventListener("pointerleave", this.onPointerLeave);
   }
 
   private unbindInput(): void {
@@ -951,7 +929,6 @@ export class EmbedWalkPreview {
     el.removeEventListener("pointermove", this.onPointerMove);
     el.removeEventListener("pointerup", this.onPointerUp);
     el.removeEventListener("pointercancel", this.onPointerUp);
-    el.removeEventListener("pointerleave", this.onPointerLeave);
   }
 }
 
