@@ -14,7 +14,7 @@ Start with the [trace seal model](src/generators/walls/tracePanel.ts), its [loca
 
 The [controls](src/mechanisms/controls.ts) share mechanical detents and spring behavior. The [fractured cache](src/mechanisms/fracture.ts) demonstrates an instantaneous hit. The [runtime](src/world/wallInteractions.ts) owns input conversion, lantern and visit eligibility, capture, persistence and reward delivery.
 
-**Passages remain sealed.** The keyed door is a studio model. A traversable door will need a moving collision body and game-level passage state coordinated with visibility, lantern movement and the progression guard. Animating a panel alone cannot open a passage.
+**Traversable doors require coordinated passage gating.** Ordinary corridor/alcove controls leave passages sealed (the keyed door is a studio model). For a real traversable door, follow [balconyDoor.ts](src/generators/walls/balconyDoor.ts) (`balcony_door`): pair kinematic `closures` colliders with `DungeonDirector.setEdgeBlocked(...)` (and `VistaSystem` portal gating when opening onto a vista) so collision, visibility, lantern progression, and animation stay synchronized. Animating a panel alone cannot open a passage.
 
 ## Add a rigid toy
 

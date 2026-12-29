@@ -4,7 +4,8 @@ Run `python build.py check web` from the repository root for consistency checks,
 
 | Change | Automated checks | Manual check |
 | --- | --- | --- |
-| New kit or material | [Generator contracts](test/generators.test.ts) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and 6-panel look-dev sheet ([curated](http://localhost:5174/test/lookdev.html), `?prop=<id>`, `?wall=<id>`) |
+| New kit or material | [Generator contracts](test/generators.test.ts) (incl. automated Z-fighting check [coplanarCheck.ts](test/coplanarCheck.ts)) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and 6-panel look-dev sheet ([curated](http://localhost:5174/test/lookdev.html), `?mode=ceilings\|quarry\|vista\|cableway`, `?prop=<id>`, `?wall=<id>`) |
+| Vistas & cableway lift | [Vista portals, balcony doors & 3D cableway clearance](test/vista.test.ts) | Look-dev sheets ([?mode=vista](http://localhost:5174/test/lookdev.html?mode=vista), [?mode=cableway](http://localhost:5174/test/lookdev.html?mode=cableway)) and `?debug=1` **Depth lift** warp |
 | Toy or debris | [Template ownership, bounds and warmup](test/propWarmup.test.ts) and [physical handling](test/physicalHandling.test.ts) | Spawn in the [Lab](http://localhost:5174/?lab=1&skip=1) and test near walls |
 | Wall control | [Interaction and lifecycle tests](test/interactions.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test course](http://localhost:5174/?course=1&skip=1) and [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) |
 | Presentation | [Menus](test/menu.test.ts), [layout](test/lobbyLayout.test.ts), [audio](test/audio.test.ts) and [hand tracking](test/jointHand.test.ts) | Check compact and wide lifts, pause, and [sound workshop](http://localhost:5174/test/audio.html) (or offline WAV export via `?render=potion|impacts|metal|world&auto=1` saved to `recordings/` for direct listening) |
@@ -16,6 +17,8 @@ Run `python build.py check web` from the repository root for consistency checks,
 On desktop open `?debug=1`, select **Go to lift** and hold the mouse button on the wooden handle. Verify the brake latches without starting the ride until release. Both piers should recede together. Check that the floor stays stable, the shaft rises, the view goes fully black and the chime coincides with the return of light. Press V to retrieve the lamp. Check a second ride after returning to the lobby.
 
 On Quest, check both hands separately. Compare the first ride after a reload with a second ride. Check for stalls at handle release and while the shaft is visible. The view must stay black until the room is ready, with the arrival chime at the start of the fade back in. Step off the lift and try the locked brake, then step back on and pull. Look up during the ride to check the receding passthrough aperture in both eyes. Look down at the landing and aim a grip at the lantern. Check that the guard stays put until pickup and that the oak floor and iron straps return when you backtrack. In the lobby check that adjusting the grid hides both piers and that gold and gem totals survive a reload. Repeat on a compact grid.
+
+For the **mid-dungeon Quarry Cableway**, open `?debug=1` and click **Depth lift** (or walk to a Floor *d* depth-lift shaft), pull the `depth_lift_brake` lever, and ride all 3 acts (vertical breakout from the Upper Bastion, diagonal overhead-cable glide across the Sunken Cistern, and vertical docking inside the Lower Gatehouse onto Floor *d+1*). Also inspect a `balcony_door` shutter: confirm zero vista bleed while closed and full non-fading cavern illumination once lifted open.
 
 ## Trace seal regression
 
