@@ -161,6 +161,10 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, "index.html"),
+        embed: resolve(__dirname, "embed.html"),
+      },
       output: {
         manualChunks(id) {
           if (id.includes("node_modules/@dimforge/rapier3d-compat")) return "rapier";

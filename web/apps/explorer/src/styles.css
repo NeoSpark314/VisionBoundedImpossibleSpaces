@@ -175,7 +175,7 @@ a:hover {
 /* --- Landing Page (Academic Paper Style) --- */
 
 .landing {
-  max-width: 860px;
+  max-width: 920px;
   margin: 0 auto;
   padding: 44px 24px 72px;
 }
@@ -269,11 +269,56 @@ a:hover {
 
 .teaser-grids {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-  max-width: 580px;
-  margin: 0 auto;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 224px;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.teaser-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.embed-3d-stage {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 240px;
+  background: #080706;
+  border: 1px solid #2b2926;
+  overflow: hidden;
+}
+
+.embed-3d-host {
+  position: relative;
+}
+
+.embed-3d-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #060606;
+}
+
+.embed-3d-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 11.5px;
+  color: #b4aa9a;
+  background: #080706;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.embed-3d-status.hidden {
+  opacity: 0;
 }
 
 .teaser-controls {
@@ -506,6 +551,14 @@ a:hover {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+
+.canvas-grid.with-3d {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 216px;
+}
+
+.panel-3d-wrap .embed-3d-stage {
+  min-height: 250px;
 }
 
 .svg-panel {
@@ -747,6 +800,17 @@ a:hover {
   flex-wrap: wrap;
 }
 
+@media (max-width: 1140px) {
+  .canvas-grid.with-3d {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .canvas-grid.with-3d .panel-3d-wrap .embed-3d-stage {
+    aspect-ratio: 3 / 4;
+    max-width: 260px;
+    margin: 0 auto;
+  }
+}
+
 @media (max-width: 1020px) {
   .explorer-shell {
     grid-template-columns: 1fr;
@@ -765,10 +829,26 @@ a:hover {
   }
 }
 
+@media (max-width: 780px) {
+  .teaser-grids {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .teaser-col-3d {
+    grid-column: 1 / -1;
+    max-width: 260px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .teaser-col-3d .embed-3d-stage {
+    aspect-ratio: 3 / 4;
+  }
+}
+
 @media (max-width: 680px) {
   .teaser-grids,
   .companion-grid,
-  .canvas-grid {
+  .canvas-grid,
+  .canvas-grid.with-3d {
     grid-template-columns: 1fr;
   }
   .paper-item {

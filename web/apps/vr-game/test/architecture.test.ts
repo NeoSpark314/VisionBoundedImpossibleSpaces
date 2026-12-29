@@ -21,6 +21,8 @@ function boundaryError(source: string, specifier: string) {
 
   if (layer === "mechanisms" && !["three", "audio", "mechanisms"].includes(dependency))
     return "Gestures receive local contacts and feedback through their API";
+  if (layer === "embed" && (["physics", "input", "audio", "hands", "scenes", "world", "@dimforge"].includes(dependency) || /^core\/(gameApp|phaseController)(\.|$)/.test(target)))
+    return "Keep the 3D embed lightweight and Rapier-free";
   const art = ["generators", "graphics", "preview"].includes(layer);
   if (art && ["physics", "input", "@dimforge"].includes(dependency))
     return "Use geometry, hints and sockets for art";

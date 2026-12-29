@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Impossible Descent — 3D Walk Preview</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #060606;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+      }
+      #stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+      }
+      .embed-hud {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 8px 10px;
+      }
+      .embed-pill {
+        align-self: flex-start;
+        font-size: 10.5px;
+        letter-spacing: 0.02em;
+        color: rgba(246, 226, 184, 0.92);
+        background: rgba(12, 11, 10, 0.62);
+        border: 1px solid rgba(214, 170, 85, 0.34);
+        border-radius: 3px;
+        padding: 3px 7px;
+        backdrop-filter: blur(4px);
+        transition: opacity 0.5s ease;
+      }
+      .embed-pill.faded {
+        opacity: 0;
+      }
+      .embed-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+      }
+      .embed-cta {
+        pointer-events: auto;
+        font-size: 10.5px;
+        font-weight: 500;
+        color: #f6e2b8;
+        text-decoration: none;
+        background: rgba(12, 11, 10, 0.72);
+        border: 1px solid rgba(214, 170, 85, 0.45);
+        border-radius: 3px;
+        padding: 3px 7px;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+      .embed-cta:hover {
+        background: rgba(156, 116, 46, 0.45);
+        border-color: rgba(244, 208, 128, 0.85);
+      }
+      .embed-fallback {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        color: #8c867a;
+        font-size: 12px;
+        text-align: center;
+        padding: 12px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div class="embed-hud">
+        <div class="embed-pill" id="drag-hint">Drag to look around</div>
+        <div class="embed-footer">
+          <span class="embed-pill" style="opacity:0.82;">r = 1 lantern</span>
+          <a class="embed-cta" href="./" target="_top">Play VR →</a>
+        </div>
+      </div>
+    </div>
+    <script type="module">
+      import { bootEmbedPage } from "./src/embed/walkPreview.ts";
+      bootEmbedPage(
+        document.getElementById("stage"),
+        document.getElementById("drag-hint")
+      );
+    </script>
+  </body>
+</html>

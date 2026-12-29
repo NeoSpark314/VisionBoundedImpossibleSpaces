@@ -58,6 +58,34 @@ function svgDefs(prefix: string): string {
   </defs>`;
 }
 
+function viewConeSvg(
+  cx: number,
+  cy: number,
+  cellSize: number,
+  angleDeg: number | null | undefined
+): string {
+  if (angleDeg === undefined || angleDeg === null || !Number.isFinite(angleDeg)) return "";
+  const r = cellSize * 0.68;
+  const half = (30 * Math.PI) / 180;
+  const lx = (-Math.sin(half) * r).toFixed(2);
+  const ly = (-Math.cos(half) * r).toFixed(2);
+  const rx = (Math.sin(half) * r).toFixed(2);
+  const ry = (-Math.cos(half) * r).toFixed(2);
+  return `<g class="svg-view-cone" data-cx="${cx}" data-cy="${cy}" transform="translate(${cx},${cy}) rotate(${angleDeg.toFixed(1)})" pointer-events="none"><path d="M 0 0 L ${lx} ${ly} A ${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${rx} ${ry} Z" fill="#d97706" fill-opacity="0.24" stroke="#b45309" stroke-opacity="0.58" stroke-width="1" /></g>`;
+}
+
+/** Update rendered 2D sightline cones smoothly in-place without rebuilding SVGs. */
+export function updateSvgViewCones(root: ParentNode, angleDeg: number): void {
+  const deg = angleDeg.toFixed(1);
+  root.querySelectorAll<SVGGElement>(".svg-view-cone").forEach((el) => {
+    const cx = el.dataset.cx;
+    const cy = el.dataset.cy;
+    if (cx !== undefined && cy !== undefined) {
+      el.setAttribute("transform", `translate(${cx},${cy}) rotate(${deg})`);
+    }
+  });
+}
+
 /**
  * Panel 1: Player View (Lantern Fog V_box(v_t)).
  * Tiles outside the 3x3 vision box are veiled in light gray fog (#dcdcdc),
@@ -67,7 +95,8 @@ function svgDefs(prefix: string): string {
 export function renderPlayerViewSvg(
   session: SpaceSession,
   playerNodeId: number,
-  svgIdPrefix = "pv"
+  svgIdPrefix = "pv",
+  viewAngleDeg?: number | null
 ): string {
   const { width, height, blocked } = session.playArea;
   const maxDim = Math.max(width, height);
@@ -162,8 +191,10 @@ export function renderPlayerViewSvg(
     `<rect x="${topLeft.rx}" y="${topLeft.ry}" width="${(bx1 - bx0 + 1) * cellSize}" height="${(by1 - by0 + 1) * cellSize}" fill="none" stroke="#1e40af" stroke-width="2" pointer-events="none" />`
   );
 
-  // Player dot
+  // Directional 3D sightline cone (when synced with 3D preview) + player dot
   const pc = cellCenter(px, py, height, cellSize);
+  const cone = viewConeSvg(pc.cx, pc.cy, cellSize, viewAngleDeg);
+  if (cone) parts.push(cone);
   parts.push(
     `<circle cx="${pc.cx}" cy="${pc.cy}" r="${Math.max(4, cellSize * 0.14)}" fill="#1e40af" pointer-events="none" />`
   );
@@ -187,6 +218,8 @@ export function renderGodViewSvg(
     svgIdPrefix?: string;
     /** Optional explicit comparison node (e.g. previous node when exploring off-backbone spurs/rooms). */
     compareNodeId?: number | null;
+    /** Optional live 3D camera heading (degrees, 0 = North, +90 = East) for synced sightline cone. */
+    viewAngleDeg?: number | null;
   } = {}
 ): string {
   const { width, height, blocked } = session.playArea;
@@ -340,8 +373,10 @@ export function renderGodViewSvg(
     );
   }
 
-  // Player dot
+  // Directional 3D sightline cone (when synced with 3D preview) + player dot
   const pc = cellCenter(px, py, height, cellSize);
+  const cone = viewConeSvg(pc.cx, pc.cy, cellSize, options.viewAngleDeg);
+  if (cone) parts.push(cone);
   parts.push(
     `<circle cx="${pc.cx}" cy="${pc.cy}" r="${Math.max(4, cellSize * 0.14)}" fill="#1e40af" pointer-events="none" />`
   );

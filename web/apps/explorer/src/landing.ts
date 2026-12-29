@@ -1,6 +1,7 @@
 import { EXPLORER_PRESETS, type SpaceSession } from "@vision-spaces/engine";
 import { PROJECT_LINKS } from "./config.js";
-import { renderGodViewSvg, renderPlayerViewSvg } from "./renderSvg.js";
+import { EmbedPreviewHost } from "./embedBridge.js";
+import { renderGodViewSvg, renderPlayerViewSvg, updateSvgViewCones } from "./renderSvg.js";
 
 export interface LandingCallbacks {
   onOpenExplorer: (presetId?: string) => void;
@@ -43,6 +44,8 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
   let session: SpaceSession = EXPLORER_PRESETS.find((p) => p.id === activeTeaserId)!.build(7);
   let stepIdx = 0;
   let timer: number | null = null;
+  let viewAngleDeg: number | null = null;
+  const STEP_MS = 780;
 
   container.innerHTML = `
     <main class="landing">
@@ -76,19 +79,26 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
           </div>
 
           <div class="teaser-grids">
-            <div>
+            <div class="teaser-col">
               <div class="svg-panel-title">
                 <span>Player View <span class="mono">V□(vₜ)</span></span>
                 <span class="svg-panel-hint">3×3 lantern box</span>
               </div>
               <div class="svg-stage" id="teaser-player"></div>
             </div>
-            <div>
+            <div class="teaser-col">
               <div class="svg-panel-title">
                 <span>Physical Room <span class="mono">Gₙ</span></span>
-                <span class="svg-panel-hint">Orange Δ = flipped out of sight</span>
+                <span class="svg-panel-hint">Orange Δ = flipped</span>
               </div>
               <div class="svg-stage" id="teaser-god"></div>
+            </div>
+            <div class="teaser-col teaser-col-3d">
+              <div class="svg-panel-title">
+                <span>First-Person 3D</span>
+                <span class="svg-panel-hint">Live WebGL</span>
+              </div>
+              <div class="embed-3d-stage" id="teaser-3d"></div>
             </div>
           </div>
 
@@ -245,10 +255,19 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
 
   const playerEl = container.querySelector<HTMLElement>("#teaser-player")!;
   const godEl = container.querySelector<HTMLElement>("#teaser-god")!;
+  const stage3dEl = container.querySelector<HTMLElement>("#teaser-3d")!;
+  const teaserBox = container.querySelector<HTMLElement>(".teaser-box")!;
   const sliderEl = container.querySelector<HTMLInputElement>("#teaser-slider")!;
   const stepEl = container.querySelector<HTMLElement>("#teaser-step")!;
   const capEl = container.querySelector<HTMLElement>("#teaser-caption")!;
   const playBtn = container.querySelector<HTMLButtonElement>("#teaser-play")!;
+
+  const embed3d = new EmbedPreviewHost(stage3dEl, {
+    onCameraPose: (angleDeg) => {
+      viewAngleDeg = angleDeg;
+      updateSvgViewCones(teaserBox, angleDeg);
+    },
+  });
 
   const stopAuto = (): void => {
     if (timer !== null) {
@@ -256,19 +275,23 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       timer = null;
     }
     playBtn.textContent = "Play";
+    const nid = session.getTimeline()[stepIdx] ?? 0;
+    embed3d.syncStep(nid, stepIdx, false, STEP_MS);
   };
 
   const startAuto = (): void => {
     if (timer !== null) return;
     playBtn.textContent = "Pause";
+    const curNid = session.getTimeline()[stepIdx] ?? 0;
+    embed3d.syncStep(curNid, stepIdx, true, STEP_MS);
     timer = window.setInterval(() => {
       const maxStep = Math.max(0, session.getTimeline().length - 1);
       stepIdx = stepIdx >= maxStep ? 0 : stepIdx + 1;
       renderTeaser();
-    }, 680);
+    }, STEP_MS);
   };
 
-  const renderTeaser = (): void => {
+  const renderTeaser = (reloadSession = false): void => {
     const tl = session.getTimeline();
     const maxStep = Math.max(0, tl.length - 1);
     stepIdx = Math.min(stepIdx, maxStep);
@@ -276,11 +299,17 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
     sliderEl.value = String(stepIdx);
     const nid = tl[stepIdx] ?? 0;
 
-    playerEl.innerHTML = renderPlayerViewSvg(session, nid, "tpv");
+    playerEl.innerHTML = renderPlayerViewSvg(session, nid, "tpv", viewAngleDeg);
     godEl.innerHTML = renderGodViewSvg(session, nid, stepIdx, {
       showOverlap: true,
       svgIdPrefix: "tgv",
+      viewAngleDeg,
     });
+    if (reloadSession) {
+      embed3d.syncSession(session, 7);
+    }
+    embed3d.syncStep(nid, stepIdx, timer !== null, STEP_MS);
+
     stepEl.textContent = `t = ${stepIdx} / ${maxStep}`;
     const info = TEASER_PRESETS[activeTeaserId];
     if (info) {
@@ -328,7 +357,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
       container.querySelectorAll<HTMLButtonElement>("[data-teaser]").forEach((b) => {
         b.className = `btn btn-sm ${b.dataset.teaser === activeTeaserId ? "btn-primary" : "btn-subtle"}`;
       });
-      renderTeaser();
+      renderTeaser(true);
       if (wasPlaying) startAuto();
     });
   });
@@ -367,7 +396,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
     }
   });
 
-  renderTeaser();
+  renderTeaser(true);
 
   const prefersReducedMotion =
     typeof window !== "undefined" &&
@@ -380,6 +409,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
 
   return () => {
     stopAuto();
+    embed3d.dispose();
     document.removeEventListener("visibilitychange", onVisibilityChange);
   };
 }
