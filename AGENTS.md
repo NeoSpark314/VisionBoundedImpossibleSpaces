@@ -57,6 +57,7 @@ Before modifying `web/apps/vr-game/`, consult its contributor docs: [ARCHITECTUR
   - Declare animated barriers on `WallMechanism.closures` (automatically mirrored as kinematic Rapier boxes) and breakable wall pieces via `bindFragment()` / `WallMechanism.fragments` (automatically detached into falling rigidbodies in live play).
 - **Vision-bounded rendering invariants**: Every dungeon wall, floor, ceiling, and prop uses `MaterialLibrary` with horizontal $r = 1$ lantern fog (`fog: true`, `hasLanternXzFog === true`), zero lights, zero emissive, and obeys `MAX_CORNER_SAFE_RECESS_SUM = 0.46`.
 - **Quest 3 procedural audio**: Keep audio 100% procedural via Web Audio with zero external assets. Route new physical contacts through `SoundEngine.playImpact(matA, matB, ...)` and `src/audio/materials.ts` (pre-allocated shared noise buffers, single shared stone-crypt `ConvolverNode`, lightweight `StereoPannerNode` spatialization rather than per-voice HRTF `PannerNode`s).
+- **Code & architecture hygiene**: When replacing or consolidating a mode or feature, delete superseded code paths, UI controls, CSS, and stale doc references in the same change rather than leaving dead flags or shims; hoist shared pure helpers instead of duplicating them. Keep coordinators (`WorldPropManager`, `GameApp`) thin by placing new mechanics in focused modules, and keep gameplay simulation PRNGs deterministic (no unseeded `Math.random()`) so recordings replay reliably.
 
 ## 6. Verification Before Wrapping Up
 
