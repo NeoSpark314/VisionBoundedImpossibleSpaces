@@ -117,3 +117,50 @@ it("pushes a loose body, respects a wall on reacquisition and waits for separati
   palm.clear();
   physics.step(.05);
 });
+
+it("drags a 7.4 kg counterweight under single-hand force and lifts + steers it cleanly under dual-hand grip", async () => {
+  const physics = await PhysicsWorld.create();
+  physics.setTileColliders("floor", [{ center: new THREE.Vector3(0, -0.05, 0), halfExtents: new THREE.Vector3(3, 0.05, 3) }]);
+  const heavyBox = { kind: "box", center: [0, 0.084, 0], halfExtents: [0.159, 0.084, 0.093] } as const;
+  const { body } = physics.createDynamicPropBody(heavyBox, new THREE.Vector3(0, 0.002, 0), new THREE.Quaternion(), {
+    mass: 7.4,
+    friction: 0.55,
+    restitution: 0.05,
+  });
+  for (let i = 0; i < 15; i++) physics.step(1 / 60);
+  const restY = body.worldCom().y;
+
+  // Single-hand grip (49 N < 72.6 N weight): stays grounded while sliding horizontally along the floor.
+  const grip = new PhysicalGrab(physics);
+  const qId = new THREE.Quaternion();
+  grip.hold(body, qId);
+  for (let i = 0; i < 30; i++) {
+    grip.follow(new THREE.Vector3(0.22, restY + 0.14, 0), qId);
+    physics.step(1 / 60);
+  }
+  expect(body.worldCom().y).toBeLessThan(restY + 0.03);
+  expect(body.worldCom().x).toBeGreaterThan(0.04);
+  grip.release();
+
+  // Dual-hand grip (98 N > 72.6 N weight): lifts cleanly off the floor and rotates with the two-hand span.
+  const com = new THREE.Vector3().copy(body.worldCom());
+  const posA = com.clone().add(new THREE.Vector3(-0.15, 0, 0));
+  const posB = com.clone().add(new THREE.Vector3(0.15, 0, 0));
+  grip.holdDual(body, posA, qId, posB, qId);
+  for (let i = 0; i < 45; i++) {
+    const liftY = com.y + 0.42;
+    const status = grip.followDual(
+      new THREE.Vector3(com.x, liftY, com.z + 0.15),
+      qId,
+      new THREE.Vector3(com.x, liftY, com.z - 0.15),
+      qId
+    );
+    expect(status).toBe("ok");
+    physics.step(1 / 60);
+  }
+  expect(body.worldCom().y).toBeGreaterThan(restY + 0.35);
+  // Two-hand span rotated 90 deg around Y -> body's local +X axis now aligns near -Z.
+  const localX = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion().copy(body.rotation()));
+  expect(Math.abs(localX.z)).toBeGreaterThan(0.85);
+  grip.release();
+});

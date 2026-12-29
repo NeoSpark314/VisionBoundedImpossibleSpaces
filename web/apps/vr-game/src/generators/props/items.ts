@@ -3,6 +3,7 @@ import { clayVasePropSpec } from "./dynamic/clayVase.js";
 import { cryptSkullPropSpec } from "./dynamic/cryptSkull.js";
 import { potionVialPropSpec } from "./dynamic/potionVial.js";
 import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
+import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
 import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
@@ -84,6 +85,17 @@ registerBehavior({
   massKg: 0.8,
   restitution: 0.22,
   friction: 0.78,
+  breakImpulse: null,
+  breakSpeed: null,
+  breakEffect: "none",
+  foley: "stone",
+});
+
+registerBehavior({
+  model: heavyStonePropSpec,
+  massKg: 7.4,
+  restitution: 0.05,
+  friction: 0.55,
   breakImpulse: null,
   breakSpeed: null,
   breakEffect: "none",

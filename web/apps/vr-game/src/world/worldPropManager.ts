@@ -70,6 +70,8 @@ export class WorldPropManager {
   private readonly highlights = new Set<THREE.Object3D>();
   private readonly focusedCoinIds = new Set<string>();
   private readonly focus = new PickupFocus();
+  private dualPropId: string | null = null;
+  private dualDriver: HandSide = "left";
   private inspector?: PhysicsInspector;
   inspect(enabled: boolean) {
     this.inspector?.dispose();
@@ -271,6 +273,7 @@ export class WorldPropManager {
     this.highlights.clear();
     this.focusedCoinIds.clear();
     this.syncBodies(stepDt);
+    const dualActive = this.stepDualHold(available, haptics, activeNodeId);
     const obstacles: THREE.Vector3[] = [];
     for (const slot of this.handList) {
       const dropped = slot.heldPropId && this.items.byId.get(slot.heldPropId);
@@ -279,7 +282,7 @@ export class WorldPropManager {
         if (lanternOwner === slot.side && !lanternGrip && tracked?.pos)
           slot.palm.update(this.space.eye, tracked.pos, true, stepDt, tracked.quat);
         else slot.palm.clear();
-        if (dropped) this.releaseHeldProp(slot, dropped, haptics, activeNodeId);
+        if (dropped && this.dualPropId !== dropped.id) this.releaseHeldProp(slot, dropped, haptics, activeNodeId);
         if (this.chains.heldBy(slot.side)) this.chains.release();
         this.cancelFlight(slot);
         slot.aimed = "";
@@ -328,9 +331,10 @@ export class WorldPropManager {
       const hand = available[slot.side];
       if (!hand?.pos) continue;
       const wall = usingWall && slot.side === wallSide;
-      if (!wall) {
+      const inDual = dualActive && this.dualPropId !== null && slot.heldPropId === this.dualPropId;
+      if (!wall && !inDual) {
         if (slot.flight) this.stepFlight(slot, stepDt, hand, haptics);
-        else this.handleHandActions(slot, hand, haptics, activeNodeId, stepDt);
+        else this.handleHandActions(slot, hand, available, haptics, activeNodeId, stepDt);
       }
       const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt, hand.quat);
       const pulse = actuator(haptics, slot.side);
@@ -390,6 +394,7 @@ export class WorldPropManager {
 
   clear(resetCoins = true): void {
     for (const slot of this.handList) slot.clear();
+    this.dualPropId = null;
     this.highlights.clear();
     this.focusedCoinIds.clear();
     this.coins.setFocused(this.focusedCoinIds);
@@ -509,6 +514,7 @@ export class WorldPropManager {
 
   private handleHandActions(slot: PropHand,
     hand: HandState,
+    available: Partial<Record<HandSide, HandState>>,
     haptics: PropHapticCallbacks,
     activeNodeId: number | undefined, dt: number
   ): void {
@@ -519,6 +525,7 @@ export class WorldPropManager {
       const prop = this.items.byId.get(slot.heldPropId);
       if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         slot.heldPropId = null;
+        slot.hasHoldPoint = false;
         slot.grip.release();
         return;
       } else {
@@ -535,15 +542,24 @@ export class WorldPropManager {
     // until the player releases grip—preventing accidental coin force-collect on slip, break, or throw.
     if (slot.gripCommitted) return;
 
-    // A receiving grip at the actual body takes ownership without adding a second drive.
+    // Reaching a held prop with the free hand either joins a unified two-hand grip (with automatic
+    // zero-drop hand-over when the first hand releases) or performs an instant palm-to-palm swap
+    // when grabbing the exact same spot on a small light item.
     if (hand.gripPressed) {
       const other = this.hands[slot.side === "left" ? "right" : "left"];
       const offered = other.heldPropId && this.items.byId.get(other.heldPropId);
-      if (offered && this.physics.isBodyAlive(offered.body)) {
+      const otherHand = available[other.side];
+      if (offered && otherHand?.pos && this.physics.isBodyAlive(offered.body)) {
         const center = new THREE.Vector3().copy(offered.body.worldCom());
-        if (center.distanceTo(handPos) < .095 && this.space.clear(handPos,center)) {
-          this.releaseHeldProp(other,offered,haptics,activeNodeId);
-          this.grabProp(slot,offered,haptics,hand.quat);
+        const { dist } = this.closestLocalPointOnProp(offered, handPos);
+        if (dist < 0.095 && this.space.clear(handPos, center)) {
+          const handGap = otherHand.pos.distanceTo(handPos);
+          if (handGap < 0.055 && offered.behavior.massKg < 2.0) {
+            this.releaseHeldProp(other, offered, haptics, activeNodeId);
+            this.grabProp(slot, offered, haptics, hand.quat, handPos);
+            return;
+          }
+          this.beginDualHold(other, otherHand.pos, otherHand.quat, slot, handPos, hand.quat, offered, haptics);
           return;
         }
       }
@@ -564,7 +580,7 @@ export class WorldPropManager {
       if (hand.gripPressed) {
         this.highlights.delete(target.built.root);
         if (target.shelfNormal) this.sound.playContact("scrape", .33);
-        if (direct) this.grabProp(slot, target, haptics, hand.quat);
+        if (direct) this.grabProp(slot, target, haptics, hand.quat, handPos);
         else {
           const goal = slot.grip.pull(target.body);
           const start = goal.clone();
@@ -579,6 +595,148 @@ export class WorldPropManager {
       return;
     }
     if (!hand.gripDown) this.showCoinFocus(slot, cluster, dt, haptics);
+  }
+
+  private closestLocalPointOnProp(
+    prop: LiveGrabbable,
+    handPos: THREE.Vector3
+  ): { dist: number; localPoint: THREE.Vector3 } {
+    const com = new THREE.Vector3().copy(prop.body.worldCom());
+    const invRot = new THREE.Quaternion().copy(prop.body.rotation()).normalize().invert();
+    const rel = handPos.clone().sub(com).applyQuaternion(invRot);
+    const hint = prop.built.colliderHint;
+    const clamped = rel.clone();
+    if (hint?.kind === "box") {
+      clamped.set(
+        THREE.MathUtils.clamp(rel.x, -hint.halfExtents[0], hint.halfExtents[0]),
+        THREE.MathUtils.clamp(rel.y, -hint.halfExtents[1], hint.halfExtents[1]),
+        THREE.MathUtils.clamp(rel.z, -hint.halfExtents[2], hint.halfExtents[2])
+      );
+    } else if (hint?.kind === "cylinder") {
+      const r = Math.hypot(rel.x, rel.z);
+      const scale = r > hint.radius && r > 1e-6 ? hint.radius / r : 1;
+      clamped.set(rel.x * scale, THREE.MathUtils.clamp(rel.y, -hint.halfHeight, hint.halfHeight), rel.z * scale);
+    } else if (hint?.kind === "sphere") {
+      clamped.clampLength(0, hint.radius);
+    } else {
+      clamped.set(0, 0, 0);
+    }
+    return { dist: rel.distanceTo(clamped), localPoint: clamped };
+  }
+
+  private beginDualHold(
+    primary: PropHand,
+    posA: THREE.Vector3,
+    rotA: THREE.Quaternion | null | undefined,
+    secondary: PropHand,
+    posB: THREE.Vector3,
+    rotB: THREE.Quaternion | null | undefined,
+    prop: LiveGrabbable,
+    haptics: PropHapticCallbacks
+  ): void {
+    secondary.feedback.grabbed();
+    secondary.grip.release();
+    secondary.heldPropId = prop.id;
+    secondary.gripCommitted = true;
+    secondary.aimed = "";
+    prop.held = true;
+    prop.shelfNormal = undefined;
+    prop.armTimer = 0;
+
+    primary.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, posA).localPoint);
+    primary.hasHoldPoint = true;
+    secondary.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, posB).localPoint);
+    secondary.hasHoldPoint = true;
+
+    primary.grip.holdDual(prop.body, posA, rotA, posB, rotB);
+    this.dualPropId = prop.id;
+    this.dualDriver = primary.side;
+
+    this.sound.playGrabPop(true);
+    const pulse = Math.min(0.55, 0.20 + prop.behavior.massKg * 0.08);
+    actuator(haptics, secondary.side)(pulse, 22);
+    actuator(haptics, primary.side)(pulse * 0.5, 14);
+  }
+
+  private stepDualHold(
+    available: Partial<Record<HandSide, HandState>>,
+    haptics: PropHapticCallbacks,
+    activeNodeId?: number
+  ): boolean {
+    if (!this.dualPropId) return false;
+    const prop = this.items.byId.get(this.dualPropId);
+    const primary = this.hands[this.dualDriver];
+    const secondary = this.hands[this.dualDriver === "left" ? "right" : "left"];
+
+    if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
+      primary.grip.release();
+      secondary.grip.release();
+      primary.heldPropId = secondary.heldPropId = null;
+      primary.hasHoldPoint = secondary.hasHoldPoint = false;
+      this.dualPropId = null;
+      return true;
+    }
+
+    const hA = available[primary.side];
+    const hB = available[secondary.side];
+    const keepA = !!(hA?.pos && hA.gripDown && !hA.gripReleased);
+    const keepB = !!(hB?.pos && hB.gripDown && !hB.gripReleased);
+    const toss = (hA?.triggerPressed && hA.aimDir) ? hA.aimDir : (hB?.triggerPressed && hB.aimDir) ? hB.aimDir : undefined;
+
+    const releaseBoth = (aim?: THREE.Vector3) => {
+      primary.grip.release(aim);
+      secondary.grip.release();
+      primary.heldPropId = secondary.heldPropId = null;
+      primary.hasHoldPoint = secondary.hasHoldPoint = false;
+      prop.held = false;
+      if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
+      this.dualPropId = null;
+      this.sound.playGrabPop(false);
+      actuator(haptics, primary.side)(0.22, 18);
+      actuator(haptics, secondary.side)(0.22, 18);
+    };
+
+    const handOffTo = (remaining: PropHand, remHand: HandState, released: PropHand) => {
+      primary.grip.release();
+      secondary.grip.release();
+      released.heldPropId = null;
+      released.hasHoldPoint = false;
+      this.dualPropId = null;
+      const heavy = prop.behavior.massKg >= 2.0;
+      remaining.grip.hold(prop.body, remHand.quat, heavy ? remHand.pos! : undefined);
+      if (heavy) {
+        remaining.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, remHand.pos!).localPoint);
+        remaining.hasHoldPoint = true;
+      } else {
+        remaining.hasHoldPoint = false;
+      }
+      prop.held = true;
+      actuator(haptics, released.side)(0.14, 14);
+    };
+
+    if (toss || (!keepA && !keepB)) {
+      releaseBoth(toss);
+      return true;
+    }
+    if (!keepA) {
+      handOffTo(secondary, hB!, primary);
+      return true;
+    }
+    if (!keepB) {
+      handOffTo(primary, hA!, secondary);
+      return true;
+    }
+
+    const status = primary.grip.followDual(hA!.pos!, hA!.quat, hB!.pos!, hB!.quat);
+    if (status === "stretch") {
+      handOffTo(primary, hA!, secondary);
+      return true;
+    }
+    if (status === "strain") {
+      releaseBoth();
+      return true;
+    }
+    return true;
   }
 
   private showCoinFocus(slot: PropHand, items: readonly { id: string }[], dt: number, haptics: PropHapticCallbacks) {
@@ -655,11 +813,14 @@ export class WorldPropManager {
       else g.built.root.getWorldPosition(wp);
 
       if (!this.space.visible(g.ownerNodeId, wp) || !this.space.canReach(wp, g.shelfNormal, handPos)) continue;
+      const surfaceDist = this.closestLocalPointOnProp(g, handPos).dist;
       const dist = wp.distanceTo(handPos);
-      if (dist < bestDirectDist) {
-        bestDirectDist = dist;
-        bestDirect = g;
-      } else if (aimDir && dist <= ASSIST_GRAB_RANGE) {
+      if (surfaceDist < DIRECT_GRAB_RADIUS) {
+        if (surfaceDist < bestDirectDist) {
+          bestDirectDist = surfaceDist;
+          bestDirect = g;
+        }
+      } else if (aimDir && dist <= ASSIST_GRAB_RANGE && g.behavior.massKg * 9.81 <= slot.grip.singleHandForce) {
         toObj.subVectors(wp, handPos).divideScalar(Math.max(1e-4, dist));
         const align = toObj.dot(aimDir);
         if (align >= ASSIST_GRAB_COS) {
@@ -674,14 +835,27 @@ export class WorldPropManager {
     return {target:bestDirect ?? bestAssist, direct:!!bestDirect, score:bestAssistScore};
   }
 
-  private grabProp(slot: PropHand, prop: LiveGrabbable, haptics: PropHapticCallbacks, rotation?: THREE.Quaternion | null): void {
+  private grabProp(
+    slot: PropHand,
+    prop: LiveGrabbable,
+    haptics: PropHapticCallbacks,
+    rotation?: THREE.Quaternion | null,
+    handPos?: THREE.Vector3
+  ): void {
     slot.feedback.grabbed();
     slot.heldPropId = prop.id;
     slot.gripCommitted = true;
     prop.held = true;
     prop.shelfNormal = undefined;
     slot.aimed = "";
-    slot.grip.hold(prop.body, rotation);
+    const heavy = prop.behavior.massKg >= 2.0 && !!handPos;
+    slot.grip.hold(prop.body, rotation, heavy ? handPos : undefined);
+    if (heavy && handPos) {
+      slot.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, handPos).localPoint);
+      slot.hasHoldPoint = true;
+    } else {
+      slot.hasHoldPoint = false;
+    }
     prop.armTimer = 0;
     this.sound.playGrabPop(true);
     actuator(haptics, slot.side)(Math.min(.55, .19 + prop.behavior.massKg * .31), 23);
@@ -693,6 +867,7 @@ export class WorldPropManager {
   ): void {
     slot.grip.release(aim);
     slot.heldPropId = null;
+    slot.hasHoldPoint = false;
     prop.held = false;
     if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
     this.sound.playGrabPop(false);

@@ -1702,4 +1702,76 @@ describe("Recessed exploration mechanisms", () => {
     manager.dispose();
     mats.dispose();
   });
+
+  it("supports unified dual-grip lifting and seamless hand-over on heavy stone and regular props", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+
+    const heavyObj = manager.root.children.find(o => o.name === "prop_heavy_stone")!;
+    expect(heavyObj).toBeTruthy();
+    const head = heavyObj.position.clone().add(new THREE.Vector3(0, 1.5, 0.35));
+    mats.setLanternFogPosition(heavyObj.position);
+
+    // 1. Heavy stone (7.4 kg > 49 N single-hand limit) cannot be remotely force-pulled into one hand.
+    const farPos = heavyObj.position.clone().add(new THREE.Vector3(0, 0.6, 0.55));
+    const farAim = heavyObj.position.clone().sub(farPos).normalize();
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: farPos, pullDir: farAim, gripDown: true, gripPressed: true })),
+      heavyObj.position, director, haptics, false, id);
+    expect(manager.getHeldPropId("right")).toBeNull();
+
+    // 2. Grab opposite iron side handles with left then right -> enters dual-grip and lifts off floor.
+    const restY = heavyObj.position.y;
+    const q = heavyObj.quaternion.clone();
+    const leftGrab = heavyObj.position.clone().add(new THREE.Vector3(-0.15, 0.084, 0).applyQuaternion(q));
+    const rightGrab = heavyObj.position.clone().add(new THREE.Vector3(0.15, 0.084, 0).applyQuaternion(q));
+    const qId = new THREE.Quaternion();
+    const stepDual = (l: HandState, r: HandState) => {
+      physics.step(1 / 60);
+      manager.update(1 / 60, { ...makeInput(head, r), leftHand: l, leftHandPos: l.pos },
+        heavyObj.position, director, haptics, false, id);
+    };
+    stepDual(
+      makeHand({ pos: leftGrab, quat: qId, gripDown: true, gripPressed: true }),
+      makeHand({ pos: rightGrab, quat: qId, gripDown: false })
+    );
+    expect(manager.getHeldPropId("left")).toBe("lab_heavy_stone");
+    expect(manager.getHeldPropId("right")).toBeNull();
+
+    stepDual(
+      makeHand({ pos: leftGrab, quat: qId, gripDown: true }),
+      makeHand({ pos: rightGrab, quat: qId, gripDown: true, gripPressed: true })
+    );
+    expect(manager.getHeldPropId("left")).toBe("lab_heavy_stone");
+    expect(manager.getHeldPropId("right")).toBe("lab_heavy_stone");
+
+    const liftedLeft = leftGrab.clone().add(new THREE.Vector3(0, 0.35, 0));
+    const liftedRight = rightGrab.clone().add(new THREE.Vector3(0, 0.35, 0));
+    for (let i = 0; i < 45; i++) {
+      stepDual(
+        makeHand({ pos: liftedLeft, quat: qId, gripDown: true }),
+        makeHand({ pos: liftedRight, quat: qId, gripDown: true })
+      );
+    }
+    expect(heavyObj.position.y).toBeGreaterThan(restY + 0.25);
+
+    // 3. Releasing the left hand hands ownership smoothly to the right hand with zero drop!
+    stepDual(
+      makeHand({ pos: liftedLeft, quat: qId, gripDown: false, gripReleased: true }),
+      makeHand({ pos: liftedRight, quat: qId, gripDown: true })
+    );
+    expect(manager.getHeldPropId("left")).toBeNull();
+    expect(manager.getHeldPropId("right")).toBe("lab_heavy_stone");
+
+    tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
 });

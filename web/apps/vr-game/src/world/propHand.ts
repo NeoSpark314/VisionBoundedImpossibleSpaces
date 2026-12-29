@@ -25,7 +25,11 @@ export class PropHand {
   heldPropId: string | null = null;
   /** True once the current grip squeeze has owned a prop, mechanism, chain, or lantern; clears only on grip release. */
   gripCommitted = false;
+  /** Body-local surface anchor for dual-grip or heavy-block glove placement. */
+  readonly holdLocalPoint = new THREE.Vector3();
+  hasHoldPoint = false;
   private readonly comScratch = new THREE.Vector3();
+  private readonly anchorScratch = new THREE.Vector3();
 
   constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
     this.guide = new PickupGuide(root,mats,physics);
@@ -42,8 +46,16 @@ export class PropHand {
     else if (item) {
       const shape = item.built.colliderHint;
       const radius = !shape ? .04 : shape.kind === "box" ? Math.min(...shape.halfExtents) : shape.radius;
-      pose = { kind: shape?.kind === "box" ? "block" : "wrap",
-        center: this.comScratch.copy(item.body.worldCom()), radius };
+      const center = this.comScratch.copy(item.body.worldCom());
+      if (this.hasHoldPoint) {
+        this.anchorScratch.copy(this.holdLocalPoint).applyQuaternion(item.body.rotation());
+        center.add(this.anchorScratch);
+      }
+      pose = {
+        kind: shape?.kind === "box" ? "block" : "wrap",
+        center,
+        radius: this.hasHoldPoint ? Math.min(radius, 0.032) : radius,
+      };
     }
     this.visual.update(stepDt, tracked, this.palm, pose);
   }
@@ -58,6 +70,8 @@ export class PropHand {
     this.flight = undefined;
     this.heldPropId = null;
     this.gripCommitted = false;
+    this.hasHoldPoint = false;
+    this.holdLocalPoint.set(0, 0, 0);
   }
 }
 

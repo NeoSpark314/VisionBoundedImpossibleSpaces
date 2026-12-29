@@ -107,6 +107,15 @@ export class InteractionRoom implements AuthoredFixture {
         linkCount: 10,
         hooked: true,
       });
+      // Heavy two-handed quarry stone parked beneath the wall hook (hang lantern to free both hands and lift!).
+      props.push({
+        id: "lab_heavy_stone",
+        role: "grabbable",
+        propId: "heavy_stone",
+        variantSeed: 0,
+        localPos: [-s * 0.06, 0.002, s * 0.14],
+        localYaw: 0.22,
+      });
     }
     if (x === 0 && y === this.height - 1) {
       // Stack weight blocks along the clear strip; leave the compact room vial in front.
