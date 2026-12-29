@@ -14,16 +14,21 @@ export interface ElevatorUpdateResult {
   readonly revealDungeon: boolean;
   /** Normalized remaining top skylight brightness (1 at start -> 0 deep in shaft). */
   readonly skylightFactor: number;
+  /** Normalized 0..1 open-air Sunken Cistern vista visibility during mid-shaft chasm descent. */
+  readonly vistaVisibility: number;
+  /** Vertical world-space scroll offset (m) synchronizing the 360° chasm to physical lift motion. */
+  readonly vistaYOffset: number;
   /** Subtle mechanical winch haptic rumble strength (0..0.35). */
   readonly rumbleStrength: number;
   readonly finished: boolean;
 }
 
-const DESCENT_DURATION_SEC = 7.6;
+const DESCENT_DURATION_SEC = 9.0;
 export const LANDING_CUE = .87;
-const RING_COUNT = 13;
-const RING_HEIGHT = 0.7;
-const SHAFT_TOTAL_HEIGHT = RING_COUNT * RING_HEIGHT; // 9.1 m rich parallax shaft
+const UPPER_COLLAR_DEPTH = 2.9;
+const OPEN_GALLERY_SPAN = 7.9;
+const LOWER_COLLAR_DEPTH = 3.4;
+const SHAFT_TOTAL_HEIGHT = UPPER_COLLAR_DEPTH + OPEN_GALLERY_SPAN + LOWER_COLLAR_DEPTH; // 14.2 m vista shaft
 
 function smootherstep(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -100,7 +105,8 @@ export class ElevatorRig {
     this.deck = buildLiftDeck(mats, s, height);
     this.shaftGroup.visible = true;
 
-    // A continuous stone lining, oak courses, proud stone curb, and a single brass lip.
+    // Upper solid stone pit collar (0..-2.9 m) -> open 270° chasm gallery (-2.9..-10.8 m, rear guide
+    // column + corner oak rails only) -> lower solid masonry collar (-10.8..-14.2 m).
     // Butt-joint N/S (even sides) and E/W (odd sides) cleanly so zero corner faces or top rims are coplanar.
     const innerHalf = s / 2 + 0.006;
     const curbTop = 0.004;
@@ -108,18 +114,22 @@ export class ElevatorRig {
     const curbBottom = curbTop - curbH; // -0.092 m
     const curbThick = 0.085;
     const wallThick = 0.06;
-    const wallH = SHAFT_TOTAL_HEIGHT + curbBottom;
-    const wallCy = (curbBottom - SHAFT_TOTAL_HEIGHT) * 0.5;
     const lipThick = 0.005;
     const beamThick = 0.014;
+    const upperWallH = UPPER_COLLAR_DEPTH + curbBottom;
+    const upperWallCy = curbBottom - upperWallH * 0.5;
+    const lowerStartY = -(UPPER_COLLAR_DEPTH + OPEN_GALLERY_SPAN);
+    const lowerWallCy = lowerStartY - LOWER_COLLAR_DEPTH * 0.5;
     const batch = new GeometryBatcher();
     for (let side = 0; side < 4; side++) {
       const capCorners = side % 2 === 0;
+      const sxFull = capCorners ? 2 * (innerHalf + wallThick) : 2 * innerHalf;
+      const isRearGuideWall = side === 0;
       batch.withTransform(side * Math.PI / 2, 0, 0, 0, () => {
+        // Upper living-room pit rim collar (solid on all 4 sides)
         batch.addBox(mats.wallDamp, {
-          cx: 0, cy: wallCy, cz: -innerHalf - wallThick * 0.5,
-          sx: capCorners ? 2 * (innerHalf + wallThick) : 2 * innerHalf,
-          sy: wallH, sz: wallThick, uvPhaseX: side * 0.37,
+          cx: 0, cy: upperWallCy, cz: -innerHalf - wallThick * 0.5,
+          sx: sxFull, sy: upperWallH, sz: wallThick, uvPhaseX: side * 0.37,
         });
         batch.addBox(mats.trimStone, {
           cx: 0, cy: curbTop - curbH * 0.5, cz: -innerHalf - curbThick * 0.5,
@@ -131,13 +141,53 @@ export class ElevatorRig {
           sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - lipThick),
           sy: 0.02, sz: lipThick,
         });
-        for (let i = 1; i < RING_COUNT; i += 2) {
+        // Chamfered oak lintel beam framing the breakaway out into the open Sunken Cistern
+        batch.addBox(mats.timberWood, {
+          cx: 0, cy: -UPPER_COLLAR_DEPTH + 0.05, cz: -innerHalf + beamThick * 0.5,
+          sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - beamThick),
+          sy: 0.095, sz: wallThick + beamThick, alignVToLongest: true, uvPhaseX: side * 0.23,
+        });
+
+        if (isRearGuideWall) {
+          // Solid rear stone guide column running continuously down the open chasm span
+          batch.addBox(mats.wallDamp, {
+            cx: 0, cy: -UPPER_COLLAR_DEPTH - OPEN_GALLERY_SPAN * 0.5, cz: -innerHalf - wallThick * 0.5,
+            sx: sxFull, sy: OPEN_GALLERY_SPAN, sz: wallThick, uvPhaseX: side * 0.37,
+          });
+          for (let y = -UPPER_COLLAR_DEPTH - 1.2; y > lowerStartY + 0.4; y -= 1.35) {
+            batch.addBox(mats.timberWood, {
+              cx: 0, cy: y, cz: -innerHalf + beamThick * 0.5,
+              sx: 2 * innerHalf, sy: 0.078, sz: beamThick, alignVToLongest: true, uvPhaseX: Math.abs(y) * 0.23,
+            });
+          }
+        } else {
+          // Open chasm sides: slender vertical corner oak guide-posts & periodic iron tie brackets
+          const postSize = 0.046;
+          for (const sx of [-1, 1]) {
+            batch.addBox(mats.timberWood, {
+              cx: sx * (innerHalf - postSize * 0.45),
+              cy: -UPPER_COLLAR_DEPTH - OPEN_GALLERY_SPAN * 0.5,
+              cz: -innerHalf - postSize * 0.15,
+              sx: postSize, sy: OPEN_GALLERY_SPAN, sz: postSize,
+            });
+          }
+          // Upper & lower timber rings inside the upper collar for speed cues
           batch.addBox(mats.timberWood, {
-            cx: 0, cy: -i * RING_HEIGHT, cz: -innerHalf + beamThick * 0.5,
+            cx: 0, cy: -1.45, cz: -innerHalf + beamThick * 0.5,
             sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - beamThick),
-            sy: 0.078, sz: beamThick, alignVToLongest: true, uvPhaseX: i * 0.23,
+            sy: 0.078, sz: beamThick, alignVToLongest: true, uvPhaseX: 0.41,
           });
         }
+
+        // Lower solid stone entry collar closing back around the lift into the dungeon landing
+        batch.addBox(mats.trimStone, {
+          cx: 0, cy: lowerStartY - 0.06, cz: -innerHalf - wallThick * 0.5,
+          sx: sxFull, sy: 0.12, sz: wallThick + 0.02,
+        });
+        batch.addBox(mats.wallDamp, {
+          cx: 0, cy: lowerWallCy, cz: -innerHalf - wallThick * 0.5,
+          sx: sxFull, sy: LOWER_COLLAR_DEPTH, sz: wallThick, uvPhaseX: side * 0.51,
+        });
       });
     }
     batch.flushToGroup(this.shaftGroup);
@@ -189,6 +239,8 @@ export class ElevatorRig {
         blackout: 0,
         revealDungeon: true,
         skylightFactor: 0,
+        vistaVisibility: 0,
+        vistaYOffset: 0,
         rumbleStrength: 0,
         finished: true,
       };
@@ -208,17 +260,23 @@ export class ElevatorRig {
 
     // 3. True Passthrough Floor-Pit Occlusion:
     // Keep AR passthrough 100% live (passthroughFade = 0) while the rising pit collar climbs
-    // past knees, waist, and eyes up to 2.5 m so the player literally sees their real room rise
-    // out through the shrinking square shaft above them! Only darken the distant top aperture
-    // once shaftTopY climbs between 2.5 m and 5.2 m.
-    const passthroughFade = smootherstep((shaftTopY - 2.5) / 2.7);
-    const skylightFactor = 1.0 - smootherstep((shaftTopY - 2.2) / 3.8);
+    // past knees, waist, and eyes up to 2.2 m, then seal opaque before the open chasm gallery
+    // breaks away at UPPER_COLLAR_DEPTH (2.9 m) so AR passthrough never leaks through the vista.
+    const passthroughFade = smootherstep((shaftTopY - 2.15) / 1.45);
+    const skylightFactor = 1.0 - smootherstep((shaftTopY - 2.0) / 2.8);
     this.skylightLight.intensity = 1.6 * smootherstep(shaftTopY / 1.6) * skylightFactor * skylightFactor;
     if (this.skylightCapMesh) {
       const capOp = passthroughFade * skylightFactor * 0.75;
-      this.skylightCapMesh.visible = shaftTopY > 2.35 && capOp > 0.015;
+      this.skylightCapMesh.visible = shaftTopY > 2.2 && capOp > 0.015;
       this.skylightGlowMat.opacity = capOp;
     }
+
+    // Open-air Sunken Cistern vista ramps smoothly once the upper collar nears eye level and
+    // stays active across the entire 7.9 m open gallery until blackout hides the dungeon swap.
+    const vistaOpen = smootherstep((shaftTopY - 2.1) / 1.35);
+    const vistaClose = 1 - smootherstep((t - 0.56) / 0.09);
+    const vistaVisibility = vistaOpen * vistaClose;
+    const vistaYOffset = shaftTopY - (UPPER_COLLAR_DEPTH + 3.2);
 
     // 4. Subtle mechanical cage vibration & haptic rumble scaled to winch engagement + velocity
     const prevU = Math.max(0, moveU - 0.01);
@@ -246,6 +304,8 @@ export class ElevatorRig {
         blackout: 0,
         revealDungeon: true,
         skylightFactor: 0,
+        vistaVisibility: 0,
+        vistaYOffset: 0,
         rumbleStrength: 0,
         finished: true,
       };
@@ -258,6 +318,8 @@ export class ElevatorRig {
       blackout,
       revealDungeon,
       skylightFactor,
+      vistaVisibility,
+      vistaYOffset,
       rumbleStrength,
       finished: false,
     };
