@@ -2,19 +2,39 @@
 <meta charset="utf-8">
 <title>Sound workshop</title>
 <style>
-body { max-width:48rem; margin:3rem auto; background:#1b1815; color:#f7ecd9; font:1rem system-ui; padding:0 1rem }
+body { max-width:48rem; margin:2.5rem auto; background:#1b1815; color:#f7ecd9; font:1rem system-ui; padding:0 1rem }
 h2 { margin-top:1.8rem; font-size:1.05rem; color:#e4b775; letter-spacing:.04em; text-transform:uppercase }
 button { margin:.25rem; padding:.6rem .85rem; background:#43382f; color:inherit; border:1px solid #927556; border-radius:.4rem; cursor:pointer }
 button:hover { background:#59483b }
+button.primary { background:#9c742e; border-color:#d6aa55; color:#fff; font-weight:600 }
 label { display:block; margin:.75rem 0 }
 input, select { accent-color:#e4b775; vertical-align:middle; margin-left:.4rem }
-select { background:#2d251f; color:#f7ecd9; border:1px solid #927556; border-radius:.3rem; padding:.3rem .5rem }
+select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid #927556; border-radius:.3rem; padding:.35rem .5rem }
 .row { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem }
+.bar { padding:.75rem 1rem; background:#25201b; border:1px solid #4e4033; border-radius:.5rem; margin-bottom:1.25rem }
+#renderStatus { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; color:#9fc5f8; margin-top:.6rem; white-space:pre-wrap }
+#renderAudio { width:100%; margin-top:.5rem; display:none }
 </style>
 <h1>Sound workshop</h1>
-<label>Impact strength <input id="impact" type="range" min="0.05" max="1" step=".01" value=".65"> <span id="impactVal">0.65</span></label>
+
+<div class="bar">
+  <div class="row">
+    <strong>Offline Audio Look-Dev (WAV)</strong>
+    <label style="display:inline;margin:0">Cues / Preset:
+      <input id="renderCues" type="text" value="potion" style="width:14rem" />
+    </label>
+    <label style="display:inline;margin:0">Name:
+      <input id="renderName" type="text" value="sfx_potion" style="width:9rem" />
+    </label>
+    <button id="renderBtn" class="primary">Render &amp; Save WAV</button>
+  </div>
+  <div id="renderStatus">Presets: potion · impacts · metal · world — or comma-separated cue IDs (e.g. ?render=glass_pop,liquid_slosh&amp;auto=1)</div>
+  <audio id="renderAudio" controls></audio>
+</div>
+
+<label>Impact strength <input id="impact" type="range" min="0.05" max="1" step=".01" value=".85"> <span id="impactVal">0.85</span></label>
 <label>Pan <input id="pan" type="range" min="-1" max="1" step=".01" value="0"> <span id="panVal">0.00</span></label>
-<label>Object mass (kg) <input id="mass" type="range" min="0.15" max="3.5" step=".05" value=".6"> <span id="massVal">0.60</span></label>
+<label>Object mass (kg) <input id="mass" type="range" min="0.15" max="7.5" step=".05" value=".6"> <span id="massVal">0.60</span></label>
 <label>Dungeon reverb <input id="reverb" type="range" min="0" max="0.5" step=".01" value=".24"> <span id="reverbVal">0.24</span></label>
 <label>Ambience <input id="ambient" type="range" min="0" max=".15" step=".005" value="0"></label>
 
@@ -38,7 +58,18 @@ const sound = new SoundEngine();
 const el = id => document.getElementById(id);
 const num = id => el(id).valueAsNumber;
 
+const params = new URLSearchParams(location.search);
+if (params.get("reverb")) el("reverb").value = params.get("reverb");
+if (params.get("impact")) el("impact").value = params.get("impact");
+if (params.get("render")) {
+  el("renderCues").value = params.get("render");
+  el("renderName").value = params.get("name") || ("sfx_" + params.get("render").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 48));
+} else if (params.get("name")) {
+  el("renderName").value = params.get("name");
+}
+
 for (const [id, out] of [["impact","impactVal"],["pan","panVal"],["mass","massVal"],["reverb","reverbVal"]]) {
+  el(out).textContent = num(id).toFixed(2);
   el(id).oninput = () => {
     el(out).textContent = num(id).toFixed(2);
     if (id === "reverb") { sound.unlock(); sound.setReverbLevel(num("reverb")); }
@@ -80,6 +111,7 @@ for (const [label, a, b, m] of [
   ["Fist → Wood", "glove", "wood", 0.6],
   ["Fist → Iron", "glove", "iron", 0.6],
   ["Heavy Stone → Iron", "stone", "iron", 3.2],
+  ["7.4 kg Stone → Stone", "stone", "stone", 7.4],
   ["Light Wood → Stone", "wood", "stone", 0.18],
   ["Heavy Wood → Stone", "wood", "stone", 1.35],
   ["Vase → Wood", "ceramic", "wood", 0.65],
@@ -105,7 +137,183 @@ cue(el("legacy"), "Trace", v => {
   setTimeout(() => handle?.stop(), 800);
 });
 cue(el("legacy"), "Vase Shatter", v => sound.playCeramicShatter(v));
-cue(el("legacy"), "Potion Pop", v => sound.playGlassPop(v));
+cue(el("legacy"), "Potion Shatter + Splat", v => sound.playGlassPop(v));
+cue(el("legacy"), "Potion Slosh", v => sound.playLiquidSlosh?.(v));
+cue(el("legacy"), "Water Drip (Stone)", () => sound.playWaterDrip(undefined, false));
+cue(el("legacy"), "Water Drip (Pool)", () => sound.playWaterDrip(undefined, true));
+cue(el("legacy"), "Coin Pling", () => sound.playCoinPling(2));
 cue(el("legacy"), "Lift", () => sound.playElevatorDescent());
 cue(el("legacy"), "Click", () => sound.playUiClick());
+
+// ---------------------------------------------------------------------------
+// Offline WAV Audio Look-Dev Renderer (analogous to test/lookdev.html for art)
+// ---------------------------------------------------------------------------
+const CUE_CATALOG = {
+  glass_pop:        { dur: 1.25, run: (s, v) => s.playGlassPop(v) },
+  liquid_slosh:     { dur: 0.75, run: (s, v) => s.playLiquidSlosh?.(v) },
+  ceramic_shatter:  { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
+  vase_shatter:     { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
+  coin_pling:       { dur: 0.65, run: (s) => s.playCoinPling(2) },
+  coin_streak:      { dur: 1.20, run: (s) => { for (let i = 0; i < 4; i++) s.playCoinPling(i); } },
+  grab_pop:         { dur: 0.45, run: (s) => s.playGrabPop(true) },
+  bone_clatter:     { dur: 0.70, run: (s, v) => s.playBoneClatter(v) },
+  water_drip:       { dur: 0.85, run: (s) => s.playWaterDrip(undefined, false) },
+  water_drip_pool:  { dur: 0.85, run: (s) => s.playWaterDrip(undefined, true) },
+  fist_stone:       { dur: 0.90, run: (s, v, p) => s.playImpact("glove", "stone", v, { pan: p, massA: 0.6 }) },
+  fist_hollow:      { dur: 0.90, run: (s, v, p) => s.playImpact("glove", "hollow", v, { pan: p, massA: 0.6 }) },
+  fist_wood:        { dur: 0.90, run: (s, v, p) => s.playImpact("glove", "wood", v, { pan: p, massA: 0.6 }) },
+  fist_iron:        { dur: 1.00, run: (s, v, p) => s.playImpact("glove", "iron", v, { pan: p, massA: 0.6 }) },
+  heavy_stone_iron: { dur: 1.10, run: (s, v, p) => s.playImpact("stone", "iron", v, { pan: p, massA: 7.4 }) },
+  vase_wood:        { dur: 0.90, run: (s, v, p) => s.playImpact("ceramic", "wood", v, { pan: p, massA: 0.65 }) },
+  vial_stone:       { dur: 0.90, run: (s, v, p) => s.playImpact("glass", "stone", v, { pan: p, massA: 0.3 }) },
+  skull_stone:      { dur: 0.90, run: (s, v, p) => s.playImpact("bone", "stone", v, { pan: p, massA: 0.55 }) },
+  chain_brush:      { dur: 0.90, run: (s, v, p) => s.playChainClank(v, p, false, "brush") },
+  chain_tug:        { dur: 0.95, run: (s, v, p) => s.playChainClank(v, p, false, "tug") },
+  chain_strike:     { dur: 1.10, run: (s, v, p) => s.playChainClank(v, p, true, "strike") },
+  lantern_hook:     { dur: 1.00, run: (s, v, p) => s.playChainClank(v, p, false, "hook") },
+  lantern_stone:    { dur: 1.05, run: (s, v) => s.playLanternClank(v, "stone") },
+  lantern_wood:     { dur: 1.00, run: (s, v) => s.playLanternClank(v, "wood") },
+  lantern_iron:     { dur: 1.10, run: (s, v) => s.playLanternClank(v, "iron") },
+  ui_click:         { dur: 0.40, run: (s) => s.playUiClick() },
+  lift_arrival:     { dur: 2.20, run: (s) => s.playLiftArrival() },
+  lift_descent:     { dur: 3.50, run: (s) => s.playElevatorDescent(3.2) },
+};
+
+const PRESETS = {
+  potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
+  impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
+  metal:   ["chain_brush", "chain_tug", "chain_strike", "lantern_hook", "lantern_stone", "coin_pling"],
+  world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],
+};
+
+function encodeWavStereo16(left, right, sampleRate) {
+  const numFrames = left.length;
+  const dataBytes = numFrames * 4;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 2, true); // stereo
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 4, true);
+  view.setUint16(32, 4, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataBytes, true);
+  let off = 44;
+  for (let i = 0; i < numFrames; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    view.setInt16(off, l < 0 ? l * 0x8000 : l * 0x7fff, true);
+    view.setInt16(off + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
+    off += 4;
+  }
+  return new Uint8Array(buf);
+}
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function renderOfflineSheet() {
+  const raw = (el("renderCues").value || "potion").trim();
+  const name = (el("renderName").value || "sfx_sheet").trim();
+  const tokens = raw.split(",").map(s => s.trim()).filter(Boolean);
+  const cueIds = tokens.flatMap(tok => PRESETS[tok] ?? [tok]);
+  const sampleRate = 48000;
+  const gapFrames = Math.floor(sampleRate * 0.35);
+  const reverb = num("reverb");
+  const strength = num("impact");
+  const pan = num("pan");
+
+  el("renderBtn").disabled = true;
+  el("renderStatus").textContent = `Rendering ${cueIds.length} cue(s) offline @ ${sampleRate} Hz (reverb=${reverb.toFixed(2)})…`;
+
+  try {
+    const chunks = [];
+    const reports = [];
+    let totalFrames = 0;
+    let totalClipped = 0;
+
+    for (const id of cueIds) {
+      const def = CUE_CATALOG[id];
+      if (!def) throw new Error(`Unknown cue "${id}". Available: ${Object.keys(CUE_CATALOG).join(", ")}`);
+      const frames = Math.ceil(sampleRate * def.dur);
+      const offline = new OfflineAudioContext(2, frames, sampleRate);
+      const eng = new SoundEngine();
+      eng.unlock(offline);
+      eng.setReverbLevel(reverb);
+      def.run(eng, strength, pan);
+      const rendered = await offline.startRendering();
+      const ch0 = rendered.getChannelData(0);
+      const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : ch0;
+
+      let peak = 0;
+      let sumSq = 0;
+      let clipped = 0;
+      for (let i = 0; i < frames; i++) {
+        const a0 = Math.abs(ch0[i]);
+        const a1 = Math.abs(ch1[i]);
+        if (a0 > peak) peak = a0;
+        if (a1 > peak) peak = a1;
+        if (a0 >= 0.999 || a1 >= 0.999) clipped++;
+        sumSq += 0.5 * (ch0[i] * ch0[i] + ch1[i] * ch1[i]);
+      }
+      totalClipped += clipped;
+      const peakDb = peak > 1e-6 ? (20 * Math.log10(peak)).toFixed(1) : "-inf";
+      const rmsDb = sumSq > 1e-12 ? (20 * Math.log10(Math.sqrt(sumSq / frames))).toFixed(1) : "-inf";
+      reports.push(`${id} (${def.dur.toFixed(2)}s, peak=${peakDb} dBFS, rms=${rmsDb} dBFS, clip=${clipped})`);
+      chunks.push({ ch0, ch1, frames });
+      totalFrames += frames + gapFrames;
+    }
+
+    const outL = new Float32Array(totalFrames);
+    const outR = new Float32Array(totalFrames);
+    let cursor = 0;
+    for (const c of chunks) {
+      outL.set(c.ch0, cursor);
+      outR.set(c.ch1, cursor);
+      cursor += c.frames + gapFrames;
+    }
+
+    const wavBytes = encodeWavStereo16(outL, outR, sampleRate);
+    const blobUrl = URL.createObjectURL(new Blob([wavBytes], { type: "audio/wav" }));
+    const audioEl = el("renderAudio");
+    audioEl.src = blobUrl;
+    audioEl.style.display = "block";
+
+    const wavDataUrl = "data:audio/wav;base64," + bytesToBase64(wavBytes);
+    const res = await fetch("/__dev/recordings/audio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: `${name}.wav`, wavDataUrl }),
+    });
+    const summary = reports.join(" | ");
+    if (res.ok) {
+      const data = await res.json();
+      el("renderStatus").textContent = `SAVED: ${data.file} (${(totalFrames / sampleRate).toFixed(2)}s, clipped=${totalClipped})\n${summary}`;
+    } else {
+      el("renderStatus").textContent = `RENDERED (save failed: ${res.status})\n${summary}`;
+    }
+  } catch (err) {
+    el("renderStatus").textContent = `ERROR: ${err instanceof Error ? err.message : String(err)}`;
+  } finally {
+    el("renderBtn").disabled = false;
+  }
+}
+
+el("renderBtn").onclick = renderOfflineSheet;
+if (params.get("render") || params.get("auto") === "1") {
+  renderOfflineSheet();
+}
 </script>

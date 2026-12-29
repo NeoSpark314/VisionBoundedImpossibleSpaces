@@ -88,7 +88,9 @@ function devRecordingsPlugin(): Plugin {
                 ? "text/markdown; charset=utf-8"
                 : name.endsWith(".png")
                   ? "image/png"
-                  : "application/octet-stream";
+                  : name.endsWith(".wav")
+                    ? "audio/wav"
+                    : "application/octet-stream";
             res.statusCode = 200;
             res.setHeader("Content-Type", type);
             res.end(data);
@@ -126,6 +128,21 @@ function devRecordingsPlugin(): Plugin {
             const base = sanitizeBase(parsed.name.replace(/\.png$/i, ""));
             const file = `${base}.png`;
             const buf = Buffer.from(parsed.pngDataUrl.slice(prefix.length), "base64");
+            await writeFile(resolve(RECORDINGS_DIR, file), buf);
+            return sendJson(200, { ok: true, file });
+          }
+
+          if (req.method === "POST" && subPath === "audio") {
+            const raw = await readBody(req);
+            const parsed = JSON.parse(raw) as { name?: string; wavDataUrl?: string };
+            const prefix = "data:audio/wav;base64,";
+            if (!parsed.name || !parsed.wavDataUrl?.startsWith(prefix)) {
+              return sendJson(400, { error: "Invalid WAV payload" });
+            }
+            await mkdir(RECORDINGS_DIR, { recursive: true });
+            const base = sanitizeBase(parsed.name.replace(/\.wav$/i, ""));
+            const file = `${base}.wav`;
+            const buf = Buffer.from(parsed.wavDataUrl.slice(prefix.length), "base64");
             await writeFile(resolve(RECORDINGS_DIR, file), buf);
             return sendJson(200, { ok: true, file });
           }

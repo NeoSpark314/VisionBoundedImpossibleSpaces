@@ -1,8 +1,17 @@
 # Reviewing the quarry
 
-Run `npm run dev:game` in `web` and open [Generator Studio](http://localhost:5174/preview.html?mode=full&shot=winch). These links use the default development port.
+Run `npm run dev:game` in `web` and choose the right viewer for the task:
 
-| Inspect | What to check |
+### Visual Iteration Workflow (`lookdev.html` vs `preview.html`)
+
+- **Use [Look-Dev Contact Sheet](http://localhost:5174/test/lookdev.html) for fast, low-token visual iteration and before/after comparisons.** One page load renders 6 fixed-camera captioned panels (`1800 × 920` PNG with `draws` & `tris` footers) and auto-saves to `recordings/` via `POST /__dev/recordings/sheet` so an agent can inspect 6 angles/variants with a single `read_file` call:
+  - **Any single prop**: `test/lookdev.html?prop=<id>&auto=1` (e.g. `?prop=potion_vial` — front/rear/top studio, grazing lantern+fog, 25 cm close-up, and all seeded variants or tilted view).
+  - **Any wall kit (single or multi-tile)**: `test/lookdev.html?wall=<id>&auto=1` (optional `&span=2|3` — 25 cm close-up, full elevation, left/right 45° grazing, exclusive-backing/open-pose/join check, and `100 cm` wide-tile check).
+  - **Curated dungeon sheets**: `?mode=default` (masonry relief, deep alcoves, culvert water/drips), `?mode=ceilings` (all 4 ceiling kits + setup handles), `?mode=quarry` (wet gloss, tally milestones, quarry spans). Pass `&name=before` / `&name=after` to save side-by-side sheets.
+- **Use [Generator Studio](http://localhost:5174/preview.html?mode=full&shot=winch) for targeted interactive debugging**: orbiting freely, scrubbing mechanism **Action** sliders (`?pose=`), toggling **Normals / Wire / Sweep / Jitter / Volumes / Sockets**, and stepping across `50 / 65 / 80 / 100 cm` tile sizes.
+- **Always finish with [WebGL2 warmup check](http://localhost:5174/test/gpuWarmup.html?full)** to verify zero WebGL/shader errors and zero unexpected buffer uploads along a live route.
+
+| Inspect in Studio | What to check |
 | --- | --- |
 | [Mixed stone join](http://localhost:5174/preview.html?wall=irregular_stones&view=join&light=fog) | Join looks across two tiles. Check both lighting modes, sweep and jitter. Reject straight tile cuts through rocks, changed grain, bright backing or steps. On multi-tile kits Join inspects the first internal joint. |
 | [Windlass room](http://localhost:5174/preview.html?mode=full&shot=winch) | Drag **Action** from closed to open. Check the grille, sockets, coins and moving shadows. |
@@ -24,10 +33,10 @@ The catalog includes older experimental props and lobby tools. Only assets selec
 1. Open the [50 cm mixed join](http://localhost:5174/preview.html?wall=irregular_stones&view=join&light=fog&shadow=1024). Keep the seed, panel count and camera fixed. Check the joint between wall kits with jitter and a sweeping lantern. Studio and Normals use inspection lighting. Selecting a lantern preset returns to lantern lighting.
 2. In the dungeon open Pause with either left controller face button or **M** on desktop. Change one control at a time. Resume for several seconds, return to the same pose and pause again to read the last gameplay sample. Menu frames are excluded.
 3. Take the full elevator ride, walk eight steps, then retrace the same route. Compare first arrival and return frame times. Repeat near the expanding frontier. Direct lab entry skips the ride and its preparation time.
-4. Cycle **Performance** (off), **Balanced** (256), **Quality** (512) and **Ultra** (1024 pixels per cube face). Check moving chains, grazing light and contact shadows. Each lit shadow map needs six views. Strength controls attenuation at 60%, 78% or 100% without a second light. Start with Ultra on Quest 3.
+4. Cycle **Performance** (off), **Balanced** (256), **Quality** (512) and **Ultra** (1024 pixels per cube face). Check moving chains, grazing light and contact shadows. Each lit shadow map needs six views. Strength controls attenuation at 60%, 78% or 100% without a second light. Default is **Quality (512)** on Quest 3.
 5. Record frame interval, FPS, draws and submitted triangles. Counts include shadow passes, all visible studio panels or both XR eyes. GPU time is a separate periodic sample when the browser supports timer queries. Compare on the same device at the same refresh rate. Fewer draws alone do not establish a frame-time improvement.
 
-The game and studio default to `?shadow=1024&strength=0.78` for the lantern. Use `shadow=0` to disable shadows, or `256` or `512` to reduce resolution.
+The game and studio default to `?shadow=512&strength=0.78` for the lantern. Use `shadow=0` to disable shadows, `256` for lower cost, or `1024` for Ultra comparison.
 
 ## Check GPU uploads
 

@@ -4,10 +4,10 @@ Run `python build.py check web` from the repository root for consistency checks,
 
 | Change | Automated checks | Manual check |
 | --- | --- | --- |
-| New kit or material | [Generator contracts](test/generators.test.ts) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and [6-panel look-dev sheet](http://localhost:5174/test/lookdev.html) |
+| New kit or material | [Generator contracts](test/generators.test.ts) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and 6-panel look-dev sheet ([curated](http://localhost:5174/test/lookdev.html), `?prop=<id>`, `?wall=<id>`) |
 | Toy or debris | [Template ownership, bounds and warmup](test/propWarmup.test.ts) and [physical handling](test/physicalHandling.test.ts) | Spawn in the [Lab](http://localhost:5174/?lab=1&skip=1) and test near walls |
 | Wall control | [Interaction and lifecycle tests](test/interactions.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test course](http://localhost:5174/?course=1&skip=1) and [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) |
-| Presentation | [Menus](test/menu.test.ts), [layout](test/lobbyLayout.test.ts), [audio](test/audio.test.ts) and [hand tracking](test/jointHand.test.ts) | Check compact and wide lifts, pause and [sound workshop](http://localhost:5174/test/audio.html) |
+| Presentation | [Menus](test/menu.test.ts), [layout](test/lobbyLayout.test.ts), [audio](test/audio.test.ts) and [hand tracking](test/jointHand.test.ts) | Check compact and wide lifts, pause, and [sound workshop](http://localhost:5174/test/audio.html) (or offline WAV export via `?render=potion|impacts|metal|world&auto=1` saved to `recordings/` for direct listening) |
 | Frame cost & replay | [Quality settings](test/renderQuality.test.ts) and [4×4 course / replay](test/recordingAndCourse.test.ts) | [Full WebGL upload check](http://localhost:5174/test/gpuWarmup.html?full), [contact-sheet replay](http://localhost:5174/test/replay.html) and headset frame timing |
 | Dependencies | [Import boundaries](test/architecture.test.ts) | Verify the game and studio separately |
 

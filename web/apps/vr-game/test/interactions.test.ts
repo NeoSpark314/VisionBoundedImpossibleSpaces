@@ -1844,4 +1844,55 @@ describe("Recessed exploration mechanisms", () => {
     manager.dispose();
     mats.dispose();
   });
+
+  it("grabs hanging chains after hovering open-handed and supports grabbing the lower J-hook directly", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+
+    const saddle = [...manager.hooks()].find(h => h.name === "hook_saddle")!;
+    expect(saddle).toBeTruthy();
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    const hookPos = saddle.getWorldPosition(new THREE.Vector3());
+    mats.setLanternFogPosition(hookPos);
+
+    // 1. Hover open-handed right next to the chain hook for several frames -> must NOT poison gripCommitted!
+    for (let i = 0; i < 6; i++) {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: hookPos, gripDown: false })),
+        hookPos, director, haptics, false, id);
+    }
+
+    // 2. Squeeze grip directly on the J-hook saddle -> grabs cleanly and pulls the chain sideways!
+    physics.step(1 / 60);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: hookPos, gripDown: true, gripPressed: true })),
+      hookPos, director, haptics, false, id);
+    expect(manager.busy("right")).toBe(true);
+
+    const pulledPos = hookPos.clone().add(new THREE.Vector3(-0.18, 0.04, 0));
+    for (let i = 0; i < 20; i++) {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: pulledPos, gripDown: true })),
+        pulledPos, director, haptics, false, id);
+    }
+    const movedHook = saddle.getWorldPosition(new THREE.Vector3());
+    expect(movedHook.x).toBeLessThan(hookPos.x - 0.08);
+
+    // 3. Releasing drops the chain cleanly.
+    physics.step(1 / 60);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: pulledPos, gripDown: false, gripReleased: true })),
+      pulledPos, director, haptics, false, id);
+    expect(manager.busy("right")).toBe(false);
+
+    tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
 });

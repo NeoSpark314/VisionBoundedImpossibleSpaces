@@ -38,6 +38,8 @@
     import { makeRectMask } from "@vision-spaces/engine";
     import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
     import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+    import { getPropGenerator, getWallKit } from "../src/generators/core/registry.js";
+    import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
     import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
     import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
     import { prepareCasters } from "../src/graphics/renderQuality.js";
@@ -62,7 +64,17 @@
     const renderBtn = document.getElementById("renderBtn");
 
     const params = new URLSearchParams(location.search);
-    if (params.get("name")) sheetNameInput.value = params.get("name");
+    const propParam = params.get("prop");
+    const wallParam = params.get("wall");
+    const modeParam = params.get("mode");
+    const defaultName = propParam
+      ? `lookdev_prop_${propParam}`
+      : wallParam
+        ? `lookdev_wall_${wallParam}`
+        : modeParam
+          ? `lookdev_${modeParam}`
+          : "lookdev";
+    sheetNameInput.value = params.get("name") || defaultName;
     if (params.get("seed")) seedInput.value = params.get("seed");
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -670,11 +682,278 @@
       },
     ];
 
+    function makePropPanels(propId) {
+      const spec = getPropGenerator(propId);
+      const variantCount = Math.max(1, spec.variantCount ?? 1);
+
+      const addPlinth = (scene, radius) => {
+        const geo = new THREE.CylinderGeometry(radius, radius * 1.06, 0.03, 24);
+        const mesh = new THREE.Mesh(geo, mats.trimStone);
+        mesh.position.y = -0.015;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        return () => {
+          scene.remove(mesh);
+          geo.dispose();
+        };
+      };
+
+      const buildPropShot = (title, subtitle, opts) => (scene, _s, seed) => {
+        const built = spec.build(mats, undefined, opts.variant ?? seed);
+        prepareCasters(built.root);
+        if (opts.tiltZ) built.root.rotation.z = opts.tiltZ;
+        if (opts.rotY) built.root.rotation.y = opts.rotY;
+        scene.add(built.root);
+
+        built.root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(built.root);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(0.08, size.x, size.y, size.z);
+        const freePlinth = opts.plinth === false ? () => {} : addPlinth(scene, Math.max(0.14, maxDim * 1.1));
+
+        const dist = maxDim * (opts.distScale ?? 2.05);
+        const az = opts.azimuth ?? 0.55;
+        const el = opts.elevation ?? 0.34;
+        const camera = new THREE.PerspectiveCamera(42, CELL_W / CELL_H, 0.01, 15);
+        camera.position.set(
+          center.x + Math.sin(az) * Math.cos(el) * dist,
+          center.y + Math.sin(el) * dist,
+          center.z + Math.cos(az) * Math.cos(el) * dist
+        );
+        camera.lookAt(center);
+
+        if (opts.lighting === "lantern") {
+          const lPos = center.clone().add(new THREE.Vector3(maxDim * 1.35, maxDim * 0.9, maxDim * 1.25));
+          mats.setLanternFogPosition(lPos);
+          scene.fog = new THREE.Fog(0x050608, 0.5 * FOG_NEAR_RATIO, 0.5 * FOG_FAR_RATIO);
+          scene.add(makeLanternLight(lPos, 4.8, true));
+          addAmbientFill(scene, 0.14);
+        } else {
+          scene.background = new THREE.Color(0x161922);
+          mats.setLanternFogPosition(center);
+          const key = new THREE.DirectionalLight(0xfff5e4, 2.2);
+          key.position.set(center.x + 1.2, center.y + 1.8, center.z + 1.4);
+          key.castShadow = true;
+          const rim = new THREE.DirectionalLight(0x9ec0f5, 0.95);
+          rim.position.set(center.x - 1.4, center.y + 0.8, center.z - 1.2);
+          scene.add(key, rim);
+          addAmbientFill(scene, 0.58);
+        }
+
+        return {
+          title,
+          subtitle: `${subtitle} (${spec.artStatus})`,
+          camera,
+          draws: built.stats.drawCalls,
+          tris: built.stats.triangles,
+          dispose() {
+            scene.remove(built.root);
+            built.dispose();
+            freePlinth();
+          },
+        };
+      };
+
+      const variantPanel = (scene, _s, seed) => {
+        const shown = variantCount > 1 ? Math.min(4, variantCount) : 1;
+        const builtList = [];
+        let draws = 0;
+        let tris = 0;
+        const totalBox = new THREE.Box3();
+        const first = spec.build(mats, undefined, 0);
+        const firstSize = first.bounds.getSize(new THREE.Vector3());
+        const step = Math.max(0.11, Math.max(firstSize.x, firstSize.z) * 1.38);
+        first.dispose();
+
+        for (let i = 0; i < shown; i++) {
+          const b = spec.build(mats, undefined, shown > 1 ? i : seed);
+          prepareCasters(b.root);
+          b.root.position.x = (i - (shown - 1) / 2) * step;
+          if (shown === 1) {
+            b.root.rotation.z = 0.58;
+            b.root.position.y = Math.max(0.02, firstSize.y * 0.25);
+          }
+          scene.add(b.root);
+          b.root.updateMatrixWorld(true);
+          totalBox.expandByObject(b.root);
+          builtList.push(b);
+          draws += b.stats.drawCalls;
+          tris += b.stats.triangles;
+        }
+        const center = totalBox.getCenter(new THREE.Vector3());
+        const size = totalBox.getSize(new THREE.Vector3());
+        const maxDim = Math.max(0.1, size.x, size.y, size.z);
+        const freePlinth = addPlinth(scene, Math.max(0.18, maxDim * 0.8));
+
+        const lPos = center.clone().add(new THREE.Vector3(maxDim * 0.8, maxDim * 1.0, maxDim * 1.35));
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.34);
+
+        const camera = new THREE.PerspectiveCamera(42, CELL_W / CELL_H, 0.01, 15);
+        camera.position.set(center.x, center.y + maxDim * 0.52, center.z + maxDim * 1.75);
+        camera.lookAt(center);
+        return {
+          title: shown > 1 ? `6. All ${shown} Seeded Variants` : "6. Tilted Off-Axis Check",
+          subtitle: shown > 1 ? `variantCount=${variantCount} side-by-side` : "33° tilt underside & shader check",
+          camera,
+          draws,
+          tris,
+          dispose() {
+            for (const b of builtList) {
+              scene.remove(b.root);
+              b.dispose();
+            }
+            freePlinth();
+          },
+        };
+      };
+
+      return [
+        buildPropShot(`1. ${propId} — Front 3/4 (Studio)`, "Neutral silhouette & proportions", { azimuth: 0.55, elevation: 0.30, lighting: "studio" }),
+        buildPropShot("2. Rear / Side 3/4 (Studio)", "Back faces, seams & hardware", { azimuth: 2.45, elevation: 0.28, lighting: "studio" }),
+        buildPropShot("3. Top-Down 3/4 (Studio)", "Crown, rim, liquid & top detail", { azimuth: 0.35, elevation: 0.92, lighting: "studio" }),
+        buildPropShot("4. Grazing Lantern + Fog", "r=1 lantern lighting & shadows", { azimuth: -0.45, elevation: 0.26, lighting: "lantern" }),
+        buildPropShot("5. Hand-Distance Close-Up", "25 cm VR inspection distance", { azimuth: 0.22, elevation: 0.16, distScale: 1.38, lighting: "lantern" }),
+        variantPanel,
+      ];
+    }
+
+    function makeWallPanels(wallId) {
+      const spec = getWallKit(wallId);
+      const lens = spec.supportedSpanLengths ?? [1];
+      const reqSpan = Number(params.get("span"));
+      const spanLen = Number.isFinite(reqSpan) && lens.includes(reqSpan) ? reqSpan : Math.max(...lens);
+      const isMulti = spanLen >= 2;
+
+      const buildWallScene = (scene, s, seed, opts = {}) => {
+        const useSpan = opts.spanLen ?? spanLen;
+        const tf = { width: Math.max(2, useSpan), height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const mechs = [];
+        const inputs = [];
+        for (let i = 0; i < useSpan; i++) {
+          const kitHere = opts.joinNeighbor && i === 1 ? "irregular_stones" : wallId;
+          const wallSpans = isMulti && !opts.joinNeighbor
+            ? { N: { kitId: wallId, index: i, length: useSpan, spanSeed: seed, isRoomWall: true } }
+            : {};
+          inputs.push({
+            cell: makeCell(i, 1, 200 + i, useSpan >= 2 ? "room" : "corridor", { N: true, S: false, W: i === 0 && !opts.openSides, E: i === useSpan - 1 && !opts.openSides }, useSpan >= 2 ? 0 : null),
+            virtualCoord: [i, 1],
+            backboneIndex: 20 + i,
+            doorwayArches: [],
+            backingClearance: opts.clearance ? { N: opts.clearance } : undefined,
+            straightEdges: useSpan >= 2 ? { N: [i > 0, i < useSpan - 1] } : undefined,
+            wallSpans,
+            forcedDecoration: makeDeco({ wallKits: { N: kitHere }, floorKit: "flagstone", ceilingKit: useSpan >= 2 ? "room_vault" : "slab", romanLabel: "XV" }),
+            addMechanism: (part) => mechs.push(part),
+          });
+        }
+        const res = addTiles(scene, inputs, tf, seed);
+        if (opts.pose !== undefined) {
+          for (const m of mechs) poseMechanisms(m.root, opts.pose);
+        }
+        return { ...res, mechs };
+      };
+
+      return [
+        // 1. 25 cm close-up (Lantern + Fog)
+        (scene, s, seed) => {
+          const res = buildWallScene(scene, s, seed);
+          const lPos = new THREE.Vector3(0.08, 1.28, -0.02);
+          mats.setLanternFogPosition(lPos);
+          scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+          scene.add(makeLanternLight(lPos, 5.4, true));
+          addAmbientFill(scene, 0.12);
+          const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.02, 15);
+          camera.position.set(0.0, 1.25, 0.16);
+          camera.lookAt(0.0, 1.22, -s);
+          return { title: `1. ${wallId} — 25 cm Close-Up`, subtitle: "Lantern + r=1 fog @ 50 cm tile", camera, ...res };
+        },
+        // 2. Full Elevation (Studio + Lantern)
+        (scene, s, seed) => {
+          const res = buildWallScene(scene, s, seed);
+          const lPos = new THREE.Vector3(0.0, 1.38, 0.35);
+          mats.setLanternFogPosition(lPos);
+          scene.add(makeLanternLight(lPos, 5.8, true));
+          addAmbientFill(scene, 0.42);
+          const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+          camera.position.set(0.0, 1.12, 0.55 + spanLen * 0.24);
+          camera.lookAt(0.0, 1.08, -s);
+          return { title: "2. Full Elevation (Studio Fill)", subtitle: `span=${spanLen} · floor-to-ceiling composition`, camera, ...res };
+        },
+        // 3. Left 45° Grazing Relief
+        (scene, s, seed) => {
+          const res = buildWallScene(scene, s, seed);
+          const lPos = new THREE.Vector3(-0.22 * spanLen, 1.32, 0.08);
+          mats.setLanternFogPosition(lPos);
+          scene.add(makeLanternLight(lPos, 5.6, true));
+          addAmbientFill(scene, 0.16);
+          const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.03, 15);
+          camera.position.set(0.36 + spanLen * 0.12, 1.24, 0.36);
+          camera.lookAt(-0.04, 1.18, -s);
+          return { title: "3. Oblique Left 45° Grazing", subtitle: "Raking lantern light, returns & solid back", camera, ...res };
+        },
+        // 4. Right 45° Grazing Relief
+        (scene, s, seed) => {
+          const res = buildWallScene(scene, s, seed);
+          const lPos = new THREE.Vector3(0.22 * spanLen, 1.32, 0.08);
+          mats.setLanternFogPosition(lPos);
+          scene.add(makeLanternLight(lPos, 5.6, true));
+          addAmbientFill(scene, 0.16);
+          const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.03, 15);
+          camera.position.set(-(0.36 + spanLen * 0.12), 1.24, 0.36);
+          camera.lookAt(0.04, 1.18, -s);
+          return { title: "4. Oblique Right 45° Grazing", subtitle: "Opposite return, corner & hardware check", camera, ...res };
+        },
+        // 5. Exclusive Backing / Open Pose / Straight Tile Join
+        (scene, s, seed) => {
+          const hasRecess = spec.recessDepthRatio > 0;
+          const res = buildWallScene(scene, s, seed, hasRecess
+            ? { clearance: "exclusive", pose: 1 }
+            : { spanLen: isMulti ? spanLen : 2, joinNeighbor: !isMulti, openSides: !isMulti });
+          const lPos = new THREE.Vector3(0.08, 1.30, 0.24);
+          mats.setLanternFogPosition(lPos);
+          scene.add(makeLanternLight(lPos, 5.8, true));
+          addAmbientFill(scene, 0.24);
+          const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.03, 15);
+          camera.position.set(0.0, 1.22, 0.50 + spanLen * 0.18);
+          camera.lookAt(0.0, 1.18, -s);
+          const modeLabel = res.mechs.length
+            ? "5. Activated Pose (pose=1.0)"
+            : hasRecess
+              ? "5. Exclusive Backing Depth"
+              : "5. Straight Join vs irregular_stones";
+          return { title: modeLabel, subtitle: res.mechs.length ? "Mechanisms fully open" : hasRecess ? "backingClearance=exclusive" : "Cross-tile masonry seam", camera, ...res };
+        },
+        // 6. 100 cm Wide Tile Scaling Check
+        (scene, _s, seed) => {
+          const wide = 1.0;
+          const res = buildWallScene(scene, wide, seed);
+          const lPos = new THREE.Vector3(0.14, 1.36, 0.45);
+          mats.setLanternFogPosition(lPos);
+          scene.add(makeLanternLight(lPos, 7.2, true));
+          addAmbientFill(scene, 0.34);
+          const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+          camera.position.set(0.0, 1.18, 0.85 + spanLen * 0.38);
+          camera.lookAt(0.0, 1.12, -wide);
+          return { title: "6. Wide Tile Scale (100 cm)", subtitle: `tileSize=1.0 m · span=${spanLen}`, camera, ...res };
+        },
+      ];
+    }
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
-      const mode = params.get("mode");
-      const activePanels = mode === "ceilings" ? CEILING_PANELS : mode === "quarry" ? QUARRY_PANELS : PANELS;
+      const activePanels = propParam
+        ? makePropPanels(propParam)
+        : wallParam
+          ? makeWallPanels(wallParam)
+          : modeParam === "ceilings"
+            ? CEILING_PANELS
+            : modeParam === "quarry"
+              ? QUARRY_PANELS
+              : PANELS;
       renderBtn.disabled = true;
       statusEl.textContent = `Rendering 6 look-dev panels (seed=${seed})…`;
 

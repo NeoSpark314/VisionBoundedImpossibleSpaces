@@ -82,11 +82,17 @@ export class ChainSystem {
               private sound: SoundEngine, private space: ContactSpace, private physics:PhysicsWorld) {}
 
   private owner: HandSide = 'right';
+  private grabbedHook = false;
+  private readonly hookLinkOffset = new THREE.Vector3();
   private readonly linkPosScratch = new THREE.Vector3();
+  private readonly hookPosScratch = new THREE.Vector3();
+  private readonly targetScratch = new THREE.Vector3();
+  private readonly linkQuatScratch = new THREE.Quaternion();
   heldBy(side: HandSide) { return this.heldChainId !== null && this.owner === side; }
   gripPoint(side: HandSide) {
     if (!this.heldBy(side)) return;
     const ch = this.chains.get(this.heldChainId!)!;
+    if (this.grabbedHook && ch.saddle) return ch.saddle.getWorldPosition(this.linkPosScratch);
     const index = ch.controller.getGrabbedIndex();
     return index === null ? undefined : ch.built.sockets.links[index]?.getWorldPosition(this.linkPosScratch);
   }
@@ -151,6 +157,7 @@ export class ChainSystem {
   release(velocity?: THREE.Vector3) {
     if (this.heldChainId) this.chains.get(this.heldChainId)?.controller.setGrab(null, undefined, velocity);
     this.heldChainId = null;
+    this.grabbedHook = false;
   }
 
   follow(hand: HandState) {
@@ -162,7 +169,16 @@ export class ChainSystem {
       return false;
     }
     const ch = this.chains.get(this.heldChainId)!;
-    ch.controller.setGrab(ch.controller.getGrabbedIndex(), hand.pos, undefined, hand.source === "desktop" ? null : hand.quat);
+    const idx = ch.controller.getGrabbedIndex();
+    let target = hand.pos;
+    if (this.grabbedHook && idx !== null) {
+      const link = ch.built.sockets.links[idx];
+      if (link) {
+        link.getWorldQuaternion(this.linkQuatScratch);
+        target = this.targetScratch.copy(this.hookLinkOffset).applyQuaternion(this.linkQuatScratch).add(hand.pos);
+      }
+    }
+    ch.controller.setGrab(idx, target, undefined, hand.source === "desktop" ? null : hand.quat);
     return true;
   }
 
@@ -170,15 +186,44 @@ export class ChainSystem {
     if (this.heldChainId) return false;
     const handPos = hand.pos!;
     for (const ch of this.chains.values()) {
-      const idx = ch.controller.findClosestLink(handPos, 0.16);
-      if (idx === null) continue;
-      const linkPos = ch.built.sockets.links[idx]!.getWorldPosition(this.linkPosScratch);
-      if (this.space.visible(ch.ownerNodeId, linkPos) && this.space.clear(handPos, linkPos)) {
+      let idx = ch.controller.findClosestLink(handPos, 0.16);
+      let viaHook = false;
+      let grabWorldPos: THREE.Vector3 | null = null;
+      let bestDist = Infinity;
+
+      if (idx !== null) {
+        grabWorldPos = ch.built.sockets.links[idx]!.getWorldPosition(this.linkPosScratch);
+        bestDist = handPos.distanceTo(grabWorldPos);
+      }
+      if (ch.saddle) {
+        ch.built.root.updateMatrixWorld(true);
+        const saddlePos = ch.saddle.getWorldPosition(this.hookPosScratch);
+        const hookDist = handPos.distanceTo(saddlePos);
+        if (hookDist <= 0.15 && hookDist < bestDist) {
+          idx = ch.built.sockets.links.length - 1;
+          viaHook = true;
+          grabWorldPos = saddlePos;
+        }
+      }
+      if (idx === null || !grabWorldPos) continue;
+      if (this.space.visible(ch.ownerNodeId, grabWorldPos) && this.space.clear(handPos, grabWorldPos)) {
         if (!hand.gripPressed) return true;
         this.owner = side;
         this.heldChainId = ch.id;
-        ch.controller.setGrab(idx, handPos, undefined, hand.source === "desktop" ? null : hand.quat);
-        this.sound.playChainClank(0.48, 0, false, "tug", linkPos);
+        this.grabbedHook = viaHook;
+        let target = handPos;
+        if (viaHook) {
+          const link = ch.built.sockets.links[idx]!;
+          link.getWorldPosition(this.linkPosScratch);
+          link.getWorldQuaternion(this.linkQuatScratch);
+          this.hookLinkOffset
+            .copy(this.linkPosScratch)
+            .sub(grabWorldPos)
+            .applyQuaternion(this.linkQuatScratch.clone().invert());
+          target = this.targetScratch.copy(this.hookLinkOffset).applyQuaternion(this.linkQuatScratch).add(handPos);
+        }
+        ch.controller.setGrab(idx, target, undefined, hand.source === "desktop" ? null : hand.quat);
+        this.sound.playChainClank(0.48, 0, false, "tug", grabWorldPos);
         actuator(haptics, side)(0.28, 22);
         return true;
       }

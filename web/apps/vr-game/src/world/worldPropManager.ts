@@ -585,7 +585,7 @@ export class WorldPropManager {
 
     const {target,direct,score} = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
     if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) {
-      slot.gripCommitted = true;
+      if (this.chains.heldBy(slot.side)) slot.gripCommitted = true;
       return;
     }
 
