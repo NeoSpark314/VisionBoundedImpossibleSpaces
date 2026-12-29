@@ -43,11 +43,13 @@ export class ContactFeedback {
 
   palm(point: THREE.Vector3, impulse: number, surface: ContactMaterial | undefined,
        item: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[],
-       director: DungeonDirector, haptics: Pulse) {
+       director: DungeonDirector, haptics: Pulse, actorMat?: "glove" | "brass" | "iron") {
     const strength = Math.min(.88, .14 + impulse * 1.45);
     if (surface) {
       const target: AcousticMaterial = this.hollowAt(point, parts, director) ? "hollow" : surface;
       this.sound.playImpact("glove", target, strength, { pos: point });
+    } else if (actorMat && actorMat !== "glove") {
+      this.sound.playImpact("glove", actorMat, strength, { pos: point });
     }
     if (item && impulse <= .15) {
       this.sound.playImpact("glove", foleyToAcoustic(item.foley), strength, {

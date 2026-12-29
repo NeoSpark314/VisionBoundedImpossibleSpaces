@@ -23,6 +23,7 @@ export class PropHand {
   flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
     goal: THREE.Vector3; elapsed: number; duration: number; fromShelf: boolean };
   heldPropId: string | null = null;
+  private readonly comScratch = new THREE.Vector3();
 
   constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
     this.guide = new PickupGuide(root,mats,physics);
@@ -40,7 +41,7 @@ export class PropHand {
       const shape = item.built.colliderHint;
       const radius = !shape ? .04 : shape.kind === "box" ? Math.min(...shape.halfExtents) : shape.radius;
       pose = { kind: shape?.kind === "box" ? "block" : "wrap",
-        center: new THREE.Vector3().copy(item.body.worldCom()), radius };
+        center: this.comScratch.copy(item.body.worldCom()), radius };
     }
     this.visual.update(stepDt, tracked, this.palm, pose);
   }

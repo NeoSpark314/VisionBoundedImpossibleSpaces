@@ -36,8 +36,12 @@ export class PhysicalPalm {
       rapier.ColliderDesc.roundCuboid(.012,.029,.03,.014).setMass(.21),
       rapier.ColliderDesc.capsule(.029,.017).setTranslation(-sign*.006,0,-.045).setMass(.045),
       rapier.ColliderDesc.ball(.018).setTranslation(sign*.024,.032,0).setMass(.025),
-    ].map(desc => world.createCollider(desc.setCollisionGroups(groups.occupied).setFriction(.45)
-      .setActiveEvents(rapier.ActiveEvents.CONTACT_FORCE_EVENTS), body));
+    ].map(desc => {
+      const col = world.createCollider(desc.setCollisionGroups(groups.occupied).setFriction(.45)
+        .setActiveEvents(rapier.ActiveEvents.CONTACT_FORCE_EVENTS), body);
+      this.physics.actorMaterials.set(col.handle, "glove");
+      return col;
+    });
     const drive = this.drive = new PoseDrive(body, { frequency: 68, speed: 4, force: 29, torque: .9 });
     const stop = this.physics.beforeStep(dt => drive.step(dt));
     const off = this.physics.onContactForce((a,b,impulse) => {
@@ -47,7 +51,12 @@ export class PhysicalPalm {
         this.impulse = impulse;
       }
     });
-    this.detach = () => { off(); stop(); this.physics.removeDynamicBody(body); };
+    this.detach = () => {
+      off();
+      stop();
+      for (const c of this.colliders) this.physics.actorMaterials.delete(c.handle);
+      this.physics.removeDynamicBody(body);
+    };
   }
 
   update(eye: THREE.Vector3, target: THREE.Vector3, occupied: boolean, dt: number, rotation?: THREE.Quaternion | null) {

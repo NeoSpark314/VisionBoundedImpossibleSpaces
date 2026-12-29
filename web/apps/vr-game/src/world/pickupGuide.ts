@@ -32,7 +32,7 @@ export class PickupGuide {
     this.ray.origin = hand.pos;
     this.ray.dir = dir;
     const hit = this.physics.world.castRay(this.ray,range,true,
-      this.physics.rapier.QueryFilterFlags.ONLY_FIXED,groups.loot);
+      this.physics.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,groups.loot);
     const distance = hit?.timeOfImpact ?? range;
     if (distance < .065) return;
     mesh.count = 0;

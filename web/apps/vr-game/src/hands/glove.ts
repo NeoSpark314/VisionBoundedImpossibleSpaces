@@ -82,6 +82,8 @@ export class Glove {
     this.mesh.add(wrist);
     this.mesh.bind(new THREE.Skeleton(bones));
     this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
     this.mesh.visible = false;
     mats.applyDungeonFog(this.mesh);
   }

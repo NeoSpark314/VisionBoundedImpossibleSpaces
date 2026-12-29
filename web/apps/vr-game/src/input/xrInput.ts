@@ -9,6 +9,8 @@ class HandTracker {
   readonly joints = new JointHand();
   private prevPos: THREE.Vector3 | null = null;
   private readonly vel = new THREE.Vector3();
+  private readonly instVel = new THREE.Vector3();
+  private readonly emptyVel = new THREE.Vector3();
   private squeezeEventDown = false;
   private prevGripDown = false;
   private triggerEventDown = false;
@@ -51,7 +53,7 @@ class HandTracker {
         pos: null,
         quat: null,
         aimDir: null,
-        linearVel: new THREE.Vector3(),
+        linearVel: this.emptyVel,
         gripDown: false,
         gripPressed: false,
         gripReleased: false,
@@ -68,13 +70,14 @@ class HandTracker {
 
     const safeDt = Math.max(0.004, Math.min(0.1, dt));
     if (this.prevPos) {
-      const inst = pos.clone().sub(this.prevPos).divideScalar(safeDt);
-      if (inst.length() > 12) inst.setLength(12);
-      this.vel.lerp(inst, 0.48);
+      this.instVel.subVectors(pos, this.prevPos).divideScalar(safeDt);
+      if (this.instVel.length() > 12) this.instVel.setLength(12);
+      this.vel.lerp(this.instVel, 0.48);
     } else {
       this.vel.set(0, 0, 0);
     }
-    this.prevPos = pos.clone();
+    if (!this.prevPos) this.prevPos = pos.clone();
+    else this.prevPos.copy(pos);
 
     const gp = src?.gamepad;
     const trigBtn = gp?.buttons?.[0];

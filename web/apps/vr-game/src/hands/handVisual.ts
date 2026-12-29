@@ -21,6 +21,7 @@ export class HandVisual {
   private ray = new THREE.Vector3();
   private offset = new THREE.Vector3();
   private probe;
+  private nearProbe;
   private curls = [0,0,0,0,0];
 
   constructor(private side: HandSide, root: THREE.Group, mats: MaterialLibrary, private physics: PhysicsWorld) {
@@ -28,6 +29,7 @@ export class HandVisual {
     this.marker.visible = false;
     root.add(this.glove.mesh, this.marker);
     this.probe = new physics.rapier.Ball(.01);
+    this.nearProbe = new physics.rapier.Ball(.13);
   }
 
   update(dt: number, hand: HandState | undefined, palm: PhysicalPalm, grip?: GripPose) {
@@ -51,6 +53,11 @@ export class HandVisual {
       this.marker.material.opacity = Math.min(.5,(lag-.095)*3);
     }
     const closure = grip ? THREE.MathUtils.clamp(1.13-grip.radius*10,.28,1) : hand.gripDown ? .93 : .15;
+    // Broad-phase proximity check skips all 4 per-finger shape casts when the hand is in open space.
+    const nearSurface = !grip && !!this.physics.world.intersectionWithShape(
+      mesh.position, mesh.quaternion, this.nearProbe,
+      this.physics.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, groups.occupied
+    );
     for (let i=0;i<5;i++) {
       let curl = hand.curls?.[i] ?? (
         grip ? closure
@@ -60,11 +67,11 @@ export class HandVisual {
       );
       if (grip && grip.kind === "block") curl *= .76;
       const pointing = i === 1 && !grip && curl <= .1;
-      if (!grip && i && curl < .8 && !pointing) {
+      if (nearSurface && i && curl < .8 && !pointing) {
         const start = this.axis.set(0,(52-i*21)*.001,-.027).applyQuaternion(mesh.quaternion).add(mesh.position);
         const travel = this.ray.set(0,0,-.091).applyQuaternion(mesh.quaternion);
         const hit = this.physics.world.castShape(start,mesh.quaternion,travel,this.probe,0,1,true,
-          this.physics.rapier.QueryFilterFlags.ONLY_FIXED,groups.occupied);
+          this.physics.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,groups.occupied);
         if (hit) curl = Math.max(curl, 1-hit.time_of_impact*.75);
       }
       this.curls[i] = curl;

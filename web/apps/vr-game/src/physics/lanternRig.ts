@@ -48,6 +48,10 @@ export class LanternRig {
   private readonly deltaQuat = new THREE.Quaternion();
   private readonly desiredUp = new THREE.Vector3(0, 1, 0);
   private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private readonly prevLinVel = new THREE.Vector3();
+  private readonly flameTilt = new THREE.Vector3();
+  private readonly flameQuat = new THREE.Quaternion();
+  private baseIntensity: number;
   private hasWristPose = false;
   private wristActive = false;
   private wristOwnerTag = "";
@@ -72,7 +76,8 @@ export class LanternRig {
     this.flameMesh = prop.sockets.flameMesh;
 
     // Warm point light attached cleanly at `sockets.flameOrigin`
-    this.light = new THREE.PointLight(0xffce93, 2.3 + initialTileSize * 1.1, Math.max(2.8, initialTileSize * 4.0), 1.75);
+    this.baseIntensity = 2.3 + initialTileSize * 1.1;
+    this.light = new THREE.PointLight(0xffce93, this.baseIntensity, Math.max(2.8, initialTileSize * 4.0), 1.75);
     this.light.castShadow = false;
     prop.sockets.flameOrigin.add(this.light);
 
@@ -147,6 +152,9 @@ export class LanternRig {
     const foot = physics.world.createCollider(physics.rapier.ColliderDesc.cylinder(.014,.064)
       .setTranslation(0,-.093,0).setMass(.31).setRestitution(.04).setFriction(.82)
       .setCollisionGroups(groups.lantern).setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS), this.body);
+    physics.actorMaterials.set(this.gripCollider.handle, "brass");
+    physics.actorMaterials.set(this.colliderHandle, "brass");
+    physics.actorMaterials.set(foot.handle, "brass");
     // 3. Spherical pendulum joint attaching top handle ring of lantern to hand grip anchor
     const jointData = physics.rapier.JointData.spherical(
       { x: 0, y: 0, z: 0 },
@@ -185,7 +193,8 @@ export class LanternRig {
   /** Scale lantern illumination so floors & vaulted ceilings are warm while XZ fog caps r = 1. */
   setTileSize(tileSize: number): void {
     this.light.distance = Math.max(2.8, tileSize * 4.0);
-    this.light.intensity = 2.3 + tileSize * 1.1;
+    this.baseIntensity = 2.3 + tileSize * 1.1;
+    this.light.intensity = this.baseIntensity;
   }
 
   /** Immediately snap grip & lantern body upright (used on scene transitions / elevator arrival). */
@@ -215,6 +224,9 @@ export class LanternRig {
     this.wristOwnerTag = "";
     this.targetYaw = 0;
     this.desiredUp.set(0, 1, 0);
+    this.prevLinVel.set(0, 0, 0);
+    this.flameTilt.set(0, 0, 0);
+    this.light.intensity = this.baseIntensity;
   }
 
   /**
@@ -378,14 +390,33 @@ export class LanternRig {
 
   private flicker(dt: number) {
     this.impactCooldown -= dt;
-    // Gentle organic flame flicker (slightly livelier when swinging!)
+    // Organic multi-harmonic candlelight flicker (subtle when calm, livelier when swinging)
     this.timeAcc += dt;
-    const swingBoost = Math.min(0.12, this.getTiltRadians() * 0.16);
-    const flicker =
-      1.0 +
-      (0.05 + swingBoost) * Math.sin(this.timeAcc * 11.3) +
-      0.03 * Math.cos(this.timeAcc * 19.7);
+    const tilt = this.getTiltRadians();
+    const wave =
+      0.55 * Math.sin(this.timeAcc * 10.7) +
+      0.30 * Math.cos(this.timeAcc * 18.3 + 0.7) +
+      0.15 * Math.sin(this.timeAcc * 29.1 + 1.9);
+    const swingBoost = Math.min(0.14, tilt * 0.16);
+    const flicker = 1.0 + (0.055 + swingBoost) * wave;
     this.flameMesh.scale.set(0.85 * flicker, 1.45 * flicker, 0.85 * flicker);
+
+    // Subtle candle intensity breath (kept gentle so VR stone walls feel alive without eyestrain)
+    const lightAmp = 0.042 + Math.min(0.055, tilt * 0.065);
+    this.light.intensity = this.baseIntensity * (1.0 + lightAmp * wave);
+
+    // Lean the flame opposite horizontal acceleration so it trails naturally in the draft
+    const safeDt = Math.max(0.004, Math.min(0.05, dt));
+    const lv = this.body.linvel();
+    const ax = (lv.x - this.prevLinVel.x) / safeDt;
+    const az = (lv.z - this.prevLinVel.z) / safeDt;
+    this.prevLinVel.set(lv.x, lv.y, lv.z);
+    const blend = 1 - Math.exp(-12 * safeDt);
+    // Acceleration along +X leans flame top toward -X (rotation around +Z)
+    const targetTiltX = THREE.MathUtils.clamp(-ax * 0.032, -0.28, 0.28);
+    const targetTiltZ = THREE.MathUtils.clamp(-az * 0.032, -0.28, 0.28);
+    this.flameTilt.x += (targetTiltX - this.flameTilt.x) * blend;
+    this.flameTilt.z += (targetTiltZ - this.flameTilt.z) * blend;
   }
 
   /** Sync Three.js position + pendulum rotation + upright flame + wall-lag tether after Rapier step. */
@@ -399,9 +430,17 @@ export class LanternRig {
     this.group.position.copy(this.currentPos);
     this.group.quaternion.set(r.x, r.y, r.z, r.w);
 
-    // Keep inner candle flame pointing gently toward world-up even as the brass cage swings/tilts
+    // Keep inner candle flame pointing world-up plus subtle acceleration draft lean
     this.tempQuat.copy(this.group.quaternion).invert();
-    this.flameMesh.quaternion.copy(this.tempQuat);
+    const leanMag = Math.hypot(this.flameTilt.x, this.flameTilt.z);
+    if (leanMag > 1e-4) {
+      // Axis perpendicular to horizontal lean vector (tiltX, 0, tiltZ): (-tiltZ, 0, tiltX)
+      this.tempAxis.set(-this.flameTilt.z / leanMag, 0, this.flameTilt.x / leanMag);
+      this.flameQuat.setFromAxisAngle(this.tempAxis, leanMag);
+      this.flameMesh.quaternion.copy(this.tempQuat).multiply(this.flameQuat);
+    } else {
+      this.flameMesh.quaternion.copy(this.tempQuat);
+    }
 
     const lag = this.getHandLagDistance();
     const visible = this.held && showHandLag && lag > 0.08;

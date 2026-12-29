@@ -24,15 +24,73 @@ interface TransientVaporBurst {
   maxAge: number;
 }
 
+interface DustMote {
+  active: boolean;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  age: number;
+  maxAge: number;
+  size: number;
+}
+
 const MAX_ACTIVE_SHARDS = 25;
+const MAX_DUST_MOTES = 32;
 
 export class BreakEffects {
+  private readonly dustMesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
+  private readonly dustPool: DustMote[];
+  private readonly dustMatrix = new THREE.Matrix4();
+  private dustCursor = 0;
+
   constructor(private root: THREE.Group, private physics: PhysicsWorld, private mats: MaterialLibrary,
-              private templates: PropTemplates) {}
+              private templates: PropTemplates) {
+    const dustGeo = new THREE.OctahedronGeometry(1, 0);
+    const dustMat = new THREE.MeshStandardMaterial({
+      color: 0xb6aa96,
+      roughness: 0.95,
+      metalness: 0,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    this.dustMesh = new THREE.InstancedMesh(dustGeo, dustMat, MAX_DUST_MOTES);
+    this.dustMesh.name = "impact_dust_motes";
+    this.dustMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.dustMesh.frustumCulled = false;
+    this.dustMesh.visible = false;
+    this.dustMesh.count = 0;
+    this.mats.applyDungeonFog(this.dustMesh);
+    this.root.add(this.dustMesh);
+    this.dustPool = Array.from({ length: MAX_DUST_MOTES }, () => ({
+      active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, maxAge: 0.5, size: 0.008,
+    }));
+  }
   get count() { return this.shards.length; }
 
   private readonly shards: TransientShard[] = [];
   private readonly bursts: TransientVaporBurst[] = [];
+
+  /** Emit tiny pooled dust puffs in a single InstancedMesh draw call (zero per-hit allocations). */
+  emitDust(worldPos: THREE.Vector3, normal?: THREE.Vector3, count = 5, speedScale = 1): void {
+    const nx = normal?.x ?? 0;
+    const ny = normal?.y ?? 0.5;
+    const nz = normal?.z ?? 0;
+    for (let i = 0; i < count; i++) {
+      const m = this.dustPool[this.dustCursor]!;
+      this.dustCursor = (this.dustCursor + 1) % MAX_DUST_MOTES;
+      m.active = true;
+      m.x = worldPos.x + (Math.random() - 0.5) * 0.035;
+      m.y = worldPos.y + (Math.random() - 0.5) * 0.035;
+      m.z = worldPos.z + (Math.random() - 0.5) * 0.035;
+      const spread = 0.35 * speedScale;
+      m.vx = nx * (0.28 + Math.random() * 0.35) * speedScale + (Math.random() - 0.5) * spread;
+      m.vy = ny * 0.25 * speedScale + (0.12 + Math.random() * 0.32) * speedScale;
+      m.vz = nz * (0.28 + Math.random() * 0.35) * speedScale + (Math.random() - 0.5) * spread;
+      m.age = 0;
+      m.maxAge = 0.38 + Math.random() * 0.34;
+      m.size = 0.0045 + Math.random() * 0.0055;
+    }
+  }
 
   clear() {
     for (const s of this.shards) {
@@ -47,6 +105,9 @@ export class BreakEffects {
     }
     this.bursts.length = 0;
 
+    for (const m of this.dustPool) m.active = false;
+    this.dustMesh.count = 0;
+    this.dustMesh.visible = false;
   }
 
   play(
@@ -68,12 +129,14 @@ export class BreakEffects {
       case "clay_vase_shards":
         sound.playCeramicShatter(.92);
         pulse(.45, 32);
+        this.emitDust(worldPos, undefined, 7, 1.15);
         shardProps = this.templates.shards(variantSeed, urn);
         break;
       case "wood_splinters":
         sound.playContact("wood", 1);
         sound.playContact("wood", .65, 0, .045);
         pulse(.38, 26);
+        this.emitDust(worldPos, undefined, 6, 1.0);
         shardProps = this.templates.splinters();
         break;
       default: throw new Error("Unknown effect " + (effect satisfies never));
@@ -204,6 +267,7 @@ export class BreakEffects {
 
     sound.playContact(material, 0.72);
     pulse(0.32, 22);
+    this.emitDust(worldPos, normal, 6, 1.1);
 
     const built: PropBuildResult<Record<string, unknown>> = {
       root: wrapper,
@@ -219,11 +283,14 @@ export class BreakEffects {
   private readonly vapor = new Map<number, THREE.Mesh>();
 
   *warmup() {
-    yield [0,1,2].map(seed => this.cloud(seed));
+    yield [this.dustMesh, ...[0,1,2].map(seed => this.cloud(seed))];
   }
 
   dispose() {
     this.clear();
+    this.dustMesh.removeFromParent();
+    this.dustMesh.geometry.dispose();
+    this.dustMesh.material.dispose();
     for (const mesh of this.vapor.values()) mesh.geometry.dispose();
     this.vapor.clear();
   }
@@ -287,5 +354,30 @@ export class BreakEffects {
         b.mesh.position.y += dt * 0.35;
       }
     }
+
+    let dustCount = 0;
+    const drag = Math.exp(-3.4 * dt);
+    for (let i = 0; i < MAX_DUST_MOTES; i++) {
+      const m = this.dustPool[i]!;
+      if (!m.active) continue;
+      m.age += dt;
+      if (m.age >= m.maxAge) {
+        m.active = false;
+        continue;
+      }
+      m.vx *= drag;
+      m.vz *= drag;
+      m.vy = (m.vy - 1.35 * dt) * drag;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.z += m.vz * dt;
+      const u = m.age / m.maxAge;
+      const s = m.size * (1 - u) * (0.65 + u * 0.9);
+      this.dustMatrix.makeScale(s, s, s).setPosition(m.x, m.y, m.z);
+      this.dustMesh.setMatrixAt(dustCount++, this.dustMatrix);
+    }
+    this.dustMesh.count = dustCount;
+    this.dustMesh.visible = dustCount > 0;
+    if (dustCount > 0) this.dustMesh.instanceMatrix.needsUpdate = true;
   }
 }

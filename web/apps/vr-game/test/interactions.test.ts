@@ -1304,4 +1304,52 @@ describe("Recessed exploration mechanisms", () => {
     chain.dispose();
     mats.dispose();
   });
+
+  it("registers glove/brass actor materials, animates lantern candlelight flicker, casts glove shadows, and emits pooled dust puffs", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    const lamp = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, 0.5);
+
+    // Lantern registers brass actor colliders and dynamically breathes light intensity while flickering.
+    expect([...physics.actorMaterials.values()].filter(v => v === "brass").length).toBeGreaterThanOrEqual(3);
+    const baseI = lamp.light.intensity;
+    let minI = baseI, maxI = baseI;
+    for (let i = 0; i < 40; i++) {
+      lamp.updateTarget(new THREE.Vector3(0.05 * Math.sin(i * 0.2), 1.0, 0), 1 / 60);
+      physics.step(1 / 60);
+      lamp.syncVisual();
+      minI = Math.min(minI, lamp.light.intensity);
+      maxI = Math.max(maxI, lamp.light.intensity);
+    }
+    expect(maxI - minI).toBeGreaterThan(0.05);
+
+    // Gloves cast & receive lantern shadows and emit pooled dust puffs on fracture.
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: head })), head, director, haptics, false, id, tiles.mechanisms);
+    const glove = manager.root.getObjectByName("right_gauntlet") as THREE.SkinnedMesh;
+    expect(glove.castShadow && glove.receiveShadow).toBe(true);
+    expect([...physics.actorMaterials.values()]).toContain("glove");
+
+    const fracPart = tiles.mechanisms.find(p => p.kind === "fracture")!;
+    const fracCenter = fracPart.root.getWorldPosition(new THREE.Vector3());
+    const fracNormal = new THREE.Vector3(0, 0, 1).transformDirection(fracPart.root.matrixWorld);
+    mats.setLanternFogPosition(fracCenter);
+    const punchPos = fracCenter.clone().addScaledVector(fracNormal, 0.04);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: punchPos, triggerPressed: true })), head, director, haptics, false, fracPart.nodeId, tiles.mechanisms);
+    const dust = manager.root.getObjectByName("impact_dust_motes") as THREE.InstancedMesh;
+    expect(dust.visible).toBe(true);
+    expect(dust.count).toBeGreaterThan(0);
+
+    tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
 });

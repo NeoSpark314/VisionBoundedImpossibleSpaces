@@ -319,8 +319,15 @@ export class WorldPropManager {
       }
       const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt, hand.quat);
       const pulse = actuator(haptics, slot.side);
-      if (hit && !wall) slot.feedback.palm(slot.palm.position, hit.impulse, this.physics.surfaces.get(hit.other),
-        this.items.byCollider.get(hit.other)?.behavior, mechanisms, director, pulse);
+      if (hit && !wall) {
+        const surface = this.physics.surfaces.get(hit.other);
+        const actorMat = this.physics.actorMaterials.get(hit.other);
+        slot.feedback.palm(slot.palm.position, hit.impulse, surface,
+          this.items.byCollider.get(hit.other)?.behavior, mechanisms, director, pulse, actorMat);
+        if (surface && hit.impulse > 0.22) {
+          this.effects.emitDust(slot.palm.position, undefined, hit.impulse > 0.45 ? 5 : 3, Math.min(1.2, 0.55 + hit.impulse));
+        }
+      }
       slot.feedback.tick(stepDt);
       if (!wall && !slot.flight && !this.chains.heldBy(slot.side))
         slot.feedback.gesture(hand, slot.heldPropId ? this.items.byId.get(slot.heldPropId)?.behavior : undefined,
@@ -685,9 +692,10 @@ export class WorldPropManager {
         } else if (onset && impulse > .15) {
           const otherItem = this.items.byCollider.get(otherHandle);
           const otherSurface = this.physics.surfaces.get(otherHandle);
+          const otherActor = this.physics.actorMaterials.get(otherHandle);
           const otherMat: AcousticMaterial = otherItem
             ? foleyToAcoustic(otherItem.behavior.foley)
-            : otherSurface ?? "stone";
+            : otherActor ?? otherSurface ?? "stone";
           (owner ?? this.hands.right).feedback.impact(
             beh,
             impulse,

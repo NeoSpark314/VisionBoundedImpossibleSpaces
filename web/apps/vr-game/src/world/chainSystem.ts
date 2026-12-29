@@ -25,13 +25,16 @@ function physicalHook(physics:PhysicsWorld, hook:ReturnType<typeof buildHook>) {
   const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased()
     .setTranslation(p.x,p.y,p.z).setRotation(q));
   const up = new THREE.Vector3(0,1,0);
+  const handles: number[] = [];
   for (let i=1;i<hook.spine.length;i++) {
     const a = hook.spine[i-1]!, b = hook.spine[i]!;
     const mid = a.clone().lerp(b,.5);
-    world.createCollider(rapier.ColliderDesc.capsule(a.distanceTo(b)/2,.012)
+    const col = world.createCollider(rapier.ColliderDesc.capsule(a.distanceTo(b)/2,.012)
       .setTranslation(mid.x,mid.y,mid.z)
       .setRotation(new THREE.Quaternion().setFromUnitVectors(up,b.clone().sub(a).normalize()))
       .setCollisionGroups(groups.hook),body);
+    physics.actorMaterials.set(col.handle, "iron");
+    handles.push(col.handle);
   }
   return {
     update() {
@@ -39,7 +42,10 @@ function physicalHook(physics:PhysicsWorld, hook:ReturnType<typeof buildHook>) {
       body.setNextKinematicTranslation(p);
       body.setNextKinematicRotation(q);
     },
-    dispose() { physics.removeDynamicBody(body); }
+    dispose() {
+      for (const h of handles) physics.actorMaterials.delete(h);
+      physics.removeDynamicBody(body);
+    }
   };
 }
 
@@ -76,12 +82,13 @@ export class ChainSystem {
               private sound: SoundEngine, private space: ContactSpace, private physics:PhysicsWorld) {}
 
   private owner: HandSide = 'right';
+  private readonly linkPosScratch = new THREE.Vector3();
   heldBy(side: HandSide) { return this.heldChainId !== null && this.owner === side; }
   gripPoint(side: HandSide) {
     if (!this.heldBy(side)) return;
     const ch = this.chains.get(this.heldChainId!)!;
     const index = ch.controller.getGrabbedIndex();
-    return index === null ? undefined : ch.built.sockets.links[index]?.getWorldPosition(new THREE.Vector3());
+    return index === null ? undefined : ch.built.sockets.links[index]?.getWorldPosition(this.linkPosScratch);
   }
 
   *hooks() {
@@ -165,7 +172,7 @@ export class ChainSystem {
     for (const ch of this.chains.values()) {
       const idx = ch.controller.findClosestLink(handPos, 0.16);
       if (idx === null) continue;
-      const linkPos = ch.built.sockets.links[idx]!.getWorldPosition(new THREE.Vector3());
+      const linkPos = ch.built.sockets.links[idx]!.getWorldPosition(this.linkPosScratch);
       if (this.space.visible(ch.ownerNodeId, linkPos) && this.space.clear(handPos, linkPos)) {
         if (!hand.gripPressed) return true;
         this.owner = side;

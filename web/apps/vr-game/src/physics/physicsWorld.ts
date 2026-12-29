@@ -60,6 +60,8 @@ export class PhysicsWorld {
   readonly rapier: typeof RAPIER;
   readonly world: RAPIER.World;
   readonly surfaces = new Map<number, ContactMaterial>();
+  /** Non-scenery physical actors (gloved palms, brass lantern, forged iron hooks) for two-body impact foley. */
+  readonly actorMaterials = new Map<number, "glove" | "brass" | "iron">();
   private readonly drives = new Set<(dt: number) => void>();
   private remainder = 0;
   private readonly eventQueue: RAPIER.EventQueue;
