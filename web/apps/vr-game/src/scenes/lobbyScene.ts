@@ -1,30 +1,16 @@
 import * as THREE from "three";
 import { tileKey } from "@vision-spaces/engine";
-import { GAME_VERSION, gridToWorld, MAX_TILE_SIZE, MIN_TILE_SIZE } from "../core/types.js";
+import { gridToWorld } from "../core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import {
-  layoutButtonRows,
-  SpatialPanel,
-  type PanelButtonRowSpec,
-} from "../ui/spatialPanel.js";
+import { SpatialPanel } from "../ui/spatialPanel.js";
+import { renderLobbyMenu, type LobbyCallbacks, type LobbyMode } from "../ui/lobbyMenu.js";
+export type { LobbyCallbacks, LobbyMode } from "../ui/lobbyMenu.js";
 import { MultiTapTrigger, THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
-import { liftLayout } from "./liftLayout.js";
+import { lobbyLayout, viewerMenu } from "./lobbyLayout.js";
 import { buildLiftDeck } from "../generators/props/hero/liftDeck.js";
 import { ElevatorPedestal } from "./elevatorPedestal.js";
 import { PlaySpaceHandles } from "./playSpaceHandles.js";
-
-export type LobbyMode = "ready" | "adjust";
-
-export interface LobbyCallbacks {
-  readonly onEnterAdjustMode: () => void;
-  readonly onSaveAndDoneAdjust: () => void;
-  readonly onAdjustTileSize: (deltaMeters: number) => void;
-  readonly onAdjustGridSize: (deltaWidth: number, deltaHeight: number) => void;
-  readonly onRotateQuarterTurn: () => void;
-  readonly onAutoFit: () => void;
-  readonly onVersionStampTripleTap: () => void;
-}
 
 /**
  * Clean, Demeo-inspired Passthrough Lobby:
@@ -151,7 +137,7 @@ export class LobbyScene {
     this.root.add(this.handles.root);
 
     // Compact carved-stone & brass floating plaque
-    this.menuPanel = new SpatialPanel(0.86, 0.54, false, 768, 490);
+    this.menuPanel = new SpatialPanel(...THEME.panels.lobby);
     this.menuPanel.mesh.position.set(0, 1.42, -1.12);
     this.root.add(this.menuPanel.mesh);
 
@@ -300,12 +286,11 @@ export class LobbyScene {
     }
 
     // 3. Ornate Brass Lift Seal on Start Tile (local inside playSpaceGroup)
-    const elx = (director.startTile[0] - (tf.width - 1) / 2) * s;
-    const elz = -(director.startTile[1] - (tf.height - 1) / 2) * s;
+    const { deck: layout, arrow: localYaw, furnitureYaw, seal, target, menu } = lobbyLayout(director);
+    const { x: elx, z: elz } = seal;
     this.elevatorLocalPos.set(elx, 0, elz);
     this.elevatorWorldPos = gridToWorld(director.startTile, tf, 0);
 
-    const layout = liftLayout(director);
     if (mode === "ready" && canDescend) {
       const deck = buildLiftDeck(mats,layout.span,tf.ceilingHeight);
       deck.position.copy(layout.local);
@@ -313,15 +298,7 @@ export class LobbyScene {
     }
 
     // Inlaid glowing brass chevron pointing into the Start Chamber opening
-    const nodes = director.session.getNodes();
-    const firstNbrId = director.session.getNeighbors(director.startNodeId)[0];
-    let openLocalYaw = 0;
-    if (firstNbrId !== undefined && nodes[firstNbrId]) {
-      const nbrTile = nodes[firstNbrId]!.tile;
-      const dlx = (nbrTile[0] - director.startTile[0]) * s;
-      const dlz = -(nbrTile[1] - director.startTile[1]) * s;
-      const localYaw = Math.atan2(dlx, -dlz);
-      openLocalYaw = localYaw;
+    if (localYaw !== undefined) {
       const chevShape = new THREE.Shape();
       const cw = s * 0.16;
       const cl = s * 0.14;
@@ -350,7 +327,7 @@ export class LobbyScene {
 
     // Face the room interior, or the open neighbour on a single-tile lift.
     this.playSpaceGroup.add(this.pedestal.root);
-    this.pedestal.build(mats,layout.wide,s,layout.wide ? layout.yaw : openLocalYaw,elx,elz);
+    this.pedestal.build(mats,layout.wide,s,furnitureYaw,elx,elz);
     this.pedestal.root.visible = mode === "ready" && canDescend;
     this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
@@ -359,12 +336,8 @@ export class LobbyScene {
     this.handles.setVisible(mode === "adjust");
 
     if (!preserveMenuTransform) {
-      const panelDist = Math.min(1.02, Math.max(0.68, halfD * 0.72));
-      const localZ = -panelDist;
-      const rotX = ox + Math.sin(yaw) * localZ;
-      const rotZ = oz + Math.cos(yaw) * localZ;
-      this.menuPanel.mesh.position.set(rotX, 1.40, rotZ);
-      this.menuPanel.mesh.lookAt(ox, 1.40, oz);
+      this.menuPanel.mesh.position.copy(menu);
+      this.menuPanel.mesh.lookAt(target);
     }
 
     // 5. Render Clean Player-First Plaque (zero math jargon, zero debug chrome)
@@ -382,159 +355,10 @@ export class LobbyScene {
     cb: LobbyCallbacks,
     statusNotice = ""
   ): void {
-    const tf = director.transform;
-    const s = tf.tileSize;
     const canDescend = director.capabilities.dominantSccSize > 0;
-    const widthM = (tf.width * s).toFixed(1);
-    const depthM = (tf.height * s).toFixed(1);
-    const cm = Math.round(s * 100);
-    const handleVersionTap = (): void => {
-      if (this.versionTapTrigger.recordTap()) {
-        cb.onVersionStampTripleTap();
-      }
-    };
-
-    if (mode === "ready") {
-      this.pedestal.setArmed(canDescend && onElevatorTile);
-      const rows: PanelButtonRowSpec[] = [
-        {
-          height: 1.0,
-          items: [
-            {
-              id: "adjust_space",
-              label: "Adjust Space",
-              primary: !canDescend,
-              variant: canDescend ? "default" : "primary",
-              onClick: cb.onEnterAdjustMode,
-            },
-          ],
-        },
-      ];
-
-      const buttons = layoutButtonRows(rows, {
-        top: 0.65,
-        bottom: 0.85,
-        marginX: 0.16,
-      });
-
-      this.menuPanel.setContent({
-        title: director.lab ? "INTERACTION TEST ROOM" : "IMPOSSIBLE DESCENT",
-        centerHeader: true,
-        statusBadge: !canDescend
-          ? { text: "Play Space Too Small  ·  Adjust to Begin", tone: "warn" }
-          : onElevatorTile
-            ? { text: "Take the lantern and pull the brake", tone: "ready" }
-            : { text: `Play Space Ready  ·  ${widthM} × ${depthM} m`, tone: "ready" },
-        lines: [
-          statusNotice
-            ? `! ${statusNotice}`
-            : !canDescend
-              ? "! Open Adjust Play Space to widen your floor area."
-              : onElevatorTile
-                ? "Hold the lantern. Grip the wooden bar and pull down."
-                : "Stand on the ring, take the lantern and pull the brake.",
-        ],
-        buttons,
-        versionStamp: GAME_VERSION,
-        onVersionStampTap: handleVersionTap,
-      });
-    } else {
-      const rows: PanelButtonRowSpec[] = [
-        {
-          height: 1.0,
-          items: [
-            {
-              id: "grid_w_minus",
-              label: "Width −",
-              disabled: tf.width <= 3,
-              onClick: () => cb.onAdjustGridSize(-1, 0),
-            },
-            {
-              id: "grid_w_plus",
-              label: "Width +",
-              disabled: tf.width >= 10,
-              onClick: () => cb.onAdjustGridSize(1, 0),
-            },
-            {
-              id: "grid_d_minus",
-              label: "Depth −",
-              disabled: tf.height <= 3,
-              onClick: () => cb.onAdjustGridSize(0, -1),
-            },
-            {
-              id: "grid_d_plus",
-              label: "Depth +",
-              disabled: tf.height >= 10,
-              onClick: () => cb.onAdjustGridSize(0, 1),
-            },
-          ],
-        },
-        {
-          height: 1.0,
-          items: [
-            {
-              id: "tile_minus",
-              label: "Tile −5 cm",
-              disabled: s <= MIN_TILE_SIZE + 0.001,
-              onClick: () => cb.onAdjustTileSize(-0.05),
-            },
-            {
-              id: "tile_plus",
-              label: "Tile +5 cm",
-              disabled: s >= MAX_TILE_SIZE - 0.001,
-              onClick: () => cb.onAdjustTileSize(0.05),
-            },
-            {
-              id: "rotate_90",
-              label: "Rotate 90°",
-              variant: "subtle",
-              onClick: cb.onRotateQuarterTurn,
-            },
-            {
-              id: "auto_fit",
-              label: "Auto-Fit",
-              variant: "subtle",
-              onClick: cb.onAutoFit,
-            },
-          ],
-        },
-        {
-          height: 1.3,
-          items: [
-            {
-              id: "save_done",
-              label: "Save & Done",
-              primary: true,
-              onClick: cb.onSaveAndDoneAdjust,
-            },
-          ],
-        },
-      ];
-
-      const buttons = layoutButtonRows(rows, {
-        top: 0.44,
-        bottom: 0.89,
-        marginX: 0.06,
-        gapX: 0.018,
-        gapY: 0.024,
-      });
-
-      this.menuPanel.setContent({
-        title: "Adjust Play Space",
-        centerHeader: true,
-        statusBadge: canDescend
-          ? { text: `${widthM} × ${depthM} m   ·   ${tf.width} × ${tf.height} tiles @ ${cm} cm`, tone: "neutral" }
-          : { text: `Too Small (${tf.width} × ${tf.height})  ·  Increase Width / Depth`, tone: "warn" },
-        lines: [
-          statusNotice
-            ? `! ${statusNotice}`
-            : "Drag the floor compass to move or spin your grid.",
-        ],
-        buttons,
-        versionStamp: GAME_VERSION,
-        onVersionStampTap: handleVersionTap,
-      });
-    }
+    if (mode === "ready") this.pedestal.setArmed(canDescend && onElevatorTile);
+    renderLobbyMenu(this.menuPanel, this.versionTapTrigger, director.transform, !!director.lab,
+      mode, canDescend, onElevatorTile, cb, statusNotice);
   }
 
   /**
@@ -555,19 +379,9 @@ export class LobbyScene {
 
   /** Place the Lobby plaque comfortably in front of a VR player's head, facing directly toward them. */
   placeMenuFacingViewer(headPos: THREE.Vector3, forwardXZ: THREE.Vector3): void {
-    const fwd = forwardXZ.clone();
-    fwd.y = 0;
-    if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
-    fwd.normalize();
-
-    const dist = 1.05;
-    const panelY = Math.max(1.18, headPos.y - 0.12);
-    this.menuPanel.mesh.position.set(
-      headPos.x + fwd.x * dist,
-      panelY,
-      headPos.z + fwd.z * dist
-    );
-    this.menuPanel.mesh.lookAt(headPos.x, panelY, headPos.z);
+    const { menu, target } = viewerMenu(headPos, forwardXZ);
+    this.menuPanel.mesh.position.copy(menu);
+    this.menuPanel.mesh.lookAt(target);
   }
 
   /**

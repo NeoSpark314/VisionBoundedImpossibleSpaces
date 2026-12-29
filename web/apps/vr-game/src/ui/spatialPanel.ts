@@ -420,7 +420,7 @@ export class SpatialPanel {
 
       ctx.fillStyle =
         badge.tone === "ready" ? c.readyText : badge.tone === "warn" ? c.warnText : c.neutralText;
-      ctx.font = '600 18px Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.font = THEME.font.badge;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(badge.text, pillX + pillW * 0.5, bodyY + pillH * 0.5, pillW - 24);
@@ -462,7 +462,7 @@ export class SpatialPanel {
         g.addColorStop(1, isHover ? c.goldHoverBottom : c.goldFillBottom);
         ctx.fillStyle = g;
         ctx.fill();
-        ctx.strokeStyle = isHover ? "#fff0c9" : c.brassBright;
+        ctx.strokeStyle = isHover ? c.highlight : c.brassBright;
         ctx.lineWidth = isHover ? 2.5 : 2;
         ctx.stroke();
       } else if (variant === "subtle") {
@@ -474,7 +474,7 @@ export class SpatialPanel {
       } else if (variant === "accent") {
         ctx.fillStyle = isHover ? "rgba(194, 82, 66, 0.34)" : "rgba(122, 48, 38, 0.30)";
         ctx.fill();
-        ctx.strokeStyle = isHover ? "#f2a082" : "rgba(200, 110, 88, 0.55)";
+        ctx.strokeStyle = isHover ? c.dangerHover : c.dangerBorder;
         ctx.lineWidth = 1.75;
         ctx.stroke();
       } else {

@@ -1,3 +1,4 @@
+import { THEME } from "../ui/theme.js";
 import type { RenderQuality, QualityControl } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { GAME_VERSION } from "../core/types.js";
@@ -32,7 +33,7 @@ export class PauseMenu {
   private tools = false;
 
   constructor() {
-    this.panel = new SpatialPanel(0.64, 0.53, true, 640, 530);
+    this.panel = new SpatialPanel(...THEME.panels.pause);
     this.panel.mesh.visible = false;
   }
 

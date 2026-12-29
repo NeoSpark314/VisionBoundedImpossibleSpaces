@@ -4,7 +4,14 @@
  * aged parchment ivory, burnished antique brass, and warm lantern amber).
  */
 export const THEME = {
+  panels: {
+    lobby: [.86, .54, false, 768, 490] as const,
+    pause: [.64, .53, true, 640, 530] as const,
+  },
   css: {
+    highlight: "#fff0c9",
+    dangerHover: "#f2a082",
+    dangerBorder: "rgba(200, 110, 88, 0.55)",
     bgDeep: "#14110f",
     surfaceTop: "#201b17",
     surfaceBottom: "#14110e",
@@ -55,6 +62,7 @@ export const THEME = {
     panelBack: 0x15110e,
   },
   font: {
+    badge: '600 18px Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
     display: '600 34px Georgia, "Palatino Linotype", "Book Antiqua", serif',
     displayCompact: '600 28px Georgia, "Palatino Linotype", "Book Antiqua", serif',
     subtitle: '400 18px Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
