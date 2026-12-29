@@ -27,6 +27,12 @@ In the open lab, find the fixed bracket at the northwest wall and the hooked cha
 
 Break a pot against a corner and near a shelf edge. Spilled gold should bounce, tumble and settle. Coins from the same burst can overlap each other. Pull them past a jamb and interrupt the reach. Obstructed flights should cancel without awarding gold.
 
+### Trace seal in both labs
+
+On the east wall, find the M-shaped channel. In the shelf lab it sits above the block gauge. In the open lab it sits at the southern end of the east wall. Hold the lantern nearby with the other hand. Start at the lower-left brass stud, go up, down to the centre, up and down to the diamond. Use a tracked index finger, hold the controller trigger close to the tablet, or hold the left mouse button while aiming on desktop.
+
+The gold line follows the stroke. Feel a tick at each turn and listen for the scrape to change with speed. Lift away or leave the groove to clear an unfinished stroke. A completed seal chimes once and stays filled until room reset. This lab puzzle awards no coins.
+
 ### Shelf lab stations
 
 The full fixture uses a 3 × 2 tile room inside a clear 5 × 4 grid. The surrounding cells provide backing for the recessed walls. At 50 cm this gives 1.5 × 1 m of floor. The engine uses ordinary radius-one visibility, so walk the lantern up to each station. The room stays fixed across resets.

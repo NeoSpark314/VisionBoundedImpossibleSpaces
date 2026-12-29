@@ -2,6 +2,8 @@
 
 Start with the row for your change. Paths are relative to [src](src/). Coordinate changes to shared types, generator IDs and persisted state with their consumers. Give independent features their own files and focused tests under [test](test/).
 
+For a new mechanic or physical item, start with the [interaction guide](INTERACTION_GUIDE.md). For new art, read [art direction](art/ART_DIRECTION.md) and the [generator guide](art/PROCEDURAL_GENERATOR_GUIDE.md). Use the [test map](TESTING.md) to choose checks.
+
 ## Where to work
 
 | Task | Owner | Boundary |
@@ -19,9 +21,10 @@ Start with the row for your change. Paths are relative to [src](src/). Coordinat
 | Hands and gloves | [world/propHand.ts](src/world/propHand.ts), `hands/{glove,handVisual}.ts` | Each hand owns a palm, drive, feedback and visual. Supply tracking source, palm pose, independent aim and optional finger curls in `HandState`. |
 | Lantern ownership | [world/lanternCarry.ts](src/world/lanternCarry.ts), `physics/lanternRig.ts` | Reserve the pulling hand before prop input. Only a carried lamp advances the guard. The same carry service spans the lobby and ride. Hook saddles come from `world/chainSystem.ts` and mounted decor. A socket supports the bail through its existing physical drive. |
 | Physics and carrying | [physics/physicsWorld.ts](src/physics/physicsWorld.ts), `physics/{tileColliders,poseDrive,physicalGrab,physicalPalm,lanternRig}.ts` | Rapier owns transforms. Drives apply bounded impulses at 120 Hz. Keep tracked poses independent of contact. |
-| Pickups and loot | [world/worldPropManager.ts](src/world/worldPropManager.ts), `world/{contactSpace,itemBehaviors,coinSystem,breakEffects}.ts` | Manager arbitrates hand use and streams bodies. Spills use CCD bodies with the loot mask. CoinSystem suspends the body during assisted flight and owns cleanup. |
-| Chains and controls | `world/chainSystem.ts`, `physics/pendulumChain.ts`, [world/wallInteractions.ts](src/world/wallInteractions.ts) | Ceiling kits provide suspension points to the tile reconciler. The hook curve drives both the link solver and the moving Rapier capsules. Chain input and sound live separately from link solving. Wall state drives `generators/core/mechanismPose.ts`. |
-| Sound, touch and menus | `audio/soundEngine.ts`, `world/{contactFeedback,interactionContracts}.ts`, `ui/`, `scenes/pauseMenu.ts` | The prop manager forwards the strongest requested pulse per hand each frame. Panels share `ui/spatialPanel.ts`. |
+| Pickups and loot | [world/worldPropManager.ts](src/world/worldPropManager.ts), `world/{contactSpace,liveItems,coinSystem,breakEffects}.ts` | [Item definitions](src/generators/props/items.ts) pair models with behavior. The manager arbitrates hand use and streams bodies. Spills use CCD bodies with the loot mask. CoinSystem suspends the body during assisted flight and owns cleanup. |
+| Chains and controls | `world/chainSystem.ts`, `physics/pendulumChain.ts`, [world/wallInteractions.ts](src/world/wallInteractions.ts) | Ceiling kits provide suspension points to the tile reconciler. The hook curve drives both the link solver and the moving Rapier capsules. Chain input and sound live separately from link solving. [Mechanisms](src/mechanisms/) implement local gestures and model-bound poses.
+| Audio and haptics | [SoundEngine](src/audio/soundEngine.ts), [effects](src/audio/effects/), [ambience](src/audio/ambience/) | Each hand receives its strongest prop pulse per frame. Tune continuous scraping independently from material impacts. |
+| Lobby and menus | [Lobby layout](src/scenes/lobbyLayout.ts), [lobby menu](src/ui/lobbyMenu.ts), [theme](src/ui/theme.ts), [pause menu](src/scenes/pauseMenu.ts) | Layout places the seal, deck, plaque and furniture. Menu callbacks connect to the controller. Shared panel rendering lives in [SpatialPanel](src/ui/spatialPanel.ts). |
 
 ## Runtime rules
 
@@ -35,10 +38,10 @@ The game uses a single seeded tileset. Local wall, floor and stone choices remai
 
 Each tile owns its static batches. Stone, mortar, trim and ceiling share one draw per tile per pass. During descent, the game bakes textures, prepares the dynamic prop catalogue, then prepares up to 64 nearby tiles in graph order. Each frame processes one task. Only visible tiles register colliders and mechanisms. After a step the game checks the nearest 12 visits for missing geometry. Detached assemblies are retained in a 64-entry cache, keyed by virtual visit and wall layout. Eviction and room changes release their geometry.
 
-[PropTemplates](src/world/propTemplates.ts) owns reusable models and ceramic fragments. Shelf dimensions scale the jar, shards and collision hints. The metal band keeps its thickness. Chains share bracket and link geometry and lease separate instance buffers. Only live objects have physics bodies. Direct lab entry prepares the prop catalogue synchronously and skips tile lookahead during descent.
+[PropTemplates](src/world/propTemplates.ts) owns reusable models, ceramic fragments and oak splinters. Shelf dimensions scale the jar, shards and collision hints. The metal band keeps its thickness. Chains share bracket and link geometry and lease separate instance buffers. Only live objects have physics bodies. Direct lab entry prepares the prop catalogue synchronously and skips tile lookahead during descent.
 
 [GeometryWarmup](src/graphics/geometryWarmup.ts) draws detached groups to a one-pixel target with XR temporarily disabled. Hidden mechanisms participate. The draw submits buffer and texture uploads without a blocking GPU fence. The first visible tile set and the lantern shadow map render inside the closing shaft. New frontier tiles, physics bodies, per-object transforms and shader variants can still cost frame time.
 
 ## Verify
 
-From `web/`, run `npm run dev:game` and open [the room](http://localhost:5174/?lab=1&skip=1) or [the studio](http://localhost:5174/preview.html). Use the [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) for feel and the [render checklist](art/ASSET_HANDOFF_CHECKLIST.md) for cost. From the repository root run `python build.py check web`. The [boundary test](test/architecture.test.ts) checks imports including types.
+Use the [test map](TESTING.md) for automated checks, WebGL tests and headset routes.

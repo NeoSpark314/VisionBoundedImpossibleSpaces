@@ -4,7 +4,11 @@ This guide is the technical contract for humans and coding agents authoring proc
 
 ---
 
-## 1. Strict Architectural Rules
+## 1. Asset ownership
+
+For a decorative passage wall use [stoneWalls.ts](../src/generators/walls/stoneWalls.ts) as a starting point. Add the kit to [walls/index.ts](../src/generators/walls/index.ts). The optional passage metadata sets relative weight and stable selection order. Omit it for a fixture or a special wall. Span lengths and recess dimensions determine where a kit fits. Ceiling kits supply a mount function that resolves planned suspension points against actual beams or stone.
+
+For a new mechanism follow the [interaction guide](../INTERACTION_GUIDE.md). Art and behavior may share data such as the trace path. Keep the gesture implementation outside the generator.
 
 1. **100% Procedural & Strictly Pure**:
    - All procedural geometry lives under `src/generators/`.
@@ -40,7 +44,7 @@ This guide is the technical contract for humans and coding agents authoring proc
 
 See [GENERATOR_BUDGET_GUIDELINES](../src/generators/core/types.ts) for the targets used in the studio and tests. Profile frame times in stereo on the target headset during streaming, close inspection and a densely dressed room before raising them again. Check draw calls independently of triangles.
 
-## 3. Hard Safety Invariants (Enforced Automatically by `test/generators.test.ts`)
+## 3. Geometry and lighting checks
 
 1. **Strict $r = 1$ Vision-Bounded Lighting (Zero Self-Illuminating Walls / Zero Extra Lights)**:
    - **NEVER** spawn a `THREE.Light` inside any wall kit, floor kit, ceiling kit, or dungeon prop. The player's lantern is the **only** dynamic light in the dungeon.
@@ -69,7 +73,7 @@ See [GENERATOR_BUDGET_GUIDELINES](../src/generators/core/types.ts) for the targe
 
 ## 4. Adding a prop
 
-Start with the [small crate](../src/generators/props/dynamic/smallCrate.ts) for a rigid model or the [vase](../src/generators/props/dynamic/clayVase.ts) for a shaped vessel. Use the actual implementations as examples so the recipe tracks the current API. Register studio models in the [catalogue](../src/generators/props/index.ts). A studio model alone has no gameplay behavior.
+Start with the [small crate](../src/generators/props/dynamic/smallCrate.ts) for a rigid model or the [vase](../src/generators/props/dynamic/clayVase.ts) for a shaped vessel. Use the actual implementations as examples so the recipe tracks the current API. Register studio-only models in the [catalogue](../src/generators/props/index.ts). For a rigid toy, register its model directly in [items.ts](../src/generators/props/items.ts). The catalogue picks it up automatically.
 
 ## 5. Verify changes
 

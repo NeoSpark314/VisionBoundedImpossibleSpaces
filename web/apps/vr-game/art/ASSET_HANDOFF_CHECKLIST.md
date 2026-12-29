@@ -32,3 +32,17 @@ The game and studio default to `?shadow=1024&strength=0.78` for the lantern. Use
 ## Check GPU uploads
 
 With the Vite game server running, open the [WebGL2 warmup check](http://localhost:5174/test/gpuWarmup.html?full). It prepares the prop catalogue and nearby tiles, then renders a seeded route forward and back with 1024-pixel textures and shadows. A pass requires successful draws, zero WebGL or shader errors and zero additional WebGL buffer allocations via `bufferData` along the route. The check excludes hands, UI, frontier expansion and ordinary animation writes to existing buffers. Use the headset frame meter separately for timing.
+
+## Reference dimensions and lighting
+
+Use 50 cm as the minimum and default. Keep the resting chest-height relief at or below 35 mm on that tile. A 105 mm blind recess can house a 93 mm crank grip. A pulled stone can travel with the hand. It must leave an opaque, closed back when removed.
+
+On uninterrupted interior quarry walls, let chipped roots and mortar recede up to 48 mm behind the boundary. Keep the proudest stone within 22 mm of the passage side. Use the resulting 70 mm range for uneven crowns and deep joints. Taper the setback to zero before the tile cut so a shallow neighbor can share the same edge. Keep these crevices sealed and purely visual.
+
+Classify a wall by the fitted physical grid each time it mounts. If any slice faces the perimeter or an excluded cell, use solid masonry or a continuous relief. Put blind shelves on interior faces only. The fitted grid cannot certify that the player's hand or controller has a clear path. Keep the pickup near the lip and allow aim-assisted collection from the passage. See the [Meta Quest activity space guidance](https://www.meta.com/quest/safety-center/).
+
+At 50 cm the shuttered niche has a 220 mm opening and a 115 mm return. The item center sits about 52 mm inside. Make the back read deeper with dark returns and a broad shelf. Preserve the full collision wall, the closed back and the lantern cutoff. Give extra triangles to chips, rounded grips and iron collars before adding more objects.
+
+Two or three connected wall slices can carry a larger composition. Each slice owns its geometry. A neighboring slice can disappear without taking a control or its state with it. Never cut a view through to another virtual visit.
+
+The player lantern is the only light during exploration. No fixtures, flames, embers, glowing loot, baked light pools or emissive hints. At 50 cm the horizontal fade starts at 18 cm and reaches black at 45 cm from the clamped lantern center. Default lantern shadows attenuate that same source. Use 78% strength to leave a little reflected-looking light in shadow. Review the asset under neutral light too, then check it again with **Lantern + Fog**.
