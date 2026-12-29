@@ -34,6 +34,7 @@ export class LobbyScene {
   private readonly elevatorBeacon: THREE.Mesh;
   private readonly elevatorGuideLine: THREE.Line;
   private readonly versionTapTrigger = new MultiTapTrigger(3, 1500);
+  private wasOnElevatorTile = false;
 
   // Reusable un-fogged Demeo-palette materials shared across lobby rebuilds
   private readonly boundaryLineMat = new THREE.LineBasicMaterial({
@@ -401,10 +402,17 @@ export class LobbyScene {
     const base = this.tileSize / 0.5;
     this.elevatorBeacon.scale.set(base * pulse, 1, base * pulse);
 
-    // Distance check in world XZ against the live (possibly rotated) elevator center
+    // Distance check in world XZ against the live (possibly rotated) elevator center,
+    // with comfortable lean-forward hysteresis so reaching for the brake never locks it mid-pull.
     const dx = headPos.x - this.elevatorWorldPos.x;
     const dz = headPos.z - this.elevatorWorldPos.z;
-    const onElevatorTile = Math.hypot(dx, dz) < this.tileSize * 0.44;
+    const dist = Math.hypot(dx, dz);
+    const stayRadius = Math.max(0.42, this.tileSize * 0.72);
+    const enterRadius = Math.max(0.30, this.tileSize * 0.56);
+    const onElevatorTile = this.pedestal.driver !== undefined
+      ? dist < stayRadius + 0.1
+      : dist < (this.wasOnElevatorTile ? stayRadius : enterRadius);
+    this.wasOnElevatorTile = onElevatorTile;
 
     const guideVisible = showFloorGuide && !onElevatorTile;
     this.elevatorGuideLine.visible = guideVisible;

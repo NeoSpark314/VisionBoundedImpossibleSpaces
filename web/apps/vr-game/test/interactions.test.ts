@@ -20,6 +20,7 @@ import { CoinSystem } from "../src/world/coinSystem.js";
 import { ContactSpace, PickupFocus } from "../src/world/contactSpace.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { AmbientDust } from "../src/graphics/atmosphere.js";
 import { makeCell, makeDeco } from "../src/preview/fixtures.js";
 import type { WallMechanism } from "../src/generators/core/types.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
@@ -1347,6 +1348,34 @@ describe("Recessed exploration mechanisms", () => {
     const dust = manager.root.getObjectByName("impact_dust_motes") as THREE.InstancedMesh;
     expect(dust.visible).toBe(true);
     expect(dust.count).toBeGreaterThan(0);
+
+    // Ambient floating dust motes render cleanly in both lobby and dungeon with r=1 lantern fog.
+    const ambient = new AmbientDust(mats);
+    expect(ambient.mesh.material.userData.hasLanternXzFog).toBe(true);
+    ambient.update(0.05, new THREE.Vector3(0, 1.6, 0), "lobby", 0.5);
+    expect(ambient.mesh.visible).toBe(true);
+    expect(ambient.mesh.count).toBeGreaterThan(10);
+    ambient.update(0.05, new THREE.Vector3(0, 1.1, 0), "dungeon", 0.5, new THREE.Vector3(0, 1.1, 0));
+    expect(ambient.mesh.visible).toBe(true);
+    expect(ambient.mesh.count).toBeGreaterThan(0);
+    ambient.dispose();
+
+    // Lobby brake lever tolerates a natural VR downward forearm arc and signals when locked.
+    const stand = new ElevatorPedestal();
+    stand.build(mats, false, 0.5, 0, 0, 0);
+    stand.setArmed(true);
+    const onLocked = vi.fn(), onGrab = vi.fn(), onTick = vi.fn();
+    const grip = stand.grip();
+    stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: grip, source: "controller", gripPressed: true, gripDown: true })), undefined, Infinity, { onLocked });
+    expect(onLocked).toHaveBeenCalledOnce();
+    const pullPos = grip.clone();
+    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripPressed: true, gripDown: true })), "left", Infinity, { onGrab, onTick })).toBe(false);
+    expect(onGrab).toHaveBeenCalledOnce();
+    // Pull downward while arcing 23 cm toward the player's body -> still engages cleanly.
+    pullPos.y -= 0.22;
+    pullPos.z += 0.23;
+    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripDown: true })), "left", Infinity, { onGrab, onTick })).toBe(true);
+    expect(onTick).toHaveBeenCalled();
 
     tiles.clear();
     manager.dispose();

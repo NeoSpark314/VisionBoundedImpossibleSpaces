@@ -351,10 +351,27 @@ export class LobbyController implements GamePhaseController {
     }
 
     const brake = s.lobby.pedestal;
-    if (this.mode === "ready" && brake.root.visible && brake.update(dt,input,s.carry.owner,closestUiDist)) {
+    const pulseSide = (side: "left" | "right", strength: number, ms: number) => {
+      if (side === "left") runtime.pulseLeftHaptic(strength, ms);
+      else runtime.pulseRightHaptic(strength, ms);
+    };
+    if (this.mode === "ready" && brake.root.visible && brake.update(dt, input, s.carry.owner, closestUiDist, {
+      onGrab: (side) => {
+        s.sound.playGrabPop(true);
+        s.sound.playImpact("glove", "wood", 0.35, { pos: brake.grip() });
+        pulseSide(side, 0.25, 18);
+      },
+      onTick: (side) => {
+        s.sound.playImpact("iron", "wood", 0.32, { pos: brake.grip() });
+        pulseSide(side, 0.2, 14);
+      },
+      onLocked: (side) => {
+        s.sound.playImpact("iron", "wood", 0.45, { pos: brake.grip() });
+        pulseSide(side, 0.38, 28);
+      },
+    })) {
       s.sound.playPedestalPress();
-      if (brake.driver === "left") runtime.pulseLeftHaptic(.65,45);
-      else runtime.pulseRightHaptic(.65,45);
+      pulseSide(brake.driver === "left" ? "left" : "right", 0.65, 45);
       s.beginDescent(!!director.lab);
       return;
     }

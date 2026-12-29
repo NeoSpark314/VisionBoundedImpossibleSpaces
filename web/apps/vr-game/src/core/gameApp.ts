@@ -8,6 +8,7 @@ import { PlaySpaceManager } from "./playSpaceStorage.js";
 import { DEFAULT_TILE_SIZE, gridToWorld, worldToTile, type GamePhase } from "./types.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
+import { AmbientDust } from "../graphics/atmosphere.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { DesktopInput } from "../input/desktopInput.js";
 import { XrInput } from "../input/xrInput.js";
@@ -45,6 +46,7 @@ export class GameApp {
   private readonly lobbyCtrl: LobbyController;
   private readonly descentCtrl: DescentController;
   private readonly dungeonCtrl: DungeonController;
+  private readonly ambientDust: AmbientDust;
 
   private activeRuntime: IXrRuntime;
   private phase: GamePhase = "lobby";
@@ -52,19 +54,22 @@ export class GameApp {
   private worldSeed = 42;
   private cornerControls: CornerControlsHandle | null = null;
   private prevTime = performance.now();
+  private elapsedSec = 0;
 
   private constructor(
     services: GameServices,
     desktopInput: DesktopInput,
     xrInput: XrInput,
     emulatorRuntime: DesktopXrEmulator,
-    webXrRuntime: WebXrRuntime
+    webXrRuntime: WebXrRuntime,
+    ambientDust: AmbientDust
   ) {
     this.services = services;
     this.desktopInput = desktopInput;
     this.xrInput = xrInput;
     this.emulatorRuntime = emulatorRuntime;
     this.webXrRuntime = webXrRuntime;
+    this.ambientDust = ambientDust;
     this.activeRuntime = emulatorRuntime;
 
     this.lobbyCtrl = new LobbyController(services);
@@ -118,6 +123,9 @@ export class GameApp {
     const worldProps = new WorldPropManager(physics, mats, sound, reconciler.root);
     worldProps.root.visible = false;
     scene.add(worldProps.root);
+
+    const ambientDust = new AmbientDust(mats);
+    scene.add(ambientDust.mesh);
 
     const guard = new ProgressionGuard();
     scene.add(guard.beaconGroup);
@@ -186,7 +194,7 @@ export class GameApp {
       finishDescent: () => appRef.finishDescent(),
     };
 
-    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime);
+    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust);
     await appRef.initBindings(bootOverlay);
     return appRef;
   }
@@ -338,7 +346,7 @@ export class GameApp {
     const headPos = this.activeRuntime.getHeadPose().pos;
     const onSeal =
       Math.hypot(headPos.x - elevPos.x, headPos.z - elevPos.z) <
-      this.director.transform.tileSize * 0.48;
+      Math.max(0.46, this.director.transform.tileSize * 0.78);
 
     let entry = this.director.startNodeId;
     if (skipAnimation && this.director.lab) {
@@ -367,9 +375,11 @@ export class GameApp {
   private tick(now: number, xrFrame: XRFrame | null): void {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.prevTime) / 1000));
     this.prevTime = now;
+    this.elapsedSec += dt;
 
     const s = this.services;
     const runtime = this.activeRuntime;
+    s.mats.setFogTime(this.elapsedSec);
 
     // Poll Tier 1 WebXR Persistent Anchor pose while in Lobby (never shifts dungeon mid-run)
     if (xrFrame) {
@@ -433,6 +443,16 @@ export class GameApp {
       this.descentCtrl.update(dt, input);
     } else if (this.phase === "dungeon") {
       this.dungeonCtrl.update(dt, input);
+    }
+
+    if (!pauseOpen) {
+      this.ambientDust.update(
+        dt,
+        this.phase === "dungeon" ? lanternPos : headPose.pos,
+        this.phase === "dungeon" ? "dungeon" : "lobby",
+        this.director.transform.tileSize,
+        lanternPos
+      );
     }
 
     const sample = this.phase === "dungeon" && !s.pauseMenu.isOpen();

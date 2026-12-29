@@ -110,9 +110,13 @@ function heightToNormalTexture(heights: Float32Array, size: number, strength: nu
   return configureCanvasTexture(new THREE.CanvasTexture(canvas), false);
 }
 
+const SHARED_FOG_TIME_UNIFORM = { value: 0 };
+
 /**
  * Patch a Three.js Material so linear fog is evaluated in the horizontal XZ plane
  * around the physical lantern (`uLanternXZ`), rather than 3D camera Z-depth.
+ * Opaque dungeon surfaces also receive a zero-overdraw, height-based low ground mist
+ * below ~0.42 m that stays strictly black at `fogFar` (preserving the r = 1 horizon).
  */
 export function applyHorizontalLanternFog<T extends THREE.Material>(
   mat: T,
@@ -120,9 +124,11 @@ export function applyHorizontalLanternFog<T extends THREE.Material>(
 ): T {
   if (mat.userData?.hasLanternXzFog) return mat;
   mat.userData = { ...mat.userData, hasLanternXzFog: true };
-  mat.customProgramCacheKey = () => "lantern_xz_fog_v3";
+  const useGroundMist = mat.blending !== THREE.AdditiveBlending;
+  mat.customProgramCacheKey = () => (useGroundMist ? "lantern_xz_fog_v4_mist" : "lantern_xz_fog_v4");
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uLanternXZ = lanternXZUniform;
+    shader.uniforms.uFogTime = SHARED_FOG_TIME_UNIFORM;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <fog_pars_vertex>",
@@ -145,6 +151,14 @@ vFogWorldPos = ( modelMatrix * fogWorldPosition ).xyz;
 
     // Model a finite lantern diffuser. Soften near-contact irradiance while
     // retaining the stock light cutoff and the horizontal visibility bound.
+    const mistBlock = useGroundMist
+      ? `float groundH = 1.0 - smoothstep( 0.02, 0.42, vFogWorldPos.y );
+float mistWave = 0.62 + 0.38 * sin( vFogWorldPos.x * 2.9 + uFogTime * 0.35 + cos( vFogWorldPos.z * 2.4 - uFogTime * 0.24 ) );
+float mistReach = ( 1.0 - fogFactor ) * smoothstep( 0.05, 0.30, fogHorizDist );
+float mistAmt = groundH * groundH * mistWave * mistReach * 0.24;
+gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.20, 0.17, 0.14 ), mistAmt );`
+      : "";
+
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <lights_pars_begin>", THREE.ShaderChunk.lights_pars_begin.replace(
         "pow( lightDistance, decayExponent )", "pow( length(vec2(lightDistance, 0.235)), decayExponent )"
@@ -154,6 +168,7 @@ vFogWorldPos = ( modelMatrix * fogWorldPosition ).xyz;
         `#include <fog_pars_fragment>
 #ifdef USE_FOG
 uniform vec2 uLanternXZ;
+uniform float uFogTime;
 varying vec3 vFogWorldPos;
 #endif`
       )
@@ -163,6 +178,7 @@ varying vec3 vFogWorldPos;
 float fogHorizDist = length( vFogWorldPos.xz - uLanternXZ );
 float fogT = clamp( ( fogHorizDist - fogNear ) / max( 0.001, fogFar - fogNear ), 0.0, 1.0 );
 float fogFactor = pow( fogT, 1.45 );
+${mistBlock}
 gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif`
       );
@@ -574,6 +590,11 @@ export class MaterialLibrary {
 
     this.totalTasks = this.warmupQueue.length;
     this.completedTasks = 0;
+  }
+
+  /** Advance slow shader drift clock for subterranean ground mist (seconds). */
+  setFogTime(seconds: number): void {
+    SHARED_FOG_TIME_UNIFORM.value = seconds;
   }
 
   /**

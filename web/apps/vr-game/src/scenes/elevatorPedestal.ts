@@ -4,6 +4,12 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { BoxColliderSpec } from "../physics/physicsWorld.js";
 import { buildElevatorPedestalProp } from "../generators/props/hero/elevatorPedestal.js";
 
+export interface BrakeFeedback {
+  onGrab?(side: HandSide): void;
+  onTick?(side: HandSide, progress: number): void;
+  onLocked?(side: HandSide): void;
+}
+
 /** The stand and brake share a base. The handle follows a vertical slot with
  * a spring return until a full stroke engages the winch. */
 export class ElevatorPedestal {
@@ -14,6 +20,7 @@ export class ElevatorPedestal {
   private get lock() { return this.prop!.sockets.lock; }
   private startY = 0;
   private travel = 0;
+  private lastNotch = 0;
   driver?: HandSide;
   private armed = false;
   docked = false;
@@ -31,6 +38,7 @@ export class ElevatorPedestal {
     this.root.rotation.y = -yaw;
     this.driver = undefined;
     this.travel = 0;
+    this.lastNotch = 0;
     this.latched = false;
   }
 
@@ -47,7 +55,7 @@ export class ElevatorPedestal {
 
   setArmed(value:boolean) { this.armed = value; }
 
-  update(dt:number,input:FrameInput,owner:HandSide|undefined,uiDistance:number) {
+  update(dt:number,input:FrameInput,owner:HandSide|undefined,uiDistance:number,feedback?:BrakeFeedback) {
     this.lock.visible = !this.armed || !owner;
     if (this.latched) return false;
     const side = owner === "left" ? "right" : "left";
@@ -55,8 +63,24 @@ export class ElevatorPedestal {
     const desktop = hand?.source === "desktop";
     const point = this.grip();
     const ray = input.uiRaycaster.ray;
-    if (this.lock.visible || !hand?.pos || (this.driver && this.driver !== side)) this.driver = undefined;
-    else if (desktop) {
+    if (this.lock.visible) {
+      this.driver = undefined;
+      // Give tactile feedback if a player grabs the locked handle (e.g. lantern still on stand).
+      if (feedback?.onLocked) {
+        for (const s of ["left", "right"] as const) {
+          const h = s === "left" ? input.leftHand : input.rightHand;
+          if (!h?.pos || h.source === "desktop" || !h.gripPressed) continue;
+          const off = this.root.worldToLocal(h.pos.clone()).sub(this.handle.position);
+          off.x -= THREE.MathUtils.clamp(off.x, -.085, .085);
+          if (off.length() < .145) {
+            feedback.onLocked(s);
+            break;
+          }
+        }
+      }
+    } else if (!hand?.pos || (this.driver && this.driver !== side)) {
+      this.driver = undefined;
+    } else if (desktop) {
       if (input.uiTriggerPressed && ray.distanceToPoint(point)<.105 && ray.origin.distanceTo(point)<uiDistance)
         this.driver = side;
       if (!input.uiTriggerDown) this.driver = undefined;
@@ -65,18 +89,29 @@ export class ElevatorPedestal {
       // Measure against the entire wooden bar, including its brass ends.
       const offset = this.root.worldToLocal(hand.pos.clone()).sub(this.handle.position);
       offset.x -= THREE.MathUtils.clamp(offset.x,-.085,.085);
-      if (!this.driver && hand.gripDown && offset.length()<.115) {
+      if (!this.driver && hand.gripDown && offset.length()<.145) {
         this.driver = side;
         this.startY = hand.pos.y + this.travel;
+        this.lastNotch = Math.floor((this.travel / .205) * 4);
+        feedback?.onGrab?.(side);
       }
-      // Test release against the new stroke, so a fast downward pull
-      // cannot outrun the previous frame's handle.
+      // Allow a natural downward forearm arc toward the player without dropping the brake.
       const stroke = this.startY-hand.pos.y;
-      if (!hand.gripDown || Math.hypot(offset.x,offset.z)>.19 || stroke < -.16 || stroke > .41)
+      if (!hand.gripDown || Math.hypot(offset.x,offset.z)>.29 || stroke < -.22 || stroke > .46)
         this.driver = undefined;
-      if (this.driver) this.travel = Math.max(0,stroke);
+      if (this.driver) {
+        this.travel = Math.max(0,stroke);
+        const notch = Math.floor((Math.min(.205, this.travel) / .205) * 4);
+        if (notch > this.lastNotch) {
+          this.lastNotch = notch;
+          feedback?.onTick?.(side, notch / 4);
+        }
+      }
     }
-    if (!this.driver) this.travel = Math.max(0,this.travel-dt*.72);
+    if (!this.driver) {
+      this.travel = Math.max(0,this.travel-dt*.72);
+      this.lastNotch = Math.floor((this.travel / .205) * 4);
+    }
     this.handle.position.y = 1.15-Math.min(.21,this.travel);
     this.latched = this.travel >= .205;
     return this.latched;
