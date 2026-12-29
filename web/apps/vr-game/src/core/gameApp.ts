@@ -430,15 +430,7 @@ export class GameApp {
     }
 
     const lanternPos = s.lantern.getWorldPosition();
-    if (this.phase === "dungeon") {
-      const activeNode = this.director.session.getNodes()[s.guard.getActiveNodeId()];
-      if (activeNode) {
-        const anchor = gridToWorld(activeNode.tile, this.director.transform, 0);
-        s.mats.setLanternFogPosition(lanternPos, anchor, this.director.transform.tileSize * 0.54);
-      } else {
-        s.mats.setLanternFogPosition(lanternPos);
-      }
-    } else {
+    if (this.phase !== "dungeon") {
       s.mats.setLanternFogPosition(lanternPos);
     }
 

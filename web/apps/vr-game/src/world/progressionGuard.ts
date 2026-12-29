@@ -70,15 +70,124 @@ export function distanceOutsideValidFloor(
 }
 
 /**
- * Enforces the two core VR spatial invariants:
- * 1. Linear lantern progression: `activeNodeId` advances ONLY when a carried lantern
- *    steps cleanly into a direct unblocked neighbor of `activeNodeId` (or open same-room tile).
+ * Compute exact Euclidean distance (meters) from `worldPos` (XZ) to the nearest closed
+ * mounted wall segment across all floor cells in `floorMap`.
+ */
+function distanceToMountedWalls(
+  worldPos: THREE.Vector3,
+  tf: GridTransform,
+  floorMap: ReadonlyMap<string, VisibleTileCell>
+): number {
+  const { fx, fy } = worldToContinuousGrid(worldPos, tf);
+  let minSq = Infinity;
+  for (const cell of floorMap.values()) {
+    const [gx, gy] = cell.tile;
+    if (cell.walls.N) {
+      const cx = Math.max(gx - 0.5, Math.min(gx + 0.5, fx));
+      const dx = fx - cx;
+      const dy = fy - (gy + 0.5);
+      minSq = Math.min(minSq, dx * dx + dy * dy);
+    }
+    if (cell.walls.S) {
+      const cx = Math.max(gx - 0.5, Math.min(gx + 0.5, fx));
+      const dx = fx - cx;
+      const dy = fy - (gy - 0.5);
+      minSq = Math.min(minSq, dx * dx + dy * dy);
+    }
+    if (cell.walls.E) {
+      const cy = Math.max(gy - 0.5, Math.min(gy + 0.5, fy));
+      const dx = fx - (gx + 0.5);
+      const dy = fy - cy;
+      minSq = Math.min(minSq, dx * dx + dy * dy);
+    }
+    if (cell.walls.W) {
+      const cy = Math.max(gy - 0.5, Math.min(gy + 0.5, fy));
+      const dx = fx - (gx - 0.5);
+      const dy = fy - cy;
+      minSq = Math.min(minSq, dx * dx + dy * dy);
+    }
+  }
+  return Number.isFinite(minSq) ? Math.sqrt(minSq) * tf.tileSize : Infinity;
+}
+
+/**
+ * Returns `true` when the horizontal line of sight from `fromWorld` to `toWorld` crosses
+ * any closed mounted wall face in `floorMap` (used to decide whether a thrown/placed lantern
+ * is out of sight behind masonry, and to keep wall-walk anti-peek blackout airtight).
+ */
+export function isOccludedByMountedWall(
+  fromWorld: THREE.Vector3,
+  toWorld: THREE.Vector3,
+  tf: GridTransform,
+  floorMap: ReadonlyMap<string, VisibleTileCell>,
+  segmentPad = 0
+): boolean {
+  const from = worldToContinuousGrid(fromWorld, tf);
+  const to = worldToContinuousGrid(toWorld, tf);
+  return isGridSegmentOccluded(from.fx, from.fy, to.fx, to.fy, floorMap, segmentPad);
+}
+
+function isGridSegmentOccluded(
+  hx: number,
+  hy: number,
+  lx: number,
+  ly: number,
+  floorMap: ReadonlyMap<string, VisibleTileCell>,
+  segmentPad = 0
+): boolean {
+  const half = 0.5 + segmentPad;
+  for (const cell of floorMap.values()) {
+    const [gx, gy] = cell.tile;
+    if (cell.walls.E) {
+      const wx = gx + 0.5;
+      const a = hx - wx;
+      const b = lx - wx;
+      if (a * b < 0) {
+        const iy = hy + (a / (a - b)) * (ly - hy);
+        if (iy >= gy - half && iy <= gy + half) return true;
+      }
+    }
+    if (cell.walls.W) {
+      const wx = gx - 0.5;
+      const a = hx - wx;
+      const b = lx - wx;
+      if (a * b < 0) {
+        const iy = hy + (a / (a - b)) * (ly - hy);
+        if (iy >= gy - half && iy <= gy + half) return true;
+      }
+    }
+    if (cell.walls.N) {
+      const wy = gy + 0.5;
+      const a = hy - wy;
+      const b = ly - wy;
+      if (a * b < 0) {
+        const ix = hx + (a / (a - b)) * (lx - hx);
+        if (ix >= gx - half && ix <= gx + half) return true;
+      }
+    }
+    if (cell.walls.S) {
+      const wy = gy - 0.5;
+      const a = hy - wy;
+      const b = ly - wy;
+      if (a * b < 0) {
+        const ix = hx + (a / (a - b)) * (lx - hx);
+        if (ix >= gx - half && ix <= gx + half) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Enforces the core VR spatial invariants:
+ * 1. Lantern-driven progression: `activeNodeId` follows the physical lantern across any unblocked
+ *    neighbor (or 2-step open corner/room diagonal inside `V_box`), whether carried or thrown,
+ *    so world generation, colliders, lighting, and horizontal fog stay unified on the lantern.
  * 2. Distance-locked head-near-wall comfort blackout (11 cm -> 6 cm = 100% black BEFORE clipping),
- *    kept calm & uncluttered on casual wall leans.
- * 3. Fixed-anchor lantern Return Marker: activates ONLY once the player genuinely steps outside
- *    the valid play area (> 14 cm outside valid floor) or moves the lantern off-path past grace,
- *    latching fixed at the exact spot where they exited valid space and tethering cleanly from
- *    their physical lantern/hand back to that fixed return point.
+ *    with full out-of-bounds blackout when carrying through a closed wall, while allowing clear
+ *    darkness viewing down an open corridor toward a thrown or extended lantern.
+ * 3. Diegetic Return Marker: appears only when the lantern is off-path, when carrying the lantern
+ *    outside valid play space, or when a thrown/placed lantern is out of sight behind a closed wall.
  */
 export class ProgressionGuard {
   readonly beaconGroup = new THREE.Group();
@@ -214,7 +323,8 @@ export class ProgressionGuard {
     dt: number,
     lanternHandWorldPos?: THREE.Vector3 | null,
     carried = true,
-    alcoves: readonly TileAlcoveVolume[] = []
+    alcoves: readonly TileAlcoveVolume[] = [],
+    allowAdvance = true
   ): GuardUpdateResult {
     const tf = director.transform;
     const nodes = director.session.getNodes();
@@ -222,13 +332,8 @@ export class ProgressionGuard {
     let activeNodeChanged = false;
     let lanternOffPath = false;
 
-    // --- 1. Linear Lantern Progression Check (including diagonal moves inside rigid rooms) ---
+    // --- 1. Lantern-Driven Progression (carried or thrown, including 2-step open corners/room diagonals) ---
     const curVis = director.getVisibleWorld(this.activeNodeId);
-    const headSampleInitial = worldToTile(headWorldPos, tf);
-    const headTileKeyInitial = headSampleInitial ? tileKey(headSampleInitial.tile) : null;
-    const headInCurFloor =
-      headTileKeyInitial !== null &&
-      curVis.cells.some((c) => c.isFloor && tileKey(c.tile) === headTileKeyInitial);
 
     const lanternSample = worldToTile(lanternWorldPos, tf);
     if (!lanternSample) {
@@ -240,27 +345,26 @@ export class ProgressionGuard {
           tileEq(nodes[nid]!.tile, lanternSample.tile) &&
           !director.isEdgeBlocked(this.activeNodeId, nid)
       );
+      let skippedMidNbr: number | undefined;
 
-      if (matchingNbr === undefined && curNode.roomId !== null) {
+      // Also accept a 2-step unblocked path inside curVis (diagonal move in a rigid room or a
+      // fast thrown lantern cutting a tight 90-degree corridor corner in a single frame).
+      if (matchingNbr === undefined) {
         const targetKey = tileKey(lanternSample.tile);
-        const roomCell = curVis.cells.find(
-          (c) =>
-            c.isFloor &&
-            c.virtualNodeId !== null &&
-            c.roomId === curNode.roomId &&
-            tileKey(c.tile) === targetKey
+        const targetCell = curVis.cells.find(
+          (c) => c.isFloor && c.virtualNodeId !== null && tileKey(c.tile) === targetKey
         );
-        if (roomCell && roomCell.virtualNodeId !== null) {
-          const targetId = roomCell.virtualNodeId;
-          const hasUnblockedRoomCorner = nbrs.some(
+        if (targetCell && targetCell.virtualNodeId !== null) {
+          const targetId = targetCell.virtualNodeId;
+          const midNbr = nbrs.find(
             (midId) =>
-              nodes[midId]!.roomId === curNode.roomId &&
               !director.isEdgeBlocked(this.activeNodeId, midId) &&
               director.session.getNeighbors(midId).includes(targetId) &&
               !director.isEdgeBlocked(midId, targetId)
           );
-          if (hasUnblockedRoomCorner) {
+          if (midNbr !== undefined) {
             matchingNbr = targetId;
+            skippedMidNbr = midNbr;
           }
         }
       }
@@ -270,12 +374,8 @@ export class ProgressionGuard {
           Math.abs(lanternSample.localOffsetX) < SEAM_HYSTERESIS &&
           Math.abs(lanternSample.localOffsetY) < SEAM_HYSTERESIS
         ) {
-          const nextVis = director.getVisibleWorld(matchingNbr);
-          const headInNextFloor =
-            headTileKeyInitial !== null &&
-            nextVis.cells.some((c) => c.isFloor && tileKey(c.tile) === headTileKeyInitial);
-
-          if (carried && (!headInCurFloor || headInNextFloor)) {
+          if (allowAdvance) {
+            if (skippedMidNbr !== undefined) director.markVisited(skippedMidNbr);
             this.activeNodeId = matchingNbr;
             director.markVisited(this.activeNodeId);
             director.ensureFrontierAhead(this.activeNodeId);
@@ -294,62 +394,12 @@ export class ProgressionGuard {
       }
     }
 
-    // --- 2. Distance-Locked Head-Near-Wall & Out-of-Bounds Comfort Blackout ---
+    // --- 2. Build Mounted & Reachable Floor Maps + Wall-Occlusion Sight Check ---
     const vis = activeNodeChanged ? director.getVisibleWorld(this.activeNodeId) : curVis;
     const floorMap = new Map<string, VisibleTileCell>();
     for (const c of vis.cells) {
       if (c.isFloor) floorMap.set(tileKey(c.tile), c);
     }
-
-    let minClearanceMeters = 0;
-    const headSample = worldToTile(headWorldPos, tf);
-    if (headSample) {
-      const cell = floorMap.get(tileKey(headSample.tile));
-      if (cell) {
-        minClearanceMeters = Infinity;
-        const s = tf.tileSize;
-        const ox = headSample.localOffsetX;
-        const oy = headSample.localOffsetY;
-
-        if (cell.walls.E) minClearanceMeters = Math.min(minClearanceMeters, (0.5 - ox) * s);
-        if (cell.walls.W) minClearanceMeters = Math.min(minClearanceMeters, (0.5 + ox) * s);
-        if (cell.walls.N) minClearanceMeters = Math.min(minClearanceMeters, (0.5 - oy) * s);
-        if (cell.walls.S) minClearanceMeters = Math.min(minClearanceMeters, (0.5 + oy) * s);
-
-        const [gx, gy] = headSample.tile;
-        const corners: readonly [number, number][] = [
-          [1, 1],
-          [1, -1],
-          [-1, 1],
-          [-1, -1],
-        ];
-        for (const [dx, dy] of corners) {
-          if (!floorMap.has(`${gx + dx},${gy + dy}`)) {
-            const distCorner = Math.hypot((dx * 0.5 - ox) * s, (dy * 0.5 - oy) * s);
-            minClearanceMeters = Math.min(minClearanceMeters, distCorner);
-          }
-        }
-      }
-    }
-
-    const headOutOfBounds = minClearanceMeters <= HEAD_FADE_FULL;
-    const proximityAlpha =
-      minClearanceMeters >= HEAD_FADE_START
-        ? 0.0
-        : minClearanceMeters <= HEAD_FADE_FULL
-          ? 1.0
-          : (HEAD_FADE_START - minClearanceMeters) / (HEAD_FADE_START - HEAD_FADE_FULL);
-
-    if (proximityAlpha >= this.blackoutAlpha) {
-      this.blackoutAlpha = proximityAlpha;
-    } else {
-      this.blackoutAlpha += (proximityAlpha - this.blackoutAlpha) * Math.min(1, dt * 10.0);
-      if (this.blackoutAlpha < 0.005) this.blackoutAlpha = 0;
-    }
-
-    this.blackoutMat.opacity = this.blackoutAlpha;
-    this.blackoutSphere.visible = this.blackoutAlpha > 0.01;
-    this.blackoutSphere.position.copy(headWorldPos);
 
     // Build reachable floor map inside V_box via BFS from activeNodeId over unblocked edges
     // so walking straight through a closed wall into a disconnected parallel corridor inside V_box
@@ -382,7 +432,6 @@ export class ProgressionGuard {
       if (c.virtualNodeId !== null) validNodeIds.add(c.virtualNodeId);
     }
 
-    // --- 3. Fixed-Anchor Lantern Return Marker (never triggered on casual wall leans or resting in valid alcoves!) ---
     const headOutsideDist = distanceOutsideValidFloor(headWorldPos, tf, validFloor);
     const lanternInAlcove = alcoves.length > 0 && insideAlcove(lanternWorldPos, alcoves, validNodeIds);
     if (lanternInAlcove) lanternOffPath = false;
@@ -391,8 +440,86 @@ export class ProgressionGuard {
     const handInAlcove = alcoves.length > 0 && insideAlcove(handPos, alcoves, validNodeIds, 0.08);
     const handOutsideDist = handInAlcove ? 0 : distanceOutsideValidFloor(handPos, tf, validFloor);
 
-    // Track the most recent valid tile while cleanly inside open walkable floor so we can latch
-    // the exact center of that tile the moment the player genuinely exits the play area.
+    // Check whether a closed mounted wall blocks horizontal line of sight between head and lantern.
+    // When the lantern rests inside a wall alcove, clamp its sight test point just inside its host
+    // tile so looking into the alcove from the corridor stays unoccluded while looking from behind
+    // the alcove's closed wall still counts as occluded.
+    const headGrid = worldToContinuousGrid(headWorldPos, tf);
+    const lanternGrid = worldToContinuousGrid(lanternWorldPos, tf);
+    let sightLx = lanternGrid.fx;
+    let sightLy = lanternGrid.fy;
+    if (lanternInAlcove) {
+      const [agx, agy] = nodes[this.activeNodeId]!.tile;
+      sightLx = Math.max(agx - 0.48, Math.min(agx + 0.48, sightLx));
+      sightLy = Math.max(agy - 0.48, Math.min(agy + 0.48, sightLy));
+    }
+    const sightPad = this.fixedReturnAnchor !== null ? 0.015 : 0;
+    const lanternOccluded = isGridSegmentOccluded(
+      headGrid.fx,
+      headGrid.fy,
+      sightLx,
+      sightLy,
+      floorMap,
+      sightPad
+    );
+
+    // --- 3. Distance-Locked Head-Near-Wall & Out-of-Bounds Comfort Blackout ---
+    let minClearanceMeters = Infinity;
+    const headSample = worldToTile(headWorldPos, tf);
+    const headCell = headSample ? floorMap.get(tileKey(headSample.tile)) : undefined;
+    if (headSample && headCell) {
+      const s = tf.tileSize;
+      const ox = headSample.localOffsetX;
+      const oy = headSample.localOffsetY;
+
+      if (headCell.walls.E) minClearanceMeters = Math.min(minClearanceMeters, (0.5 - ox) * s);
+      if (headCell.walls.W) minClearanceMeters = Math.min(minClearanceMeters, (0.5 + ox) * s);
+      if (headCell.walls.N) minClearanceMeters = Math.min(minClearanceMeters, (0.5 - oy) * s);
+      if (headCell.walls.S) minClearanceMeters = Math.min(minClearanceMeters, (0.5 + oy) * s);
+
+      const [gx, gy] = headSample.tile;
+      const corners: readonly [number, number][] = [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ];
+      for (const [dx, dy] of corners) {
+        if (!floorMap.has(`${gx + dx},${gy + dy}`)) {
+          const distCorner = Math.hypot((dx * 0.5 - ox) * s, (dy * 0.5 - oy) * s);
+          minClearanceMeters = Math.min(minClearanceMeters, distCorner);
+        }
+      }
+    } else if (carried && (lanternOccluded || headOutsideDist >= tf.tileSize)) {
+      // Carrying the lantern while sticking the head past a closed wall (or far out of bounds)
+      // triggers immediate 100% comfort blackout (preserving anti-wall-peek protection).
+      minClearanceMeters = 0;
+    } else {
+      // Head is in unmounted darkness behind a thrown/extended lantern: allow clear viewing
+      // down open darkness while still fading out if the head sits right inside a mounted wall.
+      minClearanceMeters = distanceToMountedWalls(headWorldPos, tf, floorMap);
+    }
+
+    const headOutOfBounds = minClearanceMeters <= HEAD_FADE_FULL;
+    const proximityAlpha =
+      minClearanceMeters >= HEAD_FADE_START
+        ? 0.0
+        : minClearanceMeters <= HEAD_FADE_FULL
+          ? 1.0
+          : (HEAD_FADE_START - minClearanceMeters) / (HEAD_FADE_START - HEAD_FADE_FULL);
+
+    if (proximityAlpha >= this.blackoutAlpha) {
+      this.blackoutAlpha = proximityAlpha;
+    } else {
+      this.blackoutAlpha += (proximityAlpha - this.blackoutAlpha) * Math.min(1, dt * 10.0);
+      if (this.blackoutAlpha < 0.005) this.blackoutAlpha = 0;
+    }
+
+    this.blackoutMat.opacity = this.blackoutAlpha;
+    this.blackoutSphere.visible = this.blackoutAlpha > 0.01;
+    this.blackoutSphere.position.copy(headWorldPos);
+
+    // --- 4. Return Marker (only on off-path lantern, carried out-of-bounds, or out-of-sight lantern) ---
     if (this.fixedReturnAnchor === null) {
       const refSample = worldToTile(lanternWorldPos, tf);
       const refCell = refSample ? validFloor.get(tileKey(refSample.tile)) : undefined;
@@ -400,28 +527,46 @@ export class ProgressionGuard {
         this.lastValidReturnTile = refCell.tile;
         this.lastValidLanternY = Math.max(0.85, Math.min(1.25, lanternWorldPos.y));
       } else if (headSample) {
-        const headCell = validFloor.get(tileKey(headSample.tile));
-        if (headCell) {
-          this.lastValidReturnTile = headCell.tile;
+        const hCell = validFloor.get(tileKey(headSample.tile));
+        if (hCell) {
+          this.lastValidReturnTile = hCell.tile;
           this.lastValidLanternY = Math.max(0.85, Math.min(1.25, lanternWorldPos.y));
         }
       }
     }
 
-    // Trigger ONLY when genuinely outside the valid play area (past threshold) or off-path lantern;
-    // keep hysteresis so returning cleanly inside the valid floor releases the latched anchor.
-    const genuinelyLeftPlayArea =
-      headOutsideDist >= RETURN_MARKER_OUTSIDE_THRESHOLD ||
+    const lanternNeedsReturn =
       lanternOutsideDist >= RETURN_MARKER_OUTSIDE_THRESHOLD ||
       (lanternOffPath && (lanternOutsideDist >= LANTERN_OFFPATH_GRACE_METERS || lanternSample !== null));
 
-    const cleanlyBackInside =
-      headOutsideDist <= 0.04 &&
-      lanternOutsideDist <= 0.04 &&
-      handOutsideDist <= 0.09 &&
-      !lanternOffPath;
+    const carriedHeadOut =
+      carried &&
+      headOutsideDist >= RETURN_MARKER_OUTSIDE_THRESHOLD &&
+      (lanternOccluded || headOutsideDist >= tf.tileSize);
 
-    if (this.fixedReturnAnchor === null && genuinelyLeftPlayArea) {
+    // Immersion-first: when the lantern is uncarried (thrown or set down), only show the guide
+    // if the player is outside validFloor AND a closed wall hides the lantern from view.
+    const uncarriedLanternHidden =
+      !carried &&
+      !lanternNeedsReturn &&
+      headOutsideDist >= RETURN_MARKER_OUTSIDE_THRESHOLD &&
+      lanternOccluded;
+
+    const genuinelyLeftPlayArea = lanternNeedsReturn || carriedHeadOut || uncarriedLanternHidden;
+
+    const cleanlyBackInside =
+      lanternOutsideDist <= 0.04 &&
+      !lanternOffPath &&
+      (carried
+        ? headOutsideDist <= 0.04 && handOutsideDist <= 0.09
+        : headOutsideDist <= 0.04 || !lanternOccluded);
+
+    if (uncarriedLanternHidden) {
+      // Track the lantern's live active tile so a still-rolling hidden lantern never leaves a stale anchor.
+      const activeTile = nodes[this.activeNodeId]!.tile;
+      const guideY = Math.max(0.65, Math.min(1.25, lanternWorldPos.y));
+      this.fixedReturnAnchor = gridToWorld(activeTile, tf, guideY);
+    } else if (this.fixedReturnAnchor === null && genuinelyLeftPlayArea) {
       const returnTile = this.lastValidReturnTile ?? nodes[this.activeNodeId]!.tile;
       this.fixedReturnAnchor = gridToWorld(returnTile, tf, this.lastValidLanternY);
     } else if (this.fixedReturnAnchor !== null && cleanlyBackInside) {
@@ -444,10 +589,14 @@ export class ProgressionGuard {
 
       this.beaconBeam.position.set(anchor.x, 0.825, anchor.z);
 
-      // Tether connects the player's physical lantern hand back to the fixed exit point
+      // Tether connects from the player's lantern hand (or chest when locating an out-of-sight
+      // uncarried lantern) back to the glowing return seal.
+      const tetherStartX = uncarriedLanternHidden ? headWorldPos.x : handPos.x;
+      const tetherStartY = uncarriedLanternHidden ? Math.max(0.6, headWorldPos.y - 0.42) : handPos.y;
+      const tetherStartZ = uncarriedLanternHidden ? headWorldPos.z : handPos.z;
       const posAttr = this.tetherLine.geometry.getAttribute("position") as THREE.BufferAttribute;
       posAttr.setXYZ(0, anchor.x, anchor.y, anchor.z);
-      posAttr.setXYZ(1, handPos.x, handPos.y, handPos.z);
+      posAttr.setXYZ(1, tetherStartX, tetherStartY, tetherStartZ);
       posAttr.needsUpdate = true;
     }
 
@@ -517,6 +666,19 @@ export function slideDesktopPosition(
 
   if (isInsideWalkable(toX, toZ)) return { x: toX, z: toZ };
 
+  // If the desktop tester was left outside the mounted floor (e.g. after throwing/dropping
+  // the lantern far ahead), allow WASD steps that move closer to the mounted walkable floor.
+  const outsideFrom = !fromCell
+    ? distanceOutsideValidFloor(new THREE.Vector3(fromX, 0, fromZ), tf, floorMap)
+    : 0;
+  const canStep = (wx: number, wz: number, curOutside: number): boolean =>
+    isInsideWalkable(wx, wz) ||
+    (curOutside > 0 && distanceOutsideValidFloor(new THREE.Vector3(wx, 0, wz), tf, floorMap) < curOutside - 1e-4);
+
+  if (outsideFrom > 0 && canStep(toX, toZ, outsideFrom)) {
+    return { x: toX, z: toZ };
+  }
+
   const { east, north } = gridBasisXZ(tf);
   const dx = toX - fromX;
   const dz = toZ - fromZ;
@@ -525,15 +687,17 @@ export function slideDesktopPosition(
 
   let x = fromX;
   let z = fromZ;
+  let curOut = outsideFrom;
   const stepEX = x + east.x * projE;
   const stepEZ = z + east.z * projE;
-  if (isInsideWalkable(stepEX, stepEZ)) {
+  if (canStep(stepEX, stepEZ, curOut)) {
     x = stepEX;
     z = stepEZ;
+    curOut = curOut > 0 ? distanceOutsideValidFloor(new THREE.Vector3(x, 0, z), tf, floorMap) : 0;
   }
   const stepNX = x + north.x * projN;
   const stepNZ = z + north.z * projN;
-  if (isInsideWalkable(stepNX, stepNZ)) {
+  if (canStep(stepNX, stepNZ, curOut)) {
     x = stepNX;
     z = stepNZ;
   }

@@ -6,7 +6,7 @@ import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 
 const sides = ["left","right"] as const;
 
-/** Owns the bail constraint. Only a completed grasp can authorize progression. */
+/** Owns the bail constraint, hook seating, and direct or force-pull lantern transfer. */
 export class LanternCarry {
   owner?: HandSide;
   private saddle?: THREE.Object3D;

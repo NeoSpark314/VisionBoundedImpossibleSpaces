@@ -154,14 +154,6 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
       physics.step(dt);
       lantern.syncVisual(!!carry.owner);
       const lanternPos = lantern.getWorldPosition();
-      const curNode = director.session.getNodes()[guard.getActiveNodeId()];
-      if (curNode) {
-        const anchor = gridToWorld(curNode.tile, director.transform, 0);
-        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
-      } else {
-        mats.setLanternFogPosition(lanternPos);
-      }
-
       const guardRes = guard.update(
         director,
         input.headPos,
@@ -180,6 +172,13 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
           (nid) => reconciler.getTileMountAnchors(nid),
           (nid) => reconciler.getSuspension(nid)
         );
+      }
+      const curNode = director.session.getNodes()[guardRes.activeNodeId];
+      if (curNode) {
+        const anchor = gridToWorld(curNode.tile, director.transform, 0);
+        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
+      } else {
+        mats.setLanternFogPosition(lanternPos);
       }
       if (guardRes.lanternOffPath) offPathFrames++;
       if (guardRes.headOutOfBounds) blackoutFrames++;
@@ -379,14 +378,6 @@ export async function replayClipVisual(
       physics.step(dt);
       lantern.syncVisual(!!carry.owner);
       const lanternPos = lantern.getWorldPosition();
-      const curNode = director.session.getNodes()[guard.getActiveNodeId()];
-      if (curNode) {
-        const anchor = gridToWorld(curNode.tile, director.transform, 0);
-        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
-      } else {
-        mats.setLanternFogPosition(lanternPos);
-      }
-
       const guardRes = guard.update(
         director,
         input.headPos,
@@ -405,6 +396,13 @@ export async function replayClipVisual(
           (nid) => reconciler.getTileMountAnchors(nid),
           (nid) => reconciler.getSuspension(nid)
         );
+      }
+      const curNode = director.session.getNodes()[guardRes.activeNodeId];
+      if (curNode) {
+        const anchor = gridToWorld(curNode.tile, director.transform, 0);
+        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
+      } else {
+        mats.setLanternFogPosition(lanternPos);
       }
       if (guardRes.lanternOffPath) offPathFrames++;
       if (guardRes.headOutOfBounds) blackoutFrames++;

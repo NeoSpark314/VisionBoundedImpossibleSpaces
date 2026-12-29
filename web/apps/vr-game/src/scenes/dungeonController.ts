@@ -70,6 +70,7 @@ export class DungeonController implements GamePhaseController {
     s.reconciler.root.visible = true;
     s.worldProps.root.visible = true;
     this.syncDungeonWorld(director, s.guard.getActiveNodeId());
+    this.syncLanternFog(director, s.guard.getActiveNodeId(), s.lantern.getWorldPosition());
     s.lobby.root.visible = false;
     s.lighting.applyDungeonMode(
       director.transform.tileSize,
@@ -210,6 +211,7 @@ export class DungeonController implements GamePhaseController {
       s.pauseMenu.isOpen() && s.debug.debugMode && s.debug.inspectorLight
     );
     this.syncDungeonWorld(director, s.guard.getActiveNodeId());
+    this.syncLanternFog(director, s.guard.getActiveNodeId(), s.lantern.getWorldPosition());
     if (!s.debug.debugMode) {
       s.minimap.setVisible(false);
     }
@@ -254,8 +256,9 @@ export class DungeonController implements GamePhaseController {
       lanternPos,
       dt,
       this.carry.owner === "left" ? input.leftHandPos : this.carry.owner === "right" ? input.rightHandPos : null,
-      !!this.carry.owner && !pauseOpen,
-      s.reconciler.alcoves
+      !!this.carry.owner,
+      s.reconciler.alcoves,
+      !pauseOpen
     );
     if (res.activeNodeChanged) {
       if (!director.fixture && !this.completed && director.session.getRooms().some(room =>
@@ -268,6 +271,7 @@ export class DungeonController implements GamePhaseController {
     } else if (!pauseOpen) {
       s.reconciler.stepWarmup();
     }
+    this.syncLanternFog(director, res.activeNodeId, lanternPos);
 
     s.worldProps.update(
       dt,
@@ -299,7 +303,9 @@ export class DungeonController implements GamePhaseController {
         ? "Step back into the corridor"
         : res.lanternOffPath
           ? "Return lantern to the glowing seal"
-          : "";
+          : res.returnMarkerActive
+            ? "Follow the golden seal to the lantern"
+            : "";
       const coins = s.worldProps.getTotalCoins();
       const lampHint = !this.carry.reserved && director.isLanding(res.activeNodeId)
         ? "V Pick up lantern · " : "";
@@ -362,6 +368,21 @@ export class DungeonController implements GamePhaseController {
     }
     s.lantern.teleport(new THREE.Vector3(pos.x, 1.18, pos.z));
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
+  }
+
+  /** Keep horizontal darkness fog aligned with the live lantern and post-guard active tile. */
+  private syncLanternFog(
+    director: ReturnType<GameServices["getDirector"]>,
+    activeNodeId: number,
+    lanternPos: THREE.Vector3
+  ): void {
+    const activeNode = director.session.getNodes()[activeNodeId];
+    if (activeNode) {
+      const anchor = gridToWorld(activeNode.tile, director.transform, 0);
+      this.services.mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
+    } else {
+      this.services.mats.setLanternFogPosition(lanternPos);
+    }
   }
 
   /** Sync static tile visuals/colliders first, then bind dynamic props to live WallMountAnchors. */
@@ -429,6 +450,7 @@ export class DungeonController implements GamePhaseController {
         director.resetFixture();
         s.guard.reset(director.startNodeId, director.transform.tileSize);
         this.syncDungeonWorld(director, s.guard.getActiveNodeId());
+        this.syncLanternFog(director, s.guard.getActiveNodeId(), s.lantern.getWorldPosition());
         this.togglePause(false);
       },
       onResume: () => {

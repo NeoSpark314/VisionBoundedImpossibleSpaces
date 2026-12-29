@@ -549,14 +549,14 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(carry.reserved).toBeUndefined();
   });
 
-  it("keeps the active visit fixed until a moving lantern is carried", () => {
+  it("advances the active visit with a moving uncarried lantern unless paused", () => {
     const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42, "lab");
     const guard = new ProgressionGuard();
     guard.reset(dir.startNodeId,.5);
     const id = dir.session.getNeighbors(dir.startNodeId)[0]!;
     const p = gridToWorld(dir.session.getNodes()[id]!.tile,dir.transform,1);
-    expect(guard.update(dir,p,p,.016,null,false).activeNodeId).toBe(dir.startNodeId);
-    expect(guard.update(dir,p,p,.016,p,true).activeNodeId).toBe(id);
+    expect(guard.update(dir,p,p,.016,null,false,[],false).activeNodeId).toBe(dir.startNodeId);
+    expect(guard.update(dir,p,p,.016,null,false,[],true).activeNodeId).toBe(id);
   });
 
   it("fits the consolidated lab inside a 4x4 play area with backing margins", () => {

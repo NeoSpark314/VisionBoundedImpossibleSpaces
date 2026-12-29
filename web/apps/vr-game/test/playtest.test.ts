@@ -509,7 +509,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(spur).not.toBeNull();
   });
 
-  it("aligns off-center WebXR polygons, permits diagonal room movement, protects head-in-box, and preserves shared override geometries", async () => {
+  it("aligns off-center WebXR polygons, permits diagonal room movement, follows extended/thrown lanterns, and preserves shared override geometries", async () => {
     // 1. Off-center WebXR boundary polygon centered at (2.8, -2.0)
     const shiftedPoly: [number, number][] = [
       [1.2, -0.4],
@@ -548,7 +548,9 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(diagRes.activeNodeId).toBe(diagNodeId);
     expect(diagRes.lanternOffPath).toBe(false);
 
-    // 3. Head-in-box safeguard: stretching lantern 2 tiles ahead of head must not eject head out of V_box
+    // 3. Lantern-driven progression: extending or throwing the lantern 2 tiles down a straight
+    //    open corridor advances activeNodeId with the lantern while leaving the player in clear
+    //    open darkness (zero blackout, zero noisy guide) and allowing desktop WASD recovery.
     const tl = dir.session.getTimeline();
     // Find a straight 3-tile corridor triple (a -> b -> c) where d_inf(a, c) == 2
     let triple: [number, number, number] | null = null;
@@ -568,10 +570,82 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     guard.reset(bId, dir.transform.tileSize);
     const headAtA = gridToWorld(nodes[aId]!.tile, dir.transform, 1.62);
     const lanternAtC = gridToWorld(nodes[cId]!.tile, dir.transform, 1.2);
-    const stretchRes = guard.update(dir, headAtA, lanternAtC, 1 / 60);
-    expect(stretchRes.activeNodeId).toBe(bId); // held at b so tile a under head stays mounted!
+    const stretchRes = guard.update(dir, headAtA, lanternAtC, 1 / 60, null, false);
+    expect(stretchRes.activeNodeId).toBe(cId); // lantern drives visibility & world generation!
     expect(stretchRes.headOutOfBounds).toBe(false);
+    expect(stretchRes.blackoutAlpha).toBe(0);
     expect(stretchRes.lanternOffPath).toBe(false);
+    expect(stretchRes.returnMarkerActive).toBe(false); // in direct sight down the open corridor
+
+    // Desktop WASD from unmounted tile A must be able to walk forward toward mounted tile B
+    const bWorld = gridToWorld(nodes[bId]!.tile, dir.transform, 0);
+    const stepTowardB = slideDesktopPosition(
+      dir,
+      cId,
+      headAtA.x,
+      headAtA.z,
+      headAtA.x + (bWorld.x - headAtA.x) * 0.25,
+      headAtA.z + (bWorld.z - headAtA.z) * 0.25
+    );
+    expect(Math.hypot(stepTowardB.x - bWorld.x, stepTowardB.z - bWorld.z)).toBeLessThan(
+      Math.hypot(headAtA.x - bWorld.x, headAtA.z - bWorld.z)
+    );
+
+    // 3b. Thrown lantern out of sight around a 90-degree corner triggers the guide ONLY while occluded
+    let bend: [number, number, number] | null = null;
+    for (let i = 0; i + 2 < tl.length; i++) {
+      const a = tl[i]!;
+      const b = tl[i + 1]!;
+      const c = tl[i + 2]!;
+      const ta = nodes[a]!.tile;
+      const tb = nodes[b]!.tile;
+      const tc = nodes[c]!.tile;
+      const is90Deg =
+        Math.abs(ta[0] - tc[0]) === 1 &&
+        Math.abs(ta[1] - tc[1]) === 1 &&
+        nodes[a]!.roomId === null &&
+        nodes[b]!.roomId === null &&
+        nodes[c]!.roomId === null;
+      if (is90Deg && Math.abs(ta[0] - tb[0]) + Math.abs(ta[1] - tb[1]) === 1) {
+        bend = [a, b, c];
+        break;
+      }
+    }
+    expect(bend).not.toBeNull();
+    const [baId, bbId, bcId] = bend!;
+    // Find a 4th tile `bd` past `bc` along the bend so `ba` unmounts and `bc`'s closed wall occludes the lantern
+    const bdId = dir.session
+      .getNeighbors(bcId)
+      .find(
+        (nid) =>
+          nid !== bbId &&
+          Math.max(
+            Math.abs(nodes[nid]!.tile[0] - nodes[baId]!.tile[0]),
+            Math.abs(nodes[nid]!.tile[1] - nodes[baId]!.tile[1])
+          ) >= 2
+      );
+    if (bdId !== undefined) {
+      guard.reset(baId, dir.transform.tileSize);
+      const headCorner = gridToWorld(nodes[baId]!.tile, dir.transform, 1.62);
+      // Simulate lantern flying ba -> bb -> bc -> bd while uncarried
+      for (const nid of [bbId, bcId, bdId]) {
+        const lp = gridToWorld(nodes[nid]!.tile, dir.transform, 0.35);
+        guard.update(dir, headCorner, lp, 1 / 60, null, false);
+      }
+      expect(guard.getActiveNodeId()).toBe(bdId);
+      const lpFinal = gridToWorld(nodes[bdId]!.tile, dir.transform, 0.15);
+      const hiddenRes = guard.update(dir, headCorner, lpFinal, 1 / 60, null, false);
+      expect(hiddenRes.headOutOfBounds).toBe(false);
+      expect(hiddenRes.returnMarkerActive).toBe(true);
+      const anchor = guard.getFixedReturnAnchor()!;
+      const expectedAnchor = gridToWorld(nodes[bdId]!.tile, dir.transform, 0);
+      expect(anchor.x).toBeCloseTo(expectedAnchor.x, 4);
+      expect(anchor.z).toBeCloseTo(expectedAnchor.z, 4);
+      // Once player walks into the corner tile `bb` (valid floor), the guide clears cleanly
+      const headAtBb = gridToWorld(nodes[bbId]!.tile, dir.transform, 1.62);
+      const backInSight = guard.update(dir, headAtBb, lpFinal, 1 / 60, null, false);
+      expect(backInSight.returnMarkerActive).toBe(false);
+    }
 
     // 4. TileReconciler mount/unmount & clean disposal
     const physics = await PhysicsWorld.create();
