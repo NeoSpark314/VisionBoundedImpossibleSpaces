@@ -22,6 +22,10 @@ Create a generator with finite variants, a collider hint, local bounds and socke
 
 [LiveItems](src/world/liveItems.ts) owns rigid bodies and per-instance models. [PropTemplates](src/world/propTemplates.ts) owns shared geometry. For a new debris type, prepare reusable parts there and handle the effect in [BreakEffects](src/world/breakEffects.ts). Choose an existing effect when possible. Use the content planner or a fixture for placement.
 
+## Add a new world subsystem
+
+Keep [WorldPropManager](src/world/worldPropManager.ts) as a thin coordinator: build new mechanics as self-contained modules under `src/world/` (like `CoinSystem`, `ChainSystem`, `BreakEffects`, `WallInteractions`) or `src/mechanisms/` so parallel feature work stays conflict-free and [architecture.test.ts](test/architecture.test.ts) remains clean. Watch Quest 3 draw calls (batch/instance repeating meshes and avoid shadow casting on tiny transient debris) and keep simulation PRNGs deterministic so headless recordings replay reliably.
+
 ## Add or tune sound
 
 Open the [sound workshop](http://localhost:5174/test/audio.html). Adjust material impacts, item sounds, lift or UI cues in [effects](src/audio/effects/). The [drone](src/audio/ambience/dungeonAmbience.ts) owns its fade independently of other voices. [SoundEngine](src/audio/soundEngine.ts) unlocks Web Audio on a user gesture and exposes named cues. Continuous cues should support intensity changes and idempotent stop. See [the trace scrape](src/audio/effects/scrape.ts).
