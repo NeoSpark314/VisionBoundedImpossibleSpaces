@@ -263,11 +263,11 @@ export class EmbedWalkPreview {
   private dragStartY = 0;
   private dragBaseYaw = 0;
   private dragBasePitch = 0;
-  private idleSinceDragSec = 10;
   private walkPhase = 0;
   private elapsed = 0;
   private lanternSwayX = 0;
   private lanternSwayZ = 0;
+  private currentHoldFwd = 0.28;
   private prevVelX = 0;
   private prevVelZ = 0;
   private lastPostedDeg = 9999;
@@ -300,7 +300,7 @@ export class EmbedWalkPreview {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = false;
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
@@ -314,12 +314,12 @@ export class EmbedWalkPreview {
     this.mats = new MaterialLibrary(this.renderer, 512);
     this.mats.ensureFloorReady();
     this.lighting = new LightingRig(this.scene, this.renderer);
-    this.lighting.applyDungeonMode(DEFAULT_TILE_SIZE, false);
+    this.applyPreviewLighting(DEFAULT_TILE_SIZE);
 
     // Foreground swaying brass lantern + warm r=1 point light
     const lanternProp = buildLanternProp(this.mats);
     this.flameMesh = lanternProp.sockets.flameMesh;
-    this.lanternLight = new THREE.PointLight(0xffce93, 2.95, 3.2, 1.72);
+    this.lanternLight = new THREE.PointLight(0xffd299, 3.45, 3.4, 1.6);
     lanternProp.sockets.flameOrigin.add(this.lanternLight);
     // Hang lantern below pivot so sway rotates naturally around the top bail ring
     lanternProp.root.position.y = -0.145;
@@ -348,9 +348,9 @@ export class EmbedWalkPreview {
       ceilingHeight: DEFAULT_CEILING_HEIGHT,
     };
     this.spanPlanner = new WallSpanPlanner(snapshot.seed);
-    this.lighting.applyDungeonMode(tileSize, false);
-    this.lanternLight.distance = Math.max(2.8, tileSize * 4.0);
-    this.lanternLight.intensity = 2.35 + tileSize * 1.15;
+    this.applyPreviewLighting(tileSize);
+    this.lanternLight.distance = Math.max(3.0, tileSize * 4.4);
+    this.lanternLight.intensity = 2.75 + tileSize * 1.45;
 
     const firstId = snapshot.timeline[0] ?? 0;
     this.activeNodeId = firstId;
@@ -668,6 +668,33 @@ export class EmbedWalkPreview {
   // Camera Heading, Smooth Glide & Interactive Look-Around
   // ---------------------------------------------------------------------------
 
+  private applyPreviewLighting(tileSize: number): void {
+    this.lighting.applyDungeonMode(tileSize, false);
+    if (this.scene.fog instanceof THREE.Fog) {
+      // Preserve the exact r=1 pop-free horizon (`fog.far = 0.90 * tileSize`) while keeping
+      // foreground/mid-tile walls warmer and more legible inside a narrow portrait preview.
+      this.scene.fog.near = tileSize * 0.48;
+    }
+  }
+
+  /** Extend the lantern cleanly forward down open passages and retract before closed walls. */
+  private safeLanternReach(fwdX: number, fwdZ: number, tileSize: number): number {
+    const graph = this.graph;
+    if (!graph) return tileSize * 0.56;
+    const vis = graph.getVisibleWorld(this.activeNodeId);
+    const cell = vis.cells.find((c) => c.virtualNodeId === this.activeNodeId);
+    if (!cell) return tileSize * 0.56;
+    const dominantDir: Cardinal =
+      Math.abs(fwdX) >= Math.abs(fwdZ)
+        ? fwdX >= 0
+          ? "E"
+          : "W"
+        : fwdZ <= 0
+          ? "N"
+          : "S";
+    return cell.walls[dominantDir] ? tileSize * 0.30 : tileSize * 0.62;
+  }
+
   private computeLookAheadYaw(nodeId: number, timelineIdx: number): number {
     const graph = this.graph;
     if (!graph) return this.baseYaw;
@@ -744,14 +771,12 @@ export class EmbedWalkPreview {
     const desiredBaseYaw = this.computeLookAheadYaw(this.activeNodeId, this.timelineIdx);
     this.baseYaw = lerpAngle(this.baseYaw, desiredBaseYaw, 1 - Math.exp(-5.2 * dt));
 
-    // 3. Recenter interactive look-around gently while auto-walking after 1.5s idle
-    if (!this.dragging) {
-      this.idleSinceDragSec += dt;
-      if (this.playing && this.idleSinceDragSec > 1.5) {
-        const recenter = 1 - Math.exp(-3.2 * dt);
-        this.lookYaw += (0 - this.lookYaw) * recenter;
-        this.lookPitch += (-0.05 - this.lookPitch) * recenter;
-      }
+    // 3. Smoothly glide gaze straight ahead whenever walking and not actively dragging
+    //    (while paused, keep full free rotation with no auto-recenter).
+    if (!this.dragging && this.playing) {
+      const recenter = 1 - Math.exp(-3.4 * dt);
+      this.lookYaw += (0 - this.lookYaw) * recenter;
+      this.lookPitch += (-0.05 - this.lookPitch) * recenter;
     }
 
     const totalYaw = this.baseYaw + this.lookYaw + (this.dragging ? 0 : this.hoverYaw);
@@ -768,27 +793,30 @@ export class EmbedWalkPreview {
 
     this.camera.position.set(
       this.currentPos.x + this.camRight.x * swayLat,
-      1.52 + bobY,
+      1.45 + bobY,
       this.currentPos.z + this.camRight.z * swayLat
     );
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.y = totalYaw;
     this.camera.rotation.x = totalPitch;
 
-    // 4. Swaying foreground brass lantern + warm flicker + strict r=1 XZ lantern fog
+    // 4. Swaying foreground brass lantern held high & extended forward (wall-safe)
+    //    so corridors, arches, and alcoves are warmly lit while preserving the r=1 horizon.
     const s = this.transform.tileSize;
-    const baseFwdX = -Math.sin(this.baseYaw);
-    const baseFwdZ = -Math.cos(this.baseYaw);
-    const baseLeftX = -Math.cos(this.baseYaw);
-    const baseLeftZ = Math.sin(this.baseYaw);
-    const holdFwd = Math.min(0.21, s * 0.42);
-    const holdLeft = Math.min(0.095, s * 0.19);
+    const lanternYaw = this.baseYaw + this.lookYaw * 0.45;
+    const holdFwdX = -Math.sin(lanternYaw);
+    const holdFwdZ = -Math.cos(lanternYaw);
+    const holdLeftX = -Math.cos(lanternYaw);
+    const holdLeftZ = Math.sin(lanternYaw);
+    const desiredReach = this.safeLanternReach(holdFwdX, holdFwdZ, s);
+    this.currentHoldFwd += (desiredReach - this.currentHoldFwd) * (1 - Math.exp(-8.0 * dt));
+    const holdLeft = Math.min(0.115, s * 0.23);
     const lanternBob = Math.sin(this.walkPhase + 0.6) * 0.012 * Math.min(1, speed * 1.5);
 
     this.lanternGroup.position.set(
-      this.currentPos.x + baseFwdX * holdFwd + baseLeftX * holdLeft,
-      1.27 + lanternBob,
-      this.currentPos.z + baseFwdZ * holdFwd + baseLeftZ * holdLeft
+      this.currentPos.x + holdFwdX * this.currentHoldFwd + holdLeftX * holdLeft,
+      1.46 + lanternBob,
+      this.currentPos.z + holdFwdZ * this.currentHoldFwd + holdLeftZ * holdLeft
     );
 
     // Gentle damped pendulum sway driven by walk cadence & corner turns
@@ -797,7 +825,7 @@ export class EmbedWalkPreview {
     const swayBlend = 1 - Math.exp(-6.5 * dt);
     this.lanternSwayX += (targetSwayX - this.lanternSwayX) * swayBlend;
     this.lanternSwayZ += (targetSwayZ - this.lanternSwayZ) * swayBlend;
-    this.lanternPivot.rotation.set(this.lanternSwayX, this.baseYaw, this.lanternSwayZ);
+    this.lanternPivot.rotation.set(this.lanternSwayX, lanternYaw, this.lanternSwayZ);
 
     const wave =
       0.55 * Math.sin(this.elapsed * 10.7) +
@@ -805,7 +833,7 @@ export class EmbedWalkPreview {
       0.15 * Math.sin(this.elapsed * 29.1 + 1.9);
     const flicker = 1 + 0.055 * wave;
     this.flameMesh.scale.set(0.85 * flicker, 1.45 * flicker, 0.85 * flicker);
-    this.lanternLight.intensity = (2.35 + s * 1.15) * (1 + 0.045 * wave);
+    this.lanternLight.intensity = (2.75 + s * 1.45) * (1 + 0.045 * wave);
 
     this.lanternPos.set(
       this.lanternGroup.position.x,
@@ -815,7 +843,7 @@ export class EmbedWalkPreview {
     const activeNode = this.graph.nodes[this.activeNodeId];
     if (activeNode) {
       this.anchorPos.copy(gridToWorld(activeNode.tile, this.transform, 0));
-      this.mats.setLanternFogPosition(this.lanternPos, this.anchorPos, s * 0.54);
+      this.mats.setLanternFogPosition(this.lanternPos, this.anchorPos, s * 0.56);
     } else {
       this.mats.setLanternFogPosition(this.lanternPos);
     }
@@ -860,7 +888,6 @@ export class EmbedWalkPreview {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     this.dragging = true;
-    this.idleSinceDragSec = 0;
     this.dragStartX = e.clientX;
     this.dragStartY = e.clientY;
     this.dragBaseYaw = this.lookYaw;
@@ -882,7 +909,6 @@ export class EmbedWalkPreview {
       const pitchLimit = this.playing ? 0.62 : 0.78;
       this.lookYaw = THREE.MathUtils.clamp(this.dragBaseYaw - dx * 0.0085, -yawLimit, yawLimit);
       this.lookPitch = THREE.MathUtils.clamp(this.dragBasePitch - dy * 0.0065, -pitchLimit, pitchLimit);
-      this.idleSinceDragSec = 0;
       return;
     }
     // Gentle hover parallax when pointer moves across the frame
@@ -897,7 +923,6 @@ export class EmbedWalkPreview {
   private readonly onPointerUp = (e: PointerEvent): void => {
     if (!this.dragging) return;
     this.dragging = false;
-    this.idleSinceDragSec = 0;
     this.renderer.domElement.releasePointerCapture?.(e.pointerId);
     this.renderer.domElement.style.cursor = "grab";
   };
