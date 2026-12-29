@@ -15,6 +15,14 @@ import {
   type PlayAreaFit,
 } from "../core/types.js";
 
+export interface SavedPotionSplat {
+  readonly localPos: readonly [number, number, number];
+  readonly localNormal: readonly [number, number, number];
+  readonly variant: number;
+  readonly yaw: number;
+  readonly scale: number;
+}
+
 /** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
 export interface NodeGameplayState {
   visited: boolean;
@@ -27,6 +35,8 @@ export interface NodeGameplayState {
   openedIds: Record<string, boolean>;
   /** Instance IDs of pulled levers/chains/pressed bricks on this tile. */
   triggeredIds: Record<string, boolean>;
+  /** Persistent floor/wall liquid splats from shattered potions on this visit. */
+  splats: SavedPotionSplat[];
   flags: Record<string, boolean>;
 }
 
@@ -193,6 +203,7 @@ export class DungeonDirector {
         brokenIds: {},
         openedIds: {},
         triggeredIds: {},
+        splats: [],
         flags: {},
       };
       this.nodeStates.set(nodeId, st);

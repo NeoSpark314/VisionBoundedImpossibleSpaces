@@ -1,7 +1,18 @@
 export class ItemSounds {
-  constructor(private ctx: AudioContext, private masterGain: GainNode) {  }
-
+  private readonly noiseBuf: AudioBuffer;
   private lastBoneTime = 0;
+  private lastSloshTime = 0;
+
+  constructor(private ctx: AudioContext, private masterGain: GainNode) {
+    // Pre-allocate one shared 0.6 s white-noise buffer (zero per-impact buffer allocations on Quest 3).
+    const len = Math.max(1024, Math.floor(ctx.sampleRate * 0.6));
+    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = Math.random() * 2 - 1;
+    }
+  }
+
   /**
    * Dungeons-of-Eternity-style rising-pitch antique gold coin chime ("pling-pling-pling!").
    * `streakIndex` climbs a bright pentatonic scale across staggered force-pull arrivals.
@@ -35,24 +46,20 @@ export class ItemSounds {
     const gain = Math.min(1, Math.max(0.25, intensity));
 
     // Initial dry clay crack noise burst
-    const bufLen = Math.floor(this.ctx.sampleRate * 0.11);
-    const noiseBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
-    const ch = noiseBuf.getChannelData(0);
-    for (let i = 0; i < bufLen; i++) {
-      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.28));
-    }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = noiseBuf;
+    noise.buffer = this.noiseBuf;
     const bp = this.ctx.createBiquadFilter();
     bp.type = "bandpass";
     bp.frequency.value = 1450;
     bp.Q.value = 0.9;
     const nGain = this.ctx.createGain();
-    nGain.gain.value = gain * 0.6;
+    nGain.gain.setValueAtTime(gain * 0.58, now);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
     noise.connect(bp);
     bp.connect(nGain);
     nGain.connect(this.masterGain);
     noise.start(now);
+    noise.stop(now + 0.12);
 
     // 4 staggered ceramic shard clinks
     const shardFreqs = [1680, 2340, 2980, 1920];
@@ -73,40 +80,143 @@ export class ItemSounds {
     }
   }
 
-  /** Bright glass vial pop + sparkling tinkle + soft potion mist hiss. */
-  playGlassPop(intensity = 0.8): void {
+  /**
+   * 4-layer physical glass flask shatter & wet fluid splat:
+   * 1) crisp high-frequency glass fracture snap,
+   * 2) staggered crystalline shard skitter across stone,
+   * 3) downward-swept wet fluid splash + low body thump,
+   * 4) settling droplet blips on the fresh puddle.
+   */
+  playGlassPop(intensity = 0.85): void {
     const now = this.ctx.currentTime;
     const gain = Math.min(1, Math.max(0.25, intensity));
 
-    // Crisp pop transient
-    const pop = this.ctx.createOscillator();
-    const popEnv = this.ctx.createGain();
-    pop.type = "sine";
-    pop.frequency.setValueAtTime(520, now);
-    pop.frequency.exponentialRampToValueAtTime(140, now + 0.045);
-    popEnv.gain.setValueAtTime(gain * 0.34, now);
-    popEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-    pop.connect(popEnv);
-    popEnv.connect(this.masterGain);
-    pop.start(now);
-    pop.stop(now + 0.06);
+    // Layer 1: Crisp glass fracture crack (high-passed broadband transient)
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(2900, now);
+    const crackGain = this.ctx.createGain();
+    crackGain.gain.setValueAtTime(0.0001, now);
+    crackGain.gain.linearRampToValueAtTime(gain * 0.44, now + 0.002);
+    crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
+    crack.connect(hp);
+    hp.connect(crackGain);
+    crackGain.connect(this.masterGain);
+    crack.start(now, Math.random() * 0.25);
+    crack.stop(now + 0.055);
 
-    // Sparkling crystalline shards
-    const glassFreqs = [3420, 4680, 5890, 4120];
-    for (let i = 0; i < glassFreqs.length; i++) {
-      const t = now + i * 0.018;
+    // Layer 2: Staggered crystalline shard pings & stone skitter (8 partials over ~220 ms)
+    const shardFreqs = [3250, 4820, 6140, 3960, 5480, 7120, 4340, 5920];
+    for (let i = 0; i < shardFreqs.length; i++) {
+      const t = now + (i < 3 ? i * 0.009 : 0.032 + (i - 3) * 0.036 + Math.random() * 0.018);
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.value = glassFreqs[i]! * (0.95 + Math.random() * 0.1);
+      osc.type = i % 2 === 0 ? "sine" : "triangle";
+      const f = shardFreqs[i]! * (0.93 + Math.random() * 0.14);
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.07);
+      const amp = gain * (i < 3 ? 0.11 : 0.068 * Math.pow(0.86, i - 3));
       env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(gain * 0.1, t + 0.002);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      env.gain.linearRampToValueAtTime(amp, t + 0.0015);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.055 + (i % 3) * 0.025);
       osc.connect(env);
       env.connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 0.1);
+      osc.stop(t + 0.12);
     }
+
+    // Layer 3: Weighty wet fluid splat (downward-sweeping resonant bandpass noise + low thump)
+    const splat = this.ctx.createBufferSource();
+    splat.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.setValueAtTime(2.3, now + 0.004);
+    bp.frequency.setValueAtTime(1650, now + 0.004);
+    bp.frequency.exponentialRampToValueAtTime(340, now + 0.14);
+    const splatGain = this.ctx.createGain();
+    splatGain.gain.setValueAtTime(0.0001, now + 0.004);
+    splatGain.gain.linearRampToValueAtTime(gain * 0.56, now + 0.014);
+    splatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+    splat.connect(bp);
+    bp.connect(splatGain);
+    splatGain.connect(this.masterGain);
+    splat.start(now + 0.004, Math.random() * 0.25);
+    splat.stop(now + 0.185);
+
+    const thump = this.ctx.createOscillator();
+    const thumpEnv = this.ctx.createGain();
+    thump.type = "sine";
+    thump.frequency.setValueAtTime(195, now);
+    thump.frequency.exponentialRampToValueAtTime(64, now + 0.075);
+    thumpEnv.gain.setValueAtTime(gain * 0.28, now);
+    thumpEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+    thump.connect(thumpEnv);
+    thumpEnv.connect(this.masterGain);
+    thump.start(now);
+    thump.stop(now + 0.09);
+
+    // Layer 4: Settling liquid droplet blips on the fresh stone puddle
+    const drops = [
+      [0.095, 480, 980],
+      [0.165, 640, 1280],
+      [0.245, 530, 1090],
+    ] as const;
+    for (const [delay, f0, f1] of drops) {
+      const t = now + delay + Math.random() * 0.025;
+      const osc = this.ctx.createOscillator();
+      const env = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + 0.038);
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(gain * 0.065, t + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+      osc.connect(env);
+      env.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.05);
+    }
+  }
+
+  /** Soft enclosed liquid slosh & gentle glug when shaking a held potion flask. */
+  playLiquidSlosh(intensity = 0.5): void {
+    const now = this.ctx.currentTime;
+    if (now - this.lastSloshTime < 0.2) return;
+    this.lastSloshTime = now;
+    const gain = Math.min(0.85, Math.max(0.12, intensity));
+
+    const swish = this.ctx.createBufferSource();
+    swish.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 3.2;
+    bp.frequency.setValueAtTime(420, now);
+    bp.frequency.exponentialRampToValueAtTime(920, now + 0.075);
+    bp.frequency.exponentialRampToValueAtTime(480, now + 0.16);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(gain * 0.14, now + 0.032);
+    env.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+    swish.connect(bp);
+    bp.connect(env);
+    env.connect(this.masterGain);
+    swish.start(now, Math.random() * 0.3);
+    swish.stop(now + 0.18);
+
+    const glug = this.ctx.createOscillator();
+    const glugEnv = this.ctx.createGain();
+    glug.type = "sine";
+    glug.frequency.setValueAtTime(340, now + 0.025);
+    glug.frequency.exponentialRampToValueAtTime(620, now + 0.085);
+    glugEnv.gain.setValueAtTime(0.0001, now + 0.025);
+    glugEnv.gain.linearRampToValueAtTime(gain * 0.045, now + 0.038);
+    glugEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+    glug.connect(glugEnv);
+    glugEnv.connect(this.masterGain);
+    glug.start(now + 0.025);
+    glug.stop(now + 0.105);
   }
 
   /** Hollow bone/skull knock on stone flagstones. */

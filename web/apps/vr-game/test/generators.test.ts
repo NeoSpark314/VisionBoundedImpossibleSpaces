@@ -786,8 +786,10 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       try {
         const stopper = vial.sockets.corkSocket as THREE.Group;
         expect(stopper.children).toHaveLength(1);
-        const fill = vial.root.children.find(child =>
-          child instanceof THREE.Mesh && child.material === mats.vialInlay) as THREE.Mesh;
+        const liquidGroup = vial.sockets.liquid as THREE.Group;
+        const fill = liquidGroup.children.find(child =>
+          child instanceof THREE.Mesh && child.material === mats.potionLiquid) as THREE.Mesh;
+        expect(fill).toBeTruthy();
         const tint = fill.geometry.getAttribute("color");
         tints.add([tint.getX(0), tint.getY(0), tint.getZ(0)].join(","));
       } finally {

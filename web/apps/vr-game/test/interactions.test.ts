@@ -56,6 +56,7 @@ function createMockSound(): SoundEngine & {
     playCoinPling: (s: number) => plings.push(s),
     playCeramicShatter: (i: number) => shatters.push(i),
     playGlassPop: (i: number) => pops.push(i),
+    playLiquidSlosh: vi.fn(),
     playBoneClatter: vi.fn(),
     playContact: vi.fn(),
     playImpact: vi.fn(),
@@ -1769,6 +1770,75 @@ describe("Recessed exploration mechanisms", () => {
     );
     expect(manager.getHeldPropId("left")).toBeNull();
     expect(manager.getHeldPropId("right")).toBe("lab_heavy_stone");
+
+    tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("sloshes held potion liquid, shatters into glass shards + splash drops, and restores persistent tile splats on revisit", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+
+    // Spawn a fresh ruby-red potion vial (variant 1) directly on the start tile for slosh + smash testing.
+    expect(manager.spawnLabItem("potion_vial", director, id)).toBe(true);
+    const vialObj = [...manager.root.children].reverse().find(o => o.name === "prop_potion_vial")!;
+    expect(vialObj).toBeTruthy();
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    mats.setLanternFogPosition(vialObj.position);
+
+    // 1. Grab the potion vial and shake it laterally -> 2D spring slosh excites non-zero tilt.
+    const gripPos = vialObj.position.clone().add(new THREE.Vector3(0, 0.072, 0));
+    physics.step(1 / 60);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: gripPos, gripDown: true, gripPressed: true })),
+      vialObj.position, director, haptics, false, id);
+    const heldId = manager.getHeldPropId("right")!;
+    expect(heldId).toBe("lab_spawn_1");
+
+    for (let i = 0; i < 16; i++) {
+      const shakePos = gripPos.clone().add(new THREE.Vector3(Math.sin(i * 0.9) * 0.16, 0.45, 0));
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: shakePos, gripDown: true })),
+        shakePos, director, haptics, false, id);
+    }
+    const slosh = manager.getPotionSlosh(heldId)!;
+    expect(Math.hypot(slosh[0], slosh[1])).toBeGreaterThan(0.05);
+
+    // 2. Throw vial down onto the stone floor -> shatters into glass shards + cork + persistent splat decal.
+    const throwPos = gripPos.clone().add(new THREE.Vector3(0, 0.55, 0));
+    physics.step(1 / 60);
+    manager.update(1 / 60, makeInput(head, makeHand({
+      pos: throwPos,
+      aimDir: new THREE.Vector3(0, -1, 0),
+      gripDown: true,
+      triggerPressed: true,
+    })), throwPos, director, haptics, false, id);
+
+    for (let i = 0; i < 45; i++) {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: head })), head, director, haptics, false, id);
+    }
+    expect(sound.pops.length).toBeGreaterThanOrEqual(1);
+    expect(manager.getActiveCounts().shards).toBeGreaterThanOrEqual(5);
+    expect(manager.getActiveCounts().splats).toBeGreaterThanOrEqual(1);
+    const splatMesh = manager.root.getObjectByName("potion_splat_decals") as THREE.InstancedMesh;
+    expect(splatMesh.count).toBeGreaterThanOrEqual(1);
+
+    // 3. Leaving and revisiting restores the saved splat decal cleanly with zero extra allocations.
+    manager.clear(false);
+    expect(manager.getActiveCounts().splats).toBe(0);
+    expect(splatMesh.count).toBe(0);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    expect(manager.getActiveCounts().splats).toBeGreaterThanOrEqual(1);
+    expect(splatMesh.count).toBeGreaterThanOrEqual(1);
 
     tiles.clear();
     manager.dispose();

@@ -69,6 +69,7 @@ function createSilentSound(): SoundEngine {
     playCoinPling: noop,
     playCeramicShatter: noop,
     playGlassPop: noop,
+    playLiquidSlosh: noop,
     playBoneClatter: noop,
     playContact: noop,
     playImpact: noop,

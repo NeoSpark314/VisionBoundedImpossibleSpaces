@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { getPropGenerator } from "../generators/core/registry.js";
 import type { PropBuildResult } from "../generators/core/types.js";
 import { buildClayVaseShards, buildUrn, urnBelly, type UrnShape } from "../generators/props/dynamic/clayVase.js";
+import { buildPotionGlassShards } from "../generators/props/dynamic/potionVial.js";
 import { buildSplinters } from "../generators/props/dynamic/smallCrate.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -90,7 +91,19 @@ export class PropTemplates {
     return this.pieces.get("wood")!;
   }
 
+  private glassPieces(seed: number) {
+    const variant = Math.abs(Math.trunc(seed)) % (getPropGenerator("potion_vial").variantCount ?? 3);
+    const key = "glass:" + variant;
+    let parts = this.pieces.get(key);
+    if (!parts) {
+      parts = buildPotionGlassShards(this.mats, variant);
+      this.pieces.set(key, parts);
+    }
+    return parts;
+  }
+
   splinters() { return this.boards().map(instance); }
+  glassShards(seed: number) { return this.glassPieces(seed).map(instance); }
 
   *warmup(): Generator<THREE.Object3D[]> {
     for (const {model, breakEffect} of listItemBehaviors()) {
@@ -100,6 +113,7 @@ export class PropTemplates {
       for (let i=0; i<count; i++) {
         yield [this.item(propId,i).root];
         if (breakEffect === "clay_vase_shards") yield this.fragments(i).map(p => p.root);
+        if (breakEffect === "potion_vapor_pop") yield this.glassPieces(i).map(p => p.root);
       }
     }
     for (const jade of [false,true]) {

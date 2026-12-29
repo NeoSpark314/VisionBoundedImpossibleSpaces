@@ -256,8 +256,14 @@ export class MaterialLibrary {
   readonly beeswax: THREE.MeshStandardMaterial;
   readonly vialGlass: THREE.MeshStandardMaterial;
   readonly vialInlay: THREE.MeshStandardMaterial;
+  /** Shared Half-Life: Alyx–style sloshing liquid shader (1 program, per-vial uniform updated in onBeforeRender). */
+  readonly potionLiquid: THREE.MeshStandardMaterial;
+  /** Shared glossy floor/wall puddle splat material for shattered potions (1 InstancedMesh draw call). */
+  readonly potionSplat: THREE.MeshStandardMaterial;
   readonly flowingWater: THREE.MeshStandardMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
+
+  private readonly potionLiquidUniform = { value: new THREE.Vector4(0, 0, 0.014, 0) };
 
   private readonly gpuBaker: GpuTextureBaker | null;
   private readonly plaqueCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -354,6 +360,18 @@ export class MaterialLibrary {
     this.vialInlay = this.createFoggedShell({
       color: 0xffffff, roughness: 0.3, metalness: 0.4, vertexColors: true,
     });
+    this.potionLiquid = this.createPotionLiquidMaterial();
+    this.potionSplat = this.createFoggedShell({
+      color: 0xffffff,
+      roughness: 0.08,
+      metalness: 0.06,
+    });
+    this.potionSplat.transparent = true;
+    this.potionSplat.opacity = 0.88;
+    this.potionSplat.depthWrite = false;
+    this.potionSplat.polygonOffset = true;
+    this.potionSplat.polygonOffsetFactor = -1;
+    this.potionSplat.polygonOffsetUnits = -2;
     this.flowingWater = this.createFlowingWaterMaterial();
     this.lanternGlass = applyHorizontalLanternFog(
       new THREE.MeshStandardMaterial({
@@ -388,6 +406,87 @@ export class MaterialLibrary {
 
     // 3. FLOOR STAGE: Enqueue Floor 1 dungeon PBR materials + depth plaques for zero-jitter elevator warmup
     this.enqueueFloorTasks(1);
+  }
+
+  /** Update the shared potion liquid waterline plane right before drawing an individual vial. */
+  setPotionLiquidState(wobbleX = 0, wobbleZ = 0, fillOffset = 0.014, sloshAmp = 0): void {
+    this.potionLiquidUniform.value.set(wobbleX, wobbleZ, fillOffset, sloshAmp);
+  }
+
+  /**
+   * Half-Life: Alyx–style single-pass sloshing potion fluid shader (zero refraction pass,
+   * zero emissive, zero lights, 100% horizontal r = 1 lantern fog). Clips pixels above a
+   * world-horizontal tilted waterline and shades inner back-faces as the glossy top meniscus.
+   */
+  private createPotionLiquidMaterial(): THREE.MeshStandardMaterial {
+    const mat = this.createFoggedShell({
+      color: 0xffffff,
+      roughness: 0.14,
+      metalness: 0.10,
+      vertexColors: true,
+    });
+    mat.side = THREE.DoubleSide;
+    const baseCompile = mat.onBeforeCompile;
+    const liquidUniform = this.potionLiquidUniform;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_potion_liquid_v1";
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.uniforms.uLiquidParams = liquidUniform;
+      shader.uniforms.uLiquidTime = SHARED_FOG_TIME_UNIFORM;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+varying vec3 vLiquidRel;`
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+vec4 liqWp = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+liqWp = instanceMatrix * liqWp;
+#endif
+vec3 liqCenter = ( modelMatrix * vec4( 0.0, 0.056, 0.0, 1.0 ) ).xyz;
+vLiquidRel = ( modelMatrix * liqWp ).xyz - liqCenter;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+uniform vec4 uLiquidParams;
+uniform float uLiquidTime;
+varying vec3 vLiquidRel;`
+        )
+        .replace(
+          "#include <clipping_planes_fragment>",
+          `#include <clipping_planes_fragment>
+float liqRipple = sin( vLiquidRel.x * 84.0 + uLiquidTime * 7.2 ) * cos( vLiquidRel.z * 84.0 - uLiquidTime * 6.0 ) * 0.0028 * uLiquidParams.w;
+float liqHeight = vLiquidRel.y + vLiquidRel.x * uLiquidParams.x + vLiquidRel.z * uLiquidParams.y - uLiquidParams.z + liqRipple;
+if ( liqHeight > 0.0 ) discard;`
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+float liqMeniscus = smoothstep( -0.0055, -0.0004, liqHeight );
+float liqDepth = smoothstep( -0.052, 0.002, liqHeight );
+if ( !gl_FrontFacing ) {
+  diffuseColor.rgb = diffuseColor.rgb * 1.28 + vec3( 0.05, 0.05, 0.05 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.45 + vec3( 0.14 ), liqMeniscus * 0.55 );
+} else {
+  diffuseColor.rgb *= mix( 0.48, 1.06, liqDepth );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.7 + vec3( 0.16 ), liqMeniscus * 0.78 );
+}`
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          `#include <normal_fragment_begin>
+if ( !gl_FrontFacing ) {
+  vec3 liqTopWorldN = normalize( vec3( uLiquidParams.x, 1.0, uLiquidParams.y ) );
+  normal = normalize( ( viewMatrix * vec4( liqTopWorldN, 0.0 ) ).xyz );
+}`
+        );
+    };
+    return mat;
   }
 
   /**
@@ -855,6 +954,8 @@ normal = normalize(normal + vec3(wGx, wGz * 0.45, wGz));`
     this.beeswax.dispose();
     this.vialGlass.dispose();
     this.vialInlay.dispose();
+    this.potionLiquid.dispose();
+    this.potionSplat.dispose();
     this.flowingWater.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();

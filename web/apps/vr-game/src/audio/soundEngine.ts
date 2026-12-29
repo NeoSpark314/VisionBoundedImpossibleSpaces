@@ -21,22 +21,26 @@ export class SoundEngine {
   private itemSounds?: ItemSounds;
   private dungeonAmbience?: DungeonAmbience;
 
-  /** Must be called from a user gesture (click / VR trigger) to unlock Web Audio. */
-  unlock(): void {
+  /** Must be called from a user gesture (click / VR trigger), or passed an OfflineAudioContext for WAV rendering. */
+  unlock(externalCtx?: BaseAudioContext): void {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-      this.mixer = new AudioMixer(this.ctx);
+      const ctx = externalCtx ?? (() => {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        return AudioCtx ? new AudioCtx() : null;
+      })();
+      if (!ctx) return;
+      const audioCtx = ctx as AudioContext;
+      this.ctx = audioCtx;
+      this.mixer = new AudioMixer(audioCtx);
       const masterGain = this.mixer.masterGain;
-      this.scrape = new Scrape(this.ctx, masterGain);
+      this.scrape = new Scrape(audioCtx, masterGain);
       this.contacts = new Contacts(this.mixer);
-      this.interfaceSounds = new InterfaceSounds(this.ctx, masterGain);
-      this.liftSounds = new LiftSounds(this.ctx, masterGain);
-      this.itemSounds = new ItemSounds(this.ctx, masterGain);
-      this.dungeonAmbience = new DungeonAmbience(this.ctx, masterGain, this.mixer);
+      this.interfaceSounds = new InterfaceSounds(audioCtx, masterGain);
+      this.liftSounds = new LiftSounds(audioCtx, masterGain);
+      this.itemSounds = new ItemSounds(audioCtx, masterGain);
+      this.dungeonAmbience = new DungeonAmbience(audioCtx, masterGain, this.mixer);
     }
-    if (this.ctx.state === "suspended") {
+    if ("resume" in this.ctx && this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
   }
@@ -120,6 +124,10 @@ export class SoundEngine {
 
   playGlassPop(intensity = 0.8): void {
     this.itemSounds?.playGlassPop(intensity);
+  }
+
+  playLiquidSlosh(intensity = 0.5): void {
+    this.itemSounds?.playLiquidSlosh(intensity);
   }
 
   playBoneClatter(intensity = 0.6): void {

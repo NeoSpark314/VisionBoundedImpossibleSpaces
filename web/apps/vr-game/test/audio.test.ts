@@ -154,6 +154,14 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.playWaterDrip({ x: 0.3, y: -0.22, z: -0.4 }, true);
     sound.setWaterProximity(null);
     expect(oscillators.length).toBe(beforeDrip + 1);
+
+    // 4-layer glass shatter + wet fluid splat and held bottle liquid slosh cues
+    const beforeGlassOsc = oscillators.length;
+    const beforeGlassBuf = buffersStarted.length;
+    sound.playGlassPop(0.9);
+    sound.playLiquidSlosh(0.6);
+    expect(oscillators.length).toBeGreaterThan(beforeGlassOsc + 10);
+    expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeGlassBuf + 3);
   } finally {
     vi.unstubAllGlobals();
   }
