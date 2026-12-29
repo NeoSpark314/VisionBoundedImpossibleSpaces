@@ -1,3 +1,4 @@
+import { traceTablet, traceGauge } from "./tracePanel.js";
 import { registerWallKit, type WallKitSpec } from "../core/registry.js";
 import { drainageVentKit, timberBracedKit } from "./featureWalls.js";
 import { slidingBoltKit, looseStoneKit, fracturedCacheKit, winchGateKit } from "./exploration.js";
@@ -41,4 +42,6 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(guildReliefWallKit);
   registerWallKit(sluiceKit);
   registerWallKit(urnGalleryKit);
+  registerWallKit(reserveMount(traceTablet));
+  registerWallKit(reserveMount(traceGauge));
 }

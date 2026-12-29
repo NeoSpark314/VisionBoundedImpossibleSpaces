@@ -1,3 +1,4 @@
+import { tracePath } from "../src/mechanisms/tracePath.js";
 import { InputRecording, replayInputs } from "../src/development/inputRecording.js";
 import { ElevatorPedestal } from "../src/scenes/elevatorPedestal.js";
 import { ElevatorRig } from "../src/scenes/elevatorRig.js";
@@ -419,7 +420,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const manager = new WorldPropManager(physics, mats, createMockSound());
     tiles.sync(director, id);
     manager.sync(director, id, n => tiles.getTileMountAnchors(n));
-    expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull"]);
+    expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull","trace"]);
     expect(manager.getActiveCounts().chains).toBe(1);
     expect(manager.root.children.filter(o => o.name === "prop_shelf_urn").length).toBeGreaterThan(2);
     manager.inspect(true);
@@ -455,6 +456,68 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     director.resetLab();
     expect(director.wallProgress.size).toBe(0);
     expect(director.getNodeState(id).collectedIds.test).toBeUndefined();
+    manager.dispose();
+    tiles.clear();
+    mats.dispose();
+  });
+
+  it.each(["joints", "controller", "desktop"] as const)("traces the lab seal using %s and restores only completed strokes", async source => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
+    const director = new DungeonDirector({...fit, rotationYaw: .46}, 42, true);
+    const tiles = new TileReconciler(physics, mats);
+    const sound = createMockSound();
+    const manager = new WorldPropManager(physics, mats, sound);
+    const pulses = {pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn()};
+    const id = director.startNodeId;
+    tiles.sync(director, id);
+    const seal = () => tiles.mechanisms.find(p => p.kind === "trace")!;
+    const part = seal();
+    const local = (x: number,y: number,z: number) => part.root.localToWorld(new THREE.Vector3(x,y,z));
+    const head = local(0,.18,.32);
+    mats.setLanternFogPosition(local(0,0,.12));
+    function frame(x: number,y: number, tracked = true) {
+      const tip = local(x,y,.012);
+      const hand = makeHand({
+        source, pos: tracked ? local(x,y,.11) : null,
+        indexTip: source === "joints" && tracked ? tip : undefined,
+        triggerDown: source !== "joints", aimDir: tip.clone().sub(head).normalize(),
+      });
+      const input = makeInput(head,hand);
+      manager.update(1/72, source === "desktop" ? {...input, rightHandPos:null} : input,
+        head, director, pulses, false, part.nodeId, tiles.mechanisms);
+    }
+    const progress = () => director.wallProgress.get(part.key) ?? 0;
+    frame(.094,-.086);
+    expect(progress()).toBe(0);
+    frame(-.094,-.086);
+    frame(-.094,.086); // skipping a stroke cannot complete it
+    expect(progress()).toBe(0);
+    frame(-.094,-.086);
+    frame(-.094,-.046);
+    expect(progress()).toBeGreaterThan(0);
+    frame(0,0,false);
+    expect(progress()).toBe(0);
+    for (let i=1;i<tracePath.length;i++) {
+      const [x,y] = tracePath[i-1]!, [u,v] = tracePath[i]!;
+      for (let k=0;k<=10;k++) frame(x+(u-x)*k/10,y+(v-y)*k/10);
+    }
+    expect(progress()).toBe(1);
+    expect(sound.plings).toEqual([4]);
+    expect(pulses.pulseRightHaptic).toHaveBeenCalledWith(.64,40);
+    expect(pulses.pulseLeftHaptic).not.toHaveBeenCalled();
+    tiles.clear();
+    manager.update(1/72,makeInput(head, makeHand({pos:null})),head,director,pulses,false,id,[]);
+    expect(manager.busy("right")).toBe(false);
+    tiles.sync(director,id);
+    frame(0,0);
+    expect(seal()).not.toBe(part);
+    expect(seal().root.children.every(o => o.visible)).toBe(true);
+    expect(sound.plings).toEqual([4]);
+    director.resetLab();
+    frame(0,0);
+    expect(seal().root.children.every(o => !o.visible)).toBe(true);
     manager.dispose();
     tiles.clear();
     mats.dispose();

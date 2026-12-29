@@ -33,6 +33,8 @@ export type BuiltinWallKitId =
   | "buttress_wall"
   | "drainage_vent"
   | "timber_braced"
+  | "trace_tablet"
+  | "trace_gauge"
   | "clearance_slot"
   | "concave_niche"
   | "roman_plaque"

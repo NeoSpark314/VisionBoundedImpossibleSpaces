@@ -59,10 +59,10 @@ export class InteractionRoom {
       cornerStyle: "stone_quoin", romanLabel: null, roomCornerPillar: false,
       wallKits: this.open ? {
         N: x%2 ? "timber_braced" : "irregular_stones", W: "timber_braced",
-        E: y%2 ? "buttress_wall" : "irregular_stones", S: "brick_cracked",
+        E: y === 0 ? "trace_tablet" : y%2 ? "buttress_wall" : "irregular_stones", S: "brick_cracked",
       } : {
         N: "irregular_stones", W: y ? "timber_braced" : "concave_niche",
-        E: y || this.height === 1 ? "clearance_slot" : this.width === 2 ? "sliding_bolt" : "concave_niche",
+        E: y || this.height === 1 ? "trace_gauge" : this.width === 2 ? "sliding_bolt" : "concave_niche",
         S: x === 0 ? "loose_stone" : x === 1 ? "fractured_cache" : "sliding_bolt",
       },
     };
