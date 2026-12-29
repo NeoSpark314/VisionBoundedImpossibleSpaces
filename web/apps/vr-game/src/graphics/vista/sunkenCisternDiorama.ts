@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { VistaMotif } from "../../generators/core/types.js";
+import {
+  CABLEWAY_LOWER_FLOOR,
+  CABLEWAY_LOWER_MOUTH,
+  CABLEWAY_UPPER_MOUTH,
+} from "./liftCableway.js";
 
 export interface SunkenCisternGeometries {
   readonly masonry: THREE.BufferGeometry;
@@ -705,6 +710,72 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
   // Thin vertical shaft waterfalls pouring down opposite sides of the pit
   emitWaterfall(-2.6, -8.5, -32.0, -1.8, 1.15, 0.78);
   emitWaterfall(3.4, -12.0, -32.0, 2.6, 1.35, -2.35);
+
+  // =========================================================================
+  // 5b. QUARRY CABLEWAY — Upper Departure Bastion, Twin Haulage Cables & Lower Receiving Gatehouse
+  //     Strictly aligned to `liftCableway.ts` waypoints with a guaranteed collision-free flight corridor!
+  // =========================================================================
+  {
+    const ux = CABLEWAY_UPPER_MOUTH.x;
+    const uy = CABLEWAY_UPPER_MOUTH.y; // 17.0
+    const uz = CABLEWAY_UPPER_MOUTH.z; // 3.0
+
+    // Upper Departure Cliff Hoist-House Bastion (hollow 4.4 m bay above y = 17.4 so lift drops cleanly out!)
+    stone.addBox(ux - 3.3, uy + 4.4, uz - 0.3, 2.2, 8.4, 6.2, stoneWarm);
+    stone.addBox(ux + 3.3, uy + 4.4, uz - 0.3, 2.2, 8.4, 6.2, stoneWarm);
+    stone.addBox(ux, uy + 4.4, uz - 3.2, 8.8, 8.4, 2.0, stoneCool);
+    stone.addBox(ux, uy + 7.6, uz + 1.8, 8.8, 2.2, 2.4, stoneWarm); // Front cantilevered lintel facing +Z
+    // Supporting stone corbel brackets under the front bastion overhang
+    for (const sx of [-1, 1]) {
+      stone.addBox(ux + sx * 3.3, uy + 1.6, uz + 3.2, 1.8, 3.2, 1.6, stoneDark);
+      // Warm departure lantern alcoves on the front face (visible looking back as you glide across!)
+      addEmberAlcove(ux + sx * 2.9, uy + 3.8, uz + 3.1, 0, 1.15, true);
+    }
+    // Overhead forged-iron winch sheave crossbeam strictly in front of the vertical drop shaft (`z = 5.5`)
+    stone.addBox(ux, uy + 5.0, uz + 2.5, 5.2, 0.42, 0.48, ironDark);
+
+    // Twin taut straight forged-iron overhead haulage cables spanning from the Upper Bastion winch
+    // beam (`z = 5.5, y = 22.0`) straight across the chasm to the Lower Gatehouse portal beam (`z = 18.0, y = 12.8`).
+    const cStartPt = new THREE.Vector3(0, uy + 5.0, uz + 2.5);
+    const cEndPt = new THREE.Vector3(0, CABLEWAY_LOWER_MOUTH.y + 6.3, CABLEWAY_LOWER_MOUTH.z - 3.0);
+    const cMid = new THREE.Vector3().addVectors(cStartPt, cEndPt).multiplyScalar(0.5);
+    const cDir = new THREE.Vector3().subVectors(cEndPt, cStartPt);
+    const cLen = cDir.length();
+    cDir.divideScalar(cLen);
+    const cQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), cDir);
+    for (const cx of [-0.42, 0.42]) {
+      const cyl = new THREE.CylinderGeometry(0.052, 0.052, cLen, 6, 1);
+      cyl.applyQuaternion(cQuat);
+      cyl.translate(cx, cMid.y, cMid.z);
+      stone.add(cyl, ironDark[0], ironDark[1], ironDark[2], 0.72);
+    }
+
+    // Lower Receiving Gatehouse Bastion carved into the South cliff face around `CABLEWAY_LOWER_MOUTH`
+    const lx = CABLEWAY_LOWER_MOUTH.x;
+    const ly = CABLEWAY_LOWER_MOUTH.y; // 6.5
+    const lz = CABLEWAY_LOWER_MOUTH.z; // 21.0
+    const lfY = CABLEWAY_LOWER_FLOOR.y; // 2.9
+
+    // Massive flanking gatehouse towers descending all the way into the flooded basin (`|x| >= 2.8` clear!)
+    for (const sx of [-1, 1]) {
+      stone.addBox(lx + sx * 4.7, -8.5, lz + 0.8, 3.8, 48, 8.6, stoneWarm);
+      stone.addCliffCrag(lx + sx * 8.2, -32, 22, lz + 2.8, 6.2, 6.4, sx * -0.25, 510 + sx, stoneRock, false);
+      // Warm welcoming beacon lantern alcoves flanking the vaulted portal (facing -Z toward approaching lift!)
+      addEmberAlcove(lx + sx * 3.7, ly + 2.4, lz - 3.6, Math.PI, 1.45, true);
+    }
+    // Tall vaulted entry header lintel spanning across the front gatehouse portal (`y = 13.4..18.0`, high headroom!)
+    stone.addBox(lx, ly + 9.2, lz - 1.6, 13.2, 4.6, 3.6, stoneWarm);
+    stone.addBox(lx, ly + 11.2, lz + 1.8, 13.2, 3.2, 7.6, stoneCool); // Gatehouse roof mass
+    // Overhead forged-iron cableway receiving beam inside the front portal arch
+    stone.addBox(lx, ly + 6.3, lz - 3.0, 5.8, 0.44, 0.50, ironDark);
+
+    // Rear gatehouse cliff wall behind the vertical receiving shaft (`z >= 23.6`, `>= 2.6 m` clear of shaft center!)
+    stone.addBox(lx, -7.5, lz + 5.6, 13.4, 49, 4.0, stoneDark);
+    // Solid lower pedestal walls framing the hollow 4.4 × 4.4 m receiving shaft below `y = 5.4` down to basin
+    stone.addBox(lx, -13.6, lz - 3.4, 5.8, 36.8, 2.0, stoneCool);
+    // Stone entry threshold ledge right below the front portal arch (`y = lfY - 0.8`)
+    stone.addBox(lx, lfY - 1.4, lz - 3.4, 13.2, 1.2, 2.6, stoneWarm);
+  }
 
   // =========================================================================
   // 6. FLOODED CISTERN BASIN FLOOR (y = -32 m) & FAR MIST DOME (R = 78 m)

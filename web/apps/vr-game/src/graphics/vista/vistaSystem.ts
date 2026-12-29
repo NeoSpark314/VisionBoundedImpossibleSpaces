@@ -248,17 +248,21 @@ export class VistaSystem {
   }
 
   /**
-   * Toggle open 360° vista mode (e.g. during the Open-Air Vista Lift descent or look-dev wide shots).
-   * Disables stencil clipping on slot 0 and places the Sunken Cistern directly around `origin`.
+   * Toggle open 360° vista mode (e.g. during the Mid-Dungeon Quarry Cableway ride or look-dev shots).
+   * Disables stencil clipping on slot 0 and places the Sunken Cistern at `origin + offset`
+   * (accepting either a scalar Y offset or a full 3D world offset vector for horizontal + vertical glides).
    */
   setOpenMode(
     enabled: boolean,
     origin?: THREE.Vector3,
     yaw = 0,
     visibility = 1,
-    yOffset = 0
+    offset: number | THREE.Vector3 = 0
   ): void {
     this.openMode = enabled;
+    const ox = typeof offset === "number" ? 0 : offset.x;
+    const oy = typeof offset === "number" ? offset : offset.y;
+    const oz = typeof offset === "number" ? 0 : offset.z;
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i]!;
       if (enabled && i === 0) {
@@ -269,13 +273,13 @@ export class VistaSystem {
         slot.mats.setVisibility(visibility);
         slot.mats.setTime(this.elapsed);
         if (origin) {
-          this.originScratch.set(origin.x, origin.y + yOffset, origin.z);
+          this.originScratch.set(origin.x + ox, origin.y + oy, origin.z + oz);
         } else {
-          this.originScratch.set(0, yOffset, 0);
+          this.originScratch.set(ox, oy, oz);
         }
         slot.dioramaRoot.position.copy(this.originScratch);
         slot.dioramaRoot.rotation.set(0, yaw, 0);
-        slot.mats.setOrigin(this.originScratch);
+        slot.mats.setOrigin(origin ?? this.originScratch);
       } else {
         slot.group.visible = false;
         slot.maskMesh.visible = true;

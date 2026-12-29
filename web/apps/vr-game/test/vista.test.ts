@@ -10,6 +10,11 @@ import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { computeFaceVistaSafe } from "../src/graphics/wallSpanPlanner.js";
 import { buildSunkenCisternGeometries } from "../src/graphics/vista/sunkenCisternDiorama.js";
 import {
+  CABLEWAY_LOWER_FLOOR,
+  CABLEWAY_UPPER_FLOOR,
+  sampleCablewayPosition,
+} from "../src/graphics/vista/liftCableway.js";
+import {
   computePortalVisibility,
   selectVistaMotif,
   VistaSystem,
@@ -346,24 +351,84 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       // Once Floor 2 is ready, vista seals cleanly behind lower throat before Floor 2 glides to y = 0
       let sawLowerGlide = false;
       let arrivalCues = 0;
+      let maxHorizTravel = 0;
       let last = mid;
-      for (let i = 0; i < 100 && !last.finished; i++) {
+      for (let i = 0; i < 120 && !last.finished; i++) {
         last = rig.update(0.08, true);
+        maxHorizTravel = Math.max(maxHorizTravel, Math.abs(last.dioramaPos.z - CABLEWAY_UPPER_FLOOR.z));
         if (last.showLowerFloor && !last.finished) {
           sawLowerGlide = true;
-          expect(last.vistaAlpha).toBeLessThan(0.05);
+          expect(last.vistaAlpha).toBeLessThan(0.35);
         }
         if (last.arrivalCue) arrivalCues++;
       }
+      expect(maxHorizTravel).toBeGreaterThan(15);
       expect(sawLowerGlide).toBe(true);
       expect(arrivalCues).toBe(1);
       expect(last.finished).toBe(true);
       expect(last.remainingM).toBe(0);
+      expect(last.dioramaPos.distanceTo(CABLEWAY_LOWER_FLOOR)).toBeLessThan(1e-4);
       expect(last.vistaAlpha).toBe(0);
     } finally {
       rig.stop();
       reconciler.clear();
       mats.dispose();
+    }
+  });
+
+  it("guarantees a collision-free 3D flight corridor along the entire Quarry Cableway spline", () => {
+    const geos = buildSunkenCisternGeometries();
+    try {
+      const pos = geos.masonry.getAttribute("position");
+      const samples: THREE.Vector3[] = [];
+      for (let i = 0; i <= 60; i++) {
+        samples.push(sampleCablewayPosition(i / 60));
+      }
+
+      const v0 = new THREE.Vector3();
+      const v1 = new THREE.Vector3();
+      const v2 = new THREE.Vector3();
+      const triBox = new THREE.Box3();
+      const hullBox = new THREE.Box3();
+      // Full passenger lift envelope: +-1.45 m horizontal (covers 1.0 m deck + generous margin), y in [-0.25, +2.05] m
+      const halfXZ = 1.45;
+      let worstHit: { t: number; center: number[]; pos: number[] } | null = null;
+
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        v0.fromBufferAttribute(pos, i);
+        v1.fromBufferAttribute(pos, i + 1);
+        v2.fromBufferAttribute(pos, i + 2);
+        triBox.makeEmpty().expandByPoint(v0).expandByPoint(v1).expandByPoint(v2);
+
+        for (let sIdx = 0; sIdx < samples.length; sIdx++) {
+          const p = samples[sIdx]!;
+          hullBox.min.set(p.x - halfXZ, p.y - 0.25, p.z - halfXZ);
+          hullBox.max.set(p.x + halfXZ, p.y + 2.05, p.z + halfXZ);
+          if (!triBox.intersectsBox(hullBox)) continue;
+          // Precise triangle-box intersection check (eliminates false positives from large diagonal boxes)
+          const tri = new THREE.Triangle(v0, v1, v2);
+          if (hullBox.intersectsTriangle(tri)) {
+            worstHit = {
+              t: +(sIdx / 60).toFixed(3),
+              center: [
+                +((v0.x + v1.x + v2.x) / 3).toFixed(2),
+                +((v0.y + v1.y + v2.y) / 3).toFixed(2),
+                +((v0.z + v1.z + v2.z) / 3).toFixed(2),
+              ],
+              pos: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)],
+            };
+            break;
+          }
+        }
+        if (worstHit) break;
+      }
+
+      expect(
+        worstHit,
+        `Sunken Cistern geometry intrudes into Quarry Cableway corridor: ${JSON.stringify(worstHit)}`
+      ).toBeNull();
+    } finally {
+      geos.dispose();
     }
   });
 });

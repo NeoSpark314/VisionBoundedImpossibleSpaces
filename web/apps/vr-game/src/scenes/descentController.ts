@@ -4,7 +4,6 @@ import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { liftLayout } from "./liftLayout.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
-import { selectVistaMotif } from "../graphics/vista/vistaSystem.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 /**
@@ -27,13 +26,13 @@ export class DescentController implements GamePhaseController {
   private props?: Generator<THREE.Object3D[]>;
   private vistaWarmup?: Generator<THREE.Object3D[]>;
 
-  // Mid-dungeon Open-Air Vista Lift state
+  // Mid-dungeon Quarry Cableway Vista Lift state
   private nextFloorDirector?: DungeonDirector;
   private upperDisposed = false;
   private lowerMounted = false;
   private liftCenter = new THREE.Vector3();
-  private liftSectorYaw = 0;
-  private liftBaseElevation = 0;
+  private cablewayYaw = 0;
+  private readonly vistaOffsetScratch = new THREE.Vector3();
 
   private stepProps() {
     if (this.vistaWarmup) {
@@ -151,11 +150,20 @@ export class DescentController implements GamePhaseController {
     // Pre-build Floor d+1 anchored to the exact physical lift footprint & player tile (zero VR teleport!)
     this.nextFloorDirector = director.createNextFloor(playerNodeId);
     this.liftCenter.copy(fp.center);
-    const motif = selectVistaMotif(director.worldSeed * 19 + director.depth * 37);
-    this.liftSectorYaw = motif.sectorYaw + (director.transform.rotationYaw ?? 0);
-    this.liftBaseElevation = -(director.depth - 1) * 3.0;
+    // Orient the cableway forward (+Z in diorama space) directly along the direction the player
+    // is ALREADY facing when pulling the iron brake lever so the Lower Gatehouse looms right ahead!
+    const brake = director.getDepthLiftBrakePlacement();
+    const brakeLocalYaw =
+      brake?.cardinal === "N"
+        ? Math.PI
+        : brake?.cardinal === "S"
+          ? 0
+          : brake?.cardinal === "E"
+            ? Math.PI * 0.5
+            : -Math.PI * 0.5;
+    this.cablewayYaw = brakeLocalYaw + (director.transform.rotationYaw ?? 0);
 
-    // Keep live lantern & shadows running so the oak lift cage, chains, guide-column & arriving walls stay lit!
+    // Keep live lantern & shadows running so the oak lift cage, trolley yoke & arriving walls stay lit!
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
     s.lighting.applyDungeonMode(director.transform.tileSize);
@@ -171,7 +179,7 @@ export class DescentController implements GamePhaseController {
 
     s.openAirLift.start(
       fp.center,
-      director.transform.rotationYaw ?? 0,
+      this.cablewayYaw,
       fp.span,
       director.transform.ceilingHeight,
       s.mats
@@ -275,14 +283,14 @@ export class DescentController implements GamePhaseController {
     // Advance the 3-act vertical ride (holds cleanly in the deep chasm if Floor d+1 warmup isn't ready yet)
     const res = s.openAirLift.update(dt, this.revealed);
 
-    // Act 1: Slide Floor d's real stone walls & doorway smoothly upward behind the upper masonry collar!
+    // Act 1: Slide Floor d's real stone walls & doorway strictly vertically upward behind the upper collar!
     if (!this.upperDisposed) {
-      s.reconciler.root.position.y = res.travelM;
+      s.reconciler.root.position.y = res.upperOffsetY;
       if (res.upperCleared && this.nextFloorDirector) {
         this.upperDisposed = true;
         s.reconciler.clear();
         s.reconciler.root.visible = false;
-        // Install Floor d+1 and begin bounded-time background GPU warmup while riding through the chasm!
+        // Install Floor d+1 and begin bounded-time background GPU warmup while gliding across the chasm!
         const nextDir = this.nextFloorDirector;
         s.setDirector(nextDir);
         s.setWorldSeed(nextDir.worldSeed);
@@ -292,7 +300,7 @@ export class DescentController implements GamePhaseController {
       }
     }
 
-    // Act 2: Silently finish Floor d+1 GPU warmup during the open-air chasm cruise (zero frame drops!)
+    // Act 2: Silently finish Floor d+1 GPU warmup during the open-air cableway glide (zero frame drops!)
     if (this.upperDisposed && !this.revealed) {
       const deadline = performance.now() + 2.5;
       let done = false;
@@ -309,10 +317,17 @@ export class DescentController implements GamePhaseController {
       }
     }
 
-    // Drive the 360° Sunken Quarry Cistern open-air vista scrolling smoothly upward around the lift!
+    // Drive the 360° Sunken Quarry Cistern in exact 3D lockstep opposite `res.dioramaPos`:
+    // the Upper Bastion recedes behind you while the twin overhead cables carry you straight
+    // into the glowing Lower Receiving Gatehouse across the chasm!
     if (res.vistaAlpha > 0.001) {
-      const vistaYOffset = this.liftBaseElevation + Math.max(0, res.travelM - 3.6) * 0.62;
-      s.vista.setOpenMode(true, this.liftCenter, this.liftSectorYaw, res.vistaAlpha, vistaYOffset);
+      const c = Math.cos(this.cablewayYaw);
+      const sn = Math.sin(this.cablewayYaw);
+      const dx = -res.dioramaPos.x;
+      const dy = -res.dioramaPos.y;
+      const dz = -res.dioramaPos.z;
+      this.vistaOffsetScratch.set(dx * c + dz * sn, dy, -dx * sn + dz * c);
+      s.vista.setOpenMode(true, this.liftCenter, this.cablewayYaw, res.vistaAlpha, this.vistaOffsetScratch);
       s.vista.update(dt, [], s.mats.lanternXZUniform.value, s.getDirector().transform.tileSize);
       s.sound.setVistaProximity(res.vistaAlpha, null);
     } else {
@@ -320,7 +335,7 @@ export class DescentController implements GamePhaseController {
       s.sound.setVistaProximity(0, null);
     }
 
-    // Act 3: Mount Floor d+1's real stone landing chamber below the lower throat and glide it cleanly to y = 0!
+    // Act 3: Mount Floor d+1's real stone landing chamber below the lower throat and glide vertically to y = 0!
     if (res.showLowerFloor) {
       const nextDir = s.getDirector();
       if (!this.lowerMounted) {
@@ -329,7 +344,7 @@ export class DescentController implements GamePhaseController {
         s.reconciler.setLiftDeckVisible(false);
         s.reconciler.root.visible = true;
       }
-      s.reconciler.root.position.y = -res.remainingM;
+      s.reconciler.root.position.y = res.lowerOffsetY;
     }
 
     if (res.arrivalCue && !this.ignited) {
