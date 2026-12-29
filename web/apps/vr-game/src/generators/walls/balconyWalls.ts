@@ -102,18 +102,28 @@ export const cliffParapetKit: WallKitSpec = {
       block(m.trimStone, x0, x0 + cw - 0.002, parapetTop - 0.062, parapetTop, 0, 0.028 + rand(i + 5) * 0.004, copingStone, 0.006);
     }
 
-    // Overhead chamfered stone balcony eave lintel & flanking stone bracket corbels
-    const lintelBlocks = Math.max(3, Math.round(openW / 0.18));
-    const lw = (openR - openL + 0.02) / lintelBlocks;
-    for (let i = 0; i < lintelBlocks; i++) {
-      const x0 = openL - 0.01 + i * lw;
-      const keyBoost = i === Math.floor(lintelBlocks / 2) ? 0.008 : 0;
-      block(m.trimStone, x0, x0 + lw - 0.002, lintelBottom, Math.min(h, lintelBottom + 0.12), 0, 0.024 + keyBoost, limestone, 0.005);
+    // Overhead rough-cut curved stone voussoir arch eave framing the balcony vista
+    // (matches `vista_balcony_lift.png` left panel; non-overlapping stepped voussoirs for zero Z-fighting)
+    const archBlocks = Math.max(5, Math.round(openW / 0.11) | 1);
+    const aw = (openR - openL + 0.02) / archBlocks;
+    const midIdx = (archBlocks - 1) * 0.5;
+    const archDrop = Math.min(0.11, openW * 0.24);
+    for (let i = 0; i < archBlocks; i++) {
+      const x0 = openL - 0.01 + i * aw;
+      const uNorm = midIdx > 0 ? (i - midIdx) / midIdx : 0; // -1 at sides .. 0 at keystone .. +1 at sides
+      // Parabolic arch soffit drops gently at outer shoulders while rising cleanly to the keystone
+      const soffitDrop = archDrop * uNorm * uNorm;
+      const isKeystone = i === Math.floor(archBlocks / 2);
+      const yBot = lintelBottom - soffitDrop;
+      const yTop = Math.min(h, lintelBottom + 0.11 + (isKeystone ? 0.025 : 0));
+      const depth = 0.024 + (isKeystone ? 0.008 : rand(i + 19) * 0.004);
+      block(m.trimStone, x0, x0 + aw - 0.0025, yBot, yTop, 0, depth, limestone, 0.005);
     }
-    // Flanking stone pier corbels framing the open vista edges
-    const pierW = Math.min(0.048, openW * 0.12);
-    block(m.trimStone, openL, openL + pierW, lintelBottom - 0.11, lintelBottom, 0, 0.026, limestone, 0.005);
-    block(m.trimStone, openR - pierW, openR, lintelBottom - 0.11, lintelBottom, 0, 0.026, limestone, 0.005);
+    // Flanking stone pier corbels seated cleanly below the outer arch springers
+    const pierW = Math.min(0.052, openW * 0.13);
+    const springY = lintelBottom - archDrop;
+    block(m.trimStone, openL, openL + pierW, springY - 0.095, springY - 0.002, 0, 0.026, limestone, 0.005);
+    block(m.trimStone, openR - pierW, openR, springY - 0.095, springY - 0.002, 0, 0.026, limestone, 0.005);
 
     // Forged-iron safety rail & stanchions mounted atop the stone coping (y = parapetTop .. parapetTop + 0.15 m)
     const railH = 0.145;

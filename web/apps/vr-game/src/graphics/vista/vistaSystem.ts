@@ -118,7 +118,7 @@ export class VistaSystem {
 
     for (let i = 0; i < MAX_PORTAL_SLOTS; i++) {
       const ref = i + 1;
-      const baseOrder = 10 + i * 3;
+      const baseOrder = 10 + i * 4;
       const group = new THREE.Group();
       group.name = `vista_slot_${ref}`;
       group.visible = false;
@@ -178,22 +178,23 @@ export class VistaSystem {
       depthResetMesh.frustumCulled = false;
       group.add(depthResetMesh);
 
-      // 3. Shared 3D Sunken Cistern diorama (4 batched draw calls, zero lights, zero shadow cost)
+      // 3. Shared 3D Sunken Cistern diorama (5 batched draw calls, zero lights, zero shadow cost)
       const mats = createVistaMaterials();
       mats.setStencil(ref);
 
       const dioramaRoot = new THREE.Group();
       dioramaRoot.name = `vista_diorama_${ref}`;
-      const meshes: [THREE.BufferGeometry, THREE.ShaderMaterial, string][] = [
-        [this.geos.mistDome, mats.mistDome, "vista_mist_dome"],
-        [this.geos.masonry, mats.masonry, "vista_masonry"],
-        [this.geos.water, mats.water, "vista_water"],
-        [this.geos.embers, mats.embers, "vista_embers"],
+      const meshes: [THREE.BufferGeometry, THREE.ShaderMaterial, string, number][] = [
+        [this.geos.mistDome, mats.mistDome, "vista_mist_dome", baseOrder + 2],
+        [this.geos.masonry, mats.masonry, "vista_masonry", baseOrder + 2],
+        [this.geos.water, mats.water, "vista_water", baseOrder + 2],
+        [this.geos.shafts, mats.shafts, "vista_shafts", baseOrder + 3],
+        [this.geos.embers, mats.embers, "vista_embers", baseOrder + 3],
       ];
-      for (const [geo, mat, name] of meshes) {
+      for (const [geo, mat, name, order] of meshes) {
         const mesh = new THREE.Mesh(geo, mat);
         mesh.name = name;
-        mesh.renderOrder = baseOrder + 2;
+        mesh.renderOrder = order;
         mesh.frustumCulled = false;
         mesh.castShadow = false;
         mesh.receiveShadow = false;

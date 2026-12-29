@@ -956,12 +956,12 @@
         camera.lookAt(0, 0.5, -20);
         return {
           title: "1. Aqueduct Crossing (0°)",
-          subtitle: `Sunken Cistern · ${vista.triangleCount} tris · 4 draws`,
-          camera, draws: 4, tris: vista.triangleCount,
+          subtitle: `Sunken Cistern · ${vista.triangleCount} tris · 5 draws`,
+          camera, draws: 5, tris: vista.triangleCount,
           dispose: () => { scene.remove(vista.root); vista.dispose(); },
         };
       },
-      // 2. Sector B — Cistern Shaft & Timber Hoists (+120°)
+      // 2. Sector B — Broken Bridge & Chasm (+120°)
       (scene) => {
         const vista = new VistaSystem();
         vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.cistern_shaft, 1, 0);
@@ -971,9 +971,9 @@
         camera.position.set(0, 1.3, 0);
         camera.lookAt(0, 0.8, -20);
         return {
-          title: "2. Cistern Shaft & Hoists (+120°)",
-          subtitle: "Stacked blind galleries + oak gantries",
-          camera, draws: 4, tris: vista.triangleCount,
+          title: "2. Broken Bridge & Chasm (+120°)",
+          subtitle: "Collapsed span, twin aqueducts & waterfall",
+          camera, draws: 5, tris: vista.triangleCount,
           dispose: () => { scene.remove(vista.root); vista.dispose(); },
         };
       },
@@ -988,8 +988,8 @@
         camera.lookAt(0, 1.2, -20);
         return {
           title: "3. Piranesi Stair Chasm (+240°)",
-          subtitle: "Criss-crossing stone stairs & distant embers",
-          camera, draws: 4, tris: vista.triangleCount,
+          subtitle: "Criss-crossing stone stairs & warm alcoves",
+          camera, draws: 5, tris: vista.triangleCount,
           dispose: () => { scene.remove(vista.root); vista.dispose(); },
         };
       },

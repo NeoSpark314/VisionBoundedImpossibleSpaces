@@ -39,7 +39,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(geos.triangleCount).toBeGreaterThan(2000);
     expect(geos.triangleCount).toBeLessThan(35000);
 
-    for (const geo of [geos.masonry, geos.water, geos.embers]) {
+    for (const geo of [geos.masonry, geos.water, geos.shafts, geos.embers]) {
       const pos = geo.getAttribute("position");
       const col = geo.getAttribute("color");
       expect(pos.count).toBeGreaterThan(0);
