@@ -155,7 +155,7 @@ export class ChainSystem {
       return false;
     }
     const ch = this.chains.get(this.heldChainId)!;
-    ch.controller.setGrab(ch.controller.getGrabbedIndex(), hand.pos);
+    ch.controller.setGrab(ch.controller.getGrabbedIndex(), hand.pos, undefined, hand.source === "desktop" ? null : hand.quat);
     return true;
   }
 
@@ -170,7 +170,7 @@ export class ChainSystem {
         if (!hand.gripPressed) return true;
         this.owner = side;
         this.heldChainId = ch.id;
-        ch.controller.setGrab(idx, handPos);
+        ch.controller.setGrab(idx, handPos, undefined, hand.source === "desktop" ? null : hand.quat);
         this.sound.playChainClank(0.48, 0, false, "tug", linkPos);
         actuator(haptics, side)(0.28, 22);
         return true;

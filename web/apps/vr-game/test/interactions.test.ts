@@ -1230,4 +1230,78 @@ describe("Recessed exploration mechanisms", () => {
     tiles.clear();
     mats.dispose();
   });
+
+  it("rotates the held lantern smoothly with wrist yaw and compliant tilt without breaking pendulum physics", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const lamp = new LanternRig(physics, createMockSound(), mats.brass, mats.lanternGlass, 0.5);
+    const carry = new LanternCarry(lamp, physics);
+    const head = new THREE.Vector3(0, 1.6, 0.25);
+    const handPos = new THREE.Vector3(0, 1.15, 0);
+
+    // Grab with an already-rotated controller -> lantern must NOT snap horizontally on grab.
+    const startQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7);
+    const tick = (quat: THREE.Quaternion, gripDown = true, gripPressed = false) => {
+      const right = makeHand({ source: "controller", pos: handPos, quat, gripDown, gripPressed });
+      carry.update(1 / 72, makeInput(head, right), () => false, () => {});
+      physics.step(1 / 72);
+      lamp.syncVisual();
+    };
+    lamp.teleport(new THREE.Vector3(0, 1.0, 0));
+    tick(startQuat, true, true);
+    const fwd = () => new THREE.Vector3(0, 0, -1).applyQuaternion(lamp.group.quaternion);
+    const yaw = () => Math.atan2(-fwd().x, -fwd().z);
+    const initialYaw = yaw();
+
+    // Rotate wrist +90 degrees around Y over 45 frames -> lantern follows smoothly.
+    for (let i = 1; i <= 60; i++) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + (Math.PI / 2) * Math.min(1, i / 25));
+      tick(q);
+    }
+    expect(yaw() - initialYaw).toBeGreaterThan(1.2);
+    expect(lamp.getTiltRadians()).toBeLessThan(0.15);
+
+    // Tilt wrist sideways -> lantern complies gently while remaining bounded against gravity.
+    const tilted = new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + Math.PI / 2)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.0));
+    for (let i = 0; i < 60; i++) tick(tilted);
+    expect(lamp.getTiltRadians()).toBeGreaterThan(0.25);
+    expect(lamp.getTiltRadians()).toBeLessThan(1.1);
+
+    mats.dispose();
+  });
+
+  it("twists a grabbed hanging chain and its lower hook safely and unwinds smoothly on release", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const chain = buildHangingChainProp(mats, { linkCount: 6 });
+    chain.root.position.set(0, 2.0, 0);
+    const ctrl = new PendulumChainController(chain.root, chain.sockets.links);
+    const target = chain.sockets.links[3]!.getWorldPosition(new THREE.Vector3());
+
+    // Grab link 3 and rotate wrist +90 degrees around Y.
+    const q0 = new THREE.Quaternion();
+    ctrl.setGrab(3, target, undefined, q0);
+    ctrl.update(1 / 72, []);
+    for (let i = 1; i <= 40; i++) {
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (Math.PI / 2) * Math.min(1, i / 15));
+      ctrl.setGrab(3, target, undefined, q);
+      ctrl.update(1 / 72, []);
+    }
+    // Both grabbed link and free lower tip (hook mount) rotate cleanly with finite link positions.
+    const tipSide = new THREE.Vector3(1, 0, 0).applyQuaternion(chain.sockets.links[5]!.quaternion);
+    expect(Math.abs(Math.atan2(-tipSide.z, tipSide.x))).toBeGreaterThan(1.1);
+    for (const l of chain.sockets.links) {
+      expect(Number.isFinite(l.position.x) && Number.isFinite(l.position.y) && Number.isFinite(l.position.z)).toBe(true);
+    }
+
+    // Release -> torsional spring smoothly unwinds back toward 0 without exploding.
+    ctrl.setGrab(null);
+    for (let i = 0; i < 180; i++) ctrl.update(1 / 72, []);
+    const unwound = new THREE.Vector3(1, 0, 0).applyQuaternion(chain.sockets.links[5]!.quaternion);
+    expect(Math.abs(Math.atan2(-unwound.z, unwound.x))).toBeLessThan(0.25);
+
+    chain.dispose();
+    mats.dispose();
+  });
 });

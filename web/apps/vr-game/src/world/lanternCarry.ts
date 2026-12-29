@@ -200,7 +200,8 @@ export class LanternCarry {
       }
       if (this.reserved) {
         goal.y -= LANTERN_PIVOT_Y;
-        this.rig.updateTarget(goal,dt);
+        const wristQuat = this.owner && hand.source !== "desktop" ? hand.quat : null;
+        this.rig.updateTarget(goal, dt, false, wristQuat, this.owner ?? "");
         return;
       }
     } else if (this.owner && !hand?.pos && (this.missed += dt) < .1) {

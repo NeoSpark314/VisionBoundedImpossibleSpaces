@@ -17,6 +17,8 @@ export interface ChainUpdateResult {
 
 const GRAVITY = -9.81;
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
+const MAX_CHAIN_TWIST = Math.PI * 2.5;
 
 /**
  * Lightweight, zero-jitter constrained Verlet pendulum solver driving the instanced
@@ -30,10 +32,14 @@ export class PendulumChainController {
   private readonly links: readonly THREE.Group[];
   private readonly pos: THREE.Vector3[];
   private readonly prev: THREE.Vector3[];
+  private readonly twist: number[];
+  private readonly twistVel: number[];
   private readonly anchorLocal: THREE.Vector3;
   private readonly segLengths: readonly number[];
   private grabbedIndex: number | null = null;
   private readonly grabbedLocalTarget = new THREE.Vector3();
+  private grabbedTwistTarget = 0;
+  private prevHandQuat: THREE.Quaternion | null = null;
 
   private readonly hookNormal = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
@@ -41,6 +47,9 @@ export class PendulumChainController {
   private readonly tmpPrevLocal = new THREE.Vector3();
   private readonly tmpDir = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpTwistQuat = new THREE.Quaternion();
+  private readonly tmpDeltaQuat = new THREE.Quaternion();
+  private readonly tmpWorldQuat = new THREE.Quaternion();
   private readonly invMatrix = new THREE.Matrix4();
 
   constructor(root: THREE.Object3D, links: readonly THREE.Group[], anchorTop?: THREE.Object3D,
@@ -49,6 +58,8 @@ export class PendulumChainController {
     this.links = links;
     this.pos = links.map((l) => l.position.clone());
     this.prev = links.map((l) => l.position.clone());
+    this.twist = links.map(() => 0);
+    this.twistVel = links.map(() => 0);
 
     // Measure rest segment spacing directly from the art generator's emitted link sockets
     const measuredStep =
@@ -94,7 +105,8 @@ export class PendulumChainController {
     let radius = .072, bottom = this.floor, top = -.073;
     if (this.hook.length && i === this.pos.length-1) {
       this.tmpDir.subVectors(p,this.pos[i-1]!).normalize();
-      this.tmpQuat.setFromUnitVectors(DOWN,this.tmpDir);
+      this.tmpQuat.setFromUnitVectors(DOWN,this.tmpDir)
+        .multiply(this.tmpTwistQuat.setFromAxisAngle(UP, this.twist[i] ?? 0));
       for (const point of this.hook) {
         const v = this.offset.copy(point).applyQuaternion(this.tmpQuat);
         radius = Math.max(radius,Math.hypot(v.x,v.z)+.014);
@@ -151,21 +163,65 @@ export class PendulumChainController {
     return bestIdx;
   }
 
-  /** Pin link `index` smoothly toward `worldTarget` while grabbed. */
-  setGrab(index: number | null, worldTarget?: THREE.Vector3, releaseWorldVel?: THREE.Vector3): void {
-    if (index === null && this.grabbedIndex !== null && releaseWorldVel) {
+  /** Pin link `index` smoothly toward `worldTarget` (and optional wrist twist `handQuat`) while grabbed. */
+  setGrab(
+    index: number | null,
+    worldTarget?: THREE.Vector3,
+    releaseWorldVel?: THREE.Vector3,
+    handQuat?: THREE.Quaternion | null
+  ): void {
+    const prevIdx = this.grabbedIndex;
+    if (index === null && prevIdx !== null && releaseWorldVel) {
       // Impart hand whip velocity to the released link in local space
-      const idx = this.grabbedIndex;
       const localVel = releaseWorldVel.clone();
       const invQuat = this.root.getWorldQuaternion(new THREE.Quaternion()).invert();
       localVel.applyQuaternion(invQuat);
       if (localVel.length() > 6.5) localVel.setLength(6.5);
-      this.prev[idx]!.copy(this.pos[idx]!).addScaledVector(localVel, -1 / 72);
+      this.prev[prevIdx]!.copy(this.pos[prevIdx]!).addScaledVector(localVel, -1 / 72);
     }
 
     this.tension = 0;
     this.grabbedIndex = index;
-    if (index !== null && worldTarget) {
+    if (index === null) {
+      this.prevHandQuat = null;
+      return;
+    }
+
+    if (index !== prevIdx) {
+      this.grabbedTwistTarget = this.twist[index] ?? 0;
+      this.prevHandQuat = handQuat ? handQuat.clone() : null;
+    } else if (handQuat) {
+      if (this.prevHandQuat) {
+        // Project incremental world wrist rotation onto this link's world +Y axis (zero Verlet coupling).
+        this.tmpDeltaQuat.copy(this.prevHandQuat).invert().premultiply(handQuat);
+        if (this.tmpDeltaQuat.w < 0) {
+          this.tmpDeltaQuat.set(-this.tmpDeltaQuat.x, -this.tmpDeltaQuat.y, -this.tmpDeltaQuat.z, -this.tmpDeltaQuat.w);
+        }
+        const sinHalf = Math.hypot(this.tmpDeltaQuat.x, this.tmpDeltaQuat.y, this.tmpDeltaQuat.z);
+        if (sinHalf > 1e-6) {
+          const angle = 2 * Math.atan2(sinHalf, this.tmpDeltaQuat.w);
+          const link = this.links[index];
+          if (link) {
+            link.getWorldQuaternion(this.tmpWorldQuat);
+            this.tmpDir.set(0, 1, 0).applyQuaternion(this.tmpWorldQuat);
+            const axisDot =
+              (this.tmpDeltaQuat.x * this.tmpDir.x +
+                this.tmpDeltaQuat.y * this.tmpDir.y +
+                this.tmpDeltaQuat.z * this.tmpDir.z) / sinHalf;
+            this.grabbedTwistTarget = THREE.MathUtils.clamp(
+              this.grabbedTwistTarget + angle * axisDot,
+              -MAX_CHAIN_TWIST,
+              MAX_CHAIN_TWIST
+            );
+          }
+        }
+        this.prevHandQuat.copy(handQuat);
+      } else {
+        this.prevHandQuat = handQuat.clone();
+      }
+    }
+
+    if (worldTarget) {
       this.root.updateMatrixWorld(true);
       this.grabbedLocalTarget.copy(worldTarget);
       this.root.worldToLocal(this.grabbedLocalTarget);
@@ -321,6 +377,38 @@ export class PendulumChainController {
       for (let i = 0; i < n; i++) impact = Math.max(impact, this.contain(i, stepDt));
     }
 
+    // 3b. Decoupled 1D damped torsional twist propagation (4 scalar substeps -> unconditionally stable).
+    //     Top staple is fixed at 0; grabbed link follows wrist twist; lower links & hook follow crisply.
+    const subDt = stepDt * 0.25;
+    for (let sub = 0; sub < 4; sub++) {
+      for (let i = 0; i < n; i++) {
+        const cur = this.twist[i]!;
+        let vel = this.twistVel[i]!;
+        if (i === this.grabbedIndex) {
+          const acc = (this.grabbedTwistTarget - cur) * 260 - vel * 26;
+          vel += acc * subDt;
+        } else {
+          const upper = i === 0 ? 0 : this.twist[i - 1]!;
+          const upperVel = i === 0 ? 0 : this.twistVel[i - 1]!;
+          const lower = i === n - 1 ? cur : this.twist[i + 1]!;
+          const lowerVel = i === n - 1 ? vel : this.twistVel[i + 1]!;
+          const spring = ((upper - cur) + (lower - cur)) * 220;
+          const relDamp = ((upperVel - vel) + (lowerVel - vel)) * 8.0;
+          const acc = spring + relDamp - vel * 2.4;
+          vel += acc * subDt;
+        }
+        this.twistVel[i] = vel;
+      }
+      for (let i = 0; i < n; i++) {
+        this.twist[i] = THREE.MathUtils.clamp(
+          this.twist[i]! + this.twistVel[i]! * subDt,
+          -MAX_CHAIN_TWIST,
+          MAX_CHAIN_TWIST
+        );
+        rattle = Math.max(rattle, Math.abs(this.twistVel[i]!) * 0.04);
+      }
+    }
+
     // 4. Write local transforms back into `sockets.links[i]` (ChainRoot updates InstancedMesh)
     for (let i = 0; i < n; i++) {
       const p = this.pos[i]!;
@@ -328,7 +416,8 @@ export class PendulumChainController {
       this.tmpDir.subVectors(p, parentPos);
       if (this.tmpDir.lengthSq() > 1e-6) {
         this.tmpDir.normalize();
-        this.tmpQuat.setFromUnitVectors(DOWN, this.tmpDir);
+        this.tmpQuat.setFromUnitVectors(DOWN, this.tmpDir)
+          .multiply(this.tmpTwistQuat.setFromAxisAngle(UP, this.twist[i]!));
         this.links[i]!.quaternion.copy(this.tmpQuat);
       }
       this.links[i]!.position.copy(p);

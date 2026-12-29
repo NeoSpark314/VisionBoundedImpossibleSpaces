@@ -42,6 +42,16 @@ export class LanternRig {
   private readonly currentPos = new THREE.Vector3(0, 1.15, 0);
   private readonly tempQuat = new THREE.Quaternion();
   private readonly tempUp = new THREE.Vector3();
+  private readonly tempFwd = new THREE.Vector3();
+  private readonly tempAxis = new THREE.Vector3();
+  private readonly prevHandQuat = new THREE.Quaternion();
+  private readonly deltaQuat = new THREE.Quaternion();
+  private readonly desiredUp = new THREE.Vector3(0, 1, 0);
+  private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private hasWristPose = false;
+  private wristActive = false;
+  private wristOwnerTag = "";
+  private targetYaw = 0;
   private readonly sound: SoundEngine;
   private onImpactHaptic: ((strength: number) => void) | null = null;
   private timeAcc = 0;
@@ -145,6 +155,10 @@ export class LanternRig {
     const joint = physics.world.createImpulseJoint(jointData, this.gripBody, this.body, true);
     joint.setContactsEnabled(false);
 
+    // 4. Frame-rate-independent compliant wrist rotation drive (yaw tracks wrist 1-to-1;
+    //    tilt applies a gentle bounded torque so pendulum swing & wall bumps stay physical).
+    physics.beforeStep((stepDt) => this.stepWristRotation(stepDt));
+
     physics.onContactForce((h1, h2, impulse) => {
       const own1 = h1 === this.gripCollider.handle || h1 === this.colliderHandle || h1 === foot.handle;
       const own2 = h2 === this.gripCollider.handle || h2 === this.colliderHandle || h2 === foot.handle;
@@ -196,15 +210,29 @@ export class LanternRig {
     this.group.quaternion.identity();
     this.flameMesh.quaternion.identity();
     this.handLagGroup.visible = false;
+    this.hasWristPose = false;
+    this.wristActive = false;
+    this.wristOwnerTag = "";
+    this.targetYaw = 0;
+    this.desiredUp.set(0, 1, 0);
   }
 
   /**
    * Drive spring-coupled hand grip anchor toward desired hand world position;
    * the hanging lantern follows organically via its spherical pendulum joint.
+   * When `handQuat` is supplied (held by a VR hand), twisting/tilting the wrist
+   * applies bounded compliant torque so the lantern rotates naturally without losing pendulum inertia.
    * `allowSnap` stays false inside the dungeon so players can never teleport through walls.
    */
-  updateTarget(desiredLanternPos: THREE.Vector3, dt: number, allowSnap = false): void {
+  updateTarget(
+    desiredLanternPos: THREE.Vector3,
+    dt: number,
+    allowSnap = false,
+    handQuat?: THREE.Quaternion | null,
+    ownerTag = ""
+  ): void {
     this.setHeld(true);
+    this.updateWristTarget(handQuat ?? null, ownerTag);
     // Shift grip anchor to the top handle ring above desired lantern center
     this.targetPos.set(desiredLanternPos.x, desiredLanternPos.y + LANTERN_PIVOT_Y, desiredLanternPos.z);
     const gt = this.gripBody.translation();
@@ -240,11 +268,107 @@ export class LanternRig {
   private setHeld(held: boolean) {
     if (this.held === held) return;
     this.held = held;
+    if (!held) {
+      this.hasWristPose = false;
+      this.wristActive = false;
+      this.wristOwnerTag = "";
+    }
     this.gripCollider.setMass(held ? .6 : .045);
     this.gripBody.setGravityScale(held ? 0 : 1, true);
     this.gripBody.setLinearDamping(held ? 10 : 2);
     this.body.setLinearDamping(held ? 1.6 : 3.5);
     this.body.setAngularDamping(held ? 3.2 : 5);
+  }
+
+  private currentBodyYaw(): number {
+    const r = this.body.rotation();
+    this.tempQuat.set(r.x, r.y, r.z, r.w);
+    this.tempFwd.set(0, 0, -1).applyQuaternion(this.tempQuat);
+    return Math.atan2(-this.tempFwd.x, -this.tempFwd.z);
+  }
+
+  private updateWristTarget(handQuat: THREE.Quaternion | null, ownerTag: string): void {
+    if (!handQuat) {
+      this.hasWristPose = false;
+      this.wristActive = false;
+      this.wristOwnerTag = "";
+      return;
+    }
+    this.wristActive = true;
+    if (!this.hasWristPose || this.wristOwnerTag !== ownerTag) {
+      // Anchor target yaw to the lantern's current heading so grabbing never snaps.
+      this.targetYaw = this.currentBodyYaw();
+      this.prevHandQuat.copy(handQuat);
+      this.hasWristPose = true;
+      this.wristOwnerTag = ownerTag;
+    } else {
+      // Extract gimbal-lock-free incremental yaw around world +Y from the hand's delta rotation.
+      this.deltaQuat.copy(this.prevHandQuat).invert().premultiply(handQuat);
+      if (this.deltaQuat.w < 0) {
+        this.deltaQuat.set(-this.deltaQuat.x, -this.deltaQuat.y, -this.deltaQuat.z, -this.deltaQuat.w);
+      }
+      const sinHalf = Math.hypot(this.deltaQuat.x, this.deltaQuat.y, this.deltaQuat.z);
+      if (sinHalf > 1e-6) {
+        const angle = 2 * Math.atan2(sinHalf, this.deltaQuat.w);
+        const dYaw = angle * (this.deltaQuat.y / sinHalf);
+        this.targetYaw += dYaw;
+      }
+      this.prevHandQuat.copy(handQuat);
+    }
+
+    // Softly blend hand up-vector with world +Y (capped at 55 deg) so tilting the wrist leans the lantern.
+    this.tempUp.set(0, 1, 0).applyQuaternion(handQuat).normalize();
+    const tiltAngle = Math.acos(Math.max(-1, Math.min(1, this.tempUp.y)));
+    if (tiltAngle > 0.04) {
+      const clampedTilt = Math.min(0.95, tiltAngle * 0.72);
+      this.tempAxis.crossVectors(this.worldUp, this.tempUp);
+      if (this.tempAxis.lengthSq() > 1e-6) {
+        this.tempAxis.normalize();
+        this.desiredUp.copy(this.worldUp).applyAxisAngle(this.tempAxis, clampedTilt);
+      } else {
+        this.desiredUp.copy(this.worldUp);
+      }
+    } else {
+      this.desiredUp.copy(this.worldUp);
+    }
+  }
+
+  private stepWristRotation(stepDt: number): void {
+    if (!this.held || !this.wristActive) return;
+    const r = this.body.rotation();
+    this.tempQuat.set(r.x, r.y, r.z, r.w);
+    const av = this.body.angvel();
+
+    // 1. Yaw PD drive around world +Y (critically damped for I_y ~ 0.0015 kg·m^2 at 120 Hz).
+    const curYaw = this.currentBodyYaw();
+    const yawErr = Math.atan2(Math.sin(this.targetYaw - curYaw), Math.cos(this.targetYaw - curYaw));
+    const maxYawTorque = 0.35;
+    const tauY = Math.max(-maxYawTorque, Math.min(maxYawTorque, yawErr * 0.46 - av.y * 0.044));
+
+    // 2. Compliant tilt spring toward wrist tilt (bounded so gravity pendulum & wall bumps still win).
+    this.tempUp.set(0, 1, 0).applyQuaternion(this.tempQuat);
+    this.tempAxis.crossVectors(this.tempUp, this.desiredUp);
+    const sinTilt = this.tempAxis.length();
+    let tauX = 0;
+    let tauZ = 0;
+    if (sinTilt > 1e-5) {
+      const tiltErr = Math.asin(Math.min(1, sinTilt));
+      const scale = (tiltErr * 1.35) / sinTilt;
+      tauX = this.tempAxis.x * scale - av.x * 0.12;
+      tauZ = this.tempAxis.z * scale - av.z * 0.12;
+      const horizMag = Math.hypot(tauX, tauZ);
+      const maxTiltTorque = 0.95;
+      if (horizMag > maxTiltTorque) {
+        const s = maxTiltTorque / horizMag;
+        tauX *= s;
+        tauZ *= s;
+      }
+    }
+
+    this.body.applyTorqueImpulse(
+      { x: tauX * stepDt, y: tauY * stepDt, z: tauZ * stepDt },
+      true
+    );
   }
 
   free(dt: number) {
