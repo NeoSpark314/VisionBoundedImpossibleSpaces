@@ -2,7 +2,7 @@
 
 Mathematical reports, Lean 4 proofs, and interactive demos for **vision-bounded impossible spaces**: finite 2D tile grids that reconfigure outside a walker's bounded field of view ($r = 1$, a $3\times 3$ lantern box), so that long corridors, branching trees, and rigid rooms fit into small physical VR play areas.
 
-**[Project Page & Reports](https://neospark314.github.io/VisionBoundedImpossibleSpaces/)** · **[Play Impossible Descent v0.1 (VR / Desktop)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)** · **[2D Space Explorer](https://neospark314.github.io/VisionBoundedImpossibleSpaces/#explorer)**
+**[Project Page & Reports](https://neospark314.github.io/VisionBoundedImpossibleSpaces/)** · **[Play Impossible Descent (VR / Desktop)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)** · **[2D Space Explorer](https://neospark314.github.io/VisionBoundedImpossibleSpaces/#explorer)**
 
 ## What's Included
 
@@ -13,7 +13,7 @@ Mathematical reports, Lean 4 proofs, and interactive demos for **vision-bounded 
   - *Part I companion material:* [1-Page Cheat Sheet](https://neospark314.github.io/VisionBoundedImpossibleSpaces/reports/01_cheatsheet.pdf), [Workbook](https://neospark314.github.io/VisionBoundedImpossibleSpaces/reports/01_exercises.pdf), and [Hints & Solutions](https://neospark314.github.io/VisionBoundedImpossibleSpaces/reports/01_exercise_hints.pdf).
 - **Lean 4 Verification** — Core structural theorems formalized in `lean/VisionSpaces/` with zero `sorry`s.
 - **2D Space Explorer** — Step through presets or custom play areas in the browser and inspect out-of-view wall flips, virtual maps, and winding.
-- **Impossible Descent (v0.1 early prototype)** — Playable WebXR VR & desktop 3D dungeon built on the same TypeScript engine.
+- **Impossible Descent (v0.3-dev prototype)** — Room-scale WebXR VR/passthrough & desktop 3D dungeon built on the same TypeScript engine (Three.js + Rapier3D + procedural masonry kits, physical lantern/hands/mechanisms, and modal Web Audio).
 
 ## Quick Start
 
@@ -25,6 +25,7 @@ python build.py all
 npm --prefix web install
 npm --prefix web run dev        # Landing Page & 2D Explorer (http://localhost:5173)
 npm --prefix web run dev:game   # Impossible Descent (http://localhost:5174)
+.\dev.bat                       # Both apps over HTTPS + LAN for WebXR headset testing
 ```
 
 For directory layout, prerequisites, build targets, and web workspace details, see [DEVELOPMENT.md](DEVELOPMENT.md) and [web/README.md](web/README.md).

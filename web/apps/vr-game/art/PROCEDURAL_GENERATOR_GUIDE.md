@@ -52,8 +52,8 @@ See [GENERATOR_BUDGET_GUIDELINES](../src/generators/core/types.ts) for the targe
    - **EVERY** dungeon wall, floor, ceiling, and prop material MUST come from `MaterialLibrary` with `fog: true` and `userData.hasLanternXzFog === true`.
 2. **Wall Kits (Single-Tile & Multi-Tile Spans)**:
    - In live play, pass the physical mask to the tile builder. Check the backing cell of every span slice using `hasInteriorBacking`. Replace an excluded span as a unit. Standalone previews intentionally allow all kits.
-   - For rectangular bays, keep `recessHalfWidthRatio + recessDepthRatio <= 0.46`. Also check mixed corners against the widest and deepest neighbors. Current maxima are 0.23 each. A new kit that trades width for depth must still pass the mixed checks.
-   - Keep a continuous opaque back and the lantern seal. Restrict shelf props to the open footprint. Match contact boxes to the shelf surface and leave clearance around each dynamic body. Confirm the player can collect them from the passage.
+   - For rectangular bays, keep `recessHalfWidthRatio + recessDepthRatio <= 0.46`. Also check mixed corners against the widest and deepest neighbors. Current maxima are 0.19 width and 0.27 depth. A new kit that trades width for depth must still pass the mixed checks.
+   - Keep a continuous opaque back sealing the recess. Restrict shelf props to the open footprint. Use `buildBay()` + `bay.solid()` so cavity and shelf contact boxes stay aligned automatically, and leave clearance around each dynamic body. Confirm the player can collect them from the passage.
    - **Chest-height walkway clearance**: `maxChestProtrusionRatio <= 0.07` (`<= 3.5 cm` at `50 cm` tiles).
    - **Tapered quarry walls** use a separate profile. On each side the setback starts 4% of a tile from the cut and reaches 48 mm at 18%. Preserve the undeformed outer strip, a setback smaller than the distance to the nearest end, and closed top and bottom returns. Use the shallow profile on perimeter faces and around slots.
    - **Non-recessed walls**: strictly inside `[-tileSize/2, +tileSize/2]^2` (zero outward backing slabs poking into neighbor tiles → zero convex-corner z-fighting).

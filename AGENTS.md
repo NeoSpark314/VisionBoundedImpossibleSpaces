@@ -46,12 +46,25 @@ This repository develops a rigorous, readable mathematical formalization of **Vi
 - **Workbook safeguard**: Do not add `dinf_symm` to `Model.lean`, since Workbook Exercise 1.5(b) asks the reader to prove it there.
 - **Dependencies**: Start in pure Lean 4 while proofs remain elementary (fast builds, transparent proofs); adopt Mathlib (via `lake exe cache get`) once theorems genuinely need `Finset`/cardinality, pigeonhole, graph theory, or asymptotics, rather than re-inventing standard library infrastructure.
 
-## 5. Verification Before Wrapping Up
+## 5. Web Workspace & VR Game Conventions (`web/`)
+
+Before modifying `web/apps/vr-game/`, consult its contributor docs: [ARCHITECTURE.md](web/apps/vr-game/ARCHITECTURE.md), [INTERACTION_GUIDE.md](web/apps/vr-game/INTERACTION_GUIDE.md), [TESTING.md](web/apps/vr-game/TESTING.md), and [PROCEDURAL_GENERATOR_GUIDE.md](web/apps/vr-game/art/PROCEDURAL_GENERATOR_GUIDE.md).
+
+- **VR-first & single runtime path**: Never teleport or move the tracked VR player rig to resolve collisions. Keep `WebXrRuntime` and `DesktopXrEmulator` behind `IXrRuntime` so gameplay runs one unified codepath.
+- **Strict generator purity**: Code under `src/generators/` is 100% pure geometry/data—never import `physics/`, `world/`, `input/`, `scenes/`, Rapier, or WebXR there (enforced by `test/architecture.test.ts`).
+- **Physical-by-default wall kits & mechanisms**:
+  - Build recessed alcoves via `buildBay()` + `bay.solid()` so cavities and shelves automatically emit Rapier colliders (pass `sealed = true` only for decorative closed bays).
+  - Declare animated barriers on `WallMechanism.closures` (automatically mirrored as kinematic Rapier boxes) and breakable wall pieces via `bindFragment()` / `WallMechanism.fragments` (automatically detached into falling rigidbodies in live play).
+- **Vision-bounded rendering invariants**: Every dungeon wall, floor, ceiling, and prop uses `MaterialLibrary` with horizontal $r = 1$ lantern fog (`fog: true`, `hasLanternXzFog === true`), zero lights, zero emissive, and obeys `MAX_CORNER_SAFE_RECESS_SUM = 0.46`.
+- **Quest 3 procedural audio**: Keep audio 100% procedural via Web Audio with zero external assets. Route new physical contacts through `SoundEngine.playImpact(matA, matB, ...)` and `src/audio/materials.ts` (pre-allocated shared noise buffers, single shared stone-crypt `ConvolverNode`, lightweight `StereoPannerNode` spatialization rather than per-voice HRTF `PannerNode`s).
+
+## 6. Verification Before Wrapping Up
 
 Always verify changes using the unified build runner:
 
 ```powershell
-python build.py all      # figures -> docs (into out/) -> lean -> test (incl. sync checks)
+python build.py all        # figures -> docs (into out/) -> lean -> test (incl. sync checks)
+python build.py check web  # repo sync checks + web/ typecheck, Vitest suites & production builds
 ```
 
-(Or run the relevant subset: `figures`, `docs`, `lean`, `test`, `check`.) Never commit compiled PDFs, LaTeX aux files, or `out/`.
+(Or run the relevant subset: `figures`, `docs`, `lean`, `test`, `check`, `web`.) Never commit compiled PDFs, LaTeX aux files, or `out/`.

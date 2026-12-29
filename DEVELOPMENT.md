@@ -39,7 +39,10 @@ Detailed repository layout, prerequisites, and build targets for **Vision-Bounde
 ├── lean/VisionSpaces/          # Pure Lean 4 proofs (Model, Equivalence, FiniteMemory, SmallGrids, Winding, FloorPlan)
 ├── notes/                      # Conjecture log (conjectures.md) and future_directions.md
 ├── data/                       # Python-exported cross-language conformance vectors (conformance.json)
-└── web/                        # Unified Vite/TS workspace (packages/engine, apps/explorer, apps/vr-game)
+└── web/                        # Unified Vite/TS workspace
+    ├── packages/engine/        # Shared zero-DOM TS solver & SpaceSession (@vision-spaces/engine)
+    ├── apps/explorer/          # Landing page & 2D interactive space explorer
+    └── apps/vr-game/           # Impossible Descent WebXR VR & desktop game (ARCHITECTURE.md, TESTING.md)
 ```
 
 ## Build & Verification Targets
@@ -55,6 +58,7 @@ Detailed repository layout, prerequisites, and build targets for **Vision-Bounde
 .\build.bat lean         # Verify Lean 4 proofs (lake -d lean build)
 .\build.bat test         # Run Python verifier self-tests + repository sync checks
 .\build.bat check        # Run sync & hygiene checks (src/check_repo.py)
+.\build.bat web          # Typecheck, test, and build the web/ workspace (engine, explorer, vr-game)
 .\build.bat clean        # Remove LaTeX auxiliary files and out/
 ```
 
@@ -78,3 +82,8 @@ npm --prefix web run build     # Production build into web/dist/ (/) and web/dis
 ```
 
 On Windows, `.\dev.bat` starts both apps together over HTTPS on LAN for WebXR headset testing (`.\dev.bat --http` for plain HTTP).
+
+Useful VR game development URLs (when running `dev:game` on `:5174`):
+- `http://localhost:5174/preview.html` — Procedural Generator & Wall Pose Studio
+- `http://localhost:5174/?lab=1&skip=1` / `?lab=open&skip=1` — Direct Shelf / Open-Floor Interaction Labs
+- `http://localhost:5174/test/audio.html` — Interactive Modal Impact & Chain Sound Workshop
