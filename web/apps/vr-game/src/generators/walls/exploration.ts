@@ -1,3 +1,4 @@
+import { bindPose } from "../core/mechanismPose.js";
 import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import * as THREE from "three";
@@ -20,6 +21,7 @@ function mountPocket(ctx: WallBuildContext, part: WallMechanism) {
   const treasure = new THREE.Group();
   treasure.name = "preview_loot";
   treasure.visible = false;
+  bindPose(treasure, t => { treasure.visible = t === 1; });
   treasure.position.set(...part.shelf);
   for (const dx of [-0.048, 0, 0.048]) {
     const coin = buildGoldCoinProp(ctx.mats);
@@ -59,6 +61,7 @@ function cache(fractured: boolean): WallKitSpec {
         pieces.forEach((outline, i) => {
           const shard = new THREE.Group();
           shard.name = "cache_shard_" + i;
+          bindPose(shard, t => { shard.visible = t < (i + 1) / 5; });
           shard.position.z = i * 0.003;
           stonePlug(m, outline.map(([x, v]) => [x! / 1000, v! / 1000]), shard, 0.004);
           plug.add(shard);
@@ -83,6 +86,7 @@ export const slidingBoltKit: WallKitSpec = {
     const root = new THREE.Group(), slide = new THREE.Group();
     root.position.set(0, 1.125, face);
     slide.name = "socket_bolt";
+    bindPose(slide, t => { slide.position.y = .155 * t; });
     root.add(slide);
     const grip = new THREE.Object3D();
     grip.name = "socket_grip";
@@ -98,7 +102,7 @@ export const slidingBoltKit: WallKitSpec = {
     hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: .115, sy: .043, sz: .024 });
     moving.flushToGroup(slide);
     mountPocket(ctx, { root, nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":bolt",
-      shelf: [0, -.093, -.078], kind: "bolt" });
+      shelf: [0, -.093, -.078], kind: "bolt", grip });
   },
 };
 
@@ -145,7 +149,7 @@ export const winchGateKit: WallKitSpec = {
       const part = lever ? buildWallLeverProp(m) : woodCrankSpec.build(m);
       part.root.position.set(x, 1.23, face - (lever ? 0.098 : 0.061));
       host.add(part.root);
-      ctx.addMechanism?.({ root: part.root, nodeId: ctx.nodeId, key, kind: lever ? "lever" : "crank" });
+      ctx.addMechanism?.({ root: part.root, grip: part.sockets.grip, nodeId: ctx.nodeId, key, kind: lever ? "lever" : "crank" });
     }
   },
 };

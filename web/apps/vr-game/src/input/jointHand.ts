@@ -51,7 +51,7 @@ export class JointHand {
     }
     this.gap = 0;
     return this.last = {
-      source: "joints", pos, quat, curls, linearVel, aimDir: z.negate(), pullDir: palmNormal(side,quat),
+      source: "joints", indexTip: tip.clone(), pos, quat, curls, linearVel, aimDir: z.negate(), pullDir: palmNormal(side,quat),
       gripDown, gripPressed: gripDown && !prev?.gripDown, gripReleased: !gripDown && !!prev?.gripDown,
       triggerDown:false, triggerPressed:false, triggerReleased:false,
     };

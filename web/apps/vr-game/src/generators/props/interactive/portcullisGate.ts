@@ -1,3 +1,4 @@
+import { bindPose } from "../../core/mechanismPose.js";
 import * as THREE from "three";
 import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
 import { GeometryBatcher } from "../../core/geometryBatcher.js";
@@ -31,6 +32,7 @@ export function buildPortcullisGateProp(
 
   const gateLeaf = new THREE.Group();
   gateLeaf.name = "socket_gateLeaf";
+  bindPose(gateLeaf, t => { gateLeaf.position.y = .245 * t; });
   root.add(gateLeaf);
 
   const batcher = new GeometryBatcher();

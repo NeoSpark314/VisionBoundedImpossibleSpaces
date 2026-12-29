@@ -1,3 +1,4 @@
+import { mechanisms } from "../mechanisms/registry.js";
 import type { Pulse } from "./interactionContracts.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import * as THREE from "three";
@@ -30,7 +31,7 @@ export class ContactFeedback {
 
   private hollowAt(point: THREE.Vector3, parts: readonly WallMechanism[], director: DungeonDirector) {
     return parts.some(p => {
-      if ((p.kind !== "pull" && p.kind !== "fracture") || director.wallProgress.get(p.key) === 1) return false;
+      if (!mechanisms[p.kind].hollow || director.wallProgress.get(p.key) === 1) return false;
       const local = p.root.worldToLocal(point.clone());
       return Math.abs(local.x) < .116 && Math.abs(local.y) < .15 && Math.abs(local.z) < .09;
     });

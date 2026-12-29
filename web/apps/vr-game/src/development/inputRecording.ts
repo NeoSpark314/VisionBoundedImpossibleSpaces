@@ -2,7 +2,8 @@ import { Quaternion, Raycaster, Vector3 } from "three";
 import type { FrameInput, HandState } from "../core/types.js";
 
 type Point = [number,number,number];
-type RecordedHand = Omit<HandState,"pos"|"quat"|"aimDir"|"pullDir"|"linearVel"> & {
+type RecordedHand = Omit<HandState,"pos"|"indexTip"|"quat"|"aimDir"|"pullDir"|"linearVel"> & {
+  indexTip?: Point;
   pos: Point | null;
   quat: [number,number,number,number] | null;
   aimDir: Point | null;
@@ -45,7 +46,7 @@ export class InputRecording {
     const point = (v:Vector3) => v.clone().sub(this.origin).applyQuaternion(turn).toArray();
     const vector = (v:Vector3) => v.clone().applyQuaternion(turn).toArray();
     const hand = (h?:HandState): RecordedHand | undefined => h && ({
-      ...h, pos:h.pos && point(h.pos), quat:h.quat && h.quat.clone().premultiply(turn).toArray(),
+      ...h, indexTip:h.indexTip && point(h.indexTip), pos:h.pos && point(h.pos), quat:h.quat && h.quat.clone().premultiply(turn).toArray(),
       aimDir:h.aimDir && vector(h.aimDir),pullDir:h.pullDir && vector(h.pullDir),linearVel:vector(h.linearVel),
       curls:h.curls && [...h.curls],
     });
@@ -76,7 +77,7 @@ export function* replayInputs(clip: InputClip, origin = new Vector3(), yaw = 0) 
   const vector = (v:Point) => new Vector3(...v).applyQuaternion(turn);
   const point = (v:Point) => vector(v).add(origin);
   const hand = (h?:RecordedHand): HandState | undefined => h && ({
-    ...h, pos:h.pos && point(h.pos), quat:h.quat && new Quaternion(...h.quat).premultiply(turn),
+    ...h, indexTip:h.indexTip && point(h.indexTip), pos:h.pos && point(h.pos), quat:h.quat && new Quaternion(...h.quat).premultiply(turn),
     aimDir:h.aimDir && vector(h.aimDir),pullDir:h.pullDir && vector(h.pullDir),linearVel:vector(h.linearVel),
   });
   for (const f of clip.frames) {

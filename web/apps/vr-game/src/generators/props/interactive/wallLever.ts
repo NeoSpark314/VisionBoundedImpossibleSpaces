@@ -1,3 +1,4 @@
+import { bindPose } from "../../core/mechanismPose.js";
 import * as THREE from "three";
 import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
 import { GeometryBatcher } from "../../core/geometryBatcher.js";
@@ -6,6 +7,7 @@ import type { PropBuildResult } from "../../core/types.js";
 import { disposeOwnedGeometries } from "../../core/uvTools.js";
 
 export interface WallLeverSockets extends Record<string, unknown> {
+  readonly grip: THREE.Object3D;
   readonly handlePivot: THREE.Group;
   readonly ratchetWheel: THREE.Object3D;
 }
@@ -39,6 +41,7 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
 
   const handlePivot = new THREE.Group();
   handlePivot.name = "socket_handlePivot";
+  bindPose(handlePivot, t => { handlePivot.rotation.z = -.72 + 1.44 * t; });
   handlePivot.position.set(0, 0, 0.046);
   handlePivot.rotation.z = -0.72;
   root.add(handlePivot);
@@ -62,7 +65,7 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
 
   return {
     root,
-    sockets: { handlePivot, ratchetWheel },
+    sockets: { grip: gripSocket, handlePivot, ratchetWheel },
     bounds: new THREE.Box3().setFromObject(root),
     colliderHint: { kind: "box", center: [0, 0.02, 0.057], halfExtents: [0.13, 0.16, 0.057] },
     stats: {

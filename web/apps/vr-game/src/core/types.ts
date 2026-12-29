@@ -131,6 +131,7 @@ export type HandSide = "left" | "right";
 export interface HandState {
   /** Aim and physical palm are distinct. Joint providers can supply normalized finger curls. */
   readonly source?: "controller" | "joints" | "desktop";
+  readonly indexTip?: THREE.Vector3;
   readonly pullDir?: THREE.Vector3;
   readonly curls?: readonly [number, number, number, number, number];
   readonly pos: THREE.Vector3 | null;

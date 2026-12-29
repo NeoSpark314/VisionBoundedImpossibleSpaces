@@ -1,3 +1,4 @@
+import { bindPose } from "../../core/mechanismPose.js";
 import * as THREE from "three";
 import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
 import { GeometryBatcher } from "../../core/geometryBatcher.js";
@@ -27,6 +28,7 @@ export function buildSecretBrickProp(mats: MaterialLibrary): PropBuildResult<Sec
   const root = new THREE.Group(), plungerGroup = new THREE.Group();
   root.name = "prop_secret_brick";
   plungerGroup.name = "socket_plungerGroup";
+  bindPose(plungerGroup, t => { plungerGroup.position.z = .12 * t; plungerGroup.visible = t < 1; });
   root.add(plungerGroup);
   // A knuckle-wide notch under the lower edge gives the player a purchase.
   const stats = stonePlug(mats, [

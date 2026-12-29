@@ -3,7 +3,8 @@ import type { Tile } from "@vision-spaces/engine";
 import type { BatchBuildStats } from "./geometryBatcher.js";
 
 export interface WallMechanism {
-  readonly kind: "pull" | "fracture" | "crank" | "lever" | "gate" | "bolt";
+  readonly kind: import("../../mechanisms/registry.js").MechanismKind;
+  readonly grip?: THREE.Object3D;
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];

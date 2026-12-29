@@ -1,3 +1,4 @@
+import { bindPose } from "../../core/mechanismPose.js";
 import { hewnOak } from "../../core/hewnOak.js";
 import * as THREE from "three";
 import { GeometryBatcher } from "../../core/geometryBatcher.js";
@@ -13,6 +14,7 @@ export const woodCrankSpec: PropGeneratorSpec<CrankSockets> = {
   build(m) {
     const root = new THREE.Group(), wheel = new THREE.Group(), grip = new THREE.Object3D();
     wheel.name = "socket_wheel";
+    bindPose(wheel, t => { wheel.rotation.z = -2 * Math.PI * t; });
     grip.name = "socket_grip";
     root.add(wheel);
     wheel.add(grip);
