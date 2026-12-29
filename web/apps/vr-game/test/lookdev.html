@@ -1078,20 +1078,42 @@
           dispose: () => { scene.remove(built.group); disposeOwnedGeometries(built.group); scene.remove(vista.root); vista.dispose(); },
         };
       },
-      // 6. High Overhead Looking Down into Full Cistern (Lift Overview)
-      (scene) => {
+      // 6. Corner Cliff Overlook Balcony (`cliff_parapet` on N + E wrapping continuously!)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const built = buildTileAssembly({
+          cell: makeCell(2, 2, 21, "spur", { N: true, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [2, 2], backboneIndex: null, doorwayArches: ["S"],
+          forcedDecoration: makeDeco({ wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" } }),
+        }, seed, tf, mats);
+        prepareCasters(built.group);
+        scene.add(built.group);
+        const lPos = new THREE.Vector3(built.group.position.x - 0.10, 1.15, built.group.position.z + 0.10);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.08);
+
         const vista = new VistaSystem();
-        vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), 0.35, 1, 0);
-        vista.update(3.2, [], new THREE.Vector2(), 0.5);
+        const portals = built.vistaPortals.map((p, idx) => ({
+          key: `bal_${idx}`, kind: p.kind,
+          worldPos: new THREE.Vector3(built.group.position.x + p.localPos[0], p.localPos[1], built.group.position.z + p.localPos[2]),
+          worldQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.localRot[0], p.localRot[1], p.localRot[2], "YXZ")),
+          tileCenterXZ: new THREE.Vector2(built.group.position.x, built.group.position.z),
+          width: p.width, height: p.height, isOuterPerimeter: p.isOuterPerimeter, motifSeed: 42,
+        }));
+        vista.update(2.4, portals, new THREE.Vector2(built.group.position.x, built.group.position.z), s);
         scene.add(vista.root);
-        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.05, 180);
-        camera.position.set(0, 8, 12);
-        camera.lookAt(0, -10, -16);
+
+        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.03, 180);
+        camera.position.set(built.group.position.x - 0.14, 1.42, built.group.position.z + 0.16);
+        camera.lookAt(built.group.position.x + 0.55, 1.18, built.group.position.z - 0.72);
         return {
-          title: "6. Full Sunken Cistern Overview",
-          subtitle: "360° open-mode vista for Vista Lift",
-          camera, draws: 4, tris: vista.triangleCount,
-          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+          title: "6. Corner Cliff Overlook Balcony",
+          subtitle: "Seamless 2-wall parapet spur -> 360° cistern",
+          camera, draws: built.stats.drawCalls + 12, tris: built.stats.triangles + vista.triangleCount * 2,
+          dispose: () => { scene.remove(built.group); disposeOwnedGeometries(built.group); scene.remove(vista.root); vista.dispose(); },
         };
       },
     ];

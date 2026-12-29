@@ -76,7 +76,8 @@ export type BuiltinWallKitId =
   | "guild_relief_wall"
   | "sluice_works"
   | "urn_gallery"
-  | "quarry_window";
+  | "quarry_window"
+  | "cliff_parapet";
 
 export type WallKitId = BuiltinWallKitId | (string & {});
 

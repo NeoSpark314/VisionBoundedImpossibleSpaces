@@ -182,4 +182,47 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     reconciler.clear();
     mats.dispose();
   });
+
+  it("promotes perimeter dead-end spurs to seamless Cliff Overlook Balconies without violating setback bounds", () => {
+    ensureGeneratorsRegistered();
+    const mats = new MaterialLibrary(undefined, 128);
+    const tf = { width: 4, height: 4, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    const built = buildTileAssembly(
+      {
+        cell: {
+          tile: [3, 3],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 21,
+          kind: "spur",
+          roomId: null,
+          walls: { N: true, E: true, S: false, W: true },
+        },
+        playArea: makeRectMask(4, 4),
+        virtualCoord: [3, 3],
+        backboneIndex: null,
+        doorwayArches: ["S"],
+        forcedDecoration: {
+          cornerStyle: "stone_quoin",
+          wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" },
+          romanLabel: null,
+          floorKit: "flagstone",
+          ceilingKit: "slab",
+          roomCornerPillar: false,
+        },
+      },
+      42,
+      tf,
+      mats
+    );
+    const balconies = built.vistaPortals.filter((p) => p.kind === "balcony");
+    expect(balconies).toHaveLength(2);
+    // Corner balcony faces share the exact same motifSeed so the 360° chasm wraps continuously around the corner
+    expect(balconies[0]!.motifSeed).toBe(balconies[1]!.motifSeed);
+    expect(balconies.every((p) => p.isOuterPerimeter)).toBe(true);
+    expect(built.contacts?.faces.N?.opening).toBeUndefined();
+    expect(built.contacts?.faces.E?.opening).toBeUndefined();
+    disposeOwnedGeometries(built.group);
+    mats.dispose();
+  });
 });

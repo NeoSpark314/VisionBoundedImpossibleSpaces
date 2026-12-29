@@ -120,11 +120,16 @@ export function computeNodeDecoration(
       }
     }
   } else {
+    const outerList = CARDINALS.filter((f) => walls[f] && outerFaces?.[f]);
+    const isCliffBalcony =
+      kind === "spur" && outerList.length > 0 && hashInt(worldSeed, virtualNodeId, 91) < 0.65;
     const nicheProb = kind === "spur" ? 0.34 : kind === "room" ? 0.16 : 0.14;
     for (let i = 0; i < CARDINALS.length; i++) {
       const f = CARDINALS[i]!;
       if (!walls[f]) continue;
-      if (outerFaces?.[f] && hashInt(worldSeed, virtualNodeId, 71 + i) < 0.20) {
+      if (isCliffBalcony && outerFaces?.[f]) {
+        wallKits[f] = "cliff_parapet";
+      } else if (outerFaces?.[f] && hashInt(worldSeed, virtualNodeId, 71 + i) < 0.20) {
         wallKits[f] = "quarry_window";
       } else if (hashInt(worldSeed, virtualNodeId, 50 + i) < nicheProb) {
         wallKits[f] = "concave_niche";

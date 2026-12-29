@@ -60,7 +60,7 @@ export function selectVistaMotif(motifSeed: number): {
   const h2 = hashInt(motifSeed, 43, 11);
   const motif = MOTIFS[Math.floor(h0 * MOTIFS.length) % MOTIFS.length]!;
   const jitterYaw = (h1 - 0.5) * 0.32;
-  const elevationOffset = (h2 - 0.5) * 5.0;
+  const elevationOffset = (h2 - 0.5) * 3.0;
   return {
     motif,
     sectorYaw: VISTA_MOTIF_YAW[motif] + jitterYaw,
@@ -327,11 +327,17 @@ export class VistaSystem {
       const { sectorYaw, elevationOffset } = selectVistaMotif(portal.motifSeed);
       if (portal.kind === "abyss") {
         // Horizontal downward grate: keep diorama strictly upright (+Y up) centered directly under the grate
-        this.originScratch.set(portal.worldPos.x, portal.worldPos.y + 0.95, portal.worldPos.z);
+        this.originScratch.set(portal.worldPos.x, portal.worldPos.y + 3.95, portal.worldPos.z);
+        slot.dioramaRoot.position.copy(this.originScratch);
+        slot.dioramaRoot.rotation.set(0, sectorYaw, 0);
+      } else if (portal.kind === "balcony") {
+        // Panoramic balcony: anchor diorama to tile center with world-consistent yaw so adjacent
+        // corner-balcony parapets stitch seamlessly into one continuous 360° chasm!
+        this.originScratch.set(portal.tileCenterXZ.x, portal.worldPos.y + elevationOffset, portal.tileCenterXZ.y);
         slot.dioramaRoot.position.copy(this.originScratch);
         slot.dioramaRoot.rotation.set(0, sectorYaw, 0);
       } else {
-        // Vertical wall window or balcony: extract horizontal yaw from portal orientation and align sector outward (-Z)
+        // Vertical wall window: extract horizontal yaw from portal orientation and align sector outward (-Z)
         this.eulerScratch.setFromQuaternion(portal.worldQuat, "YXZ");
         this.rotScratch.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.eulerScratch.y + sectorYaw);
         this.originScratch.set(portal.worldPos.x, portal.worldPos.y + elevationOffset, portal.worldPos.z);

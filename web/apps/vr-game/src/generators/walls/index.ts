@@ -6,6 +6,7 @@ import { guildReliefWallKit } from "./multiTileWalls.js";
 import { clearanceSlotKit, grandArchAlcoveKit, sluiceKit, urnGalleryKit } from "./vaultBays.js";
 import { concaveNicheKit, romanPlaqueKit } from "./slotWalls.js";
 import { quarryWindowKit } from "./windowWalls.js";
+import { cliffParapetKit } from "./balconyWalls.js";
 import {
   brickCrackedKit,
   brickPlainKit,
@@ -46,4 +47,5 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(reserveMount(traceTablet));
   registerWallKit(reserveMount(traceGauge));
   registerWallKit(reserveMount(quarryWindowKit));
+  registerWallKit(reserveMount(cliffParapetKit));
 }

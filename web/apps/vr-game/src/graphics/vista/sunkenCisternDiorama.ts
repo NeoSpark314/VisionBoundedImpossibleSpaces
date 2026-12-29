@@ -413,11 +413,11 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
   // 5. VERTICAL ABYSS SHAFT DIRECTLY BELOW (0, 0, 0) — for `abyss_grate` & Lift
   // =========================================================================
   const shaftTiers = [
-    { y: -2.4, half: 1.55, thick: 0.45, h: 0.55 },
-    { y: -5.4, half: 2.35, thick: 0.65, h: 0.72 },
-    { y: -9.5, half: 3.9, thick: 0.95, h: 0.95 },
-    { y: -15.0, half: 6.2, thick: 1.35, h: 1.3 },
-    { y: -22.5, half: 9.8, thick: 1.85, h: 1.75 },
+    { y: -5.4, half: 1.55, thick: 0.45, h: 0.55 },
+    { y: -8.4, half: 2.35, thick: 0.65, h: 0.72 },
+    { y: -12.5, half: 3.9, thick: 0.95, h: 0.95 },
+    { y: -17.8, half: 6.2, thick: 1.35, h: 1.3 },
+    { y: -24.0, half: 9.8, thick: 1.85, h: 1.75 },
   ];
   for (const t of shaftTiers) {
     const span = t.half * 2 + t.thick;
@@ -428,13 +428,13 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
   }
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      stone.addBox(sx * 4.4, -18.5, sz * 4.4, 1.35, 29, 1.35, stoneDark);
+      stone.addBox(sx * 4.4, -20.5, sz * 4.4, 1.35, 25, 1.35, stoneDark);
     }
   }
-  stone.addBox(0, -4.1, 0.75, 3.6, 0.24, 0.26, oakBeam, 0.12);
-  stone.addBox(-0.85, -7.8, -0.45, 0.34, 0.32, 6.2, oakBeam, -0.18);
-  stone.addHangingChain(0.58, -1.6, -26.0, -0.62, 0.036);
-  stone.addHangingChain(-0.92, -3.2, -30.0, 0.84, 0.045);
+  stone.addBox(0, -7.1, 0.75, 3.6, 0.24, 0.26, oakBeam, 0.12);
+  stone.addBox(-0.85, -10.8, -0.45, 0.34, 0.32, 6.2, oakBeam, -0.18);
+  stone.addHangingChain(0.58, -4.6, -28.0, -0.62, 0.036);
+  stone.addHangingChain(-0.92, -6.2, -31.0, 0.84, 0.045);
 
   stone.addArchedBridge(0, -24.5, -1.2, 24, 2.2, 10, 0.42, 3, stoneDark);
   addEmberLantern(3.8, -22.9, -2.6, 0.24);
