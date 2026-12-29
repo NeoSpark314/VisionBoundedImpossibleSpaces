@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sound workshop</title>
+<style>
+body { max-width:42rem; margin:4rem auto; background:#1b1815; color:#f7ecd9; font:1rem system-ui }
+button { margin:.3rem; padding:.7rem; background:#43382f; color:inherit; border:1px solid #927556; border-radius:.4rem }
+label { display:block; margin:1rem 0 } input { accent-color:#e4b775; vertical-align:middle }
+</style>
+<h1>Sound workshop</h1>
+<label>Impact <input id="impact" type="range" min="0" max="1" step=".01" value=".6"></label>
+<label>Pan <input id="pan" type="range" min="-1" max="1" step=".01" value="0"></label>
+<label>Ambience <input id="ambient" type="range" min="0" max=".15" step=".005" value="0"></label>
+<section></section>
+<script type="module">
+import { SoundEngine } from "../src/audio/soundEngine.ts";
+const sound = new SoundEngine();
+const level = id => document.getElementById(id).valueAsNumber;
+document.querySelector("#ambient").oninput = () => {
+  sound.unlock();
+  sound.setDungeonAmbience(level("ambient"));
+};
+function cue(label, play) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  button.onclick = () => { sound.unlock(); play(level("impact"), level("pan")); };
+  document.querySelector("section").append(button);
+}
+for (const kind of ["wood","iron","coin","glass","stone","hollow","ceramic","scrape"])
+  cue(kind, (v,p) => sound.playContact(kind,v,p));
+cue("Chain", (v,p) => sound.playChainClank(v,p));
+cue("Lantern", v => sound.playLanternClank(v));
+cue("Vase", v => sound.playCeramicShatter(v));
+cue("Potion", v => sound.playGlassPop(v));
+cue("Lift", () => sound.playElevatorDescent());
+cue("Click", () => sound.playUiClick());
+</script>
