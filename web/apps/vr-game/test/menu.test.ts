@@ -1,0 +1,43 @@
+import { expect, it, vi } from "vitest";
+import * as THREE from "three";
+import { renderLobbyMenu } from "../src/ui/lobbyMenu.js";
+import { MultiTapTrigger } from "../src/ui/theme.js";
+import type { PanelRenderContent, SpatialPanel } from "../src/ui/spatialPanel.js";
+import { buildMenuFrame } from "../src/generators/props/hero/menuFrame.js";
+
+it("keeps the tile counts, precise metric dimensions and adjustment actions together", () => {
+  let menu!: PanelRenderContent;
+  const panel = { setSize: vi.fn(), setContent: (c: PanelRenderContent) => { menu = c; } };
+  const callbacks = {
+    onEnterAdjustMode: vi.fn(), onSaveAndDoneAdjust: vi.fn(), onAdjustTileSize: vi.fn(),
+    onAdjustGridSize: vi.fn(), onRotateQuarterTurn: vi.fn(), onAutoFit: vi.fn(),
+    onVersionStampTripleTap: vi.fn(),
+  };
+  const show = (mode: "ready" | "adjust") => renderLobbyMenu(panel as unknown as SpatialPanel,
+    new MultiTapTrigger(), { width: 3, height: 10, tileSize: 0.55, ceilingHeight: 3 },
+    "dungeon", mode, true, false, callbacks, "");
+  show("ready");
+  expect(menu.title).toBe("3 × 10 tiles");
+  show("adjust");
+  expect(menu.title).toBe("1.65 × 5.5 m");
+  expect(menu.buttons.filter(b => b.caption === "value").map(b => b.label)).toEqual(["3", "10", "55 cm"]);
+  expect(menu.buttons.filter(b => b.disabled).map(b => b.id)).toEqual(["grid_w_minus", "grid_d_plus"]);
+  for (const b of menu.buttons) {
+    if (!b.disabled) b.onClick?.();
+    expect(b.y + b.h).toBeLessThan(0.92);
+  }
+  expect(callbacks.onAdjustGridSize.mock.calls).toEqual([[1, 0], [0, -1]]);
+  expect(callbacks.onAdjustTileSize.mock.calls).toEqual([[-0.05], [0.05]]);
+  expect(callbacks.onSaveAndDoneAdjust).toHaveBeenCalledOnce();
+});
+
+it("batches each frame once and keeps its backing behind the UI plane", () => {
+  for (const slate of [false, true]) {
+    const frame = buildMenuFrame(0.54, 0.66, slate, new THREE.MeshBasicMaterial());
+    expect(frame.children).toHaveLength(1);
+    const bounds = new THREE.Box3().setFromObject(frame);
+    expect(bounds.max.x).toBeCloseTo(0.27 + (slate ? 0.006 : 0.022), 3);
+    const ray = new THREE.Raycaster(new THREE.Vector3(0,0,1), new THREE.Vector3(0,0,-1));
+    expect(ray.intersectObject(frame)[0]!.point.z).toBeLessThan(0);
+  }
+});

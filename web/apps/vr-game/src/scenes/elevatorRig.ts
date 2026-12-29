@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { applyBoxWorldUvs } from "../generators/core/uvTools.js";
+import { GeometryBatcher } from "../generators/core/geometryBatcher.js";
 import { buildLiftDeck } from "../generators/props/hero/liftDeck.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 
@@ -9,9 +9,8 @@ export interface ElevatorUpdateResult {
   readonly shaftTopY: number;
   /** Normalized 0..1 passthrough/aperture darkening (strictly 0 while real room stays visible above rim). */
   readonly passthroughFade: number;
-  /** True once solid stone shaft walls completely enclose eye level (safe to hide lobby floor/plaque). */
-  readonly shaftEnclosed: boolean;
-  /** True once deep in lantern-only shaft (safe to mount real dungeon chamber behind shaft). */
+  readonly blackout: number;
+  /** True once fully black (safe to mount real dungeon chamber behind shaft). */
   readonly revealDungeon: boolean;
   /** Normalized remaining top skylight brightness (1 at start -> 0 deep in shaft). */
   readonly skylightFactor: number;
@@ -21,6 +20,7 @@ export interface ElevatorUpdateResult {
 }
 
 const DESCENT_DURATION_SEC = 7.6;
+export const LANDING_CUE = .87;
 const RING_COUNT = 13;
 const RING_HEIGHT = 0.7;
 const SHAFT_TOTAL_HEIGHT = RING_COUNT * RING_HEIGHT; // 9.1 m rich parallax shaft
@@ -41,49 +41,41 @@ export function computeElevatorTravelFraction(moveU: number): number {
   return smootherstep(Math.pow(u, 1.24));
 }
 
-/**
- * High-vection physical elevator descent transitioning from the live Passthrough room
- * down through a stone floor pit into the dark subterranean Start Chamber:
- *
- * 1. (0.00..0.13) Engage & Lock: Brake latches down, iron safety gates close cleanly.
- * 2. (0.13..0.40) Slow Breakaway from Real World: Heavy beveled stone pit collar creeps slowly
- *    up from floor level past knees, waist, and eyes while live AR passthrough stays 100% open
- *    above the rising stone rim — physically occluding your real room from the floor up!
- * 3. (0.40..0.72) Steady Deep Shaft Descent: Rhythmic timber cross-beams, riveted iron corner
- *    guide rails/rungs, counterweight rods, and upward-drifting lantern dust motes stream past
- *    your peripheral vision while the distant living-room pit opening shrinks & darkens overhead.
- * 4. (0.72..0.88) Heavy Brake & Vault Reveal: Bottom stone arch collar lifts smoothly past eye
- *    level into the vaulted Start Chamber ceiling, revealing the real dungeon walls all around.
- * 5. (0.87..1.00) Arrival: Brass bell chimes, iron gates retract, and pedestal sinks away cleanly.
- */
+/** Only the shaft travels. The deck and tracked player stay in room coordinates. */
 export class ElevatorRig {
   readonly root = new THREE.Group();
 
   private readonly cageGroup = new THREE.Group();
-  private readonly gateGroup = new THREE.Group();
+  // Clip-space veil covers both XR eyes, including hands and transparent particles.
+  private readonly veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { fade: { value: 0 } },
+    vertexShader: "void main(){ gl_Position = vec4(position.xy, 0., 1.); }",
+    fragmentShader: "uniform float fade; void main(){ gl_FragColor = vec4(0.,0.,0.,fade); }",
+    transparent: true, depthTest: false, depthWrite: false
+  }));
   private readonly shaftGroup = new THREE.Group();
-  private docked = false;
-  private readonly ridingPedestalGroup = new THREE.Group();
+  private readonly landingGroup = new THREE.Group();
   private readonly skylightGlowMat: THREE.MeshBasicMaterial;
   private readonly skylightLight: THREE.PointLight;
-  private readonly dustMat: THREE.PointsMaterial;
   private skylightCapMesh: THREE.Mesh | null = null;
 
+  private deck?: THREE.Group;
   private active = false;
   private elapsed = 0;
-  private ceilingHeight = 2.35;
   private totalTravel = SHAFT_TOTAL_HEIGHT + 2.85;
 
   constructor() {
     this.root.name = "elevator_rig_root";
     this.root.visible = false;
     this.root.add(this.cageGroup);
-    this.root.add(this.gateGroup);
+    this.veil.frustumCulled = false;
+    this.veil.renderOrder = 10000;
+    this.root.add(this.veil);
     this.root.add(this.shaftGroup);
-    this.cageGroup.add(this.ridingPedestalGroup);
+    this.shaftGroup.add(this.landingGroup);
 
     // Receding cool room/daylight pouring down from the shrinking overhead pit opening
-    this.skylightLight = new THREE.PointLight(0xdce8ff, 3.0, 9.5, 1.45);
+    this.skylightLight = new THREE.PointLight(0xdce8ff, 0, 9.5, 1.45);
     this.shaftGroup.add(this.skylightLight);
 
     this.skylightGlowMat = new THREE.MeshBasicMaterial({
@@ -95,235 +87,37 @@ export class ElevatorRig {
       depthWrite: false,
     });
 
-    this.dustMat = new THREE.PointsMaterial({
-      color: 0xf4dca8,
-      size: 0.014,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
   }
 
   get duration(): number {
     return DESCENT_DURATION_SEC;
   }
 
-  start(
-    worldCenter: THREE.Vector3,
-    tileSize: number,
-    ceilingHeight: number,
-    mats: MaterialLibrary,
-    rotationYaw = 0,
-    pedestal?: THREE.Group,
-    docked = false
-  ): void {
+  /** Build while setting up the lobby. The parked deck is also the ride deck. */
+  prepare(s: number, height: number, mats: MaterialLibrary): THREE.Group {
     this.clearAll();
-    this.docked = docked;
-    this.ceilingHeight = ceilingHeight;
-    // Account for +0.30 m vaulted start room ceiling so shaft bottom clears cleanly above it
-    const vaultHeight = ceilingHeight + 0.42;
-    this.totalTravel = SHAFT_TOTAL_HEIGHT + vaultHeight + 0.18;
+    this.totalTravel = SHAFT_TOTAL_HEIGHT + height;
+    this.deck = buildLiftDeck(mats, s, height);
+    this.shaftGroup.visible = true;
 
-    this.root.position.set(worldCenter.x, 0, worldCenter.z);
-    this.root.rotation.y = rotationYaw;
-    this.elapsed = 0;
-    this.active = true;
-    this.root.visible = true;
-
-    const s = tileSize;
-    const h = ceilingHeight;
-
-    // --- 1. Stationary Iron & Brass Lift Cage (floor stays rock-solid for VR comfort) ---
-    this.cageGroup.add(buildLiftDeck(mats,s,h));
-
-    // Open-frame canopy rim so player can look straight UP at their receding living room ceiling!
-    const rimT = 0.044;
-    const rimSpan = s * 0.9;
-    for (const side of [0, 1, 2, 3]) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (side * Math.PI) / 2;
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(rimSpan, 0.042, rimT), mats.ironGrate);
-      bar.position.set(0, h - 0.02, -rimSpan / 2 + rimT / 2);
-      holder.add(bar);
-      this.cageGroup.add(holder);
-    }
-
-    this.ridingPedestalGroup.position.y = 0;
-    this.root.updateWorldMatrix(true,true);
-    if (pedestal) this.ridingPedestalGroup.attach(pedestal);
-
-    // --- 2. Sliding Iron Lattice Gates (close smoothly at start, retract upward on arrival) ---
-    for (const side of [0, 1, 2, 3]) {
-      const sideG = new THREE.Group();
-      sideG.rotation.y = (side * Math.PI) / 2;
-      for (let i = -1; i <= 1; i++) {
-        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, h * 0.88, 8), mats.ironGrate);
-        bar.position.set(i * s * 0.21, h * 0.45, -s * 0.438);
-        sideG.add(bar);
-      }
-      const crossMid = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.055, 0.032), mats.brass);
-      crossMid.position.set(0, h * 0.46, -s * 0.438);
-      sideG.add(crossMid);
-      const crossLow = new THREE.Mesh(new THREE.BoxGeometry(s * 0.84, 0.045, 0.028), mats.ironGrate);
-      crossLow.position.set(0, h * 0.16, -s * 0.438);
-      sideG.add(crossLow);
-      this.gateGroup.add(sideG);
-    }
-    this.gateGroup.position.y = h * 0.94; // starts open before latching shut
-
-    // --- 3. High-Vection 9.1 m Masonry Shaft with Timber Cross-Beams, Guide Rungs & Pit Collar ---
-    const innerHalf = s * 0.472;
-    const wallT = 0.026;
-    const outerW = (innerHalf + wallT) * 2;
-
-    // 3a. Heavy Real-World Floor Pit Collar right at top rim (y = 0)
-    const collarH = 0.075;
-    const collarThick = 0.075;
-    const collarSpan = (innerHalf + collarThick) * 2;
-    for (const side of [0, 1, 2, 3]) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (side * Math.PI) / 2;
-      const curbGeo = applyBoxWorldUvs(
-        new THREE.BoxGeometry(collarSpan, collarH, collarThick),
-        collarSpan,
-        collarH,
-        collarThick,
-        1.0,
-        side * 0.25,
-        0
-      );
-      const curb = new THREE.Mesh(curbGeo, mats.trimStone);
-      curb.position.set(0, -collarH * 0.42, -innerHalf - collarThick * 0.45);
-      holder.add(curb);
-
-      const ironLip = new THREE.Mesh(
-        new THREE.BoxGeometry(innerHalf * 2.02, 0.018, 0.024),
-        mats.brass
-      );
-      ironLip.position.set(0, 0.004, -innerHalf - 0.004);
-      holder.add(ironLip);
-      this.shaftGroup.add(holder);
-    }
-
-    // 3b. Stacked Masonry Shaft Rings + Rhythmic Horizontal Timber Cross-Beams
-    for (let i = 0; i < RING_COUNT; i++) {
-      const ringCenterY = -(i + 0.5) * RING_HEIGHT;
-      const ring = new THREE.Group();
-      ring.position.y = ringCenterY;
-
-      for (const side of [0, 1, 2, 3]) {
-        const wallGeo = applyBoxWorldUvs(
-          new THREE.BoxGeometry(outerW, RING_HEIGHT, wallT),
-          outerW,
-          RING_HEIGHT,
-          wallT,
-          1.0,
-          side * 0.37,
-          i * RING_HEIGHT
-        );
-        const wall = new THREE.Mesh(wallGeo, mats.wallDamp);
-        const holder = new THREE.Group();
-        holder.rotation.y = (side * Math.PI) / 2;
-        wall.position.set(0, 0, -innerHalf - wallT * 0.5);
-        holder.add(wall);
-
-        // Strong horizontal timber cross-beam landmark every ring (0.70 m pitch)
-        const beamH = 0.062;
-        const beamD = 0.026;
-        const beamGeo = applyBoxWorldUvs(
-          new THREE.BoxGeometry(innerHalf * 1.98, beamH, beamD),
-          innerHalf * 1.98,
-          beamH,
-          beamD,
-          1.0,
-          side * 0.2,
-          i * 0.5
-        );
-        const beam = new THREE.Mesh(beamGeo, mats.timberWood);
-        beam.position.set(0, RING_HEIGHT * 0.5 - beamH * 0.5, -innerHalf + beamD * 0.45);
-        holder.add(beam);
-
-        // Bolted wrought-iron strap plate at beam center on alternating rings
-        if ((i + side) % 2 === 0) {
-          const strap = new THREE.Mesh(new THREE.BoxGeometry(0.055, beamH + 0.012, beamD + 0.008), mats.ironGrate);
-          strap.position.set(0, RING_HEIGHT * 0.5 - beamH * 0.5, -innerHalf + beamD * 0.48);
-          holder.add(strap);
+    // A continuous stone lining, oak courses and a single brass lip at floor level.
+    const innerHalf = s / 2 + .005;
+    const batch = new GeometryBatcher();
+    for (let side = 0; side < 4; side++) {
+      batch.withTransform(side * Math.PI / 2, 0, 0, 0, () => {
+        batch.addBox(mats.wallDamp, { cx:0, cy:-SHAFT_TOTAL_HEIGHT/2, cz:-innerHalf-.03,
+          sx:2*innerHalf+.06, sy:SHAFT_TOTAL_HEIGHT, sz:.06, uvPhaseX:side*.37 });
+        batch.addBox(mats.trimStone, { cx:0, cy:-.05, cz:-innerHalf-.04,
+          sx:2*innerHalf+.16, sy:.1, sz:.09 });
+        batch.addBox(mats.brass, { cx:0, cy:-.014, cz:-innerHalf,
+          sx:2*innerHalf, sy:.02, sz:.016 });
+        for (let i=1; i<RING_COUNT; i+=2) {
+          batch.addBox(mats.timberWood, { cx:0, cy:-i*RING_HEIGHT, cz:-innerHalf,
+            sx:2*innerHalf, sy:.078, sz:.026, alignVToLongest:true, uvPhaseX:i*.23 });
         }
-
-        ring.add(holder);
-      }
-      this.shaftGroup.add(ring);
+      });
     }
-
-    // 3c. High-Frequency Peripheral Optic Flow: 4 Riveted Iron Guide Rails + Ratchet Rungs (every 17.5 cm)
-    const rungStep = 0.175;
-    const rungCount = Math.floor(SHAFT_TOTAL_HEIGHT / rungStep);
-    const rungGeo = new THREE.BoxGeometry(0.042, 0.012, 0.014);
-    const railPos = innerHalf - 0.014;
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const track = new THREE.Mesh(
-          new THREE.BoxGeometry(0.018, SHAFT_TOTAL_HEIGHT, 0.018),
-          mats.ironGrate
-        );
-        track.position.set(sx * railPos, -SHAFT_TOTAL_HEIGHT * 0.5, sz * railPos);
-        this.shaftGroup.add(track);
-      }
-    }
-    // Instanced ratchet rungs along all 4 corner tracks (1 draw call for all ~200 rungs!)
-    const instRungs = new THREE.InstancedMesh(rungGeo, mats.brass, rungCount * 4);
-    const dummy = new THREE.Object3D();
-    let idx = 0;
-    const cornerSigns: readonly [number, number, number][] = [
-      [-1, -1, Math.PI / 4],
-      [1, -1, -Math.PI / 4],
-      [1, 1, Math.PI / 4],
-      [-1, 1, -Math.PI / 4],
-    ];
-    for (let r = 0; r < rungCount; r++) {
-      const y = -(r + 0.5) * rungStep;
-      for (const [sx, sz, rotY] of cornerSigns) {
-        dummy.position.set(sx * (railPos - 0.008), y, sz * (railPos - 0.008));
-        dummy.rotation.set(0, rotY, 0);
-        dummy.updateMatrix();
-        instRungs.setMatrixAt(idx++, dummy.matrix);
-      }
-    }
-    instRungs.instanceMatrix.needsUpdate = true;
-    this.shaftGroup.add(instRungs);
-
-    // 3d. Bottom Vault Transition Arch Collar at y = -SHAFT_TOTAL_HEIGHT
-    for (const side of [0, 1, 2, 3]) {
-      const holder = new THREE.Group();
-      holder.rotation.y = (side * Math.PI) / 2;
-      const archTrim = new THREE.Mesh(
-        new THREE.BoxGeometry(innerHalf * 2.02, 0.08, 0.038),
-        mats.trimStone
-      );
-      archTrim.position.set(0, -SHAFT_TOTAL_HEIGHT + 0.04, -innerHalf + 0.008);
-      holder.add(archTrim);
-      this.shaftGroup.add(holder);
-    }
-
-    // 3e. Upward-Drifting Dust Motes anchored inside the shaft (stationery in earth -> rise past eyes!)
-    const dustCount = 260;
-    const dustPos = new Float32Array(dustCount * 3);
-    let seed = 1337;
-    const rand = (): number => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const dustSpan = innerHalf * 0.88;
-    for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (rand() * 2 - 1) * dustSpan;
-      dustPos[i * 3 + 1] = -rand() * SHAFT_TOTAL_HEIGHT;
-      dustPos[i * 3 + 2] = (rand() * 2 - 1) * dustSpan;
-    }
-    const dustGeo = new THREE.BufferGeometry();
-    dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-    const dustPoints = new THREE.Points(dustGeo, this.dustMat);
-    this.shaftGroup.add(dustPoints);
+    batch.flushToGroup(this.shaftGroup);
 
     // Subtle soft sky-cap plane ONLY fading in high overhead once AR passthrough closes out
     this.skylightGlowMat.opacity = 0.0;
@@ -336,19 +130,40 @@ export class ElevatorRig {
     this.skylightCapMesh.visible = false;
     this.shaftGroup.add(this.skylightCapMesh);
 
-    this.skylightLight.position.set(0, 0.35, 0);
-    this.skylightLight.intensity = 3.0;
-    this.shaftGroup.position.y = 0; // Top pit collar begins flush at your real living-room floor!
+    this.skylightLight.position.set(0, 1.2, 0);
+    this.skylightLight.intensity = 0;
+    return this.deck;
+  }
+
+  /** Compile with the shaft point light and the lobby lights before the handle is pulled. */
+  precompile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene) {
+    void renderer.compileAsync(this.shaftGroup, camera, scene);
+  }
+
+  start(worldCenter: THREE.Vector3, rotationYaw = 0, upperLanding?: THREE.Group): void {
+    if (!this.deck) throw new Error("Prepare the lift before starting descent");
+    this.veil.material.uniforms.fade!.value = 0;
+    this.cageGroup.position.set(0,0,0);
+    this.cageGroup.visible = this.shaftGroup.visible = true;
+    this.root.position.set(worldCenter.x, 0, worldCenter.z);
+    this.root.rotation.y = rotationYaw;
+    this.elapsed = 0;
+    this.active = true;
+    this.root.visible = true;
+    this.deck.position.set(0,0,0);
+    this.cageGroup.add(this.deck);
+    this.root.updateWorldMatrix(true,true);
+    if (upperLanding) this.landingGroup.attach(upperLanding);
   }
 
   /** Advance seamless descent animation and return synchronized lighting/vection milestones. */
-  update(dt: number): ElevatorUpdateResult {
+  update(dt: number, readyToLand = true): ElevatorUpdateResult {
     if (!this.active) {
       return {
         progress: 1,
         shaftTopY: this.totalTravel,
         passthroughFade: 1,
-        shaftEnclosed: true,
+        blackout: 0,
         revealDungeon: true,
         skylightFactor: 0,
         rumbleStrength: 0,
@@ -356,31 +171,17 @@ export class ElevatorRig {
       };
     }
 
+    // Slow devices can take extra frames to upload the landing. Keep the veil
+    // opaque and leave several actual shadowed frames before the arrival cue.
     this.elapsed += dt;
+    if (!readyToLand) this.elapsed = Math.min(this.elapsed, 0.81 * this.duration);
     const t = Math.min(1, this.elapsed / DESCENT_DURATION_SEC);
-
-    // 1. Iron Gate & Riding Pedestal Choreography
-    const openHeight = this.ceilingHeight * 0.94;
-    if (t < 0.13) {
-      const closeK = smootherstep(t / 0.13);
-      this.gateGroup.position.y = openHeight * (1 - closeK);
-      this.ridingPedestalGroup.position.y = 0;
-    } else if (t > 0.87) {
-      const openK = smootherstep((t - 0.87) / 0.13);
-      this.gateGroup.position.y = openHeight * openK;
-      // Smoothly retract the pedestal down below floor level as gates open into the Start Chamber
-      this.ridingPedestalGroup.position.y = -openK * 1.1;
-    } else {
-      this.gateGroup.position.y = 0;
-      this.ridingPedestalGroup.position.y = 0;
-    }
 
     // 2. Deliberate Slow-Breakaway Shaft Travel (t = 0.13 .. 0.88)
     const moveU = Math.max(0, Math.min(1, (t - 0.13) / 0.75));
     const easedU = computeElevatorTravelFraction(moveU);
     const shaftTopY = easedU * this.totalTravel;
     this.shaftGroup.position.y = shaftTopY;
-    if (this.docked) this.ridingPedestalGroup.position.y = shaftTopY;
 
     // 3. True Passthrough Floor-Pit Occlusion:
     // Keep AR passthrough 100% live (passthroughFade = 0) while the rising pit collar climbs
@@ -389,7 +190,7 @@ export class ElevatorRig {
     // once shaftTopY climbs between 2.5 m and 5.2 m.
     const passthroughFade = smootherstep((shaftTopY - 2.5) / 2.7);
     const skylightFactor = 1.0 - smootherstep((shaftTopY - 2.2) / 3.8);
-    this.skylightLight.intensity = 3.0 * skylightFactor * skylightFactor;
+    this.skylightLight.intensity = 1.6 * smootherstep(shaftTopY / 1.6) * skylightFactor * skylightFactor;
     if (this.skylightCapMesh) {
       const capOp = passthroughFade * skylightFactor * 0.75;
       this.skylightCapMesh.visible = shaftTopY > 2.35 && capOp > 0.015;
@@ -405,11 +206,12 @@ export class ElevatorRig {
     this.cageGroup.position.z = Math.cos(this.elapsed * 37) * vib;
     const rumbleStrength = Math.min(0.35, startClunk + velProxy * 0.14);
 
-    // Milestones:
-    // - shaftEnclosed: top pit rim cleared above ceilingHeight (solid stone surrounds 360° -> hide Lobby)
-    // - revealDungeon: deep in lantern-only darkness, well before shaft bottom lifts past floor
-    const shaftEnclosed = shaftTopY >= this.ceilingHeight + 0.18;
-    const revealDungeon = t >= 0.66;
+    // Finish closing before swapping geometry. The hidden dungeon gets several
+    // real render frames (including shadows) before the brake settles.
+    const blackout = smootherstep((t - .50) / .12) * (1 - smootherstep((t - LANDING_CUE) / (1 - LANDING_CUE)));
+    this.veil.material.uniforms.fade!.value = blackout;
+    const revealDungeon = t >= .65;
+    this.shaftGroup.visible = this.cageGroup.visible = !revealDungeon;
 
     if (t >= 1) {
       this.active = false;
@@ -418,7 +220,7 @@ export class ElevatorRig {
         progress: 1,
         shaftTopY: this.totalTravel,
         passthroughFade: 1,
-        shaftEnclosed: true,
+        blackout: 0,
         revealDungeon: true,
         skylightFactor: 0,
         rumbleStrength: 0,
@@ -430,7 +232,7 @@ export class ElevatorRig {
       progress: t,
       shaftTopY,
       passthroughFade,
-      shaftEnclosed,
+      blackout,
       revealDungeon,
       skylightFactor,
       rumbleStrength,
@@ -444,27 +246,19 @@ export class ElevatorRig {
   }
 
   private clearAll(): void {
-    this.ridingPedestalGroup.clear();
-    for (const g of [this.gateGroup]) {
-      while (g.children.length > 0) {
-        const c = g.children.pop()!;
-        c.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) obj.geometry.dispose();
-        });
-      }
-    }
+    this.landingGroup.clear();
+    this.shaftGroup.position.y = 0;
     for (const child of [...this.cageGroup.children]) {
-      if (child === this.ridingPedestalGroup) continue;
       this.cageGroup.remove(child);
       child.traverse((obj) => {
         if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
     for (const child of [...this.shaftGroup.children]) {
-      if (child === this.skylightLight) continue;
+      if (child === this.skylightLight || child === this.landingGroup) continue;
       this.shaftGroup.remove(child);
       child.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) obj.geometry.dispose();
+        if (obj instanceof THREE.Mesh) obj.geometry.dispose();
       });
     }
     this.skylightCapMesh = null;

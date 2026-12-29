@@ -55,7 +55,7 @@ export function buildTileColliders(cell: VisibleTileCell, tf: GridTransform, con
   const yaw = tf.rotationYaw ?? 0;
   const h = contacts?.height ?? tf.ceilingHeight + (cell.kind === "room" ? .3 : 0);
   const center = gridToWorld(cell.tile, tf, 0);
-  for (const y of [-.04, h + .04]) {
+  for (const y of contacts?.openTop ? [-.04] : [-.04, h + .04]) {
     result.push({ center: new THREE.Vector3(center.x, y, center.z),
       halfExtents: new THREE.Vector3(half, .04, half), rotationYaw: yaw });
   }

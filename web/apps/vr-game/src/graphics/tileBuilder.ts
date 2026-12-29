@@ -1,3 +1,4 @@
+import { emitDeckFloor, type DeckSlice } from "../generators/props/hero/liftDeck.js";
 import * as THREE from "three";
 import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, type GridTransform } from "../core/types.js";
@@ -38,6 +39,7 @@ export interface TileCutawayOptions {
 
 export interface TileBuildInput {
   readonly cell: VisibleTileCell;
+  readonly deck?: DeckSlice;
   /** Live physical fit. Standalone art fixtures have no room boundary. */
   readonly liveShelves?: boolean;
   readonly playArea?: WalkableMask;
@@ -51,7 +53,7 @@ export interface TileBuildInput {
   readonly wallSpans?: Partial<Record<Cardinal, WallSpanAssignment>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
   readonly cutaway?: TileCutawayOptions;
-  /** Dev-preview-only explicit decoration override for deterministic showcase dioramas. */
+  /** Explicit room or fixture palette. */
   readonly forcedDecoration?: NodeDecoration;
 }
 
@@ -115,17 +117,16 @@ export function buildTileAssembly(
       cell.walls,
       overrides
     );
-  const h =
-    deco.ceilingKit === "room_vault"
-      ? tf.ceilingHeight + ROOM_VAULT_EXTRA_HEIGHT
-      : tf.ceilingHeight;
+  const h = tf.ceilingHeight + (deco.extraHeight ??
+    (deco.ceilingKit === "room_vault" ? ROOM_VAULT_EXTRA_HEIGHT : 0));
 
   const batcher = new GeometryBatcher(mats);
   const phaseX = virtualCoord[0] * s;
   const phaseZ = virtualCoord[1] * s;
 
   // 1. Floor Kit
-  getFloorKit(deco.floorKit).emit(
+  if (input.deck) emitDeckFloor(batcher, mats, s, input.deck);
+  else getFloorKit(deco.floorKit).emit(
     {
       tileSize: s,
       virtualCoord,
@@ -136,8 +137,8 @@ export function buildTileAssembly(
     batcher
   );
 
-  const ceiling = getCeilingKit(deco.ceilingKit);
-  if (!cutaway?.hideCeiling) {
+  const ceiling = deco.ceilingKit && getCeilingKit(deco.ceilingKit);
+  if (ceiling && !cutaway?.hideCeiling) {
     ceiling.emit(
       {
         tileSize: s,
@@ -163,7 +164,7 @@ export function buildTileAssembly(
   const pilasterSize = deco.roomCornerPillar ? CORNER_POST_SIZE * 1.45 : CORNER_POST_SIZE;
   const mountAnchors: WallMountAnchor[] = [];
   const contacts: import("../generators/core/contactGeometry.js").TileContacts = {
-    height: h, postSize: pilasterSize, postMaterial: deco.cornerStyle === "timber_post" ? "wood" : "stone", faces: {},
+    height: h, openTop: !ceiling, postSize: pilasterSize, postMaterial: deco.cornerStyle === "timber_post" ? "wood" : "stone", faces: {},
   };
 
   for (const f of WALL_FACES) {
@@ -260,5 +261,5 @@ export function buildTileAssembly(
   const shell = batcher.flushToGroup(group);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
   return { group, stats, mountAnchors, contacts,
-    suspension: (x,z) => ceiling.mount(s,h,x,z) };
+    suspension: ceiling ? (x,z) => ceiling.mount(s,h,x,z) : undefined };
 }

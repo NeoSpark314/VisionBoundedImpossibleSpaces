@@ -51,6 +51,18 @@ export function buildLanternProp(
     ao: 0.96,
   });
 
+  // Eight narrow chimney vents catch the eye when looking down at a resting lamp.
+  // Align each slit to a flat facet of the octagonal cap and reuse the glass batch.
+  const apothem = .068 * Math.cos(Math.PI / 8);
+  const slope = Math.atan2(apothem, .055);
+  for (let i = 0; i < 8; i++) {
+    const vent = new THREE.PlaneGeometry(.014, .009)
+      .rotateX(-slope)
+      .translate(0, .09, apothem / 2 + .0007)
+      .rotateY((i + .5) * Math.PI / 4);
+    batcher.addBufferGeometry(glassMat, vent);
+  }
+
   // Small fixed brass eyelet atop the chimney cap where the hinged bail ring pivots
   m.makeTranslation(0, 0.119, 0);
   batcher.addBufferGeometry(brassMat, new THREE.TorusGeometry(0.013, 0.0042, 6, 12), {

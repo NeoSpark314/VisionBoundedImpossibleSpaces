@@ -1,40 +1,28 @@
 import * as THREE from "three";
-import { THEME } from "./theme.js";
+import { buildMenuFrame, PANEL_CLIP } from "../generators/props/hero/menuFrame.js";
+import { deterministicRand, disposeOwnedGeometries } from "../generators/core/uvTools.js";
 
-export type PanelButtonVariant = "default" | "primary" | "subtle" | "accent";
-
-export interface PanelButtonSpec {
+export type PanelButtonRowItem = {
   readonly id: string;
   readonly label: string;
-  readonly x: number; // normalized 0..1 on canvas
+  readonly weight?: number;
+  readonly primary?: boolean;
+  readonly disabled?: boolean;
+} & (
+  | { readonly caption: "label" | "value"; readonly onClick?: never }
+  | { readonly caption?: never; readonly onClick: () => void }
+);
+
+export type PanelButtonSpec = PanelButtonRowItem & {
+  readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  readonly primary?: boolean;
-  readonly variant?: PanelButtonVariant;
-  readonly disabled?: boolean;
-  readonly onClick: () => void;
-}
-
-export interface PanelButtonRowItem {
-  readonly id: string;
-  readonly label: string;
-  /** Relative horizontal flex weight inside the row (defaults to 1). */
-  readonly weight?: number;
-  readonly primary?: boolean;
-  readonly variant?: PanelButtonVariant;
-  readonly disabled?: boolean;
-  readonly onClick: () => void;
-}
+};
 
 export interface PanelButtonRowSpec {
   readonly height?: number;
   readonly items: readonly PanelButtonRowItem[];
-}
-
-export interface PanelStatusBadge {
-  readonly text: string;
-  readonly tone: "ready" | "warn" | "neutral";
 }
 
 /**
@@ -70,18 +58,7 @@ export function layoutButtonRows(
       let curX = marginX;
       for (const item of row.items) {
         const bw = ((item.weight ?? 1) / weightSumX) * availW;
-        out.push({
-          id: item.id,
-          label: item.label,
-          x: curX,
-          y: curY,
-          w: bw,
-          h: rh,
-          primary: item.primary,
-          variant: item.variant,
-          disabled: item.disabled,
-          onClick: item.onClick,
-        });
+        out.push({ ...item, x: curX, y: curY, w: bw, h: rh });
         curX += bw + gapX;
       }
     }
@@ -91,14 +68,11 @@ export function layoutButtonRows(
 }
 
 export interface PanelRenderContent {
-  readonly title: string;
-  readonly subtitle?: string;
-  readonly statusBadge?: PanelStatusBadge;
+  readonly title?: string;
   readonly lines: readonly string[];
   readonly monospaceLines?: boolean;
-  readonly centerHeader?: boolean;
   readonly buttons: readonly PanelButtonSpec[];
-  /** Subtle version stamp in bottom-right frame margin (triple-tappable for Dev Drawer). */
+  /** Subtle version stamp in bottom-right frame margin (triple-tappable for developer tools). */
   readonly versionStamp?: string;
   readonly onVersionStampTap?: () => void;
 }
@@ -110,7 +84,6 @@ export interface PanelRayResult {
   readonly hoveredButtonId: string | null;
 }
 
-/** Draw a chamfered octagonal plaque path (Demeo-inspired carved stone & brass look). */
 function traceChamferRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -131,35 +104,27 @@ function traceChamferRect(
   ctx.closePath();
 }
 
-function traceRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-): void {
-  const rad = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
+// One repeating grain shared by the canvas faces and unlit stone rims.
+let grain: THREE.CanvasTexture | undefined;
+function slateGrain() {
+  if (grain) return grain;
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 128;
+  const ctx = tile.getContext("2d")!;
+  const pixels = ctx.createImageData(128, 128);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const tone = 255 - 125 * deterministicRand(717, i) ** 3;
+    pixels.data.set([tone, tone, tone, 255], i);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  grain = new THREE.CanvasTexture(tile);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  return grain;
 }
 
-/**
- * Unified 3D Spatial UI Plaque working identically in WebXR (right controller laser)
- * and Desktop mode (mouse raycast). Styled as a carved dark-stone & antique-brass
- * tabletop card with embossed corner rivets, soft lantern warmth, and high passthrough legibility.
- */
+/** One UV interaction surface for mouse and controller rays, independent of the frame. */
 export class SpatialPanel {
-  readonly mesh: THREE.Mesh;
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry>;
 
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -167,22 +132,16 @@ export class SpatialPanel {
   private content: PanelRenderContent = { title: "", lines: [], buttons: [] };
   private hoveredButtonId: string | null = null;
   private hoveredStamp = false;
-  private readonly cw: number;
-  private readonly ch: number;
+  private readonly stone: THREE.MeshBasicMaterial;
+  private frame?: THREE.Group;
+  get widthMeters(): number { return this.mesh.geometry.parameters.width; }
   private onHoverChange: ((hovering: boolean) => void) | null = null;
 
   constructor(
-    widthMeters = 0.86,
-    heightMeters = 0.56,
-    alwaysOnTop = false,
-    canvasWidth = 768,
-    canvasHeight = 520
+    widthMeters: number, heightMeters: number,
+    private readonly alwaysOnTop: boolean, private readonly slate = false
   ) {
-    this.cw = canvasWidth;
-    this.ch = canvasHeight;
     this.canvas = document.createElement("canvas");
-    this.canvas.width = this.cw;
-    this.canvas.height = this.ch;
     const ctx = this.canvas.getContext("2d");
     if (!ctx) throw new Error("Failed to acquire 2D context for SpatialPanel");
     this.ctx = ctx;
@@ -191,38 +150,36 @@ export class SpatialPanel {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
 
-    const geo = new THREE.PlaneGeometry(widthMeters, heightMeters);
-    const mat = new THREE.MeshBasicMaterial({
-      map: this.texture,
-      side: THREE.FrontSide,
-      transparent: true,
-      opacity: 0.98,
-      fog: false,
-      depthTest: !alwaysOnTop,
-      depthWrite: !alwaysOnTop,
+    const surface = {
+      fog: false, depthTest: !alwaysOnTop, depthWrite: !alwaysOnTop, toneMapped: false,
+    };
+    this.stone = new THREE.MeshBasicMaterial({
+      ...surface, vertexColors: true, map: slateGrain(), transparent: alwaysOnTop,
     });
-    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(widthMeters, heightMeters),
+      new THREE.MeshBasicMaterial({ ...surface, transparent: true, map: this.texture, alphaTest: 0.1 }));
     this.mesh.name = "spatial_ui_panel";
-    if (alwaysOnTop) {
-      this.mesh.renderOrder = 990;
-    }
+    if (alwaysOnTop) this.mesh.renderOrder = 990;
+    this.setSize(widthMeters, heightMeters);
+  }
 
-    // Solid warm obsidian backing plate so walking behind a panel in VR never shows mirrored backwards text
-    const backGeo = new THREE.PlaneGeometry(widthMeters * 0.985, heightMeters * 0.985);
-    backGeo.rotateY(Math.PI);
-    const backMat = new THREE.MeshBasicMaterial({
-      color: THEME.hex.panelBack,
-      side: THREE.FrontSide,
-      transparent: true,
-      opacity: 0.94,
-      fog: false,
-      depthTest: !alwaysOnTop,
-      depthWrite: !alwaysOnTop,
-    });
-    const backMesh = new THREE.Mesh(backGeo, backMat);
-    backMesh.position.z = -0.005;
-    if (alwaysOnTop) backMesh.renderOrder = 989;
-    this.mesh.add(backMesh);
+  setSize(width: number, height: number) {
+    if (this.frame) {
+      if (width === this.widthMeters && height === this.mesh.geometry.parameters.height) return;
+      this.mesh.remove(this.frame);
+      disposeOwnedGeometries(this.frame);
+      this.mesh.geometry.dispose();
+      this.mesh.geometry = new THREE.PlaneGeometry(width, height);
+      this.texture.dispose();
+      this.hoveredButtonId = null;
+      this.hoveredStamp = false;
+    }
+    this.canvas.width = Math.round(width * 1200);
+    this.canvas.height = Math.round(height * 1200);
+    this.frame = buildMenuFrame(width, height, this.slate, this.stone);
+    // Keep the group's sort order equal to the face's parent. Three sorts groups before meshes.
+    if (this.alwaysOnTop) this.frame.children.forEach(child => { child.renderOrder = 989; });
+    this.mesh.add(this.frame);
   }
 
   setHoverCallback(cb: ((hovering: boolean) => void) | null): void {
@@ -261,7 +218,7 @@ export class SpatialPanel {
 
     let found: PanelButtonSpec | null = null;
     for (const btn of this.content.buttons) {
-      if (nx >= btn.x && nx <= btn.x + btn.w && ny >= btn.y && ny <= btn.y + btn.h) {
+      if (btn.onClick && nx >= btn.x && nx <= btn.x + btn.w && ny >= btn.y && ny <= btn.y + btn.h) {
         found = btn;
         break;
       }
@@ -288,7 +245,7 @@ export class SpatialPanel {
     }
 
     if (triggerPressed) {
-      if (found && !found.disabled) {
+      if (found?.onClick && !found.disabled) {
         found.onClick();
         return { hit: true, activated: true, distance: hit.distance, hoveredButtonId: this.hoveredButtonId };
       }
@@ -303,219 +260,66 @@ export class SpatialPanel {
 
   private redraw(): void {
     const ctx = this.ctx;
-    const W = this.cw;
-    const H = this.ch;
-    const c = THEME.css;
-
-    ctx.clearRect(0, 0, W, H);
-
-    // 1. Chamfered carved dark-obsidian stone plaque background
-    const pad = 6;
-    const chamfer = 22;
-    traceChamferRect(ctx, pad, pad, W - pad * 2, H - pad * 2, chamfer);
-
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, "rgba(33, 27, 23, 0.96)");
-    bgGrad.addColorStop(0.55, "rgba(22, 18, 15, 0.97)");
-    bgGrad.addColorStop(1, "rgba(16, 13, 11, 0.98)");
-    ctx.fillStyle = bgGrad;
-    ctx.fill();
-
-    // Subtle warm lantern glow from top-center
-    const glow = ctx.createRadialGradient(W * 0.5, 42, 10, W * 0.5, 80, W * 0.58);
-    glow.addColorStop(0, "rgba(232, 180, 96, 0.13)");
-    glow.addColorStop(1, "rgba(232, 180, 96, 0.0)");
+    const { width: w, height: h } = this.canvas;
+    const { title, lines, buttons, monospaceLines, versionStamp } = this.content;
+    const ivory = "#fff4df";
+    const text = (value: string, x: number, y: number, max: number, size: number,
+      color = ivory, left = false, mono = false) => {
+      const font = mono ? "500 SIZEpx Consolas, monospace" : "600 SIZEpx system-ui, sans-serif";
+      ctx.font = font.replace("SIZE", String(size));
+      const scale = Math.min(1, max / ctx.measureText(value).width);
+      if (scale < 1) ctx.font = font.replace("SIZE", String(size * scale));
+      ctx.fillStyle = color;
+      ctx.textAlign = left ? "left" : "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(value, x, y);
+    };
+    ctx.clearRect(0, 0, w, h);
     ctx.save();
+    traceChamferRect(ctx, 0, 0, w, h, PANEL_CLIP * 1200);
     ctx.clip();
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-
-    // Outer antique-brass rim
-    traceChamferRect(ctx, pad, pad, W - pad * 2, H - pad * 2, chamfer);
-    ctx.strokeStyle = c.brass;
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-
-    // Delicate inner filigree inset border
-    traceChamferRect(ctx, pad + 9, pad + 9, W - (pad + 9) * 2, H - (pad + 9) * 2, chamfer - 6);
-    ctx.strokeStyle = "rgba(200, 155, 75, 0.30)";
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    // Four embossed brass corner studs
-    const studInset = 24;
-    const studs: readonly [number, number][] = [
-      [studInset, studInset],
-      [W - studInset, studInset],
-      [studInset, H - studInset],
-      [W - studInset, H - studInset],
-    ];
-    for (const [sx, sy] of studs) {
-      ctx.beginPath();
-      ctx.arc(sx, sy, 3.6, 0, Math.PI * 2);
-      ctx.fillStyle = c.brass;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(sx - 1, sy - 1, 1.3, 0, Math.PI * 2);
-      ctx.fillStyle = c.brassBright;
-      ctx.fill();
+    ctx.fillStyle = "#201f1d";
+    ctx.fillRect(0, 0, w, h);
+    const top = Math.min(...buttons.map(b => b.y), 1) * h;
+    const unit = top / ((title ? 1.55 : 0) + lines.length + 0.65);
+    let y = unit * 0.325;
+    if (title) {
+      text(title, w/2, y + unit*0.77, w*0.89, Math.min(57, unit*1.08));
+      y += unit*1.55;
     }
-
-    // 2. Header (carved serif title + optional subtitle + ornamental rule)
-    const centered = Boolean(this.content.centerHeader);
-    const tx = centered ? W * 0.5 : 42;
-    ctx.textAlign = centered ? "center" : "left";
-    ctx.textBaseline = "top";
-    ctx.fillStyle = c.inkPrimary;
-    ctx.font = W < 620 ? THEME.font.displayCompact : THEME.font.display;
-    ctx.fillText(this.content.title, tx, 28, W - 84);
-
-    let cursorY = 74;
-    if (this.content.subtitle) {
-      ctx.fillStyle = c.inkSecondary;
-      ctx.font = THEME.font.subtitle;
-      ctx.fillText(this.content.subtitle, tx, cursorY, W - 84);
-      cursorY += 28;
+    for (const line of lines) {
+      text(line, monospaceLines ? w*0.056 : w/2, y+unit/2, w*0.89,
+        Math.min(monospaceLines ? 24 : 32, unit*0.76), "#ded4c2", !!monospaceLines, monospaceLines);
+      y += unit;
     }
-
-    // Ornamental brass divider with center diamond
-    const ruleY = cursorY + 8;
-    const ruleGrad = ctx.createLinearGradient(42, ruleY, W - 42, ruleY);
-    ruleGrad.addColorStop(0, "rgba(200, 155, 75, 0.08)");
-    ruleGrad.addColorStop(0.5, "rgba(200, 155, 75, 0.62)");
-    ruleGrad.addColorStop(1, "rgba(200, 155, 75, 0.08)");
-    ctx.strokeStyle = ruleGrad;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(42, ruleY);
-    ctx.lineTo(W - 42, ruleY);
-    ctx.stroke();
-
-    ctx.fillStyle = c.brass;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.5, ruleY - 4);
-    ctx.lineTo(W * 0.5 + 5, ruleY);
-    ctx.lineTo(W * 0.5, ruleY + 4);
-    ctx.lineTo(W * 0.5 - 5, ruleY);
-    ctx.closePath();
-    ctx.fill();
-
-    let bodyY = ruleY + 18;
-
-    // 3. Optional Status Pill Badge (clean player-facing status)
-    if (this.content.statusBadge) {
-      const badge = this.content.statusBadge;
-      const pillH = 38;
-      const pillW = Math.min(W - 88, Math.max(260, badge.text.length * 11.5 + 48));
-      const pillX = centered ? (W - pillW) * 0.5 : 42;
-      traceRoundedRect(ctx, pillX, bodyY, pillW, pillH, 19);
-      ctx.fillStyle =
-        badge.tone === "ready" ? c.readyBg : badge.tone === "warn" ? c.warnBg : c.neutralBg;
+    for (const b of buttons) {
+      const x = b.x*w, y = b.y*h, bw = b.w*w, bh = b.h*h;
+      if (b.caption) {
+        const label = b.caption === "label";
+        text(b.label, label ? x : x+bw/2, y+bh/2, bw, label ? 36 : 43, ivory, label);
+        continue;
+      }
+      const hover = !b.disabled && b.id === this.hoveredButtonId;
+      const fill = ctx.createLinearGradient(0,y,0,y+bh);
+      fill.addColorStop(0, b.primary ? hover ? "#ffe39b" : "#e4bd70" : hover ? "#716044" : "#484640");
+      fill.addColorStop(1, b.primary ? hover ? "#e5b358" : "#b6873e" : hover ? "#50422d" : "#302f2c");
+      ctx.globalAlpha = b.disabled ? 0.43 : 1;
+      traceChamferRect(ctx,x,y,bw,bh,7);
+      ctx.fillStyle = fill;
       ctx.fill();
-      ctx.strokeStyle =
-        badge.tone === "ready" ? c.readyBorder : badge.tone === "warn" ? c.warnBorder : c.neutralBorder;
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hover ? ivory : b.primary ? "#f8d68e" : "#777269";
+      ctx.lineWidth = hover ? 4 : 2;
       ctx.stroke();
-
-      ctx.fillStyle =
-        badge.tone === "ready" ? c.readyText : badge.tone === "warn" ? c.warnText : c.neutralText;
-      ctx.font = THEME.font.badge;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(badge.text, pillX + pillW * 0.5, bodyY + pillH * 0.5, pillW - 24);
-      bodyY += pillH + 14;
+      text(b.label, x+bw/2, y+bh/2, bw*0.92, Math.min(bh*0.55, b.label.length === 1 ? 52 : 37),
+        b.primary ? "#20190f" : ivory);
+      ctx.globalAlpha = 1;
     }
-
-    // 4. Body Lines
-    ctx.textAlign = centered ? "center" : "left";
-    ctx.textBaseline = "top";
-    ctx.font = this.content.monospaceLines ? THEME.font.mono : THEME.font.body;
-    const lineStep = this.content.monospaceLines ? 26 : 29;
-    for (const line of this.content.lines) {
-      const isWarn = line.startsWith("!");
-      ctx.fillStyle = isWarn ? c.warnText : c.inkSecondary;
-      ctx.fillText(line.replace(/^!\s*/, ""), tx, bodyY, W - 84);
-      bodyY += lineStep;
-    }
-
-    // 5. Tactile Beveled Buttons
-    for (const btn of this.content.buttons) {
-      const bx = btn.x * W;
-      const by = btn.y * H;
-      const bw = btn.w * W;
-      const bh = btn.h * H;
-      const isHover = btn.id === this.hoveredButtonId;
-      const variant: PanelButtonVariant = btn.variant ?? (btn.primary ? "primary" : "default");
-
-      traceRoundedRect(ctx, bx, by, bw, bh, 8);
-
-      if (btn.disabled) {
-        ctx.fillStyle = c.surfaceDisabled;
-        ctx.fill();
-        ctx.strokeStyle = "rgba(130, 120, 108, 0.28)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      } else if (variant === "primary") {
-        const g = ctx.createLinearGradient(bx, by, bx, by + bh);
-        g.addColorStop(0, isHover ? c.goldHoverTop : c.goldFillTop);
-        g.addColorStop(1, isHover ? c.goldHoverBottom : c.goldFillBottom);
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.strokeStyle = isHover ? c.highlight : c.brassBright;
-        ctx.lineWidth = isHover ? 2.5 : 2;
-        ctx.stroke();
-      } else if (variant === "subtle") {
-        ctx.fillStyle = isHover ? "rgba(200, 155, 75, 0.20)" : "rgba(28, 23, 19, 0.72)";
-        ctx.fill();
-        ctx.strokeStyle = isHover ? c.brassBright : "rgba(200, 155, 75, 0.34)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      } else if (variant === "accent") {
-        ctx.fillStyle = isHover ? "rgba(194, 82, 66, 0.34)" : "rgba(122, 48, 38, 0.30)";
-        ctx.fill();
-        ctx.strokeStyle = isHover ? c.dangerHover : c.dangerBorder;
-        ctx.lineWidth = 1.75;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = isHover ? c.surfaceRaisedHover : c.surfaceRaised;
-        ctx.fill();
-        ctx.strokeStyle = isHover ? c.brassBright : c.brassDim;
-        ctx.lineWidth = isHover ? 2.2 : 1.6;
-        ctx.stroke();
-      }
-
-      // Subtle inner top bevel sheen on enabled buttons
-      if (!btn.disabled) {
-        ctx.strokeStyle =
-          variant === "primary" ? "rgba(255, 245, 214, 0.35)" : "rgba(244, 236, 220, 0.08)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(bx + 8, by + 2.5);
-        ctx.lineTo(bx + bw - 8, by + 2.5);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = btn.disabled
-        ? c.inkMuted
-        : variant === "primary"
-          ? c.inkDark
-          : c.inkPrimary;
-      ctx.font = variant === "primary" ? THEME.font.buttonPrimary : THEME.font.button;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(btn.label, bx + bw * 0.5, by + bh * 0.5 + 1, Math.max(20, bw - 18));
-    }
-
-    // 6. Quiet Bottom-Right Version Stamp (triple-tap target for hidden Dev Drawer)
-    if (this.content.versionStamp) {
-      ctx.textAlign = "right";
-      ctx.textBaseline = "bottom";
-      ctx.font = THEME.font.stamp;
-      ctx.fillStyle = this.hoveredStamp ? c.brass : "rgba(184, 171, 150, 0.34)";
-      ctx.fillText(this.content.versionStamp, W - 36, H - 15);
-    }
-
+    ctx.globalCompositeOperation = "multiply";
+    ctx.globalAlpha = 0.26;
+    ctx.fillStyle = ctx.createPattern(slateGrain().image, "repeat")!;
+    ctx.fillRect(0,0,w,h);
+    ctx.restore();
+    if (versionStamp) text(versionStamp,w*0.89,h*0.946,w*0.16,18,this.hoveredStamp ? ivory : "#afa592",false,true);
     this.texture.needsUpdate = true;
   }
 }

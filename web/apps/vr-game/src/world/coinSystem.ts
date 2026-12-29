@@ -2,7 +2,7 @@ import { groups, type PhysicsWorld, type DynamicPropBodyHandle } from "../physic
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
-import { buildGoldCoinProp } from "../generators/props/collectibles/goldCoin.js";
+import { buildCutGem, buildGoldCoinProp } from "../generators/props/collectibles/goldCoin.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -16,6 +16,7 @@ interface LiveCoin {
   locked: boolean;
   readonly id: string;
   readonly ownerNodeId: number;
+  readonly gem: boolean;
   readonly built: {root: THREE.Group};
   readonly body?: DynamicPropBodyHandle["body"];
   readonly spinPhase: number;
@@ -40,6 +41,7 @@ export class CoinSystem {
   private readonly coins = new Map<string, LiveCoin>();
   private readonly sweep;
   private readonly template;
+  readonly gemRoot: THREE.Group;
   private readonly rotation = new THREE.Quaternion();
   private readonly travel = new THREE.Vector3();
   private readonly next = new THREE.Vector3();
@@ -52,6 +54,7 @@ export class CoinSystem {
               private sound: SoundEngine, private space: ContactSpace, private physics: PhysicsWorld) {
     // Build once at startup. Clones have independent transforms and highlights.
     this.template = buildGoldCoinProp(mats);
+    this.gemRoot = buildCutGem(mats);
     // Shallow disc clears the support surface when a resting coin starts a pull.
     this.sweep = new physics.rapier.Cylinder(.002,.019);
   }
@@ -61,6 +64,7 @@ export class CoinSystem {
   dispose() {
     this.clear(true);
     this.template.dispose();
+    this.gemRoot.traverse(obj => { if (obj instanceof THREE.Mesh) obj.geometry.dispose(); });
   }
 
   private remove(coin: LiveCoin) {
@@ -126,10 +130,10 @@ export class CoinSystem {
     ownerNodeId: number,
     worldPos: THREE.Vector3,
     state: { collectedIds: Record<string, boolean> },
-    popVel: THREE.Vector3 | null = null, shelfNormal?: THREE.Vector3, pocket?: string, openThreshold?: number
+    popVel: THREE.Vector3 | null = null, shelfNormal?: THREE.Vector3, pocket?: string, openThreshold?: number, gem = false
   ): void {
     if (state.collectedIds[id] || this.coins.has(id)) return;
-    const built = {root:this.template.root.clone()};
+    const built = {root:(gem ? this.gemRoot : this.template.root).clone()};
     built.root.position.copy(worldPos);
     built.root.rotation.y = hashInt(17, id.length + Math.round(worldPos.x * 100), 5) * Math.PI * 2;
     this.root.add(built.root);
@@ -144,7 +148,7 @@ export class CoinSystem {
     }
     this.coins.set(id, {
       id,
-      ownerNodeId, shelfNormal, pocket, openThreshold,
+      ownerNodeId, gem, shelfNormal, pocket, openThreshold,
       locked: !!pocket,
       built,
       body, spillOrigin:body ? worldPos.clone() : undefined,
@@ -294,7 +298,8 @@ export class CoinSystem {
     director.getNodeState(coin.ownerNodeId).collectedIds[coin.id] = true;
     this.remove(coin);
 
-    this.totalCoins++;
+    if (!coin.gem) this.totalCoins++;
+    director.onTreasure?.(coin.gem ? "gems" : "gold");
     this.sound.playCoinPling(this.plingStreak);
     this.plingStreak = Math.min(7, this.plingStreak + 1);
     this.plingIdleTimer = 0.85;

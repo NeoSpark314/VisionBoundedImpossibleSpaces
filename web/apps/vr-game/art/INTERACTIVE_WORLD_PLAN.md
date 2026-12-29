@@ -19,7 +19,7 @@ The lantern hangs from a separate hinged brass bail ring (`socket_bail_pivot`): 
 
 With native WebXR hands, close the middle, ring and little fingers to grip. Open them to release. Use right thumb and index pinch on menus. To pause, hold a left palm-up pinch for 0.7 seconds. With controllers, lifting off the trigger extends the index finger to point and trace. For both controllers and tracked hands, turn the palm toward a distant object and look for the warm highlight before squeezing. A short trail of gold sparks follows the free palm in the dungeon and stops cleanly at solid walls, shelves, and closed barriers. Try pulling alcove coins with your hand low and to one side; coins are visible behind closed barriers and become extractable once the barrier opens past its threshold.
 
-To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Recover light** returns it to the active tile if it becomes unreachable.
+To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Retrieve lantern** returns it to the active tile if it becomes unreachable.
 
 Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. Optical poses freeze for up to 100 ms on occlusion. The carried lantern also tolerates 100 ms without a pose. A loose lamp must never advance the active tile. Each hand can carry one item. Try swapping a vase while holding the other grip. Chains and wall controls each allow a single active grasp.
 

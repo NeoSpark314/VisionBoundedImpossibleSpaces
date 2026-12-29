@@ -1,3 +1,5 @@
+import { liftLanding } from "../src/graphics/biomeGrammar.js";
+import { DungeonContentPlanner, type PlannedProp } from "../src/world/contentPlanner.js";
 import { tracePath } from "../src/mechanisms/tracePath.js";
 import { InputRecording, replayInputs } from "../src/development/inputRecording.js";
 import { ElevatorPedestal } from "../src/scenes/elevatorPedestal.js";
@@ -99,6 +101,60 @@ function makeInput(headPos: THREE.Vector3, rightHand: HandState): FrameInput {
   };
 }
 
+// Keep the dense pickup fixture out of the playable landing.
+class PickupFixture extends DungeonContentPlanner {
+  override getTilePlan(...args: Parameters<DungeonContentPlanner["getTilePlan"]>) {
+    const [director, nodeId, kind] = args;
+    if (nodeId !== director.startNodeId) return super.getTilePlan(...args);
+    const {tileSize:s, ceilingHeight:h} = director.transform;
+    const props: PlannedProp[] = [];
+      for (let i = 0; i < 5; i++) {
+        const angle = -0.7 + i * 0.35;
+        const rad = s * 0.34;
+        props.push({
+          id: `n${nodeId}_start_coin_${i}`,
+          role: "coin",
+          localPos: [Math.sin(angle) * rad, 0.002, -Math.cos(angle) * rad],
+        });
+      }
+      props.push(
+        {
+          id: `n${nodeId}_start_vase`,
+          role: "grabbable",
+          propId: "clay_vase",
+          variantSeed: 0,
+          localPos: [-s * 0.28, 0.004, -s * 0.26],
+          localYaw: 0.4,
+        },
+        {
+          id: `n${nodeId}_start_skull`,
+          role: "grabbable",
+          propId: "crypt_skull",
+          variantSeed: 0,
+          localPos: [s * 0.26, 0.004, -s * 0.26],
+          localYaw: -0.5,
+        },
+        {
+          id: `n${nodeId}_start_vial`,
+          role: "grabbable",
+          propId: "potion_vial",
+          variantSeed: 0,
+          localPos: [s * 0.14, 0.004, -s * 0.3],
+          localYaw: 0,
+        },
+        {
+          id: `n${nodeId}_start_chain`,
+          role: "chain",
+          linkCount: 9, hooked: true,
+          localPos: [s * 0.24, h + (kind === "room" ? 0.3 : 0), s * 0.18],
+          localYaw: 0,
+        }
+      );
+      return { nodeId, props };
+    }
+
+}
+
 describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & Clanking Chains", () => {
   ensureGeneratorsRegistered();
 
@@ -134,7 +190,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
   it("round trips a mixed-input reach and replays the brake stroke at a second fixture", () => {
     const mats = new MaterialLibrary(undefined,128);
     const stand = new ElevatorPedestal();
-    stand.build(mats,true,.5,0,0,0);
+    stand.build(mats,{yaw:0, x:0, z:0});
     const clip = new InputRecording(
       { mode: "lab", seed: 42, width: 3, height: 2, tileSize: .5, origin: [1, 1], startNodeId: 0, tile: [1, 1] },
       stand.grip(),
@@ -148,14 +204,14 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       clip.sample(.01,{...makeInput(new THREE.Vector3(0,1.6,0),right),leftHand:left,leftHandPos:left.pos});
       pos.y -= .01;
     }
-    stand.build(mats,true,.5,Math.PI/2,1,-1);
+    stand.build(mats,{yaw:Math.PI/2, x:1, z:-1});
     stand.setArmed(true);
     let count = 0;
     for (const {dt,input} of replayInputs(JSON.parse(JSON.stringify(clip.clip)),stand.grip(),Math.PI/2)) {
       expect(input.leftHand?.source).toBe("controller");
       expect(input.rightHand?.pullDir?.z).toBeCloseTo(1);
       expect(input.rightHand?.curls?.[4]).toBe(1);
-      if (stand.update(dt,input,input.leftHand?.gripDown ? "left" : undefined,Infinity)) count++;
+      if (stand.update(dt,input, Infinity)) count++;
     }
     expect(count).toBe(1);
     mats.dispose();
@@ -164,16 +220,15 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
   it("catches an already closed grip on the end of the bar and follows a fast stroke", () => {
     const mats = new MaterialLibrary(undefined,128);
     const stand = new ElevatorPedestal();
-    stand.build(mats,true,.5,Math.PI/4,0,0);
+    stand.build(mats,{yaw:Math.PI/4, x:0, z:0});
     stand.setArmed(true);
-    for (const {center} of stand.colliders())
-      expect(Math.max(Math.abs(center.x),Math.abs(center.z))).toBeGreaterThan(.34);
+    expect(stand.root.position.length()).toBe(0);
     const pos = stand.grip().add(new THREE.Vector3(.13,0,.03));
     const input = makeInput(new THREE.Vector3(), makeHand({pos,source:"joints",gripDown:true}));
-    stand.update(.01,input,"left",Infinity);
+    stand.update(.01,input, Infinity);
     expect(stand.driver).toBe("right");
     pos.y -= .23;
-    expect(stand.update(.03,input,"left",Infinity)).toBe(true);
+    expect(stand.update(.03,input, Infinity)).toBe(true);
     mats.dispose();
   });
 
@@ -207,6 +262,15 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(coins.target(right,pulses,"right",.001)).toHaveLength(0);
     expect(coins.target(right,pulses,"right",.05)).toHaveLength(2);
     for (let i=0;i<50;i++) coins.update(1/72,{right},dir,pulses,1);
+    expect(coins.total).toBe(2);
+    const treasure = vi.fn();
+    dir.onTreasure = treasure;
+    for (let visit=0; visit<2; visit++) {
+      coins.spawn("gem",dir.startNodeId,p,dir.getNodeState(dir.startNodeId),null,normal,undefined,undefined,true);
+      coins.target(right,pulses,"right",.05);
+      for (let i=0;i<50;i++) coins.update(1/72,{right},dir,pulses,1);
+    }
+    expect(treasure).toHaveBeenCalledExactlyOnceWith("gems");
     expect(coins.total).toBe(2);
     expect(disposed).not.toHaveBeenCalled();
     coins.dispose();
@@ -280,20 +344,116 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
   it("leaves a compact lift stand on the neighbouring landing as the cage descends", () => {
     const mats = new MaterialLibrary(undefined,128);
     const stand = new ElevatorPedestal();
-    stand.build(mats,false,.5,Math.PI/2,0,0);
-    expect(stand.docked).toBe(true);
-    expect(stand.rest().x).toBeCloseTo(.49);
-    expect(stand.grip().x).toBeGreaterThan(.30);
+    stand.build(mats,{yaw:-Math.PI/2, x:.49, z:0});
+    expect(stand.root.position.x).toBeCloseTo(.49);
+    expect(stand.grip().x).toBeLessThan(.25);
     const rig = new ElevatorRig();
-    rig.start(new THREE.Vector3(),.5,2.35,mats,0,stand.root,stand.docked);
+    rig.prepare(.5,2.35,mats);
+    rig.start(new THREE.Vector3(),0,stand.root);
     const before = stand.grip();
     const ride = rig.update(rig.duration*.5);
+    expect(ride.blackout).toBe(0);
     expect(ride.shaftTopY).toBeGreaterThan(1);
     expect(stand.grip().y-before.y).toBeCloseTo(ride.shaftTopY);
+    const swap = rig.update(rig.duration*.16);
+    expect(swap.blackout).toBe(1);
+    expect(swap.revealDungeon).toBe(true);
+    expect(rig.update(rig.duration*.28).blackout).toBeLessThan(1);
+    expect(rig.update(rig.duration*.1).blackout).toBe(0);
     mats.dispose();
   });
 
-  it("supports the lamp on a rotated lift and interlocks the free-hand brake", async () => {
+  it("reuses the parked deck and holds blackout through a slow landing upload", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const rig = new ElevatorRig();
+    const lobby = new THREE.Group();
+    const parked = rig.prepare(1, 2.35, mats);
+    lobby.add(parked);
+    rig.start(new THREE.Vector3());
+    expect(rig.root.getObjectById(parked.id)).toBe(parked);
+    let previousBlackout = 0;
+    let loading = false;
+    for (let frame = 0; frame < 200; frame++) {
+      const ride = rig.update(0.05, false);
+      if (ride.revealDungeon) {
+        expect(previousBlackout).toBe(1);
+        expect(ride.blackout).toBe(1);
+        loading = true;
+      }
+      expect(ride.finished).toBe(false);
+      previousBlackout = ride.blackout;
+    }
+    expect(loading).toBe(true);
+    expect(rig.update(0.05, true).blackout).toBe(1);
+    expect(rig.update(2, true).finished).toBe(true);
+    mats.dispose();
+  });
+
+  it("streams the four oak quadrants back after leaving the landing", async () => {
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined,128);
+    const tiles = new TileReconciler(physics,mats);
+    const landing = () => tiles.root.children.filter(tile => tile.children.some(mesh =>
+      mesh instanceof THREE.Mesh && mesh.material === mats.timberWood &&
+      mesh.geometry.getAttribute("position").array.every((v:number,i:number) => i%3 !== 1 || v <= .001)));
+    tiles.sync(dir,dir.startNodeId);
+    const boards = landing();
+    expect(boards).toHaveLength(4);
+    const far = dir.session.getTimeline().find(id => dir.getVisibleWorld(id).cells.every(cell =>
+      cell.virtualNodeId === null || !dir.isLanding(cell.virtualNodeId)))!;
+    expect(far).toBeDefined();
+    tiles.sync(dir,far);
+    expect(boards.every(tile => !tile.parent)).toBe(true);
+    tiles.sync(dir,dir.startNodeId);
+    expect(landing()).toHaveLength(4);
+    tiles.clear();
+    mats.dispose();
+  });
+
+  it("keeps all four landing visits clear and leaves the shaft open to thrown objects", () => {
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
+    const planner = new DungeonContentPlanner();
+    const mats = new MaterialLibrary(undefined, 128);
+    const landing = dir.getVisibleWorld(dir.startNodeId).cells.filter(cell =>
+      cell.virtualNodeId !== null && dir.isLanding(cell.virtualNodeId));
+    expect(landing).toHaveLength(4);
+    for (const cell of landing) {
+      const id = cell.virtualNodeId!;
+      expect(planner.getTilePlan(dir,id,cell.kind!,cell.walls).props).toEqual([]);
+      const built = buildTileAssembly({
+        cell, virtualCoord:dir.session.getNodes()[id]!.virtualCoord, backboneIndex:null,
+        doorwayArches:[], forcedDecoration:liftLanding
+      },dir.worldSeed,dir.transform,mats);
+      expect(built.suspension).toBeUndefined();
+      expect(built.mountAnchors).toHaveLength(0);
+      const slabs = buildTileColliders(cell,dir.transform,built.contacts).filter(box =>
+        box.halfExtents.x === .25 && box.halfExtents.z === .25);
+      expect(slabs.map(box => box.center.y)).toEqual([-.04]);
+    }
+    mats.dispose();
+  });
+
+  it("lets a left hand operate the brake while the right hand is absent", () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const stand = new ElevatorPedestal();
+    stand.build(mats,{yaw:0, x:0, z:0});
+    stand.setArmed(true);
+    const pos = stand.grip();
+    const input = {...makeInput(new THREE.Vector3(),makeHand({pos:null})),
+      leftHand:makeHand({pos,source:"controller",gripDown:true}),leftHandPos:pos};
+    stand.update(.01,input,Infinity);
+    expect(stand.driver).toBe("left");
+    pos.y -= .22;
+    expect(stand.update(.01,input,Infinity)).toBe(true);
+    expect(stand.awaitingRelease).toBe(true);
+    expect(stand.released).toBe(false);
+    stand.update(.01,{...input,leftHand:{...input.leftHand,gripDown:false,gripReleased:true}},Infinity);
+    expect(stand.released).toBe(true);
+    mats.dispose();
+  });
+
+  it("allows an empty-handed pull on a rotated lift", async () => {
     const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
     const dir = new DungeonDirector(fit,42);
     const layout = liftLayout(dir);
@@ -303,34 +463,25 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const parent = new THREE.Group();
     parent.rotation.y = .8;
     parent.add(stand.root);
-    stand.build(mats,true,.5,layout.yaw,.1,.3);
-    const physics = await PhysicsWorld.create();
-    const lamp = new LanternRig(physics,createMockSound(),mats.brass,mats.lanternGlass,.5);
-    const carry = new LanternCarry(lamp,physics);
-    physics.setTileColliders("stand",stand.colliders());
-    carry.place(stand.rest());
+    stand.build(mats,{yaw:Math.PI/2, x:.1, z:.3});
     const pos = stand.grip();
     const frame = (drop:number,pressed=false) => makeInput(new THREE.Vector3(0,1.6,0),
       makeHand({pos:pos.clone().setY(pos.y-drop),gripPressed:pressed,gripDown:true}));
-    for (let i=0;i<100;i++) {
-      carry.update(.01,frame(0),()=>false,()=>{});
-      physics.step(.01);
-      lamp.syncVisual();
-    }
-    expect(lamp.getWorldPosition().distanceTo(stand.rest())).toBeLessThan(.012);
-    expect(carry.owner).toBeUndefined();
     stand.setArmed(true);
-    stand.update(.01,frame(0,true),undefined,Infinity);
-    expect(stand.driver).toBeUndefined();
-    stand.update(.01,frame(0,true),"left",Infinity);
+    stand.update(.01,frame(0,true), Infinity);
     expect(stand.driver).toBe("right");
-    expect(stand.update(.01,frame(.11),"left",Infinity)).toBe(false);
-    expect(stand.update(.01,frame(.21),"left",Infinity)).toBe(true);
-    expect(stand.update(.01,frame(.21),"left",Infinity)).toBe(false);
+    expect(stand.update(.01,frame(.11), Infinity)).toBe(false);
+    expect(stand.update(.01,frame(.21), Infinity)).toBe(true);
+    expect(stand.update(.01,frame(.21), Infinity)).toBe(false);
     const before = stand.grip();
     const rig = new ElevatorRig();
-    rig.start(layout.center,layout.span,2.35,mats,.8,stand.root);
+    rig.prepare(layout.span,2.35,mats);
+    rig.start(layout.center,.8,stand.root);
     expect(stand.grip().distanceTo(before)).toBeLessThan(.0001);
+    const ride = rig.update(rig.duration*.5);
+    expect(stand.grip().y-before.y).toBeCloseTo(ride.shaftTopY);
+    expect(stand.grip().x).toBeCloseTo(before.x);
+    expect(stand.grip().z).toBeCloseTo(before.z);
     mats.dispose();
   });
 
@@ -598,7 +749,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
 
     const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
     const director = new DungeonDirector(fit, 42);
-    const manager = new WorldPropManager(physics, mats, sound);
+    const manager = new WorldPropManager(physics, mats, sound, undefined, new PickupFixture());
     manager.sync(director, director.startNodeId);
 
     const initialCounts = manager.getActiveCounts();
@@ -646,7 +797,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);
     const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
-    const manager = new WorldPropManager(physics, mats, createMockSound());
+    const manager = new WorldPropManager(physics, mats, createMockSound(), undefined, new PickupFixture());
     manager.sync(director, director.startNodeId);
     const head = gridToWorld(director.startTile, director.transform, 1.6);
     const leftHand = makeHand({ pos: head.clone().add(new THREE.Vector3(-.14,-1.48,-.13)), gripDown:true, gripPressed:true });
@@ -693,7 +844,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       { center: new THREE.Vector3(startCenter.x, -0.05, startCenter.z), halfExtents: new THREE.Vector3(3, 0.05, 3) },
     ]);
 
-    const manager = new WorldPropManager(physics, mats, sound);
+    const manager = new WorldPropManager(physics, mats, sound, undefined, new PickupFixture());
     manager.sync(director, director.startNodeId);
 
     // Grab the starter clay vase at (-s*0.28, 0.12, -s*0.26)
@@ -1397,19 +1548,20 @@ describe("Recessed exploration mechanisms", () => {
 
     // Lobby brake lever tolerates a natural VR downward forearm arc and signals when locked.
     const stand = new ElevatorPedestal();
-    stand.build(mats, false, 0.5, 0, 0, 0);
-    stand.setArmed(true);
+    stand.build(mats,{yaw:0, x:0, z:0});
+    stand.setArmed(false);
     const onLocked = vi.fn(), onGrab = vi.fn(), onTick = vi.fn();
     const grip = stand.grip();
-    stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: grip, source: "controller", gripPressed: true, gripDown: true })), undefined, Infinity, { onLocked });
+    stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: grip, source: "controller", gripPressed: true, gripDown: true })), Infinity, { onLocked });
     expect(onLocked).toHaveBeenCalledOnce();
+    stand.setArmed(true);
     const pullPos = grip.clone();
-    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripPressed: true, gripDown: true })), "left", Infinity, { onGrab, onTick })).toBe(false);
+    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripPressed: true, gripDown: true })), Infinity, { onGrab, onTick })).toBe(false);
     expect(onGrab).toHaveBeenCalledOnce();
     // Pull downward while arcing 23 cm toward the player's body -> still engages cleanly.
     pullPos.y -= 0.22;
     pullPos.z += 0.23;
-    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripDown: true })), "left", Infinity, { onGrab, onTick })).toBe(true);
+    expect(stand.update(0.016, makeInput(new THREE.Vector3(0, 1.6, 0), makeHand({ pos: pullPos, source: "controller", gripDown: true })), Infinity, { onGrab, onTick })).toBe(true);
     expect(onTick).toHaveBeenCalled();
 
     tiles.clear();

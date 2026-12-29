@@ -25,13 +25,13 @@ export class LiftSounds {
 
   /**
    * Deep mechanical winch choreography matching the slow-breakaway 7.6 s descent:
-   * - Gate latch clack -> slow accelerating gear ratchet ticks -> steady deep winch rumble
+   * - Brake latch clack -> slow accelerating gear ratchet ticks -> steady deep winch rumble
    *   -> heavy iron brake -> warm arrival brass bell chime.
    */
   playElevatorDescent(durationSec = 7.6): void {
     const now = this.ctx.currentTime;
 
-    // 1. Iron gate latch clack at t = 0.11 * dur
+    // 1. Brake latch clack at t = 0.11 * dur
     const tLatch = now + durationSec * 0.11;
     const lOsc = this.ctx.createOscillator();
     const lEnv = this.ctx.createGain();
@@ -102,15 +102,19 @@ export class LiftSounds {
     osc.stop(tEnd + 0.06);
     lfo.stop(tEnd + 0.06);
 
-    // 4. Warm arrival brass bell chime right as the iron gates open into the Start Chamber
-    const tBell = now + durationSec * 0.87;
+  }
+
+  // Trigger from the visual landing, even when GPU preparation delayed the ride.
+  playLiftArrival(): void {
+    this.playPedestalPress();
+    const tBell = this.ctx.currentTime + .075;
     for (const freq of [330, 660, 995]) {
       const bOsc = this.ctx.createOscillator();
       const bEnv = this.ctx.createGain();
       bOsc.type = "sine";
       bOsc.frequency.value = freq;
       bEnv.gain.setValueAtTime(0.0001, tBell);
-      bEnv.gain.linearRampToValueAtTime(0.12, tBell + 0.015);
+      bEnv.gain.linearRampToValueAtTime(0.065, tBell + 0.015);
       bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.25);
       bOsc.connect(bEnv);
       bEnv.connect(this.masterGain);

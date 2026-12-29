@@ -24,8 +24,8 @@ export class RenderQuality {
 
   label(key: QualityControl): string {
     switch (key) {
-      case "shadow": return shadowNames[shadowSizes.indexOf(this.size)] + (this.size ? " · " + this.size : " · Off");
-      case "strength": return "Shadow " + Math.round(this.strength * 100) + "%";
+      case "shadow": return this.size ? "Shadows · " + shadowNames[shadowSizes.indexOf(this.size)] : "Shadows off";
+      case "strength": return "Strength " + Math.round(this.strength * 100) + "%";
     }
   }
 

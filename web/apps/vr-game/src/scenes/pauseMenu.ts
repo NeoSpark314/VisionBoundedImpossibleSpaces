@@ -1,14 +1,12 @@
-import { THEME } from "../ui/theme.js";
+import { THEME, MultiTapTrigger } from "../ui/theme.js";
 import type { RenderQuality, QualityControl } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { GAME_VERSION } from "../core/types.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "../ui/spatialPanel.js";
-import { MultiTapTrigger } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 export interface PauseMenuCallbacks {
   readonly quality: RenderQuality;
-  readonly stats: string;
   readonly onQuality: (key: QualityControl) => void;
   readonly pullStats: { launched: number; caught: number };
   readonly feel: { haptics: number; speed: number };
@@ -30,6 +28,7 @@ export interface PauseMenuCallbacks {
  */
 export class PauseMenu {
   readonly panel: SpatialPanel;
+  readonly distance = 0.92;
   private readonly versionTapTrigger = new MultiTapTrigger(3, 1500);
   private open = false;
   private tools = false;
@@ -67,16 +66,13 @@ export class PauseMenu {
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
 
-    this.panel.mesh.position.copy(headPose.pos).addScaledVector(fwd, 0.66);
+    this.panel.mesh.position.copy(headPose.pos).addScaledVector(fwd, this.distance);
     this.panel.mesh.position.y = Math.max(1.16, headPose.pos.y - 0.04);
     this.panel.mesh.lookAt(headPose.pos.x, this.panel.mesh.position.y, headPose.pos.z);
   }
 
   refresh(director: DungeonDirector, cb: PauseMenuCallbacks): void {
     const visited = director.getVisitedCount();
-    const rooms = director.session.getRooms().length;
-    const roomLabel = rooms === 1 ? "1 Chamber" : `${rooms} Chambers`;
-
     const control = (key: QualityControl) => ({
       id: key, label: cb.quality.label(key), onClick: () => cb.onQuality(key),
     });
@@ -84,12 +80,12 @@ export class PauseMenu {
       { height: 1, items: [control("shadow"), control("strength")] },
       {
         height: 1.35,
-        items: [{ id: "recover", label: "Recover light", onClick: cb.onRecover }, { id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
+        items: [{ id: "recover", label: "Retrieve lantern", onClick: cb.onRecover }, { id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
       },
       {
         height: 1.0,
-        items: [...(director.fixture ? [{ id: "reset_lab", label: director.mode === "course" ? "Reset Course" : "Reset Room", onClick: cb.onResetLab }] : []),
-          { id: "return_lobby", label: "Return to Lobby", variant: "subtle", onClick: cb.onReturnLobby }],
+        items: [...(director.fixture ? [{ id: "reset_lab", label: director.mode === "course" ? "Reset course" : "Reset room", onClick: cb.onResetLab }] : []),
+          { id: "return_lobby", label: "Return to lobby", onClick: cb.onReturnLobby }],
       },
     ];
 
@@ -112,38 +108,21 @@ export class PauseMenu {
       });
     }
     const buttons = layoutButtonRows(rows, {
-      top: 0.38,
-      bottom: 0.87,
-      marginX: 0.11,
+      top: 0.22,
+      bottom: 0.9,
+      marginX: 0.055,
       gapY: 0.016,
     });
 
-    const title =
-      director.mode === "lab"
-        ? "INTERACTION LAB"
-        : director.mode === "course"
-          ? "4×4 TEST COURSE"
-          : "PAUSED";
-    const statusLine =
-      this.tools && cb.lab
-        ? cb.lab.status
-        : cb.recordStatus
-          ? cb.recordStatus
-          : cb.stats === "Sampling…"
-            ? "Resume to measure gameplay"
-            : cb.stats;
+    const title = director.mode === "lab"
+      ? `${cb.pullStats.caught} / ${cb.pullStats.launched} pulls caught`
+      : director.mode === "course"
+        ? `${visited} / ${director.session.getNodes().length} tiles explored`
+        : `${visited} ${visited === 1 ? "tile" : "tiles"} explored`;
+    const status = this.tools && cb.lab ? cb.lab.status : cb.recordStatus;
     this.panel.setContent({
       title,
-      centerHeader: true,
-      statusBadge: {
-        text: director.mode === "lab"
-          ? `Prop catches  ${cb.pullStats.caught} / ${cb.pullStats.launched} pulls`
-          : director.mode === "course"
-            ? `Course Node #${visited} / ${director.session.getNodes().length}`
-            : `${visited} Tiles Explored  ·  ${roomLabel}`,
-        tone: "neutral",
-      },
-      lines: [statusLine],
+      lines: status ? [status] : [],
       buttons,
       versionStamp: GAME_VERSION,
       onVersionStampTap: () => {

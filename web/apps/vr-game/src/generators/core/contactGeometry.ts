@@ -17,6 +17,7 @@ export interface WallContacts {
 }
 export interface TileContacts {
   height: number;
+  openTop?: boolean;
   postSize: number;
   postMaterial: ContactMaterial;
   faces: Partial<Record<Cardinal, WallContacts>>;

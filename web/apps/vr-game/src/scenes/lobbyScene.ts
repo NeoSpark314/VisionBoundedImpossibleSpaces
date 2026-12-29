@@ -1,3 +1,6 @@
+import { buildTabletPier } from "../generators/props/hero/liftPier.js";
+import { TabletInscription } from "../ui/tabletInscription.js";
+import { ExpeditionTotals } from "../core/expeditionTotals.js";
 import * as THREE from "three";
 import { tileKey } from "@vision-spaces/engine";
 import { gridToWorld } from "../core/types.js";
@@ -8,16 +11,16 @@ export type { LobbyCallbacks, LobbyMode } from "../ui/lobbyMenu.js";
 import { MultiTapTrigger, THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 import { lobbyLayout, viewerMenu } from "./lobbyLayout.js";
-import { buildLiftDeck } from "../generators/props/hero/liftDeck.js";
+import type { ElevatorRig } from "./elevatorRig.js";
 import { ElevatorPedestal } from "./elevatorPedestal.js";
 import { PlaySpaceHandles } from "./playSpaceHandles.js";
 
 /**
  * Clean, Demeo-inspired Passthrough Lobby:
  * - Zero math jargon or developer chrome in player view
- * - Always opens in serene **Ready Mode** (`DESCEND` + `Adjust Play Space`)
+ * - Ready mode shows the tile count and play area adjustment
  * - Renders an etched brass-and-slate floor blueprint directly over the real passthrough floor
- * - Features an ornate Brass Lift Seal on start tile (0, 0) with directional chevron & 3D charge ring
+ * - Keeps the brake and record tablet on the upper landing
  * - Hosts two clean 3D floor alignment handles (`PlaySpaceHandles`: Move + Rotate) in Adjust Mode
  * - Subtle bottom-right version stamp supports triple-tap to open the hidden Dev Drawer
  */
@@ -31,7 +34,6 @@ export class LobbyScene {
   private readonly previewGroup = new THREE.Group();
   private readonly boundaryGroup = new THREE.Group();
   private readonly fallbackRoom = new THREE.Group();
-  private readonly elevatorBeacon: THREE.Mesh;
   private readonly elevatorGuideLine: THREE.Line;
   private readonly versionTapTrigger = new MultiTapTrigger(3, 1500);
   private wasOnElevatorTile = false;
@@ -111,18 +113,13 @@ export class LobbyScene {
     opacity: 0.56,
     fog: false,
   });
-  private readonly chevronMat = new THREE.MeshBasicMaterial({
-    color: THEME.hex.amberGlow,
-    transparent: true,
-    opacity: 0.94,
-    side: THREE.DoubleSide,
-    fog: false,
-  });
+  readonly piers = new THREE.Group();
+  readonly totals = new ExpeditionTotals();
+  private readonly inscription = new TabletInscription();
 
   private elevatorLocalPos = new THREE.Vector3();
   private elevatorWorldPos = new THREE.Vector3();
   private tileSize = 0.5;
-  private pulseTime = 0;
 
   constructor() {
     this.root.name = "lobby_passthrough_root";
@@ -132,7 +129,7 @@ export class LobbyScene {
     this.playSpaceGroup.add(this.previewGroup);
 
     this.pedestal = new ElevatorPedestal();
-    this.playSpaceGroup.add(this.pedestal.root);
+    this.piers.add(this.pedestal.root);
 
     this.handles = new PlaySpaceHandles();
     this.root.add(this.handles.root);
@@ -142,21 +139,7 @@ export class LobbyScene {
     this.menuPanel.mesh.position.set(0, 1.42, -1.12);
     this.root.add(this.menuPanel.mesh);
 
-    // Ornate pulsing brass seal ring on the Lift Tile (local to playSpaceGroup so live drag is O(1))
-    const ringGeo = new THREE.RingGeometry(0.165, 0.212, 32);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: THEME.hex.amberGlow,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide,
-      fog: false,
-    });
-    this.elevatorBeacon = new THREE.Mesh(ringGeo, ringMat);
-    this.elevatorBeacon.position.y = 0.036;
-    this.playSpaceGroup.add(this.elevatorBeacon);
-
-    // Subtle warm brass floor guide line leading off-tile players onto the Brass Lift Seal
+    // Subtle warm brass floor guide line leading off-tile players onto the lift
     const guideGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(),
       new THREE.Vector3(),
@@ -173,13 +156,14 @@ export class LobbyScene {
   }
 
   /**
-   * Rebuild the etched floor blueprint, Brass Lift Seal, handles layout, and clean player plaque.
+   * Rebuild the etched floor blueprint, lift, handles layout, and clean player plaque.
    * Pass `preserveMenuTransform = true` when updating settings in-place so the 3D panel
    * never jumps while the player is interacting.
    */
   rebuild(
     director: DungeonDirector,
     mats: MaterialLibrary,
+    elevator: ElevatorRig,
     isArPassthrough: boolean,
     mode: LobbyMode,
     onElevatorTile: boolean,
@@ -235,7 +219,7 @@ export class LobbyScene {
     const startKey = tileKey(director.startTile);
     const tileGap = Math.max(0.018, s * 0.045);
 
-    for (let gx = 0; gx < tf.width; gx++) {
+    if (mode === "adjust" || !canDescend) for (let gx = 0; gx < tf.width; gx++) {
       for (let gy = 0; gy < tf.height; gy++) {
         const k = `${gx},${gy}`;
         const lx = (gx - (tf.width - 1) / 2) * s;
@@ -286,50 +270,36 @@ export class LobbyScene {
       this.previewGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(framePts), frameMat));
     }
 
-    // 3. Ornate Brass Lift Seal on Start Tile (local inside playSpaceGroup)
-    const { deck: layout, arrow: localYaw, furnitureYaw, seal, target, menu } = lobbyLayout(director);
-    const { x: elx, z: elz } = seal;
+    // 3. Lift on Start Tile (local inside playSpaceGroup)
+    const { deck: layout, brake, tablet, startPosition, target, menu } = lobbyLayout(director);
+    const { x: elx, z: elz } = startPosition;
     this.elevatorLocalPos.set(elx, 0, elz);
     this.elevatorWorldPos = gridToWorld(director.startTile, tf, 0);
 
     if (mode === "ready" && canDescend) {
-      const deck = buildLiftDeck(mats,layout.span,tf.ceilingHeight);
+      const deck = elevator.prepare(layout.span, tf.ceilingHeight, mats);
       deck.position.copy(layout.local);
       this.previewGroup.add(deck);
     }
 
-    // Inlaid glowing brass chevron pointing into the Start Chamber opening
-    if (localYaw !== undefined) {
-      const chevShape = new THREE.Shape();
-      const cw = s * 0.16;
-      const cl = s * 0.14;
-      chevShape.moveTo(0, cl);
-      chevShape.lineTo(cw, -cl * 0.4);
-      chevShape.lineTo(cw * 0.55, -cl * 0.4);
-      chevShape.lineTo(0, cl * 0.35);
-      chevShape.lineTo(-cw * 0.55, -cl * 0.4);
-      chevShape.lineTo(-cw, -cl * 0.4);
-      chevShape.closePath();
-      const chevGeo = new THREE.ShapeGeometry(chevShape);
-      chevGeo.rotateX(-Math.PI / 2);
-      const chevMesh = new THREE.Mesh(chevGeo, this.chevronMat);
-      chevMesh.position.set(
-        elx + Math.sin(localYaw) * (s * 0.23),
-        0.034,
-        elz - Math.cos(localYaw) * (s * 0.23)
-      );
-      chevMesh.rotation.y = -localYaw;
-      this.previewGroup.add(chevMesh);
+    // Reclaim the fixed upper landing from the shaft on subsequent visits.
+    this.playSpaceGroup.add(this.piers);
+    this.piers.position.set(0,0,0);
+    this.piers.rotation.set(0,0,0);
+    this.piers.remove(this.pedestal.root);
+    this.inscription.mesh.removeFromParent();
+    this.clearGroup(this.piers);
+    this.piers.add(this.pedestal.root);
+    this.pedestal.build(mats, brake);
+    this.piers.visible = this.pedestal.root.visible = mode === "ready" && canDescend;
+    if (this.piers.visible) {
+      const plinth = buildTabletPier(mats);
+      plinth.root.position.set(tablet.x,0,tablet.z);
+      plinth.root.rotation.y = tablet.yaw;
+      this.inscription.draw(this.totals);
+      plinth.face.add(this.inscription.mesh);
+      this.piers.add(plinth.root);
     }
-
-    const scale = s / 0.5;
-    this.elevatorBeacon.position.set(elx, 0.035, elz);
-    this.elevatorBeacon.scale.set(scale, 1, scale);
-
-    // Face the room interior, or the open neighbour on a single-tile lift.
-    this.playSpaceGroup.add(this.pedestal.root);
-    this.pedestal.build(mats,layout.wide,s,furnitureYaw,elx,elz);
-    this.pedestal.root.visible = mode === "ready" && canDescend;
     this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
     // 4. Sync 3D Floor Alignment Handles (visible only in Adjust Mode)
@@ -347,7 +317,7 @@ export class LobbyScene {
 
   /**
    * Lightweight 2D canvas plaque redraw (zero 3D geometry rebuilds) used whenever
-   * `onElevatorTile` transitions so standing on/off the Brass Seal updates instantaneously.
+   * `onElevatorTile` transitions so standing on/off the lift updates instantaneously.
    */
   refreshPlaque(
     director: DungeonDirector,
@@ -386,21 +356,15 @@ export class LobbyScene {
   }
 
   /**
-   * Animate the lift seal beacon
-   * and report whether the player stands on the Brass Lift Seal.
+   * Report whether the player stands on the lift.
    */
   update(
     dt: number,
     headPos: THREE.Vector3,
     showFloorGuide = false
   ): { onElevatorTile: boolean } {
-    this.pulseTime += dt;
     this.handles.update(dt);
 
-
-    const pulse = 1.0 + 0.06 * Math.sin(this.pulseTime * 3.6);
-    const base = this.tileSize / 0.5;
-    this.elevatorBeacon.scale.set(base * pulse, 1, base * pulse);
 
     // Distance check in world XZ against the live (possibly rotated) elevator center,
     // with comfortable lean-forward hysteresis so reaching for the brake never locks it mid-pull.
@@ -426,13 +390,18 @@ export class LobbyScene {
     return { onElevatorTile };
   }
 
+  tabletPosition() {
+    return this.inscription.mesh.getWorldPosition(new THREE.Vector3());
+  }
+
   getElevatorWorldPosition(): THREE.Vector3 {
     return this.elevatorWorldPos.clone();
   }
 
   private clearGroup(g: THREE.Group): void {
     while (g.children.length > 0) {
-      const child = g.children.pop()!;
+      const child = g.children[0]!;
+      g.remove(child);
       child.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
           obj.geometry?.dispose();

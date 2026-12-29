@@ -75,3 +75,20 @@ export const goldCoinPropSpec: PropGeneratorSpec<GoldCoinSockets> = {
   requiredSockets: ["centerOfMass"],
   build: (mats) => buildGoldCoinProp(mats),
 };
+
+/** A small cut stone with the same footprint and pickup path as loose gold. */
+export function buildCutGem(mats: MaterialLibrary) {
+  const root = new THREE.Group();
+  root.name = "prop_cut_gem";
+  const batch = new GeometryBatcher();
+  const facets = new THREE.CylinderGeometry(.019,.009,.012,8).translate(0,.006,0);
+  const crown = new THREE.CylinderGeometry(.010,.019,.008,8).translate(0,.016,0);
+  for (const piece of [facets,crown]) {
+    const flat = piece.toNonIndexed();
+    piece.dispose();
+    flat.computeVertexNormals();
+    batch.addBufferGeometry(mats.collectibleMetal, flat, {tone:[.045,.72,.56]});
+  }
+  batch.flushToGroup(root);
+  return root;
+}

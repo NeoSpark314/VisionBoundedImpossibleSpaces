@@ -1,4 +1,5 @@
-import { Vector3, type Object3D } from "three";
+import { LANDING_CUE } from "./elevatorRig.js";
+import { type Object3D } from "three";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { liftLayout } from "./liftLayout.js";
@@ -7,15 +8,16 @@ import { gridToWorld, type FrameInput } from "../core/types.js";
 /**
  * Unified VR-First Elevator Descent Phase Controller:
  * - NEVER teleports or moves the player's physical rig — assumes the player is already
- *   physically standing on the Brass Lift Seal (enforced identically in VR & Desktop Emulator).
+ *   physically standing on the lift (enforced identically in VR & Desktop Emulator).
  * - Drives the slow-breakaway 7.6 s physical masonry shaft descent with live passthrough
- *   above the rising pit collar, subtle winch haptics, and 1-task/frame GPU floor pre-baking.
+ *   above the rising pit collar, subtle winch haptics, and blackout-only dungeon preparation.
  */
 export class DescentController implements GamePhaseController {
   readonly phase = "descending" as const;
   private readonly services: GameServices;
   private hapticCooldown = 0;
   private revealed = false;
+  private ignited = false;
   private uploads?: GeometryWarmup;
   private props?: Generator<Object3D[]>;
 
@@ -46,37 +48,30 @@ export class DescentController implements GamePhaseController {
     if (director.capabilities.dominantSccSize === 0) return false;
 
     this.hapticCooldown = 0;
-    if (skipAnimation) {
-      s.lobby.root.visible = false;
-    } else {
+    s.lobby.root.visible = false;
+    if (!skipAnimation) {
       s.lobby.menuPanel.mesh.visible = false;
       s.lobby.handles.setVisible(false);
-      s.lobby.root.visible = false;
     }
     s.debugPanel.setVisible(false);
     s.getCornerControls()?.setLobbyControlsVisible(false);
     runtime.emulatorSetUiOverlayOpen?.(false);
 
     const elevPos = gridToWorld(director.session.getNodes()[entry]!.tile, director.transform, 0);
-    s.lantern.group.visible = true;
+    s.lantern.group.visible = skipAnimation;
     if (skipAnimation) {
-      s.physics.removeTileColliders("lift");
       s.lantern.teleport(elevPos.clone().setY(1.15));
       s.carry.reset(elevPos);
     }
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
     s.guard.reset(entry, director.transform.tileSize);
-    s.mats.prepareFloor(1);
-    this.revealed = false;
-    this.uploads = new GeometryWarmup(s.renderer);
-    this.props = s.worldProps.warmup();
-
+    this.revealed = this.ignited = false;
     if (skipAnimation) {
+      this.beginWarmup(entry, 16);
       s.mats.ensureFloorReady();
       // Direct lab/course entry has no loading animation — prewarm props and nearby tiles
       // synchronously so the player's first tile step does not stall on geometry/GPU uploads.
       while (this.stepProps()) { /* drain the catalogue before play */ }
-      s.reconciler.queueNearby(director, entry, s.getDecoOverrides(), 16);
       while (s.reconciler.stepWarmup((group) => this.uploads!.draw([group]))) {
         /* prewarm fixed room / course tiles */
       }
@@ -87,24 +82,39 @@ export class DescentController implements GamePhaseController {
     }
 
     s.reconciler.root.visible = false;
-    s.reconciler.queueNearby(director,entry,s.getDecoOverrides());
     const layout = liftLayout(director);
-    if (s.lobby.pedestal.docked) {
-      // The posts stay at the landing. Keep only the moving cage floor.
-      s.physics.setTileColliders("lift",[{center:elevPos.clone().setY(-.03),
-        halfExtents:new Vector3(layout.span/2,.05,layout.span/2),rotationYaw:director.transform.rotationYaw}]);
-    }
     s.elevator.start(
       layout.center,
-      layout.span,
-      director.transform.ceilingHeight,
-      s.mats,
       director.transform.rotationYaw ?? 0,
-      s.lobby.pedestal.root,
-      s.lobby.pedestal.docked
+      s.lobby.piers
     );
     s.sound.playElevatorDescent(s.elevator.duration);
     return true;
+  }
+
+  private beginWarmup(entry: number, limit?: number) {
+    const s = this.services;
+    s.mats.prepareFloor(1);
+    this.uploads = new GeometryWarmup(s.renderer);
+    this.props = s.worldProps.warmup();
+    s.reconciler.queueNearby(s.getDirector(), entry, s.getDecoOverrides(), limit);
+  }
+
+  private prepareLanding(): boolean {
+    const s = this.services;
+    if (!this.uploads) this.beginWarmup(s.guard.getActiveNodeId());
+    if (!s.mats.stepFloorWarmup(1)) return false;
+    // Bound submissions as well as CPU time. Cheap cached batches can share
+    // a frame, but expensive geometry yields immediately to head tracking.
+    const deadline = performance.now() + 3;
+    for (let i = 0; i < 3; i++) {
+      if (!this.stepProps() && !s.reconciler.stepWarmup(group => this.uploads!.draw([group]))) {
+        this.finishWarmup();
+        return true;
+      }
+      if (performance.now() >= deadline) break;
+    }
+    return false;
   }
 
   update(dt: number, _input: FrameInput): void {
@@ -112,34 +122,37 @@ export class DescentController implements GamePhaseController {
     const runtime = s.getRuntime();
     const director = s.getDirector();
 
-    // Pre-bake 1 GPU 1024x1024 floor material (or depth plaque) per frame during the ride
-    const texturesReady = s.mats.stepFloorWarmup(1);
-    const res = s.elevator.update(dt);
-    if (res.shaftEnclosed) s.lobby.root.visible = false;
-    // One catalogue batch or one detached tile per frame. Start as soon
-    // as all material maps exist, before the enclosed part of the ride.
-    if (texturesReady && !this.revealed && !this.stepProps()) {
-      s.reconciler.stepWarmup(group => this.uploads!.draw([group]));
-    }
-    if (res.revealDungeon && !this.revealed) {
+    const res = s.elevator.update(dt, this.revealed);
+    // Blackout reaches 100% at .62. The swap gate at .65 ensures a black
+    // frame has already been submitted, even with the 50 ms frame clamp.
+    if (res.revealDungeon && !this.revealed && this.prepareLanding()) {
       this.revealed = true;
-      this.finishWarmup();
-      s.reconciler.sync(director,s.guard.getActiveNodeId(),s.getDecoOverrides());
-      s.physics.removeTileColliders('lift');
-      s.mats.ensureFloorReady();
-      // Allocate the point-light map and render the first stone batches
-      // while the player is still inside the closed cage.
+      const id = s.guard.getActiveNodeId();
+      s.reconciler.sync(director, id, s.getDecoOverrides());
+      s.worldProps.sync(director, id, n => s.reconciler.getTileMountAnchors(n),
+        n => s.reconciler.getSuspension(n));
+      s.worldProps.root.visible = true;
+      const rest = liftLayout(director).lamp;
+      s.carry.place(rest);
+      s.lantern.syncVisual(false);
+      s.lantern.group.visible = true;
+      s.mats.setLanternFogPosition(rest);
+      // Render the first shadowed frames behind the opaque veil.
+      s.lighting.applyDungeonMode(director.transform.tileSize);
       s.quality.apply(s.lantern.light);
       s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
       s.reconciler.root.visible = true;
     }
-    s.lighting.applyDescentBlend(
-      res.progress,
-      director.transform.tileSize,
-      runtime.isPassthrough(),
-      res.skylightFactor,
-      res.passthroughFade
-    );
+    if (this.revealed) {
+      if (!this.ignited && res.progress >= LANDING_CUE) {
+        this.ignited = true;
+        s.sound.playLiftArrival();
+        runtime.pulseLeftHaptic(.24, 65);
+        runtime.pulseRightHaptic(.24, 65);
+      }
+    } else {
+      s.lighting.applyDescentBlend(runtime.isPassthrough(), res.skylightFactor, res.passthroughFade);
+    }
 
     // Subtle periodic mechanical winch haptic rumble during descent
     this.hapticCooldown -= dt;
@@ -155,7 +168,7 @@ export class DescentController implements GamePhaseController {
     }
     if (runtime.isEmulator) {
       s.desktopHud.setCrosshairVisible(false);
-      s.desktopHud.setText(`Descending into the crypt (${Math.round(res.progress * 100)}%)...`);
+      s.desktopHud.setText("");
     }
   }
 

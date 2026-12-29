@@ -63,7 +63,7 @@ export interface IXrRuntime {
    * Optional emulator-only testing hooks (always `undefined` on `WebXrRuntime`).
    * Used strictly by Dev Drawer testing shortcuts — NEVER by player gameplay paths!
    */
-  emulatorWarpTo?(x: number, z: number, lookAtX?: number, lookAtZ?: number): void;
+  emulatorWarpTo?(x: number, z: number, lookAtX?: number, lookAtZ?: number, pitch?: number): void;
   emulatorCycleRoomPreset?(): SimulatedRoomPreset;
   emulatorGetRoomPreset?(): SimulatedRoomPreset;
   emulatorSetUiOverlayOpen?(open: boolean): void;
@@ -222,9 +222,9 @@ export class DesktopXrEmulator implements IXrRuntime {
     return input;
   }
 
-  emulatorWarpTo(x: number, z: number, lookAtX?: number, lookAtZ?: number): void {
+  emulatorWarpTo(x: number, z: number, lookAtX?: number, lookAtZ?: number, pitch?: number): void {
     if (lookAtX !== undefined && lookAtZ !== undefined) {
-      this.desktopInput.setPositionAndLookAt(x, z, lookAtX, lookAtZ);
+      this.desktopInput.setPositionAndLookAt(x, z, lookAtX, lookAtZ, pitch);
     } else {
       this.desktopInput.setPositionXZ(x, z);
     }

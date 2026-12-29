@@ -177,25 +177,26 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(lantern.handLagGroup.visible).toBe(true);
 
     // 5. Verify slow-breakaway high-vection ElevatorRig milestones:
-    //    initial open -> slow breakaway with live passthrough above rising rim -> lantern-only -> reveal -> finish
+    //    initial open -> slow breakaway with live passthrough above rising rim -> blackout -> reveal -> finish
     expect(computeElevatorTravelFraction(0.15)).toBeLessThan(0.03); // deliberate slow start
     const elev = new ElevatorRig();
-    elev.start(new THREE.Vector3(0, 0, 0), 0.5, 2.35, new MaterialLibrary(undefined,128));
+    elev.prepare(0.5, 2.35, new MaterialLibrary(undefined,128));
+    elev.start(new THREE.Vector3());
     let sawInitialOpen = false;
     let sawSlowRimWithLivePassthrough = false;
-    let sawLanternOnlyShaft = false;
+    let sawBlackout = false;
     let sawSeamlessReveal = false;
     let finished = false;
     const stepDt = 1 / 60;
     for (let f = 0; f < 600; f++) {
       const r = elev.update(stepDt);
-      if (r.progress < 0.1 && !r.shaftEnclosed && r.skylightFactor > 0.95 && r.passthroughFade === 0) {
+      if (r.progress < 0.1 && r.blackout === 0 && r.skylightFactor > 0.95 && r.passthroughFade === 0) {
         sawInitialOpen = true;
       }
       if (r.shaftTopY > 0.5 && r.shaftTopY < 1.8 && r.passthroughFade === 0) {
         sawSlowRimWithLivePassthrough = true;
       }
-      if (r.shaftEnclosed && r.skylightFactor < 0.01 && !r.revealDungeon) sawLanternOnlyShaft = true;
+      if (r.blackout === 1 && r.passthroughFade === 1 && !r.revealDungeon) sawBlackout = true;
       if (r.revealDungeon && !r.finished) sawSeamlessReveal = true;
       if (r.finished) {
         finished = true;
@@ -204,7 +205,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     }
     expect(sawInitialOpen).toBe(true);
     expect(sawSlowRimWithLivePassthrough).toBe(true);
-    expect(sawLanternOnlyShaft).toBe(true);
+    expect(sawBlackout).toBe(true);
     expect(sawSeamlessReveal).toBe(true);
     expect(finished).toBe(true);
     expect(elev.root.visible).toBe(false);

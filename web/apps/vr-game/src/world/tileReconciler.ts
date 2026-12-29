@@ -1,3 +1,4 @@
+import { liftLanding } from "../graphics/biomeGrammar.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
@@ -145,7 +146,13 @@ export class TileReconciler {
     doorwayArches.sort();
 
     const fixture = director.fixture?.fixtures(node);
-    const wallSpans = fixture ? fixture.spans : overrides?.showcaseKits
+    const landing = director.isLanding(id);
+    const room = director.liftRoom;
+    const s = director.transform.tileSize;
+    const deck = !landing ? undefined : room ? {
+      span: 2*s, x: (cell.tile[0]-room.origin[0]-.5)*s, z: (room.origin[1]+.5-cell.tile[1])*s,
+    } : {span:s, x:0, z:0};
+    const wallSpans = landing ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
     const spanTag = wallSpans
@@ -171,10 +178,10 @@ export class TileReconciler {
     const mechanisms: WallMechanism[] = [];
     const built = buildTileAssembly(
       {
-        cell,
+        cell, deck,
         playArea: director.fit.mask,
         liveShelves: true,
-        forcedDecoration: fixture?.decoration,
+        forcedDecoration: landing ? liftLanding : fixture?.decoration,
         addMechanism: part => mechanisms.push(part),
         virtualCoord: node.virtualCoord,
         backboneIndex: node.backboneIndex,

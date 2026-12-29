@@ -16,9 +16,17 @@ export interface NodeDecoration {
   readonly wallKits: Readonly<Record<Cardinal, WallKitId>>;
   readonly romanLabel: string | null;
   readonly floorKit: FloorKitId;
-  readonly ceilingKit: CeilingKitId;
+  readonly ceilingKit: CeilingKitId | null;
+  readonly extraHeight?: number;
   readonly roomCornerPillar: boolean;
 }
+
+export const liftLanding: NodeDecoration = {
+  cornerStyle: "stone_quoin",
+  wallKits: { N:"brick_plain", E:"brick_plain", S:"brick_plain", W:"brick_plain" },
+  romanLabel: null, floorKit: "flagstone", ceilingKit: null,
+  extraHeight: 1.5, roomCornerPillar: false,
+};
 
 export interface DecorationOverrides {
   readonly showcaseKits?: boolean;

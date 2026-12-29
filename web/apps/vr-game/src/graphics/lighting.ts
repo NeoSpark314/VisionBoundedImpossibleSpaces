@@ -11,12 +11,16 @@ import { THEME } from "../ui/theme.js";
 export const FOG_NEAR_RATIO = 0.36;
 export const FOG_FAR_RATIO = 0.90;
 
+const SKY_INTENSITY = 2.45;
+const SUN_INTENSITY = 2.1;
+
 /**
  * Configures scene lighting and r = 1 darkness fog tightly coupled to `tileSize`.
  * In the passthrough lobby, gentle neutral illumination makes the 3D elevator & menu crisp;
  * inside the dungeon, ambient light drops to zero so the lantern is the sole light.
  */
 export class LightingRig {
+  private readonly daylight = new THREE.DirectionalLight(0xffe6c6, SUN_INTENSITY);
   readonly lobbyHemi: THREE.HemisphereLight;
   readonly dungeonAmbient: THREE.AmbientLight;
   readonly dungeonBackdrop: THREE.Mesh;
@@ -27,7 +31,9 @@ export class LightingRig {
   constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
     this.renderer = renderer;
-    this.lobbyHemi = new THREE.HemisphereLight(0xf6f0e4, 0x3b3834, 1.35);
+    this.lobbyHemi = new THREE.HemisphereLight(0xfffbf4, 0xb8a897, SKY_INTENSITY);
+    this.daylight.position.set(-3,4,-2);
+    scene.add(this.daylight);
     this.dungeonAmbient = new THREE.AmbientLight(0x201c18, 0.08);
     scene.add(this.lobbyHemi);
     scene.add(this.dungeonAmbient);
@@ -52,7 +58,9 @@ export class LightingRig {
   }
 
   applyLobbyMode(isArPassthrough: boolean): void {
-    this.lobbyHemi.intensity = 1.35;
+    this.lobbyHemi.intensity = SKY_INTENSITY;
+    this.daylight.visible = true;
+    this.daylight.intensity = SUN_INTENSITY;
     this.dungeonAmbient.intensity = 0.05;
     this.scene.fog = null;
     this.scene.background = isArPassthrough ? null : new THREE.Color(THEME.hex.bgFallback);
@@ -71,6 +79,7 @@ export class LightingRig {
    */
   applyDungeonMode(tileSize: number, inspectorLight = false): void {
     this.renderer?.setClearAlpha(1.0);
+    this.daylight.visible = false;
     if (inspectorLight) {
       this.lobbyHemi.intensity = 1.45;
       this.dungeonAmbient.intensity = 0.45;
@@ -98,15 +107,14 @@ export class LightingRig {
    * 100% live above the rising stone rim -> 1 deep in the shaft) and `skylightFactor` (1 -> 0).
    */
   applyDescentBlend(
-    t: number,
-    tileSize: number,
     isArPassthrough: boolean,
-    skylightFactor = Math.max(0, 1 - t * 1.8),
-    passthroughFade = Math.max(0, Math.min(1, (t - 0.36) / 0.24))
+    skylightFactor: number,
+    passthroughFade: number
   ): void {
     const sky = Math.max(0, Math.min(1, skylightFactor));
     const bgFade = Math.max(0, Math.min(1, passthroughFade));
-    this.lobbyHemi.intensity = 1.35 * sky * sky;
+    this.daylight.intensity = SUN_INTENSITY * sky * (1 - bgFade);
+    this.lobbyHemi.intensity = SKY_INTENSITY * sky * sky;
     this.dungeonAmbient.intensity = 0.05 * sky;
 
     // Keep AR passthrough 100% open above the rising stone shaft until the rim climbs well overhead!
@@ -124,14 +132,7 @@ export class LightingRig {
       this.dungeonBackdrop.visible = false;
     }
 
-    // Tighten horizontal lantern XZ fog smoothly once deep in the shaft (after overhead skylight dims)
-    if (bgFade > 0.15) {
-      const fogK = Math.max(0, Math.min(1, (bgFade - 0.15) / 0.85));
-      const fogNear = tileSize * FOG_NEAR_RATIO;
-      const fogFar = tileSize * (2.8 - (2.8 - FOG_FAR_RATIO) * fogK);
-      this.scene.fog = new THREE.Fog(0x000000, fogNear, fogFar);
-    } else {
-      this.scene.fog = null;
-    }
+    // The veil handles the fade. Keep the lobby shader variant throughout
+    // the visible ride and enable lantern fog when mounting the hidden room.
   }
 }

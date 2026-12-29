@@ -343,7 +343,7 @@ export class GameApp {
 
   /**
    * Strict VR-first physical descent rule:
-   * Players MUST be standing on the Brass Lift Seal (both in VR and in Desktop Emulator)
+   * Players MUST be standing on the lift (both in VR and in Desktop Emulator)
    * unless an explicit Emulator-only dev shortcut already positioned the simulated avatar there.
    */
   private beginDescent(skipAnimation: boolean): void {
@@ -351,7 +351,7 @@ export class GameApp {
 
     const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
     const headPos = this.activeRuntime.getHeadPose().pos;
-    const onSeal =
+    const onLift =
       Math.hypot(headPos.x - elevPos.x, headPos.z - elevPos.z) <
       Math.max(0.46, this.director.transform.tileSize * 0.78);
 
@@ -364,12 +364,12 @@ export class GameApp {
           this.lobbyCtrl.rebuild("Stand inside the lab footprint and try again.", true);
           return;
         }
-      } else if (!onSeal) {
-        this.lobbyCtrl.rebuild("Stand on the Test Course start tile (Brass Seal) to begin.", true);
+      } else if (!onLift) {
+        this.lobbyCtrl.rebuild("Stand on the test course start tile", true);
         return;
       }
-    } else if (!onSeal) {
-      this.lobbyCtrl.rebuild("Walk onto the Brass Seal first to descend.", true);
+    } else if (!onLift) {
+      this.lobbyCtrl.rebuild("Walk onto the lift first to descend.", true);
       return;
     }
 
@@ -420,13 +420,6 @@ export class GameApp {
 
     if (!pauseOpen) {
       if (this.phase === "dungeon") this.dungeonCtrl.driveLantern(dt, input);
-      else if (this.phase === "descending" || s.lantern.group.visible) {
-        const brake = this.phase === "lobby" ? s.lobby.pedestal.driver : undefined;
-        s.carry.update(dt,input,side => brake === side,(side,value) => {
-          if (side === "left") runtime.pulseLeftHaptic(value,26);
-          else runtime.pulseRightHaptic(value,26);
-        });
-      }
       s.physics.step(dt);
     }
     s.lantern.syncVisual(!!s.carry.owner);

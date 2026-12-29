@@ -59,7 +59,7 @@ export interface GameServices {
   getDecoOverrides(): DecorationOverrides;
   toggleDebugMode(): void;
   enterLobby(notice?: string, preserveMenuTransform?: boolean): void;
-  /** Begin physical descent (strictly requires standing on the Brass Lift Seal). */
+  /** Begin physical descent (strictly requires standing on the lift). */
   beginDescent(skipAnimation: boolean): void;
   finishDescent(): void;
 }

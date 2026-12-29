@@ -55,10 +55,13 @@ export class DungeonController implements GamePhaseController {
     this.lab.bookmark();
   }
 
+  private completed = false;
+
   enter(): void {
     const s = this.services;
     const director = s.getDirector();
-    s.physics.removeTileColliders("lift");
+    this.completed = false;
+    if (!director.fixture) director.onTreasure = kind => s.lobby.totals.add(kind);
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
     s.meter.reset();
@@ -93,7 +96,7 @@ export class DungeonController implements GamePhaseController {
     if (nextOpen && runtime.isEmulator) {
       const panel = s.pauseMenu.panel.mesh;
       s.camera.getWorldQuaternion(panel.quaternion);
-      panel.position.set(0, 0, -.66).applyQuaternion(panel.quaternion).add(runtime.getHeadPose().pos);
+      panel.position.set(0, 0, -s.pauseMenu.distance).applyQuaternion(panel.quaternion).add(runtime.getHeadPose().pos);
     }
     this.refreshDebugDrawer();
     s.lighting.applyDungeonMode(s.getDirector().transform.tileSize, this.lab.lighting || (nextOpen && s.debug.debugMode && s.debug.inspectorLight));
@@ -108,7 +111,7 @@ export class DungeonController implements GamePhaseController {
     if (!showDebug) return;
 
     const emulatorSupported = runtime.supportsEmulatorTesting() && !s.getDirector().fixture;
-    s.debugPanel.dockBeside(s.pauseMenu.panel.mesh, 0.64);
+    s.debugPanel.dockBeside(s.pauseMenu.panel);
     s.debugPanel.refreshDungeon(
       s.getDirector(),
       s.guard.getActiveNodeId(),
@@ -194,7 +197,7 @@ export class DungeonController implements GamePhaseController {
             }
           : undefined,
       },
-      this.debugNote
+      this.debugNote || s.meter.text
     );
   }
 
@@ -255,6 +258,11 @@ export class DungeonController implements GamePhaseController {
       s.reconciler.alcoves
     );
     if (res.activeNodeChanged) {
+      if (!director.fixture && !this.completed && director.session.getRooms().some(room =>
+        room.role === "final" && room.nodeIds.includes(res.activeNodeId))) {
+        this.completed = true;
+        s.lobby.totals.add("dungeons");
+      }
       this.syncDungeonWorld(director, res.activeNodeId);
       s.reconciler.queueNearby(director,res.activeNodeId,s.getDecoOverrides(),12);
     } else if (!pauseOpen) {
@@ -293,21 +301,21 @@ export class DungeonController implements GamePhaseController {
           ? "Return lantern to the glowing seal"
           : "";
       const coins = s.worldProps.getTotalCoins();
+      const lampHint = !this.carry.reserved && director.isLanding(res.activeNodeId)
+        ? "V Pick up lantern · " : "";
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
-      if (s.debug.debugMode || this.lab.isRecording) {
-        const dbgTag = pauseOpen && s.debug.inspectorLight ? " [LIGHT]" : "";
+      if (pauseOpen) {
+        s.desktopHud.setText("M to resume");
+      } else if (s.debug.debugMode || this.lab.isRecording) {
         const recTag = this.lab.isRecording ? ` · ${this.lab.recordingStatus}` : "";
         s.desktopHud.setText(
-          `${s.debug.debugMode ? "EMULATOR DEV" : director.mode.toUpperCase()} · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${dbgTag}${recTag} · RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
+          `Node ${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${recTag} · ${lampHint}RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
         s.desktopHud.setText(
-          warn ||
-            (pauseOpen
-              ? "Paused · Press M or Resume"
-              : `Coins: ${coins} · WASD Move · RMB/F Grip · LMB Tap${heldTag} · M Menu`)
+          warn || `${lampHint}Coins ${coins} · WASD move · RMB/F grip · LMB tap${heldTag} · M menu`
         );
       }
     }
@@ -318,6 +326,7 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     const runtime = s.getRuntime();
     const dir = s.getDirector();
+    dir.onTreasure = undefined;
     this.carry.reset();
     this.lab.clear();
     s.guard.reset(dir.startNodeId, dir.transform.tileSize);
@@ -367,7 +376,6 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     return {
       quality: s.quality,
-      stats: s.meter.text,
       onQuality: key => {
         s.sound.playUiClick();
         s.quality.cycle(key);

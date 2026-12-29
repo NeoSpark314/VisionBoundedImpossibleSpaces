@@ -47,13 +47,12 @@ export class WorldPropManager {
   private readonly templates: PropTemplates;
 
   *warmup(): Generator<THREE.Object3D[]> {
-    yield [this.coins.warmupRoot];
+    yield [this.coins.warmupRoot, this.coins.gemRoot];
     yield* this.templates.warmup();
     yield* this.chains.warmup();
     yield* this.effects.warmup();
   }
 
-  private readonly planner = new DungeonContentPlanner();
 
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
@@ -117,7 +116,8 @@ export class WorldPropManager {
   private elapsed = 0;
   private lastDirectorSeed: number | null = null;
 
-  constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
+  constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group,
+    private readonly planner = new DungeonContentPlanner()) {
     this.physics = physics;
     this.wallInteractions = new WallInteractions(physics);
     this.hands = {
@@ -441,7 +441,7 @@ export class WorldPropManager {
       if (item.role === "coin") {
         const normal = item.shelfYaw === undefined ? undefined :
           new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + item.shelfYaw);
-        this.coins.spawn(item.id, nodeId, wp, state, null, normal);
+        this.coins.spawn(item.id, nodeId, wp, state, null, normal, undefined, undefined, item.gem);
       } else if (item.role === "grabbable") {
         this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {

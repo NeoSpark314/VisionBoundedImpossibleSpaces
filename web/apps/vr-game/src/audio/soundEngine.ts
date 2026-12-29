@@ -102,6 +102,10 @@ export class SoundEngine {
     this.liftSounds?.playPedestalPress();
   }
 
+  playLiftArrival(): void {
+    this.liftSounds?.playLiftArrival();
+  }
+
   playElevatorDescent(durationSec = 7.6): void {
     this.liftSounds?.playElevatorDescent(durationSec);
   }

@@ -7,13 +7,7 @@ export interface CornerControlsHandle {
   setLobbyControlsVisible(visible: boolean): void;
 }
 
-/**
- * Non-blocking flat-screen overlay framing Desktop Mode clearly as a VR Test Emulator:
- * - Shows a dignified top-center "VR GAME · DESKTOP TEST EMULATOR" notice while outside WebXR
- * - Shows a floating antique-brass "Enter VR" button at the bottom-right when WebXR is detected
- * - Shows a subtle top-left back link to the Paper & 2D Explorer while in the Lobby
- * - Automatically hides completely once inside an immersive WebXR session
- */
+/** Desktop navigation and XR entry are hidden during immersive sessions. */
 export async function mountCornerControls(
   container: HTMLElement,
   cb: CornerControlsCallbacks
@@ -26,10 +20,6 @@ export async function mountCornerControls(
   );
   const hasAnyXr = hasAr || hasVr;
   const xrLabel = hasAr ? "Enter VR (Passthrough)" : "Enter VR";
-  const emuNote = hasAnyXr
-    ? "Testing emulator · Use Enter VR for room-scale play"
-    : "Built for room-scale WebXR VR · Desktop emulator for testing";
-
   const explorerHref =
     import.meta.env.DEV && typeof window !== "undefined"
       ? `${window.location.protocol}//${window.location.hostname}:5173/`
@@ -38,8 +28,7 @@ export async function mountCornerControls(
   container.innerHTML = `
     <a class="corner-back-link" id="corner-back-link" href="${explorerHref}">← Overview &amp; 2D Explorer</a>
     <div class="emulator-banner" id="emulator-banner" role="status" aria-live="polite">
-      <span class="emulator-banner-tag">VR GAME · DESKTOP TEST EMULATOR</span>
-      <span class="emulator-banner-sub">${emuNote}</span>
+      Desktop emulator
     </div>
     ${hasAnyXr ? `<button class="corner-vr-btn" id="btn-enter-vr">${xrLabel}</button>` : ""}
   `;

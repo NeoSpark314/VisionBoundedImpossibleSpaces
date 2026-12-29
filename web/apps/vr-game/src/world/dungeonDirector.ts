@@ -34,6 +34,7 @@ export class DungeonDirector {
   readonly transform: GridTransform;
   readonly session: SpaceSession;
   readonly worldSeed: number;
+  onTreasure?: (kind: "gold" | "gems") => void;
   readonly wallProgress = new Map<string, number>();
   readonly startNodeId: number;
   readonly startTile: Tile;
@@ -49,6 +50,17 @@ export class DungeonDirector {
   readonly lab?: InteractionRoom;
   readonly course?: TestCourse;
   readonly fixture?: AuthoredFixture;
+
+  get liftRoom() {
+    return this.session.getRooms().find(r => r.role === "start" &&
+      r.width === 2 && r.height === 2 && r.nodeIds.includes(this.startNodeId));
+  }
+
+  /** Membership follows virtual visits, so reusing a physical tile never reopens the shaft. */
+  isLanding(id: number): boolean {
+    return !this.fixture && (id === this.startNodeId ||
+      !!this.liftRoom?.nodeIds.includes(id));
+  }
 
   constructor(fit: PlayAreaFit, seed = 42, requestedMode: DungeonMode | boolean = "dungeon") {
     this.fit = fit;

@@ -12,6 +12,7 @@ export type PlannedProp =
   | {
       readonly id: string;
       readonly role: "coin";
+      readonly gem?: boolean;
       readonly shelfYaw?: number;
       readonly localPos: readonly [number, number, number];
     }
@@ -144,52 +145,7 @@ export class DungeonContentPlanner {
     const r1 = hashInt(seed, nodeId, 302);
     const r2 = hashInt(seed, nodeId, 303);
 
-    // 1. Start Chamber Showcase — guarantees immediate tactile VR toys right outside the lift
-    if (nodeId === director.startNodeId) {
-      for (let i = 0; i < 5; i++) {
-        const angle = -0.7 + i * 0.35;
-        const rad = s * 0.34;
-        props.push({
-          id: `n${nodeId}_start_coin_${i}`,
-          role: "coin",
-          localPos: [Math.sin(angle) * rad, 0.002, -Math.cos(angle) * rad],
-        });
-      }
-      props.push(
-        {
-          id: `n${nodeId}_start_vase`,
-          role: "grabbable",
-          propId: "clay_vase",
-          variantSeed: 0,
-          localPos: [-s * 0.28, 0.004, -s * 0.26],
-          localYaw: 0.4,
-        },
-        {
-          id: `n${nodeId}_start_skull`,
-          role: "grabbable",
-          propId: "crypt_skull",
-          variantSeed: 0,
-          localPos: [s * 0.26, 0.004, -s * 0.26],
-          localYaw: -0.5,
-        },
-        {
-          id: `n${nodeId}_start_vial`,
-          role: "grabbable",
-          propId: "potion_vial",
-          variantSeed: 0,
-          localPos: [s * 0.14, 0.004, -s * 0.3],
-          localYaw: 0,
-        },
-        {
-          id: `n${nodeId}_start_chain`,
-          role: "chain",
-          linkCount: 9, hooked: true,
-          localPos: [s * 0.24, h + (kind === "room" ? 0.3 : 0), s * 0.18],
-          localYaw: 0,
-        }
-      );
-      return { nodeId, props };
-    }
+    if (director.isLanding(nodeId)) return { nodeId, props };
 
     // 2. Dead-End Spurs — rewarding treasure pockets
     if (kind === "spur") {
@@ -207,6 +163,7 @@ export class DungeonContentPlanner {
         const rad = 0.05 + (i % 2) * 0.045;
         props.push({
           id: `n${nodeId}_spur_coin_${i}`,
+          gem: i === 0 && r0 < .35,
           role: "coin",
           localPos: [s * 0.14 + Math.cos(a) * rad, 0.002, s * 0.1 + Math.sin(a) * rad],
         });

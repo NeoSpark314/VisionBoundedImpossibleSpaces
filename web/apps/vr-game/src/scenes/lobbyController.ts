@@ -1,6 +1,6 @@
+import { liftLayout } from "./liftLayout.js";
 import { saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
-import { Vector3 } from "three";
 import { gridToWorld, type DungeonMode, type FrameInput } from "../core/types.js";
 import { PointerInteractionRouter } from "../input/interactionRouter.js";
 import { DungeonDirector } from "../world/dungeonDirector.js";
@@ -11,7 +11,7 @@ import type { LobbyCallbacks, LobbyMode } from "./lobbyScene.js";
  * - Runs the EXACT same gameplay path for real WebXR headsets and Desktop VR Emulator
  * - NEVER teleports or moves the player's physical rig
  * - Always opens in serene **Ready Mode**; descending is an intentional physical action
- *   with a held lantern and a free hand on the lift brake
+ *   with either hand on the lift brake
  * - Manages **Adjust Mode** (`W × D`, `Tile Size`, 3D Move/Rotate handles, thumbstick fine-nudge,
  *   and 3-tier persistence on `Save & Done`)
  * - Docks the isolated `DebugPanel` Dev Drawer strictly when `debugMode === true`
@@ -26,6 +26,7 @@ export class LobbyController implements GamePhaseController {
   private active = false;
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
+  private compileLift = false;
   private statusNotice = "";
   private requestedMode: DungeonMode = "dungeon";
   private debugNotice = "";
@@ -117,13 +118,13 @@ export class LobbyController implements GamePhaseController {
         this.requestedMode === "dungeon" ? s.getWorldSeed() : 42,
         this.requestedMode
       );
-      this.statusNotice = "Using default 5×5 space — open Adjust Play Space to align to your room.";
+      this.statusNotice = "Default area · Check the fit in your room";
     }
 
     if (this.requestedMode !== "dungeon" && !director.fixture) {
       this.statusNotice =
         this.requestedMode === "course"
-          ? "Test Course needs a clear 4×4 area. Dungeon selected."
+          ? "Test course needs a clear 4×4 area. Dungeon selected."
           : "Lab needs a clear 4×4 or 5×3 area. Dungeon selected.";
       this.requestedMode = "dungeon";
     }
@@ -150,6 +151,7 @@ export class LobbyController implements GamePhaseController {
     s.lobby.rebuild(
       director,
       s.mats,
+      s.elevator,
       isAr,
       this.mode,
       this.lastOnElevatorTile,
@@ -158,19 +160,10 @@ export class LobbyController implements GamePhaseController {
       preserveMenuTransform
     );
 
-    const stand = s.lobby.pedestal;
-    s.lantern.group.visible = stand.root.visible;
-    s.physics.removeTileColliders("lift");
+    this.compileLift = this.mode === "ready" && director.capabilities.dominantSccSize > 0;
     s.carry.reset();
-    if (stand.root.visible) {
-      s.physics.setTileColliders("lift",[
-        {center:new Vector3(elevPos.x,-.03,elevPos.z),halfExtents:new Vector3(12,.05,12)},
-        ...stand.colliders(),
-      ]);
-      s.carry.place(stand.rest());
-    } else {
-      s.lantern.teleport(elevPos.clone().setY(-2));
-    }
+    s.lantern.group.visible = false;
+    s.lantern.teleport(elevPos.clone().setY(-2));
 
     if (!preserveMenuTransform) {
       if (headPose.pos.y > 0.3) {
@@ -192,7 +185,7 @@ export class LobbyController implements GamePhaseController {
     s.debugPanel.setVisible(showDebug);
     if (!showDebug) return;
 
-    s.debugPanel.dockBeside(s.lobby.menuPanel.mesh, 0.86);
+    s.debugPanel.dockBeside(s.lobby.menuPanel);
     const emulatorSupported = runtime.supportsEmulatorTesting();
     const simRoomLabel = runtime.emulatorGetRoomPreset?.().label;
 
@@ -262,13 +255,19 @@ export class LobbyController implements GamePhaseController {
             this.rebuild("", true);
           });
         },
-        onEmulatorWarpToSeal: emulatorSupported
+        onEmulatorWarpToLift: emulatorSupported
           ? () => {
               s.sound.playUiClick();
               const dir = s.getDirector();
               const elevPos = gridToWorld(dir.startTile, dir.transform, 0);
-              const pedPos = s.lobby.pedestal.root.getWorldPosition(elevPos.clone());
-              runtime.emulatorWarpTo?.(elevPos.x, elevPos.z, pedPos.x, pedPos.z);
+              const deck = liftLayout(dir);
+              const eye = elevPos.lerp(deck.center, .36);
+              const handle = s.lobby.pedestal.grip();
+              // Stand slightly inboard and frame the tablet alongside the handle.
+              const target = s.lobby.piers.visible ? handle.clone().lerp(s.lobby.tabletPosition(), .42) : handle;
+              const pitch = Math.atan2(handle.y - runtime.getHeadPose().pos.y,
+                Math.hypot(target.x - eye.x, target.z - eye.z));
+              runtime.emulatorWarpTo?.(eye.x, eye.z, target.x, target.z, pitch - .1);
             }
           : undefined,
         onEmulatorCycleRoom: emulatorSupported
@@ -277,7 +276,7 @@ export class LobbyController implements GamePhaseController {
               const preset = runtime.emulatorCycleRoomPreset?.();
               const nextPoly = runtime.readBoundaryPolygon();
               void s.playSpace.initializeFromBoundary(nextPoly).then(() => {
-                this.debugNotice = preset ? `Sim Room: ${preset.id}` : "";
+                this.debugNotice = preset ? `Room ${preset.id}` : "";
                 this.rebuild("", true);
               });
             }
@@ -297,6 +296,10 @@ export class LobbyController implements GamePhaseController {
     const director = s.getDirector();
     // The parked lift already uses the dungeon's oak and iron materials.
     if (!s.mats.getWarmupStatus().ready) s.mats.stepFloorWarmup(1);
+    else if (this.compileLift) {
+      this.compileLift = false;
+      s.elevator.precompile(s.renderer, s.camera, s.scene);
+    }
 
     if (this.needsMenuAlign && input.headPos.y > 0.3) {
       const pose = runtime.getHeadPose();
@@ -349,8 +352,8 @@ export class LobbyController implements GamePhaseController {
       }
     }
 
-    // 3. Animate Brass Lift Seal, check the brake interlock,
-    //    and update armed state & plaque smoothly when stepping onto/off the Seal.
+    // 3. Check the brake interlock,
+    //    and update armed state & plaque smoothly when stepping onto/off the lift.
     const { onElevatorTile } = s.lobby.update(
       dt,
       input.headPos,
@@ -375,11 +378,12 @@ export class LobbyController implements GamePhaseController {
     }
 
     const brake = s.lobby.pedestal;
+    const waiting = brake.awaitingRelease;
     const pulseSide = (side: "left" | "right", strength: number, ms: number) => {
       if (side === "left") runtime.pulseLeftHaptic(strength, ms);
       else runtime.pulseRightHaptic(strength, ms);
     };
-    if (this.mode === "ready" && brake.root.visible && brake.update(dt, input, s.carry.owner, closestUiDist, {
+    if (this.mode === "ready" && brake.root.visible && brake.update(dt, input, closestUiDist, {
       onGrab: (side) => {
         s.sound.playGrabPop(true);
         s.sound.playImpact("glove", "wood", 0.35, { pos: brake.grip() });
@@ -396,6 +400,12 @@ export class LobbyController implements GamePhaseController {
     })) {
       s.sound.playPedestalPress();
       pulseSide(brake.driver === "left" ? "left" : "right", 0.65, 45);
+      s.lobby.refreshPlaque(director,this.mode,true,this.makeLobbyCallbacks(),"Release the handle to descend.");
+    } else if (waiting && !brake.driver && this.mode === "ready") {
+      if (!brake.released || !onElevatorTile) {
+        this.rebuild("", true);
+        return;
+      }
       s.beginDescent(!!director.fixture);
       return;
     }
@@ -405,19 +415,15 @@ export class LobbyController implements GamePhaseController {
       s.desktopHud.setCrosshairVisible(false);
       if (this.mode === "adjust") {
         s.desktopHud.setText(
-          "Adjust Play Space · Drag center brass compass to move, front orb to rotate · Right-Drag to look"
+          "Drag center to move · Drag front handle to rotate · Right-drag to look"
         );
       } else if (s.debug.debugMode) {
-        const tf = director.transform;
-        s.desktopHud.setText(
-          `EMULATOR DEV · ${tf.width}×${tf.height} @ ${Math.round(tf.tileSize * 100)}cm · Yaw ${Math.round(((tf.rotationYaw ?? 0) * 180) / Math.PI)}° · ${s.playSpace.getStorageTierLabel()} · F2 hide dev`,
-          true
-        );
+        s.desktopHud.setText("WASD to move · Right-drag to look · F2 to hide tools", true);
       } else {
         s.desktopHud.setText(
           onElevatorTile
-            ? "V to take lantern, then hold click on wooden brake to descend"
-            : "Walk onto the brass ring with WASD · Right-drag to look"
+            ? brake.awaitingRelease ? "Release to descend" : "Hold click on the wooden handle, then release"
+            : "Walk onto the lift with WASD · Right-drag to look"
         );
       }
     }

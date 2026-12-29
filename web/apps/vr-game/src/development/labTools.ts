@@ -246,7 +246,7 @@ export class LabTools {
       items: [
         {
           id: "recordClip",
-          label: "Record (90s)",
+          label: "Record 90 s",
           onClick: () => {
             this.startRecording();
             resume();
@@ -289,7 +289,7 @@ export class LabTools {
         items: [
           {
             id: "item",
-            label: item.replaceAll("_", " ") + " >",
+            label: item[0]!.toUpperCase() + item.slice(1).replaceAll("_", " ") + " ›",
             onClick: () => {
               this.index = (this.index + 1) % this.items.length;
               refresh();
@@ -339,7 +339,7 @@ export class LabTools {
             ? [
                 {
                   id: "gloves",
-                  label: this.gloves ? "Hide gloves" : "Gloves",
+                  label: this.gloves ? "Hide gloves" : "Show gloves",
                   onClick: () => {
                     this.gloves = !this.gloves;
                     props.setDesktopGloves(this.gloves);

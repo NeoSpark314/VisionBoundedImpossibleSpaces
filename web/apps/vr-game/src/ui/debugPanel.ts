@@ -1,3 +1,4 @@
+import { THEME } from "./theme.js";
 import * as THREE from "three";
 import { type DebugConfig } from "../core/debugConfig.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
@@ -11,7 +12,7 @@ export interface LobbyDebugCallbacks {
   readonly onResetSavedSpace: () => void;
   readonly onCloseDebug: () => void;
   /** Emulator-only testing shortcuts (undefined in real WebXR — never moves a VR player). */
-  readonly onEmulatorWarpToSeal?: () => void;
+  readonly onEmulatorWarpToLift?: () => void;
   readonly onEmulatorCycleRoom?: () => void;
 }
 
@@ -40,7 +41,7 @@ export class DebugPanel {
   readonly panel: SpatialPanel;
 
   constructor() {
-    this.panel = new SpatialPanel(0.68, 0.58, true, 660, 580);
+    this.panel = new SpatialPanel(...THEME.panels.debug);
     this.panel.mesh.visible = false;
   }
 
@@ -50,15 +51,15 @@ export class DebugPanel {
   }
 
   /** Position the Dev Drawer cleanly to the right of a host SpatialPanel, angled gently inward. */
-  dockBeside(hostPanelMesh: THREE.Object3D, hostWidthMeters: number): void {
+  dockBeside(host: SpatialPanel): void {
     const hostPos = new THREE.Vector3();
     const hostQuat = new THREE.Quaternion();
-    hostPanelMesh.getWorldPosition(hostPos);
-    hostPanelMesh.getWorldQuaternion(hostQuat);
+    host.mesh.getWorldPosition(hostPos);
+    host.mesh.getWorldQuaternion(hostQuat);
 
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(hostQuat).normalize();
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hostQuat).normalize();
-    const offsetRight = hostWidthMeters * 0.5 + 0.34 + 0.05;
+    const offsetRight = (host.widthMeters + this.panel.widthMeters) / 2 + 0.065;
 
     this.panel.mesh.position
       .copy(hostPos)
@@ -107,37 +108,33 @@ export class DebugPanel {
         items: [
           {
             id: "dbg_instant",
-            label: emulatorMode
-              ? "Skip Lift (Emu)"
-              : onElevatorTile
-                ? "Skip Lift (On Seal)"
-                : "Stand on Seal to Skip",
+            label: emulatorMode || onElevatorTile ? "Skip descent" : "Stand on lift to skip",
             primary: true,
             disabled: !canInstant,
             onClick: cb.onInstantEnter,
           },
-          { id: "dbg_seed", label: "New Seed", weight: 0.72, onClick: cb.onNewSeed },
+          { id: "dbg_seed", label: "New dungeon", weight: 0.72, onClick: cb.onNewSeed },
         ],
       },
       {
         items: [
-          { id: "dbg_showcase", label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, onClick: cb.onToggleShowcase },
+          { id: "dbg_showcase", label: `Showcase ${debug.showcaseKits ? "on" : "off"}`, onClick: cb.onToggleShowcase },
         ],
       },
     ];
 
     rows.push({ height: 1, items: [
       { id: "lab", label: "Lab", onClick: () => cb.onEnterMode("lab") },
-      { id: "course", label: "Test Course", onClick: () => cb.onEnterMode("course") },
+      { id: "course", label: "Test course", onClick: () => cb.onEnterMode("course") },
     ] });
-    if (emulatorMode && (cb.onEmulatorCycleRoom || cb.onEmulatorWarpToSeal)) {
+    if (emulatorMode && (cb.onEmulatorCycleRoom || cb.onEmulatorWarpToLift)) {
       rows.push({
         items: [
           ...(cb.onEmulatorCycleRoom
-            ? [{ id: "dbg_emu_room", label: "Sim Room", onClick: cb.onEmulatorCycleRoom }]
+            ? [{ id: "dbg_emu_room", label: "Change room", onClick: cb.onEmulatorCycleRoom }]
             : []),
-          ...(cb.onEmulatorWarpToSeal
-            ? [{ id: "dbg_emu_seal", label: "Warp → Seal", onClick: cb.onEmulatorWarpToSeal }]
+          ...(cb.onEmulatorWarpToLift
+            ? [{ id: "dbg_emu_lift", label: "Go to lift", onClick: cb.onEmulatorWarpToLift }]
             : []),
         ],
       });
@@ -145,13 +142,13 @@ export class DebugPanel {
 
     rows.push({
       items: [
-        { id: "dbg_clear_save", label: "Clear Saved", onClick: cb.onResetSavedSpace },
-        { id: "dbg_close", label: "Hide Dev (F2)", variant: "accent", onClick: cb.onCloseDebug },
+        { id: "dbg_clear_save", label: "Clear saved area", onClick: cb.onResetSavedSpace },
+        { id: "dbg_close", label: "Close", onClick: cb.onCloseDebug },
       ],
     });
 
     const buttons = layoutButtonRows(rows, {
-      top: 0.44,
+      top: 0.32,
       bottom: 0.94,
       marginX: 0.055,
       gapX: 0.02,
@@ -159,8 +156,6 @@ export class DebugPanel {
     });
 
     this.panel.setContent({
-      title: emulatorMode ? "Dev Drawer · Emulator" : "Dev Drawer · VR Lobby",
-      subtitle: "F2 / ` or triple-tap version stamp",
       lines,
       monospaceLines: true,
       buttons,
@@ -179,28 +174,26 @@ export class DebugPanel {
     const cm = Math.round(tf.tileSize * 100);
     const rooms = director.session.getRooms().length;
     const lines = [
-      `Node #${activeNodeId} · Visited ${director.getVisitedCount()} · ${rooms} room(s)`,
+      `Node #${activeNodeId} · Visited ${director.getVisitedCount()} · ${rooms} rooms`,
       `${tf.width}×${tf.height} @ ${cm}cm · Seed ${director.worldSeed}`,
-      note
-        ? `! ${note}`
-        : `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`,
+      ...(note ? [note] : []),
     ];
 
     // Always-safe VR tools (never teleport the player!)
     const rows: PanelButtonRowSpec[] = [
       {
         items: [
-          { id: "dbg_showcase", label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, onClick: cb.onToggleShowcase },
+          { id: "dbg_showcase", label: `Showcase ${debug.showcaseKits ? "on" : "off"}`, onClick: cb.onToggleShowcase },
         ],
       },
       {
         items: [
           {
             id: "dbg_light",
-            label: `Light: ${debug.inspectorLight ? "Inspector" : "Lantern r=1"}`,
+            label: debug.inspectorLight ? "Use lantern" : "Inspector light",
             onClick: cb.onToggleInspectorLight,
           },
-          { id: "dbg_final", label: "Steer Final (≤5)", onClick: cb.onSteerFinal },
+          { id: "dbg_final", label: "Add final chamber", onClick: cb.onSteerFinal },
         ],
       },
     ];
@@ -211,20 +204,20 @@ export class DebugPanel {
         {
           items: [
             ...(cb.onEmulatorJumpSteps
-              ? [{ id: "dbg_jump10", label: "Warp +10", onClick: () => cb.onEmulatorJumpSteps!(10) }]
+              ? [{ id: "dbg_jump10", label: "Skip 10 tiles", onClick: () => cb.onEmulatorJumpSteps!(10) }]
               : []),
             ...(cb.onEmulatorJumpNextRoom
-              ? [{ id: "dbg_jump_room", label: "Warp → Room", onClick: cb.onEmulatorJumpNextRoom }]
+              ? [{ id: "dbg_jump_room", label: "Next room", onClick: cb.onEmulatorJumpNextRoom }]
               : []),
           ],
         },
         {
           items: [
             ...(cb.onEmulatorJumpNearestSpur
-              ? [{ id: "dbg_jump_spur", label: "Warp → Spur", onClick: cb.onEmulatorJumpNearestSpur }]
+              ? [{ id: "dbg_jump_spur", label: "Nearest spur", onClick: cb.onEmulatorJumpNearestSpur }]
               : []),
             ...(cb.onEmulatorReplayElevator
-              ? [{ id: "dbg_replay", label: "Replay Lift", onClick: cb.onEmulatorReplayElevator }]
+              ? [{ id: "dbg_replay", label: "Replay descent", onClick: cb.onEmulatorReplayElevator }]
               : []),
           ],
         }
@@ -233,12 +226,12 @@ export class DebugPanel {
 
     rows.push({
       items: [
-        { id: "dbg_close", label: "Hide Dev Drawer (F2)", variant: "accent", onClick: cb.onCloseDebug },
+        { id: "dbg_close", label: "Close", onClick: cb.onCloseDebug },
       ],
     });
 
     const buttons = layoutButtonRows(rows, {
-      top: 0.39,
+      top: 0.25,
       bottom: 0.94,
       marginX: 0.055,
       gapX: 0.02,
@@ -246,8 +239,6 @@ export class DebugPanel {
     });
 
     this.panel.setContent({
-      title: emulatorMode ? "Dev Drawer · Emulator" : "Dev Drawer · VR Safe",
-      subtitle: emulatorMode ? "L light · G minimap · F2 toggle" : "Zero-teleport VR debug tools",
       lines,
       monospaceLines: true,
       buttons,
