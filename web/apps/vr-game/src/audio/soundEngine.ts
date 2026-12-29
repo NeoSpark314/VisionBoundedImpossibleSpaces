@@ -1,3 +1,4 @@
+import { Scrape } from "./effects/scrape.js";
 import { Contacts } from "./effects/contacts.js";
 import { InterfaceSounds } from "./effects/interfaceSounds.js";
 import { LiftSounds } from "./effects/liftSounds.js";
@@ -7,6 +8,7 @@ import { DungeonAmbience } from "./ambience/dungeonAmbience.js";
 /** Gameplay cues are silent until the first user gesture unlocks the mixer. */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
+  private scrape?: Scrape;
   private contacts?: Contacts;
   private interfaceSounds?: InterfaceSounds;
   private liftSounds?: LiftSounds;
@@ -22,6 +24,7 @@ export class SoundEngine {
       const masterGain = this.ctx.createGain();
       masterGain.gain.value = 0.6;
       masterGain.connect(this.ctx.destination);
+      this.scrape = new Scrape(this.ctx, masterGain);
       this.contacts = new Contacts(this.ctx, masterGain);
       this.interfaceSounds = new InterfaceSounds(this.ctx, masterGain);
       this.liftSounds = new LiftSounds(this.ctx, masterGain);
@@ -31,6 +34,10 @@ export class SoundEngine {
     if (this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
+  }
+
+  startScrape() {
+    return this.scrape?.start();
   }
 
   playContact(...args: Parameters<Contacts["playContact"]>): void {

@@ -39,7 +39,11 @@ export class WallInteractions {
     return knob && knob.distanceTo(rim) < .07 ? knob : rim;
   }
 
-  cancel() { this.owner = undefined; this.hold = undefined; }
+  cancel() {
+    this.hold?.gesture.end?.();
+    this.owner = undefined;
+    this.hold = undefined;
+  }
   reset() { this.poses = new WeakMap(); this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
@@ -95,7 +99,10 @@ export class WallInteractions {
       const action = this.hold?.gesture ?? behavior.begin(contact);
       if (action === undefined) continue;
       const next = typeof action === "number" ? action : action.step(contact);
-      if (next === undefined) continue;
+      if (next === undefined) {
+        if (!this.hold && typeof action !== "number") action.end?.();
+        continue;
+      }
       if (typeof action !== "number") {
         this.hold ??= { part, gesture: action };
         if (behavior.idle) this.returns.set(key, { grace: .15, speed: 0 });

@@ -30,7 +30,6 @@ function step(c: Contact) {
     c.sound.playContact("iron", .4);
     c.pulse(.32, 18);
   } else if (Math.floor(next*6) > Math.floor(old*6)) {
-    c.sound.playContact("scrape", .18);
     c.pulse(.09, 8);
   }
   return next / count;
@@ -43,7 +42,16 @@ export const trace: Mechanism = {
     const [x,y] = tracePath[0];
     if (Math.hypot(c.point.x-x, c.point.y-y) > tolerance) return;
     c.pulse(.18, 12);
-    return { step };
+    const rub = c.sound.startScrape();
+    return {
+      step(frame) {
+        const next = step(frame);
+        if (next === 1) rub?.stop();
+        else if (next !== undefined) rub?.setIntensity((next-frame.progress) / frame.dt);
+        return next;
+      },
+      end: () => rub?.stop(),
+    };
   },
   // Lifting clears an unfinished stroke. A completed seal persists across visits.
   idle: () => 0,

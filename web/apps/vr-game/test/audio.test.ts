@@ -8,6 +8,8 @@ it("unlocks one mix per session and fades the drone independently of effects", (
     currentTime = 3;
     state = "suspended";
     resume = resume;
+    sampleRate = 48000;
+    createBuffer() { return {getChannelData: () => new Float32Array(this.sampleRate)}; }
     createGain() {
       const gain = { connect: vi.fn(), gain: { setTargetAtTime: vi.fn() } } as unknown as GainNode;
       gains.push(gain);

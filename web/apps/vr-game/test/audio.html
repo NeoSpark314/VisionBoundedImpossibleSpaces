@@ -27,6 +27,11 @@ function cue(label, play) {
 }
 for (const kind of ["wood","iron","coin","glass","stone","hollow","ceramic","scrape"])
   cue(kind, (v,p) => sound.playContact(kind,v,p));
+cue("Trace", v => {
+  const cue = sound.startScrape();
+  cue?.setIntensity(v);
+  setTimeout(() => cue?.stop(), 800);
+});
 cue("Chain", (v,p) => sound.playChainClank(v,p));
 cue("Lantern", v => sound.playLanternClank(v));
 cue("Vase", v => sound.playCeramicShatter(v));

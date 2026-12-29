@@ -48,6 +48,7 @@ function createMockSound(): SoundEngine & {
     shatters,
     pops,
     clanks,
+    startScrape: vi.fn(() => ({ setIntensity: vi.fn(), stop: vi.fn() })),
     playLanternClank: vi.fn(),
     playCoinPling: (s: number) => plings.push(s),
     playCeramicShatter: (i: number) => shatters.push(i),
@@ -497,7 +498,9 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     frame(-.094,-.086);
     frame(-.094,-.046);
     expect(progress()).toBeGreaterThan(0);
+    const rub = vi.mocked(sound.startScrape).mock.results.at(-1)!.value;
     frame(0,0,false);
+    expect(rub.stop).toHaveBeenCalledOnce();
     expect(progress()).toBe(0);
     for (let i=1;i<tracePath.length;i++) {
       const [x,y] = tracePath[i-1]!, [u,v] = tracePath[i]!;
