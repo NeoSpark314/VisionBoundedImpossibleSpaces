@@ -54,22 +54,35 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     geos.dispose();
   });
 
-  it("enforces Euclidean horizon fade to block diagonal corner leaks strictly before d_inf = 2 unmount", () => {
+  it("keeps geometrically-occluded vistas at 100% brightness and gates balconies strictly behind closed doors", () => {
     const s = 0.5;
     const center = new THREE.Vector2(0, 0);
-    // 100% full brightness inside own tile and when approaching the doorway (`d2 <= 0.82s`)
+    // 100% full realistic outdoor brightness across the visible neighborhood (zero artificial fade-in!)
     expect(computePortalVisibility(new THREE.Vector2(0, 0), center, s)).toBe(1);
-    expect(computePortalVisibility(new THREE.Vector2(s * 0.82, 0), center, s)).toBe(1);
-    // Smooth transition right at the doorway approach (`0.82s .. 1.08s`)
-    const mid = computePortalVisibility(new THREE.Vector2(s * 0.95, 0), center, s);
+    expect(computePortalVisibility(new THREE.Vector2(s * 1.25, 0.2), center, s)).toBe(1);
+    // Late unseen unmount safety clamp strictly before d_inf = 2 unmount at >= 1.47s
+    const mid = computePortalVisibility(new THREE.Vector2(s * 1.36, 0), center, s);
     expect(mid).toBeGreaterThan(0.1);
     expect(mid).toBeLessThan(0.9);
-    // Strictly 0.0 on any diagonally adjacent tile (e.g. `(1, 1)` at `d2 = 1.414s`, or `(0.85, 0.70)` at `d2 = 1.10s`)
-    // so balcony vistas never leak past corner posts while their stone rails are still pitch-black!
-    expect(computePortalVisibility(new THREE.Vector2(s, s), center, s)).toBe(0);
-    expect(computePortalVisibility(new THREE.Vector2(s * 0.85, s * 0.7), center, s)).toBe(0);
-    // Strictly 0.0 before d_inf=2 tile unmount at >= 1.47s
     expect(computePortalVisibility(new THREE.Vector2(0, s * 1.47), center, s)).toBe(0);
+
+    // Closed balcony door suppresses stencil portal completely (0 active slots, 0 audio);
+    // cracking it open reveals the chasm immediately at 100% brightness!
+    const vista = new VistaSystem();
+    const gatedBalcony: WorldVistaPortal = {
+      ...makePortal("balcony_1", 0, 0, "balcony"),
+      gateKey: "balcony_door:21",
+    };
+    const progress = new Map<string, number>();
+    vista.update(1 / 60, [gatedBalcony], new THREE.Vector2(0, 0), s, progress);
+    expect(vista.activePortals).toBe(0);
+    expect(vista.proximity).toBe(0);
+
+    progress.set("balcony_door:21", 0.35);
+    vista.update(1 / 60, [gatedBalcony], new THREE.Vector2(0, 0), s, progress);
+    expect(vista.activePortals).toBe(1);
+    expect(vista.proximity).toBeGreaterThan(0.4);
+    vista.dispose();
   });
 
   it("selects deterministic architectural motifs across seeds", () => {
@@ -224,6 +237,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     ensureGeneratorsRegistered();
     const mats = new MaterialLibrary(undefined, 128);
     const tf = { width: 4, height: 4, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    const mechs: import("../src/generators/core/types.js").WallMechanism[] = [];
     const built = buildTileAssembly(
       {
         cell: {
@@ -239,6 +253,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
         virtualCoord: [3, 3],
         backboneIndex: null,
         doorwayArches: ["S"],
+        addMechanism: (m) => mechs.push(m),
         forcedDecoration: {
           cornerStyle: "stone_quoin",
           wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" },
@@ -254,9 +269,16 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     );
     const balconies = built.vistaPortals.filter((p) => p.kind === "balcony");
     expect(balconies).toHaveLength(2);
-    // Corner balcony faces share the exact same motifSeed so the 360° chasm wraps continuously around the corner
+    // Corner balcony faces share the exact same motifSeed & balcony_door gateKey
     expect(balconies[0]!.motifSeed).toBe(balconies[1]!.motifSeed);
+    expect(balconies[0]!.gateKey).toBe("balcony_door:21");
+    expect(balconies[1]!.gateKey).toBe("balcony_door:21");
     expect(balconies.every((p) => p.isOuterPerimeter)).toBe(true);
+    // Balcony archway automatically emits the solid counterweighted oak-and-iron shutter mechanism with physical closure
+    const door = mechs.find((m) => m.kind === "balcony_door");
+    expect(door).toBeDefined();
+    expect(door!.key).toBe("balcony_door:21");
+    expect(door!.closures?.length).toBe(1);
     expect(built.contacts?.faces.N?.opening).toBeUndefined();
     expect(built.contacts?.faces.E?.opening).toBeUndefined();
     disposeOwnedGeometries(built.group);

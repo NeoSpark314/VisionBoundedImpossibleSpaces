@@ -1,4 +1,5 @@
 import { emitDeckFloor, type DeckSlice } from "../generators/props/hero/liftDeck.js";
+import { emitBalconyDoor } from "../generators/walls/balconyDoor.js";
 import * as THREE from "three";
 import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
@@ -292,6 +293,7 @@ export function buildTileAssembly(
               height: p.height,
               isOuterPerimeter: p.isOuterPerimeter,
               motifSeed: p.motifSeed,
+              gateKey: p.gateKey,
             });
           },
           mats,
@@ -324,6 +326,14 @@ export function buildTileAssembly(
       batcher.withTransform(f.angleY, 0, 0, 0, () => {
         emitDoorwayArchLintel(batcher, s, corridorH, h, deco.cornerStyle, mats, input.doorwayMarks?.[f.dir]);
       });
+    }
+  }
+
+  // 5b. Physical Counterweighted Balcony Door sealing the archway of every Cliff Overlook Balcony
+  if (cell.virtualNodeId !== null && vistaPortals.some((p) => p.kind === "balcony")) {
+    const entryFace = WALL_FACES.find((f) => !cell.walls[f.dir]);
+    if (entryFace) {
+      emitBalconyDoor(mats, s, h, cell.virtualNodeId, entryFace.angleY, batcher, group, input.addMechanism);
     }
   }
 

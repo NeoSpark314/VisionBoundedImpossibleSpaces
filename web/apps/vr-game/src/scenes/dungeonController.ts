@@ -287,7 +287,14 @@ export class DungeonController implements GamePhaseController {
       s.reconciler.stepWarmup();
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
-    s.vista.update(dt, s.reconciler.vistaPortals, s.mats.lanternXZUniform.value, director.transform.tileSize);
+    this.syncBalconyDoors(director, res.activeNodeId);
+    s.vista.update(
+      dt,
+      s.reconciler.vistaPortals,
+      s.mats.lanternXZUniform.value,
+      director.transform.tileSize,
+      director.wallProgress
+    );
     s.sound.setVistaProximity(s.vista.proximity, s.reconciler.vistaPortals[0]?.worldPos ?? null);
 
     s.worldProps.update(
@@ -431,6 +438,43 @@ export class DungeonController implements GamePhaseController {
       this.services.mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
     } else {
       this.services.mats.setLanternFogPosition(lanternPos);
+    }
+  }
+
+  /**
+   * Synchronize physical balcony doors with `DungeonDirector.setEdgeBlocked`:
+   * - Closed door (`progress < 0.72`) physically blocks walking through the archway.
+   * - Once the player leaves both the balcony and its entry tile, the counterweighted door
+   *   resets closed so future diagonal approaches are 100% physically occluded!
+   */
+  private syncBalconyDoors(
+    director: ReturnType<GameServices["getDirector"]>,
+    activeNodeId: number
+  ): void {
+    const s = this.services;
+    const activeNbrs = new Set(director.session.getNeighbors(activeNodeId));
+
+    // Reset any previously opened balcony door once the player has walked away from it
+    for (const [key, prog] of director.wallProgress.entries()) {
+      if (!key.startsWith("balcony_door:") || prog <= 0) continue;
+      const nid = Number(key.slice("balcony_door:".length));
+      if (Number.isNaN(nid)) continue;
+      if (nid !== activeNodeId && !activeNbrs.has(nid)) {
+        director.wallProgress.set(key, 0);
+        for (const nbr of director.session.getNeighbors(nid)) {
+          director.setEdgeBlocked(nid, nbr, true);
+        }
+      }
+    }
+
+    // Keep passage blocking strictly synced with every mounted balcony door's live height
+    for (const mech of s.reconciler.mechanisms) {
+      if (mech.kind !== "balcony_door") continue;
+      const prog = director.wallProgress.get(mech.key) ?? 0;
+      const blocked = prog < 0.72;
+      for (const nbr of director.session.getNeighbors(mech.nodeId)) {
+        director.setEdgeBlocked(mech.nodeId, nbr, blocked);
+      }
     }
   }
 

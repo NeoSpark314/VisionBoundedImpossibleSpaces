@@ -180,9 +180,9 @@ export function computeFaceVistaSafe(
   if (!node || !hasClosedWall(session, nodes, nodeId, dir)) return false;
   const timelineLen = session.getTimeline().length;
 
-  // For a dead-end spur (e.g. wide open Cliff Overlook Balcony), require the spur to branch
-  // at 90° off its parent corridor (parent closed straight behind the doorway) so NO face of
-  // the spur is ever visible down a 2+ tile straight hallway.
+  // For a dead-end spur tip (1-tile or 2-tile L-bent Cliff Overlook Balcony), every balcony is
+  // physically sealed by a heavy counterweighted oak-and-iron doorway shutter (`balcony_door`)
+  // and prefers a 90° entry turn off its parent, guaranteeing zero diagonal or d_inf >= 2 sightlines.
   if (node.kind === "spur") {
     const nbrs = session.getNeighbors(nodeId);
     if (nbrs.length !== 1) return false;
@@ -195,15 +195,13 @@ export function computeFaceVistaSafe(
     return hasClosedWall(session, nodes, parentId, entryDir);
   }
 
+  // For barred windows on corridors/rooms, require the opposite face to be closed solid stone so
+  // the ~42° deep splayed limestone embrasure + solid back wall physically occlude EVERY d_inf >= 2
+  // and diagonal tile (allowing 100% full brightness with zero artificial fade-in!).
   const opp = OPPOSITE_DIR[dir];
   const [odx, ody] = DIR_STEP[opp];
   const backId = findStepNeighbor(session, nodes, nodeId, odx, ody);
-  // Closed opposite wall: side-wall window baffled by its ~42° deep splayed limestone embrasure
-  if (backId === null) return true;
-  const backNode = nodes[backId];
-  if (!backNode || !isNodeTopologyFrozen(backNode, timelineLen)) return false;
-  // Open opposite face: require a 90° turn at `backId` (closed wall continuing in `opp`)
-  return hasClosedWall(session, nodes, backId, opp);
+  return backId === null;
 }
 
 /**

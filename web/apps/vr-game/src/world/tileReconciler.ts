@@ -253,6 +253,7 @@ export class TileReconciler {
         height: p.height,
         isOuterPerimeter: p.isOuterPerimeter,
         motifSeed: p.motifSeed,
+        gateKey: p.gateKey,
       };
     });
     return {

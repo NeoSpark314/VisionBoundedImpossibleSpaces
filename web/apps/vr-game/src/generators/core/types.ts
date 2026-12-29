@@ -105,6 +105,8 @@ export interface VistaPortalAnchor {
   readonly isOuterPerimeter: boolean;
   /** Deterministic seed selecting vista sector motif & elevation offset. */
   readonly motifSeed: number;
+  /** Optional wall-mechanism key (`balcony_door:<nodeId>`) physically sealing this vista while closed. */
+  readonly gateKey?: string;
 }
 
 /**

@@ -31,6 +31,7 @@ import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { buildLiftCurb } from "../src/generators/props/hero/liftDeck.js";
 import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
+import { emitBalconyDoor } from "../src/generators/walls/balconyDoor.js";
 import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
 import { findCoplanarOverlaps } from "./coplanarCheck.js";
@@ -1143,5 +1144,20 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       `OpenAirLiftRig has coplanar Z-fighting: ${JSON.stringify(openLiftRes.worst)}`
     ).toBe(0);
     openLift.stop();
+
+    // 6. Telescoping counterweighted balcony door must have zero coplanar Z-fighting (closed & open)
+    const doorGroup = new THREE.Group();
+    const doorBatch = new GeometryBatcher();
+    emitBalconyDoor(mats, 0.5, 2.2, 21, 0, doorBatch, doorGroup);
+    doorBatch.flushToGroup(doorGroup);
+    for (const pose of [0, 0.5, 1]) {
+      poseMechanisms(doorGroup, pose);
+      const doorRes = findCoplanarOverlaps(doorGroup, { distTol: 0.0015, minArea: 2.5e-5 });
+      expect(
+        doorRes.hitCount,
+        `BalconyDoor (pose=${pose}) has coplanar Z-fighting: ${JSON.stringify(doorRes.worst)}`
+      ).toBe(0);
+    }
+    disposeOwnedGeometries(doorGroup);
   });
 });

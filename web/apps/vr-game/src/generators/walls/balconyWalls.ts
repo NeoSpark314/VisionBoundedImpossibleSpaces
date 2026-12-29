@@ -173,7 +173,7 @@ export const cliffParapetKit: WallKitSpec = {
       });
     }
 
-    // Emit panoramic upper stencil aperture (uses nodeId-derived motifSeed so corner balconies stay seamless!)
+    // Emit panoramic upper stencil aperture (gated by the solid balcony doorway shutter!)
     ctx.addVistaPortal?.({
       kind: "balcony",
       faceX: (openL + openR) * 0.5,
@@ -183,6 +183,7 @@ export const cliffParapetKit: WallKitSpec = {
       height: lintelBottom - parapetTop + 0.008,
       isOuterPerimeter: Boolean(ctx.isOuterPerimeter),
       motifSeed: ctx.worldSeed * 41 + ctx.nodeId * 13,
+      gateKey: `balcony_door:${ctx.nodeId}`,
     });
   },
 };

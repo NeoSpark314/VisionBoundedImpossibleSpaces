@@ -20,33 +20,37 @@ export interface WorldVistaPortal {
   readonly height: number;
   readonly isOuterPerimeter: boolean;
   readonly motifSeed: number;
+  /** Optional wall-mechanism key (`balcony_door:<nodeId>`) physically occluding this vista while closed. */
+  readonly gateKey?: string;
 }
 
 const MAX_PORTAL_SLOTS = 4;
 const MOTIFS: readonly VistaMotif[] = ["aqueduct", "cistern_shaft", "stair_chasm"];
 
 /**
- * Euclidean V_box-aligned horizon fade for vista portals:
- * - Uses Euclidean distance `d2` (matching the circular `FOG_FAR_RATIO = 0.90 * tileSize` lantern
- *   horizon!) rather than Chebyshev `dInf`, so a balcony or window on a diagonally adjacent tile
- *   (`dInf = 1.0s`, `d2 = 1.414s`, where its stone walls and rails are still pitch-black!) never
- *   leaks a floating bright vista sliver past a corner post before the player rounds the turn.
- * - Stays at 100% brightness across the host tile and the approach doorway (`d2 <= 0.82 * tileSize`)
- *   and reaches 0.0 strictly at `d2 >= 1.08 * tileSize` (well before `dInf >= 1.47 * tileSize` unmount).
+ * Pure geometric-occlusion vista horizon:
+ * - Every vista is physically occluded from `d_inf >= 2` and diagonal dark tiles by real solid
+ *   geometry: deep ~42° splayed embrasures on side-wall windows (`quarry_window`), deep recessed
+ *   shaft collars (`abyss_grate`), and solid counterweighted oak-and-iron doors + 90° stone
+ *   vestibules (`balcony_door` on `cliff_parapet`).
+ * - Consequently, visible vistas stay at **100% realistic outdoor brightness** (`1.0` across
+ *   `d_inf <= 1.28 * tileSize`) with ZERO artificial fade-in! Only an unseen late safety clamp
+ *   (`1.28s -> 1.45s`, strictly behind closed stone walls) guarantees 0.0 before tile unmount.
  */
 export function computePortalVisibility(
   lanternXZ: THREE.Vector2,
   tileCenterXZ: THREE.Vector2,
   tileSize: number
 ): number {
-  const dx = lanternXZ.x - tileCenterXZ.x;
-  const dz = lanternXZ.y - tileCenterXZ.y;
-  const d2 = Math.hypot(dx, dz);
-  const near = tileSize * 0.82;
-  const far = tileSize * 1.08;
-  if (d2 <= near) return 1;
-  if (d2 >= far) return 0;
-  const t = (d2 - near) / Math.max(1e-4, far - near);
+  const dInf = Math.max(
+    Math.abs(lanternXZ.x - tileCenterXZ.x),
+    Math.abs(lanternXZ.y - tileCenterXZ.y)
+  );
+  const near = tileSize * 1.28;
+  const far = tileSize * 1.45;
+  if (dInf <= near) return 1;
+  if (dInf >= far) return 0;
+  const t = (dInf - near) / Math.max(1e-4, far - near);
   // Smoothstep falloff (1 -> 0)
   return 1 - t * t * (3 - 2 * t);
 }
@@ -285,13 +289,15 @@ export class VistaSystem {
 
   /**
    * Update active stencil portals for the current frame.
-   * Automatically culls portals whose `uPortalVisibility <= 0.001` (zero GPU work away from windows).
+   * Automatically culls portals whose `uPortalVisibility <= 0.001` or whose physical balcony door
+   * (`portal.gateKey`) is still closed — zero wasted GPU work and 100% full brightness once open!
    */
   update(
     dt: number,
     portals: readonly WorldVistaPortal[],
     lanternXZ: THREE.Vector2,
-    tileSize: number
+    tileSize: number,
+    gateProgress?: ReadonlyMap<string, number>
   ): void {
     this.elapsed += Math.min(0.05, Math.max(0, dt));
     if (this.openMode) {
@@ -300,18 +306,29 @@ export class VistaSystem {
     }
 
     // Score & pick up to MAX_PORTAL_SLOTS closest visible portals
-    const ranked: { portal: WorldVistaPortal; vis: number; distSq: number }[] = [];
+    const ranked: { portal: WorldVistaPortal; vis: number; audioProx: number; distSq: number }[] = [];
     for (const portal of portals) {
+      let openFrac = 1;
+      if (portal.gateKey) {
+        openFrac = gateProgress?.get(portal.gateKey) ?? 0;
+        // Solid closed balcony door completely occludes the chasm -> skip stencil draws cleanly!
+        if (openFrac <= 0.01) continue;
+      }
       const vis = computePortalVisibility(lanternXZ, portal.tileCenterXZ, tileSize);
       if (vis <= 0.001) continue;
       const dx = lanternXZ.x - portal.worldPos.x;
       const dz = lanternXZ.y - portal.worldPos.z;
-      ranked.push({ portal, vis, distSq: dx * dx + dz * dz });
+      ranked.push({
+        portal,
+        vis,
+        audioProx: vis * Math.min(1, openFrac * 1.4),
+        distSq: dx * dx + dz * dz,
+      });
     }
     ranked.sort((a, b) => a.distSq - b.distSq);
 
     this.activeSlotCount = Math.min(MAX_PORTAL_SLOTS, ranked.length);
-    this.maxPortalProximity = ranked[0]?.vis ?? 0;
+    this.maxPortalProximity = ranked[0]?.audioProx ?? 0;
 
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i]!;

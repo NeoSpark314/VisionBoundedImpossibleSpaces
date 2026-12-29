@@ -67,6 +67,7 @@ export interface WallBuildContext {
     readonly height: number;
     readonly isOuterPerimeter: boolean;
     readonly motifSeed: number;
+    readonly gateKey?: string;
   }) => void;
   readonly mats: MaterialLibrary;
 }

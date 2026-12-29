@@ -134,3 +134,30 @@ export const brake: Mechanism = {
     }
   },
 };
+
+/**
+ * Heavy counterweighted oak-and-iron balcony sluice door (bistable):
+ * - Grab the crossbar and lift upward (~0.28 m in VR, or hold RMB/F on desktop) past 50%
+ *   so the counterweight latches the telescoping shutter cleanly open into the arch header.
+ * - Stays solid & closed while unlatched, physically blocking 100% of diagonal vista sightlines.
+ */
+export const balcony_door: Mechanism = {
+  requiresGrip: true,
+  idle: spring(true),
+  begin(c) {
+    const barY = c.progress * 0.72;
+    if (Math.abs(c.point.x) <= 0.19 && Math.abs(c.point.y - barY) <= 0.24) {
+      const startY = c.point.y - 0.30 * c.progress;
+      return drag(
+        c,
+        (frame) => {
+          if (frame.desktop) {
+            return frame.progress + frame.dt * 1.75;
+          }
+          return (frame.point.y - startY) / 0.30;
+        },
+        "wood" as "iron"
+      );
+    }
+  },
+};
