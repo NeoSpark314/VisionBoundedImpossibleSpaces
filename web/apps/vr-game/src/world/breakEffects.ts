@@ -42,6 +42,12 @@ export class BreakEffects {
   private readonly dustPool: DustMote[];
   private readonly dustMatrix = new THREE.Matrix4();
   private dustCursor = 0;
+  private rngState = 0x517cc1b7;
+
+  private nextRand(): number {
+    this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
+    return this.rngState / 0x100000000;
+  }
 
   constructor(private root: THREE.Group, private physics: PhysicsWorld, private mats: MaterialLibrary,
               private templates: PropTemplates) {
@@ -83,16 +89,16 @@ export class BreakEffects {
       const m = this.dustPool[this.dustCursor]!;
       this.dustCursor = (this.dustCursor + 1) % MAX_DUST_MOTES;
       m.active = true;
-      m.x = worldPos.x + (Math.random() - 0.5) * 0.035;
-      m.y = worldPos.y + (Math.random() - 0.5) * 0.035;
-      m.z = worldPos.z + (Math.random() - 0.5) * 0.035;
+      m.x = worldPos.x + (this.nextRand() - 0.5) * 0.035;
+      m.y = worldPos.y + (this.nextRand() - 0.5) * 0.035;
+      m.z = worldPos.z + (this.nextRand() - 0.5) * 0.035;
       const spread = 0.35 * speedScale;
-      m.vx = nx * (0.28 + Math.random() * 0.35) * speedScale + (Math.random() - 0.5) * spread;
-      m.vy = ny * 0.25 * speedScale + (0.12 + Math.random() * 0.32) * speedScale;
-      m.vz = nz * (0.28 + Math.random() * 0.35) * speedScale + (Math.random() - 0.5) * spread;
+      m.vx = nx * (0.28 + this.nextRand() * 0.35) * speedScale + (this.nextRand() - 0.5) * spread;
+      m.vy = ny * 0.25 * speedScale + (0.12 + this.nextRand() * 0.32) * speedScale;
+      m.vz = nz * (0.28 + this.nextRand() * 0.35) * speedScale + (this.nextRand() - 0.5) * spread;
       m.age = 0;
-      m.maxAge = 0.38 + Math.random() * 0.34;
-      m.size = 0.0045 + Math.random() * 0.0055;
+      m.maxAge = 0.38 + this.nextRand() * 0.34;
+      m.size = 0.0045 + this.nextRand() * 0.0055;
     }
   }
 
@@ -112,6 +118,7 @@ export class BreakEffects {
     for (const m of this.dustPool) m.active = false;
     this.dustMesh.count = 0;
     this.dustMesh.visible = false;
+    this.rngState = 0x517cc1b7;
   }
 
   play(
@@ -169,17 +176,17 @@ export class BreakEffects {
         ccd: false,
       });
       const angle = (i / shardProps.length) * Math.PI * 2;
-      const radial = 0.85 + Math.random() * 0.65;
+      const radial = 0.85 + this.nextRand() * 0.65;
       body.setLinvel(
         {
           x: inheritVel.x * 0.35 + Math.cos(angle) * radial,
-          y: Math.max(0.4, inheritVel.y * 0.25 + 0.9 + Math.random() * 0.5),
+          y: Math.max(0.4, inheritVel.y * 0.25 + 0.9 + this.nextRand() * 0.5),
           z: inheritVel.z * 0.35 + Math.sin(angle) * radial,
         },
         true
       );
       body.setAngvel(
-        { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 9, z: (Math.random() - 0.5) * 9 },
+        { x: (this.nextRand() - 0.5) * 9, y: (this.nextRand() - 0.5) * 9, z: (this.nextRand() - 0.5) * 9 },
         true
       );
       this.shards.push({ built: sh, body, age: 0, maxAge: 8.5 });
@@ -250,21 +257,21 @@ export class BreakEffects {
 
     const normal = outwardNormal.clone().normalize();
     const tangent = new THREE.Vector3(-normal.z, 0, normal.x);
-    const lateral = (Math.random() - 0.5) * 0.9;
-    const kick = 0.65 + Math.random() * 0.5;
+    const lateral = (this.nextRand() - 0.5) * 0.9;
+    const kick = 0.65 + this.nextRand() * 0.5;
     body.setLinvel(
       {
         x: normal.x * kick + tangent.x * lateral,
-        y: 0.35 + Math.random() * 0.45,
+        y: 0.35 + this.nextRand() * 0.45,
         z: normal.z * kick + tangent.z * lateral,
       },
       true
     );
     body.setAngvel(
       {
-        x: (Math.random() - 0.5) * 8,
-        y: (Math.random() - 0.5) * 8,
-        z: (Math.random() - 0.5) * 8,
+        x: (this.nextRand() - 0.5) * 8,
+        y: (this.nextRand() - 0.5) * 8,
+        z: (this.nextRand() - 0.5) * 8,
       },
       true
     );

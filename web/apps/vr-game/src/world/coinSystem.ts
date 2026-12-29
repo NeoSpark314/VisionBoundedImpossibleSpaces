@@ -148,7 +148,7 @@ export class CoinSystem {
       locked: !!pocket,
       built,
       body, spillOrigin:body ? worldPos.clone() : undefined,
-      spinPhase: Math.random() * Math.PI * 2,
+      spinPhase: hashInt(ownerNodeId, this.coins.size, 709) * Math.PI * 2,
       pull: null,
       collected: false,
     });
