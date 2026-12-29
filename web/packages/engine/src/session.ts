@@ -712,12 +712,24 @@ export class SpaceSession {
         continue;
       }
 
-      // Optionally deepen spur up to `maxDepth` tiles if valid
+      // Optionally deepen spur up to `maxDepth` tiles if valid.
+      // Prefer 90-degree L-turns (especially onto outer-perimeter tiles!) so balcony spurs
+      // naturally gain a dark stone entry vestibule hiding the open cliff from the corridor.
       let tipId = u1Id;
       let prevTile = n0.tile;
       for (let d = 1; d < maxDepth; d++) {
         const tipNode = this.nodes[tipId]!;
-        const dirs = [...DIRS];
+        const inDx = tipNode.tile[0] - prevTile[0];
+        const inDy = tipNode.tile[1] - prevTile[1];
+        const scoreDir = ([dx, dy]: readonly [number, number]): number => {
+          const isTurn = dx * inDx + dy * inDy === 0 ? 2 : 0;
+          const nx = tipNode.tile[0] + dx;
+          const ny = tipNode.tile[1] + dy;
+          const isPerimeter =
+            nx === 0 || nx === this.playArea.width - 1 || ny === 0 || ny === this.playArea.height - 1 ? 1 : 0;
+          return isTurn + isPerimeter;
+        };
+        const dirs = [...DIRS].sort((a, b) => scoreDir(b) - scoreDir(a));
         let extended = false;
         for (const [dx, dy] of dirs) {
           const nxt: Tile = [tipNode.tile[0] + dx, tipNode.tile[1] + dy];
