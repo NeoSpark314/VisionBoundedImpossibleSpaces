@@ -82,6 +82,8 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     const warmupBatches = [...vista.warmup()];
     expect(warmupBatches.length).toBe(1);
     expect(warmupBatches[0]!.length).toBeGreaterThanOrEqual(6);
+    // Every warmup object must be detached (parent === null) so GeometryWarmup.draw() never throws
+    for (const obj of warmupBatches[0]!) expect(obj.parent).toBeNull();
 
     const portals = [
       makePortal("near_a", 0, 0),

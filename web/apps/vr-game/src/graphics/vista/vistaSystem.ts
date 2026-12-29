@@ -205,7 +205,13 @@ export class VistaSystem {
         mats,
       });
       if (i === 0) {
-        this.warmupObjects.push(maskMesh, depthResetMesh, ...dioramaRoot.children);
+        // Detached proxy meshes sharing slot 0's geometries & materials so GeometryWarmup.draw()
+        // uploads GPU buffers/programs cleanly without ever reparenting live scene objects.
+        this.warmupObjects.push(
+          new THREE.Mesh(this.sharedQuad, maskMat),
+          new THREE.Mesh(this.sharedQuad, depthResetMat),
+          ...meshes.map(([geo, mat]) => new THREE.Mesh(geo, mat))
+        );
       }
     }
   }
