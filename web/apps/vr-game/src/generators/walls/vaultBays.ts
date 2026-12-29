@@ -2,15 +2,21 @@ import { emitUrn } from "../props/dynamic/clayVase.js";
 import * as THREE from "three";
 import { hewnOak } from "../core/hewnOak.js";
 import type { GeometryBatcher, RgbColor } from "../core/geometryBatcher.js";
-import { emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
+import { QUARRY_SETBACK } from "../core/masonryRelief.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
-import { CORNICE_HEIGHT, PLINTH_HEIGHT } from "../core/types.js";
+import { MAX_EXCLUSIVE_RECESS_DEPTH, MAX_EXCLUSIVE_RECESS_HALF_WIDTH } from "../core/types.js";
 import { hashInt, wallWorldUOrigin } from "../core/uvTools.js";
-import { collectWallKeepOuts, wallRelief, emitSocketTrimBands, wallLineSeed } from "./shared.js";
+import { collectWallKeepOuts, emitWallMasonryShell, wallRelief, emitSocketTrimBands } from "./shared.js";
 
-const bronze: RgbColor = [0.83, 0.43, 0.13];
-const limestone: RgbColor = [1, 0.94, 0.8];
+const ironHighlight: RgbColor = [1.14, 1.04, 0.92];
+const limestone: RgbColor = [0.94, 0.88, 0.77];
 export const recess = { recessHalfWidthRatio: 0.19, recessDepthRatio: 0.27, maxChestProtrusionRatio: 0.07 };
+/** Deeper, wider bay envelope used automatically when `ctx.backingClearance === "exclusive"`. */
+export const exclusiveRecess = {
+  recessHalfWidthRatio: Math.min(0.29, MAX_EXCLUSIVE_RECESS_HALF_WIDTH),
+  recessDepthRatio: Math.min(0.42, MAX_EXCLUSIVE_RECESS_DEPTH),
+  maxChestProtrusionRatio: 0.07,
+};
 const shelfRecess = recess;
 type Point = readonly [number, number];
 
@@ -30,31 +36,42 @@ export function buildBay(
   dimensions = recess,
   sealed = false
 ) {
-  const { tileSize: s, wallHeight, mats: m, span } = ctx;
-  const half = s / 2, face = -half, depth = s * dimensions.recessDepthRatio;
+  const { tileSize: s, mats: m, span } = ctx;
+  const half = s / 2, face = -half;
+  const useExclusive = ctx.backingClearance === "exclusive" && dimensions === recess;
+  const maxSafeHalfW = Math.max(
+    dimensions.recessHalfWidthRatio,
+    (half - Math.max(ctx.insetL, ctx.insetR) - 0.036) / s
+  );
+  const effHalfWidthRatio = useExclusive
+    ? Math.min(exclusiveRecess.recessHalfWidthRatio, maxSafeHalfW)
+    : dimensions.recessHalfWidthRatio;
+  const effDepthRatio = useExclusive ? exclusiveRecess.recessDepthRatio : dimensions.recessDepthRatio;
+  const depth = s * effDepthRatio;
   const index = span?.index ?? 0, length = span?.length ?? 1;
   const first = index === 0, last = index === length - 1;
-  const edge = dimensions.recessHalfWidthRatio * s;
+  const edge = effHalfWidthRatio * s;
   const l = first ? -edge : -half, r = last ? edge : half;
-  const frame = Math.min(0.064, 0.27 * s - 0.084);
+  const maxFrame = Math.max(0.03, half - edge - Math.max(ctx.insetL, ctx.insetR) - 0.002);
+  const frame = Math.min(0.064, useExclusive ? maxFrame : Math.min(maxFrame, Math.max(0.036, 0.27 * s - 0.084)));
   const a = first ? l - frame : l, b = last ? r + frame : r;
   const u = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
   const slot = collectWallKeepOuts(ctx)[0];
   const blocked = slot && slot.maxY > bottom - 0.09 && slot.minY < top + 0.09;
   const opening = { minX: l, maxX: r, minY: bottom, maxY: top };
   const border = { minX: a, maxX: b, minY: bottom - 0.08, maxY: top + 0.08 };
-  emitWallBaseShell(batch, m.stoneMortarBed, s, wallHeight, u, blocked ? [] : [opening]);
-  emitMasonryRelief(batch, m, {
-    tileSize: s, style: wallRelief(ctx),
-    yMin: PLINTH_HEIGHT, yMax: wallHeight - CORNICE_HEIGHT, insetL: ctx.insetL, insetR: ctx.insetR,
-    seed: wallLineSeed(ctx), worldU0: u, keepOuts: collectWallKeepOuts(ctx, blocked ? [] : [border]),
+  const deep = emitWallMasonryShell(batch, ctx, {
+    style: wallRelief(ctx),
+    worldU0: u,
+    cutouts: blocked ? [] : [opening],
+    keepOuts: collectWallKeepOuts(ctx, blocked ? [] : [border]),
   });
   emitSocketTrimBands(batch, ctx, u, false);
 
   // Follow the opening counterclockwise. The reveal normals point into the bay.
   function reveal([x, y]: Point, [xx, yy]: Point) {
     const d = Math.hypot(xx - x, yy - y);
-    const inner = [0.36, 0.34, 0.32] as const;
+    const inner = [0.24, 0.22, 0.21] as const;
     batch.addQuad(m.trimStone, [x, y, face], [xx, yy, face], [xx, yy, face - depth], [x, y, face - depth],
       [0, 0], [d, 0], [d, depth], [0, depth], limestone, limestone, inner, inner);
   }
@@ -70,10 +87,14 @@ export function buildBay(
   const focus = Math.floor(hashInt(seed, 0, 73) * length) === index;
   function block(mat: THREE.Material, x0: number, x1: number, y0: number, y1: number,
                  z0: number, z1: number, tone: RgbColor = limestone, bevel = 0.005) {
+    // When outer trim starts at z0 = 0 on a deep-stone wall, seat its back into the mortar safely.
+    const seat = deep && z0 === 0 && z1 > 0
+      ? Math.max(0, Math.min(QUARRY_SETBACK, half - Math.max(Math.abs(x0), Math.abs(x1)) - 0.02))
+      : 0;
     batch.addBeveledStone(mat, {
-      x0, x1, y0, y1, zBase: face + z0, depth: z1 - z0, bevel, tone,
+      x0, x1, y0, y1, zBase: face + z0 - seat, depth: z1 - z0 + seat, bevel, tone,
       flushLeft: x0 === -half, flushRight: x1 === half, uvPhaseX: u + half, uvPhaseY: 0,
-      aoBase: 0.44, aoFace: z1 < 0 ? 0.73 : 0.98,
+      aoBase: 0.36, aoFace: z1 < 0 ? 0.68 : 0.96,
     });
   }
   function solid(mat: THREE.Material, x0: number, x1: number, y0: number, y1: number,
@@ -108,8 +129,10 @@ export function buildBay(
     block(m.trimStone, a, b, top + 0.058, top + 0.08, 0, 0.022);
     if (length > 1) {
       const x = first ? l + 0.048 : r - 0.048;
-      const boss = new THREE.OctahedronGeometry(1).scale(0.038, 0.041, 0.024);
-      batch.addBufferGeometry(m.collectibleMetal, boss.translate(x, top - 0.028, face), { tone: bronze });
+      batch.addBox(m.ironGrate, {
+        cx: x, cy: top - 0.028, cz: face + 0.008, sx: 0.036, sy: 0.036, sz: 0.016,
+        omitBack: true, tone: ironHighlight,
+      });
     }
   }
   return { ctx, m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, solid, reveal, u: u + half };
@@ -135,12 +158,12 @@ function vault({ m, batch, face, l, r, spring, top, frame, first, rand, reveal, 
       uv(q), uv(p), [p[0] + u, top], [q[0] + u, top]);
     const crown = first ? i === 0 : i === 7;
     const w = crown ? frame + 0.014 : frame;
-    const z = crown ? 0.03 : 0.019 + rand(10 + i) * 0.008;
+    const z = crown ? 0.032 : 0.02 + rand(10 + i) * 0.011;
     const base = [p, curve(i, w), curve(i + 1, w), q];
-    const front = [curve(i + 0.055, 0.006), curve(i + 0.055, w - 0.006),
-      curve(i + 0.945, w - 0.006), curve(i + 0.945, 0.006)] as const;
-    const shade: RgbColor = [0.47, 0.43, 0.38];
-    const tone: RgbColor = crown ? [1.18, 1.02, 0.76] : [0.86 + rand(i) * 0.26, 0.94, 0.85];
+    const front = [curve(i + 0.06, 0.006), curve(i + 0.06, w - 0.006),
+      curve(i + 0.94, w - 0.006), curve(i + 0.94, 0.006)] as const;
+    const shade: RgbColor = [0.28, 0.25, 0.22];
+    const tone: RgbColor = crown ? [1.1, 0.96, 0.74] : [0.78 + rand(i) * 0.26, 0.82, 0.74];
     for (let j = 0; j < 4; j++) {
       const k = (j + 1) % 4;
       const a = base[j]!, b = base[k]!, c = front[k]!, d = front[j]!;
@@ -183,37 +206,44 @@ export const concaveNicheKit: WallKitSpec = {
     vault({ ...bay, first: false, l: 0 });
     const side = rand(12) < 0.5 ? -1 : 1;
     const shelf = 1.135 + rand(13) * 0.083;
-    solid(m.trimStone, l + 0.003, r - 0.003, shelf - 0.033, shelf, -depth + 0.003, 0.022);
-    for (const x of [l + 0.023, r - 0.023]) {
-      block(m.trimStone, x - 0.014, x + 0.014, shelf - 0.084, shelf - 0.027, -depth + 0.002, -0.02);
+    const sillThick = ctx.backingClearance === "exclusive" ? 0.052 : 0.04;
+    const sillOut = ctx.backingClearance === "exclusive" ? 0.03 : 0.024;
+    solid(m.trimStone, l + 0.003, r - 0.003, shelf - sillThick, shelf, -depth + 0.003, sillOut, limestone, 0.009);
+    for (const x of [l + 0.025, r - 0.025]) {
+      block(m.trimStone, x - 0.016, x + 0.016, shelf - sillThick - 0.052, shelf - sillThick + 0.004, -depth + 0.002, -0.012);
     }
-    urn(bay, -side * r * 0.5, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55, r * 0.43);
+    urn(bay, -side * r * 0.46, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55, r * 0.43);
     // Publish the exact open half of the procedural stone shelf so gameplay props snap flush
     ctx.addMountAnchor?.({
       kind: "alcove_shelf",
-      faceX: side * r * 0.48,
+      faceX: side * r * 0.46,
       faceY: shelf + 0.002,
-      faceZ: face - Math.min(0.06, depth * 0.45),
+      faceZ: face - Math.min(0.082, depth * 0.44),
       width: r * 1.02,
       depth,
     });
-    // Fold the shutter back against the jamb, clear of the extraction path.
-    const w = r * .38;
-    const x = -side * (r + w / 2);
-    for (let i = 0; i < 3; i++) {
-      const px = x - w / 2 + w * i / 3;
-      const lower = 0.975 + 0.032 * rand(18 + i);
-      hewnOak(batch, m.timberWood, {
-        cx: px + w / 6, cy: (lower + 1.475) / 2, cz: face + 0.011,
-        sx: w / 3 - 0.001, sy: 1.475 - lower, sz: 0.014,
-      });
-    }
-    for (const y of [1.052, 1.41]) {
-      block(m.ironGrate, x - w / 2, x + w / 2, y - 0.014, y + 0.014, 0.015, 0.023);
-      const pin = new THREE.CylinderGeometry(0.008, 0.008, 0.047, 8);
-      batch.addBufferGeometry(m.ironGrate, pin.translate(-side * r, y, face + 0.02));
-      const stud = new THREE.OctahedronGeometry(0.007);
-      batch.addBufferGeometry(m.collectibleMetal, stud.translate(x + side * w * 0.26, y, face + 0.023), { tone: bronze });
+    // Fold the shutter back against the jamb on narrow corner-safe niches; leave wide exclusive arches clean.
+    const maxShutterW = Math.max(0, ctx.tileSize * 0.5 - r - Math.max(ctx.insetL, ctx.insetR) - 0.006);
+    const w = Math.min(r * 0.38, maxShutterW);
+    if (ctx.backingClearance !== "exclusive" && w >= 0.036) {
+      const x = -side * (r + w / 2);
+      for (let i = 0; i < 3; i++) {
+        const px = x - w / 2 + w * i / 3;
+        const lower = 0.975 + 0.032 * rand(18 + i);
+        hewnOak(batch, m.timberWood, {
+          cx: px + w / 6, cy: (lower + 1.475) / 2, cz: face + 0.011,
+          sx: w / 3 - 0.001, sy: 1.475 - lower, sz: 0.014,
+        });
+      }
+      for (const y of [1.052, 1.41]) {
+        block(m.ironGrate, x - w / 2, x + w / 2, y - 0.014, y + 0.014, 0.015, 0.023);
+        const pin = new THREE.CylinderGeometry(0.008, 0.008, 0.047, 8);
+        batch.addBufferGeometry(m.ironGrate, pin.translate(-side * r, y, face + 0.02));
+        batch.addBox(m.ironGrate, {
+          cx: x + side * w * 0.26, cy: y, cz: face + 0.024,
+          sx: 0.011, sy: 0.011, sz: 0.007, omitBack: true, tone: ironHighlight,
+        });
+      }
     }
   },
 };
@@ -222,7 +252,8 @@ export const grandArchAlcoveKit: WallKitSpec = {
   id: "grand_arch_alcove", label: "Grand Sarcophagus Alcove", artStatus: "polished",
   supportedSpanLengths: [2], ...recess,
   emit(ctx, batch) {
-    const bay = buildBay(ctx, batch, 0.79, 1.86, true);
+    const top = Math.min(1.86, ctx.wallHeight - 0.18);
+    const bay = buildBay(ctx, batch, 0.79, top, true);
     if (!bay) return;
     vault(bay);
     const { m, face, depth, l, r, first, block, solid, focus, rand } = bay;
@@ -231,12 +262,12 @@ export const grandArchAlcoveKit: WallKitSpec = {
     block(m.stoneBlock, a, b, 0.79, 1.065, -depth, -0.024);
     solid(m.trimStone, a, b, 1.047, 1.106, -depth, 0.022, limestone, 0.012);
     const x = (a + b) / 2 + (rand(31) - 0.5) * Math.max(0, b - a - 0.29);
-    block(m.collectibleMetal, x - 0.021, x + 0.021, 0.81, 1.097, -0.026, -0.005, bronze);
+    block(m.ironGrate, x - 0.022, x + 0.022, 0.81, 1.097, -0.026, -0.005, [0.85, 0.82, 0.78]);
     if (focus) {
       urn(bay, a + (b - a) * 0.25, 1.106, 0.212, true, (b - a) * 0.22);
       urn(bay, a + (b - a) * 0.75, 1.106, 0.139, false, (b - a) * 0.22);
     } else {
-      // Off-centre solar seal in the vault, anchored to the rear stone.
+      // Heavy forged iron wall mooring ring & bolted anchor plate on the rear alcove stone
       ctx.addMountAnchor?.({
         kind: "alcove_shelf",
         faceX: (a + b) * 0.5,
@@ -245,21 +276,20 @@ export const grandArchAlcoveKit: WallKitSpec = {
         width: Math.max(0.12, (b - a) * 0.7),
         depth,
       });
-      const y = 1.355, z = face - depth + 0.012;
-      const hub = new THREE.CylinderGeometry(0.048, 0.058, 0.024, 10).rotateX(Math.PI / 2);
-      batch.addBufferGeometry(m.collectibleMetal, hub.translate(x, y, z), { tone: bronze });
-      const bezel = new THREE.TorusGeometry(0.041, 0.0045, 5, 16);
-      batch.addBufferGeometry(m.collectibleMetal, bezel.translate(x, y, z + 0.012), { tone: bronze });
-      const eye = new THREE.OctahedronGeometry(1).scale(0.036, 0.018, 0.008);
-      batch.addBufferGeometry(m.ironGrate, eye.translate(x, y, z + 0.014));
-      const pupil = new THREE.OctahedronGeometry(1).scale(0.007, 0.015, 0.007);
-      batch.addBufferGeometry(m.collectibleMetal, pupil.translate(x, y, z + 0.022), { tone: bronze });
-      for (let i = 0; i < 13; i++) {
-        const d = 0.023 + rand(45 + i) * 0.023;
-        const ray = new THREE.OctahedronGeometry(1).scale(d, 0.015, 0.015);
-        ray.translate(d + 0.046, 0, 0).rotateZ(i * Math.PI * 2 / 13).translate(x, y, z + 0.003);
-        batch.addBufferGeometry(m.collectibleMetal, ray, { tone: bronze });
+      const y = 1.38, z = face - depth + 0.012;
+      batch.addBox(m.ironGrate, {
+        cx: x, cy: y, cz: z, sx: 0.088, sy: 0.088, sz: 0.012, omitBack: true,
+      });
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          batch.addBox(m.ironGrate, {
+            cx: x + sx * 0.03, cy: y + sy * 0.03, cz: z + 0.008,
+            sx: 0.012, sy: 0.012, sz: 0.008, omitBack: true, tone: ironHighlight,
+          });
+        }
       }
+      const ring = new THREE.TorusGeometry(0.048, 0.01, 7, 16);
+      batch.addBufferGeometry(m.ironGrate, ring.translate(x, y - 0.048, z + 0.012), { tone: [0.92, 0.88, 0.84] });
     }
     block(m.ironGrate, l, r, 0.939, 0.967, 0.002, 0.019);
     const count = Math.round((r - l) / 0.096);
@@ -287,7 +317,7 @@ export const urnGalleryKit: WallKitSpec = {
     for (const [i, y] of rows.entries()) {
       if (i) {
         solid(m.timberWood, l, r, y - 0.039, y, -depth, 0.022);
-        block(m.collectibleMetal, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.024, bronze);
+        block(m.ironGrate, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.024, ironHighlight);
       }
       const n = focus && i === 1 ? 1 : Math.min(3, Math.floor((w - 0.035) / Math.max(depth, 0.11)));
       for (let j = 0; j < n; j++) {
@@ -319,8 +349,8 @@ export const sluiceKit: WallKitSpec = {
       block(m.ironGrate, l, r, y - 0.037, y + 0.037, -0.067, -0.033);
       for (let i = 0; i < n; i++) {
         const bolt = new THREE.CylinderGeometry(0.012, 0.016, 0.013, 6).rotateX(Math.PI / 2);
-        batch.addBufferGeometry(m.collectibleMetal,
-          bolt.translate(l + w * (i + 0.5) / n, y, face - 0.029), { tone: bronze });
+        batch.addBufferGeometry(m.ironGrate,
+          bolt.translate(l + w * (i + 0.5) / n, y, face - 0.029), { tone: ironHighlight });
       }
     }
     if (focus) {
@@ -333,14 +363,14 @@ export const sluiceKit: WallKitSpec = {
         });
       }
       const pin = new THREE.CylinderGeometry(0.032, 0.045, 0.037, 6).rotateX(Math.PI / 2);
-      batch.addBufferGeometry(m.collectibleMetal, pin.translate(x, y, face + 0.006), { tone: bronze });
+      batch.addBufferGeometry(m.ironGrate, pin.translate(x, y, face + 0.006), { tone: ironHighlight });
     } else {
       for (let i = 0; i < 3; i++) {
         const x = l + w * (0.17 + i * 0.31);
         const y = 1.025 + rand(54 + i) * 0.39;
         block(m.ironGrate, x - 0.009, x + 0.009, y, 1.77, -0.027, -0.009);
         block(m.ironGrate, x - 0.037, x + 0.037, y - 0.143, y + 0.014, -0.045, 0.012);
-        block(m.collectibleMetal, x - 0.04, x + 0.04, y - 0.039, y - 0.013, -0.046, 0.016, bronze);
+        block(m.ironGrate, x - 0.04, x + 0.04, y - 0.039, y - 0.013, -0.046, 0.016, ironHighlight);
       }
     }
   },

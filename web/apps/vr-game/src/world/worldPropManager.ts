@@ -27,7 +27,7 @@ interface LiveHook {
   readonly built: PropBuildResult<Record<string, unknown>>;
 }
 
-const DIRECT_GRAB_RADIUS = 0.125;
+const DIRECT_GRAB_RADIUS = 0.15;
 // Vertical reach for floor pickups. Horizontal eligibility still uses the lantern cutoff.
 const ASSIST_GRAB_RANGE = 1.65;
 const ASSIST_GRAB_COS = Math.cos((20 * Math.PI) / 180);
@@ -47,7 +47,7 @@ export class WorldPropManager {
   private readonly templates: PropTemplates;
 
   *warmup(): Generator<THREE.Object3D[]> {
-    yield [this.coins.warmupRoot, this.coins.gemRoot];
+    yield [...this.coins.warmupObjects];
     yield* this.templates.warmup();
     yield* this.chains.warmup();
     yield* this.effects.warmup();
@@ -68,6 +68,7 @@ export class WorldPropManager {
 
   private readonly space = new ContactSpace();
   private readonly highlights = new Set<THREE.Object3D>();
+  private readonly focusedCoinIds = new Set<string>();
   private readonly focus = new PickupFocus();
   private inspector?: PhysicsInspector;
   inspect(enabled: boolean) {
@@ -150,6 +151,10 @@ export class WorldPropManager {
     return this.coins.total;
   }
 
+  getCoinPositions(): THREE.Vector3[] {
+    return this.coins.getPositions();
+  }
+
   busy(side: HandSide) {
     const hand = this.hands[side];
     return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.wallInteractions.owner === side);
@@ -215,6 +220,7 @@ export class WorldPropManager {
     }
 
     this.chains.syncWalls();
+    this.coins.flush();
   }
 
   /** Step coins, grabbing, throwing, shattering, hanging chains, and transient shards. */
@@ -254,10 +260,16 @@ export class WorldPropManager {
     const available: Partial<Record<HandSide, HandState>> = {};
     if (lanternOwner !== "right" && rightHand?.pos) available.right = rightHand;
     if (lanternOwner !== "left" && input.leftHand?.pos) available.left = input.leftHand;
+    for (const slot of this.handList) {
+      const tracked = slot.side === "left" ? input.leftHand : rightHand;
+      if (!tracked?.gripDown) slot.gripCommitted = false;
+      else if (lanternOwner === slot.side || this.busy(slot.side)) slot.gripCommitted = true;
+    }
     this.space.eye.copy(input.headPos);
     this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
     this.focus.show([]);
     this.highlights.clear();
+    this.focusedCoinIds.clear();
     this.syncBodies(stepDt);
     const obstacles: THREE.Vector3[] = [];
     for (const slot of this.handList) {
@@ -308,6 +320,9 @@ export class WorldPropManager {
         );
       }, wallSide, obstacles
     );
+    if (usingWall && this.wallInteractions.owner) {
+      this.hands[this.wallInteractions.owner].gripCommitted = true;
+    }
     this.coins.syncBodiesAndPockets(director);
     for (const slot of this.handList) {
       const hand = available[slot.side];
@@ -334,10 +349,11 @@ export class WorldPropManager {
           mechanisms, director, pulse);
     }
     this.focus.show([...this.highlights]);
+    this.coins.setFocused(this.focusedCoinIds);
     this.resolveImpacts(director, haptics);
     this.coins.update(stepDt, {
-      left: this.busy("left") ? undefined : available.left,
-      right: this.busy("right") ? undefined : available.right,
+      left: this.busy("left") || this.hands.left.gripCommitted ? undefined : available.left,
+      right: this.busy("right") || this.hands.right.gripCommitted ? undefined : available.right,
     }, director, haptics, this.feel.speed);
     this.stepChains(stepDt, available, lanternOwner, lanternGrip, lanternWorldPos, input.headPos, haptics, headForward);
     for (const slot of this.handList) {
@@ -375,6 +391,8 @@ export class WorldPropManager {
   clear(resetCoins = true): void {
     for (const slot of this.handList) slot.clear();
     this.highlights.clear();
+    this.focusedCoinIds.clear();
+    this.coins.setFocused(this.focusedCoinIds);
     this.focus.dispose();
     this.wallInteractions.reset();
     this.pendingImpacts = [];
@@ -441,7 +459,13 @@ export class WorldPropManager {
       if (item.role === "coin") {
         const normal = item.shelfYaw === undefined ? undefined :
           new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + item.shelfYaw);
-        this.coins.spawn(item.id, nodeId, wp, state, null, normal, undefined, undefined, item.gem);
+        let worldQuat: THREE.Quaternion | undefined;
+        if (item.localRot) {
+          const [rx, ry, rz] = item.localRot;
+          worldQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)
+            .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")));
+        }
+        this.coins.spawn(item.id, nodeId, wp, state, null, normal, undefined, undefined, item.gem, worldQuat);
       } else if (item.role === "grabbable") {
         this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
@@ -496,6 +520,7 @@ export class WorldPropManager {
       if (!prop || prop.broken || prop.disposed || !this.physics.isBodyAlive(prop.body)) {
         slot.heldPropId = null;
         slot.grip.release();
+        return;
       } else {
         const toss = hand.triggerPressed && aimDir ? aimDir : undefined;
         if (toss || hand.gripReleased || !hand.gripDown || !slot.grip.follow(handPos, hand.quat))
@@ -505,6 +530,10 @@ export class WorldPropManager {
     }
 
     if (this.chains.heldBy(slot.side) && this.chains.follow(hand)) return;
+
+    // A grip squeeze that already engaged a prop, mechanism, chain, or lantern stays committed
+    // until the player releases grip—preventing accidental coin force-collect on slip, break, or throw.
+    if (slot.gripCommitted) return;
 
     // A receiving grip at the actual body takes ownership without adding a second drive.
     if (hand.gripPressed) {
@@ -521,7 +550,10 @@ export class WorldPropManager {
     }
 
     const {target,direct,score} = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
-    if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) return;
+    if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) {
+      slot.gripCommitted = true;
+      return;
+    }
 
     if (!direct) slot.guide.show(hand,this.elapsed,ASSIST_GRAB_RANGE);
     const eligible = target && (hand.gripPressed || !hand.gripDown || slot.aimed === target.id);
@@ -538,6 +570,7 @@ export class WorldPropManager {
           const start = goal.clone();
           const lip = this.space.lip(start, target.shelfNormal);
           this.pullStats.launched++;
+          slot.gripCommitted = true;
           slot.flight = { prop: target, start, lip, elapsed: 0, goal,
             duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: !!target.shelfNormal };
           actuator(haptics, slot.side)(.16, 12);
@@ -545,7 +578,19 @@ export class WorldPropManager {
       }
       return;
     }
-    if (!hand.gripDown) this.showFocus(slot, cluster, dt, haptics);
+    if (!hand.gripDown) this.showCoinFocus(slot, cluster, dt, haptics);
+  }
+
+  private showCoinFocus(slot: PropHand, items: readonly { id: string }[], dt: number, haptics: PropHapticCallbacks) {
+    const id = items[0]?.id ?? "";
+    if (id !== slot.aimed) {
+      slot.aimed = id;
+      slot.aimTime = 0;
+    }
+    if (!id) return;
+    for (const item of items) this.focusedCoinIds.add(item.id);
+    slot.aimTime += dt;
+    if (slot.aimTime >= .075 && slot.aimTime - dt < .075) actuator(haptics, slot.side)(.09, 9);
   }
 
   private showFocus(slot: PropHand, items: readonly { id: string; built: { root: THREE.Object3D } }[], dt: number, haptics: PropHapticCallbacks) {
@@ -632,6 +677,7 @@ export class WorldPropManager {
   private grabProp(slot: PropHand, prop: LiveGrabbable, haptics: PropHapticCallbacks, rotation?: THREE.Quaternion | null): void {
     slot.feedback.grabbed();
     slot.heldPropId = prop.id;
+    slot.gripCommitted = true;
     prop.held = true;
     prop.shelfNormal = undefined;
     slot.aimed = "";

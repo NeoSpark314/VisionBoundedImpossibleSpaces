@@ -302,8 +302,8 @@ export class LobbyScene {
     }
     this.pedestal.setArmed(mode === "ready" && canDescend && onElevatorTile);
 
-    // 4. Sync 3D Floor Alignment Handles (visible only in Adjust Mode)
-    this.handles.syncLayout(tf.width, tf.height, s, ox, oz, yaw);
+    // 4. Sync 3D Floor & Overhead Alignment Handles (visible only in Adjust Mode)
+    this.handles.syncLayout(tf.width, tf.height, s, ox, oz, yaw, tf.ceilingHeight);
     this.handles.setVisible(mode === "adjust");
 
     if (!preserveMenuTransform) {

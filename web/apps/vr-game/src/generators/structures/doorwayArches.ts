@@ -35,7 +35,7 @@ export function emitDoorwayArchLintel(
   mark?: DoorwayMark
 ): void {
   const mat = style === "timber_post" ? mats.timberWood : mats.trimStone;
-  const clearanceY = Math.max(2.04, corridorH - 0.24);
+  const clearanceY = Math.min(corridorH - 0.14, Math.max(1.74, corridorH - 0.22));
   const topSpan = Math.max(0.14, localH - clearanceY);
 
   const depth = 0.048;

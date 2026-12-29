@@ -2,8 +2,16 @@ import * as THREE from "three";
 
 export type RgbColor = readonly [number, number, number];
 
-type Vertex = { p: RgbColor; uv: readonly [number, number]; c: RgbColor };
-type ClipWindow = { left: number; right: number; bottom: number; top: number; axis: 1 | 2; deform?: (p: Vertex["p"]) => Vertex["p"] };
+type Vertex = { p: RgbColor; uv: readonly [number, number]; c: RgbColor; n?: RgbColor };
+type ClipWindow = {
+  left: number;
+  right: number;
+  bottom: number;
+  top: number;
+  axis: 1 | 2;
+  deform?: (p: Vertex["p"]) => Vertex["p"];
+  deformNormal?: (p: Vertex["p"], n: RgbColor) => RgbColor;
+};
 
 // Sutherland–Hodgman in local space. Interpolate all varyings at the exact
 // boundary so independently streamed pieces retain the source triangle's shading.
@@ -19,7 +27,10 @@ function clipPlane(poly: Vertex[], axis: 0 | 1 | 2, limit: number, sign: number)
         [mix(x[0], y[0]), mix(x[1], y[1]), mix(x[2], y[2])];
       const p = lerp(a.p, b.p);
       p[axis] = limit;
-      out.push({ p, c: lerp(a.c, b.c), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])] });
+      // Keep normal interpolation strictly linear through intermediate cuts so
+      // multi-window clipping matches single-window clipping bit-for-bit; normalize at emit.
+      const n = a.n && b.n ? lerp(a.n, b.n) : undefined;
+      out.push({ p, c: lerp(a.c, b.c), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])], n });
     }
     if (db >= 0) out.push(b);
     a = b;
@@ -146,7 +157,7 @@ export class GeometryBatcher {
   }
 
   addTriangle(mat: THREE.Material, a: Vertex, b: Vertex, c: Vertex) {
-    this.addQuad(mat, a.p, b.p, c.p, c.p, a.uv, b.uv, c.uv, c.uv, a.c, b.c, c.c, c.c);
+    this.addQuad(mat, a.p, b.p, c.p, c.p, a.uv, b.uv, c.uv, c.uv, a.c, b.c, c.c, c.c, a.n, b.n, c.n, c.n);
   }
 
   private readonly buckets = new Map<THREE.Material, MaterialBucket>();
@@ -196,7 +207,11 @@ export class GeometryBatcher {
     c0: RgbColor = WHITE,
     c1: RgbColor = WHITE,
     c2: RgbColor = WHITE,
-    c3: RgbColor = WHITE
+    c3: RgbColor = WHITE,
+    n0?: RgbColor,
+    n1?: RgbColor,
+    n2?: RgbColor,
+    n3?: RgbColor
   ): void {
     // Compute local flat outward normal: (p1 - p0) x (p3 - p0)
     const e1x = p1[0] - p0[0];
@@ -215,6 +230,18 @@ export class GeometryBatcher {
     nz /= len;
 
     const tf = this.transform;
+    const rotateN = (ln: RgbColor): readonly [number, number, number] => {
+      const nLen = Math.hypot(ln[0], ln[1], ln[2]);
+      const inv = nLen > 1e-9 ? 1 / nLen : 1;
+      const sx = ln[0] * inv;
+      const sy = ln[1] * inv;
+      const sz = ln[2] * inv;
+      return [
+        sx * tf.cosY + sz * tf.sinY,
+        sy,
+        -sx * tf.sinY + sz * tf.cosY,
+      ];
+    };
     const wnx = nx * tf.cosY + nz * tf.sinY;
     const wny = ny;
     const wnz = -nx * tf.sinY + nz * tf.cosY;
@@ -225,15 +252,16 @@ export class GeometryBatcher {
     const pts = [p0, p1, p2, p3] as const;
     const uvs = [uv0, uv1, uv2, uv3] as const;
     const cols = [c0, c1, c2, c3] as const;
+    const norms = [n0, n1, n2, n3] as const;
 
     const count = p2 === p3 ? 3 : 4;
     if (this.windows) {
-      const vertices = pts.map((p, i) => ({ p, uv: uvs[i]!, c: cols[i]! }));
-      for (const { left, right, bottom, top, axis, deform } of this.windows) {
+      const vertices: Vertex[] = pts.map((p, i) => ({ p, uv: uvs[i]!, c: cols[i]!, n: norms[i] }));
+      for (const { left, right, bottom, top, axis, deform, deformNormal } of this.windows) {
         if (pts.every(p => p[0] < left) || pts.every(p => p[0] > right) ||
             pts.every(p => p[axis] < bottom) || pts.every(p => p[axis] > top)) continue;
         for (let k = 1; k < count - 1; k++) {
-          let poly = [vertices[0]!, vertices[k]!, vertices[k + 1]!];
+          let poly: Vertex[] = [vertices[0]!, vertices[k]!, vertices[k + 1]!];
           poly = clipPlane(poly, 0, left, 1);
           poly = clipPlane(poly, 0, right, -1);
           poly = clipPlane(poly, axis, bottom, 1);
@@ -241,8 +269,12 @@ export class GeometryBatcher {
           if (poly.length < 3) continue;
           if (deform) {
             // Deform after cutting the source triangles, preserving interpolation
-            // at streaming boundaries. Recompute normals on the resulting facets.
-            const face = poly.map(v => ({ ...v, p: deform(v.p) }));
+            // at streaming boundaries. Transform smooth normals via exact J^-T when present.
+            const face = poly.map(v => ({
+              ...v,
+              p: deform(v.p),
+              n: v.n && deformNormal ? deformNormal(v.p, v.n) : undefined,
+            }));
             const saved: readonly ClipWindow[] | undefined = this.windows;
             this.windows = undefined;
             try {
@@ -251,11 +283,16 @@ export class GeometryBatcher {
             continue;
           }
           const start = b.positions.length / 3;
-          for (const { p, uv, c } of poly) {
+          for (const { p, uv, c, n } of poly) {
             if (layer >= 0) this.stoneLayer.push(layer);
             b.positions.push(p[0] * tf.cosY + p[2] * tf.sinY + tf.tx, p[1] + tf.ty,
               -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz);
-            b.normals.push(wnx, wny, wnz);
+            if (n) {
+              const wn = rotateN(n);
+              b.normals.push(wn[0], wn[1], wn[2]);
+            } else {
+              b.normals.push(wnx, wny, wnz);
+            }
             b.uvs.push(...uv);
             b.colors.push(...c);
           }
@@ -272,7 +309,13 @@ export class GeometryBatcher {
         p[1] + tf.ty,
         -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz
       );
-      b.normals.push(wnx, wny, wnz);
+      const vn = norms[i];
+      if (vn) {
+        const wn = rotateN(vn);
+        b.normals.push(wn[0], wn[1], wn[2]);
+      } else {
+        b.normals.push(wnx, wny, wnz);
+      }
       const uv = uvs[i]!;
       b.uvs.push(uv[0], uv[1]);
       const col = cols[i]!;

@@ -167,17 +167,17 @@ void main() {
 
   if (uMoss > 0.001) {
     float patchN = periodicFbm4(uv, vec2(3.0, 3.0), uSeed + 241.0);
-    float mask = clamp((patchN - (0.70 - uMoss * 0.22)) / 0.24, 0.0, 1.0);
-    // Mineral runoff collects in narrow vertical streaks. Moss stays matte.
-    float runoff = periodicFbm4(uv, vec2(15.0, 2.0), uSeed + 251.0);
-    float wet = smoothstep(0.52, 0.72, runoff + 0.12 * (medium - 0.5)) * (1.0 - mask);
-    col *= 1.0 - 0.24 * wet;
-    rough = mix(rough, 0.49 + fine * 0.1, wet);
-    float mixM = smoothstep(0.21, 0.64, mask + 0.48 * (ultra - 0.5) + 0.35 * (fine - 0.5)) * 0.85;
-    h += mixM * (0.04 + fine * 0.08);
-    vec3 mossCol = vec3(46.0 + fine * 29.0, 52.0 + medium * 34.0, 31.0 + fine * 21.0);
+    float mask = clamp((patchN - (0.68 - uMoss * 0.22)) / 0.24, 0.0, 1.0);
+    // Mineral runoff collects in broken damp patches & streaks with wet specular sheen. Moss stays matte.
+    float runoff = periodicFbm4(uv + vec2(0.05 * (macro - 0.5), 0.0), vec2(10.0, 2.0), uSeed + 251.0);
+    float wet = smoothstep(0.50, 0.72, runoff + 0.16 * (medium - 0.5)) * (1.0 - mask);
+    col *= 1.0 - 0.22 * wet;
+    rough = mix(rough, 0.15 + fine * 0.09, wet);
+    float mixM = smoothstep(0.22, 0.64, mask + 0.48 * (ultra - 0.5) + 0.35 * (fine - 0.5)) * 0.84;
+    h += mixM * (0.045 + fine * 0.08);
+    vec3 mossCol = vec3(38.0 + fine * 22.0, 54.0 + medium * 32.0, 24.0 + fine * 14.0);
     col = mix(col, mossCol, mixM);
-    rough = min(0.98, rough + mixM * 0.22);
+    rough = min(0.98, rough + mixM * 0.24);
   }
 
   if (uMode < 0.5) {
@@ -324,14 +324,14 @@ void main() {
   float grit = periodicNoise(uv, vec2(347.0), uSeed + 83.0);
   float pit = 1.0 - smoothstep(0.18, 0.32, grain + 0.17 * (grit - 0.5));
   float h = 0.44 + macro * 0.1 + grain * 0.14 + chisel * 0.13 + grit * 0.065 - pit * 0.084;
-  float base = 93.0 + (macro - 0.5) * 55.0 + (grain - 0.5) * 42.0
-    + (chisel - 0.5) * 32.0 + (grit - 0.5) * 55.0 - pit * 22.0;
+  float base = 78.0 + (macro - 0.5) * 48.0 + (grain - 0.5) * 38.0
+    + (chisel - 0.5) * 30.0 + (grit - 0.5) * 48.0 - pit * 22.0;
   vec3 col = vec3(base + 3.0, base, base - 4.0);
 
   if (uMode < 0.5) {
     gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
-    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.90, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.82 - macro * 0.14, 0.0, 1.0);
   }
 }
 `;
@@ -370,13 +370,13 @@ void main() {
   float check = periodicNoise(grain, vec2(85.0, 4.0), uSeed + 91.0);
   float split = smoothstep(0.77, 0.92, check + (fine - 0.5) * 0.16);
   float h = 0.32 + ring * 0.052 + fiber * 0.16 + fine * 0.064 - split * 0.095;
-  float lightness = 0.5 + ring * 0.12 + fiber * 0.41 + fine * 0.38 + (warp - 0.5) * 0.36;
-  vec3 col = vec3(112.0, 93.0, 75.0) * lightness * (1.0 - split * 0.56 - burl * 0.31);
+  float lightness = 0.42 + ring * 0.13 + fiber * 0.42 + fine * 0.36 + (warp - 0.5) * 0.34;
+  vec3 col = vec3(80.0, 60.0, 44.0) * lightness * (1.0 - split * 0.62 - burl * 0.34);
 
   if (uMode < 0.5) {
     gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
-    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.86, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.74 + split * 0.22 - ring * 0.06, 0.0, 1.0);
   }
 }
 `;

@@ -26,7 +26,7 @@ import { hangingChainPropSpec } from "../src/generators/props/dynamic/hangingCha
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
-import { WallSpanPlanner, hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
+import { WallSpanPlanner, computeWallBackingClearance, hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
 import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
@@ -352,6 +352,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       "push_button",
       "move_handle",
       "rotate_handle",
+      "ceiling_handle",
     ]);
 
     try {
@@ -481,8 +482,8 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
               }, batch, g);
               batch.flushToGroup(g);
               if (!index && !blocked && tileSize === 0.5 && length === 2) {
-                const metal = g.children.find(n => n instanceof THREE.Mesh && n.material === lib.collectibleMetal) as THREE.Mesh;
-                variations.add(metal.geometry.getAttribute("position").array.join(","));
+                const hardware = g.children.find(n => n instanceof THREE.Mesh && n.material === lib.ironGrate) as THREE.Mesh;
+                variations.add(hardware.geometry.getAttribute("position").array.join(","));
               }
               const box = new THREE.Box3().setFromObject(g);
               expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
@@ -516,45 +517,45 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     }
   );
 
-  it.each([2, 3])("keeps a %i-tile guild relief inside independent, flush slices", length => {
+  it.each([2, 3])("keeps all 3 variants of a %i-tile quarry structural span inside independent, flush slices", length => {
     const kit = getWallKit("guild_relief_wall");
     const lib = new MaterialLibrary(undefined, 128);
-    const atlas = lib.getLorePlateMaterial();
-    for (const tileSize of [0.5, 0.65, 0.8, 1.0]) {
-      const half = tileSize / 2;
-      for (const blocked of [false, true]) {
-        let plates = 0;
-        for (let index = 0; index < length; index++) {
-          const g = new THREE.Group();
-          const batch = new GeometryBatcher();
-          kit.emit({
-            mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
-            virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
-            romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
-            span: { length, index, spanSeed: 43, isRoomWall: true },
-            slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.24, centerY: 1.34 } : undefined,
-          }, batch, g);
-          batch.flushToGroup(g);
-          const box = new THREE.Box3().setFromObject(g);
-          expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
-          expect(box.max.x).toBeLessThanOrEqual(half + 1e-6);
-          expect(box.min.z).toBeGreaterThanOrEqual(-half - 1e-6);
-          expect(box.max.z + half).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize + 1e-6);
-          if (blocked) {
-            const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.34, 0), new THREE.Vector3(0, 0, -1));
-            expect(ray.intersectObject(g)[0]!.distance).toBeCloseTo(half, 5);
+    const variantSigs = new Set<string>();
+    for (const spanSeed of [30, 31, 32]) {
+      for (const tileSize of [0.5, 0.65, 0.8, 1.0]) {
+        const half = tileSize / 2;
+        for (const blocked of [false, true]) {
+          for (let index = 0; index < length; index++) {
+            const g = new THREE.Group();
+            const batch = new GeometryBatcher();
+            kit.emit({
+              mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
+              virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
+              romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
+              span: { length, index, spanSeed, isRoomWall: true },
+              slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.24, centerY: 1.34 } : undefined,
+            }, batch, g);
+            batch.flushToGroup(g);
+            const box = new THREE.Box3().setFromObject(g);
+            expect(box.min.x).toBeGreaterThanOrEqual(-half - 1e-6);
+            expect(box.max.x).toBeLessThanOrEqual(half + 1e-6);
+            expect(box.min.z).toBeGreaterThanOrEqual(-half - 1e-6);
+            expect(box.max.z + half).toBeLessThanOrEqual(kit.maxChestProtrusionRatio * tileSize + 1e-6);
+            // Zero bright decorative brass stars or museum lore plates on passive quarry walls
+            expect(g.children.some(n => n instanceof THREE.Mesh && n.material === lib.collectibleMetal)).toBe(false);
+            if (blocked) {
+              const ray = new THREE.Raycaster(new THREE.Vector3(0, 1.34, 0), new THREE.Vector3(0, 0, -1));
+              expect(ray.intersectObject(g)[0]!.distance).toBeCloseTo(half, 5);
+            } else if (tileSize === 0.5 && index === 0) {
+              const tris = g.children.reduce((acc, n) => acc + (n instanceof THREE.Mesh ? (n.geometry.index?.count ?? 0) : 0), 0);
+              variantSigs.add(`${spanSeed % 3}:${tris}`);
+            }
+            disposeOwnedGeometries(g);
           }
-          // Check the brass rails themselves, not just the wall shell.
-          const metal = g.children.find(n => n instanceof THREE.Mesh && n.material === lib.collectibleMetal)!;
-          const rail = new THREE.Box3().setFromObject(metal);
-          if (index > 0) expect(rail.min.x).toBeCloseTo(-half, 6);
-          if (index < length - 1) expect(rail.max.x).toBeCloseTo(half, 6);
-          plates += g.children.filter(n => n instanceof THREE.Mesh && n.material === atlas).length;
-          disposeOwnedGeometries(g);
         }
-        expect(plates).toBe(blocked ? 0 : 1);
       }
     }
+    expect(variantSigs.size).toBe(3);
     lib.dispose();
   });
 
@@ -916,5 +917,82 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
         disposeOwnedGeometries(g);
       }
     }
+  });
+
+  it("guarantees exclusive backing cells are never shared by any other visible tile in V_box and allows deep alcoves safely", () => {
+    const mask = makeRectMask(5, 5);
+    const session = createSpaceSession({
+      playArea: mask,
+      maxWinding: 4,
+      straightness: 0.35,
+      revisitAvoidance: 12,
+      seed: 19,
+    });
+    session.startInRoom({ width: 2, height: 2 }, true);
+    session.advanceFrontier(24);
+    session.requestPassThroughRoom({ width: 2, height: 2 });
+    session.advanceFrontier(18);
+    session.attachDeadEndSpurs(4, 4, 2);
+
+    const nodes = session.getNodes();
+    const dirs = [
+      { dir: "N" as const, dx: 0, dy: 1 },
+      { dir: "E" as const, dx: 1, dy: 0 },
+      { dir: "S" as const, dx: 0, dy: -1 },
+      { dir: "W" as const, dx: -1, dy: 0 },
+    ];
+    let exclusiveCount = 0;
+
+    // For every visible window V_box(v), verify that no backing cell W claimed as "exclusive"
+    // by a visible tile A is ALSO faced by ANY other visible floor tile B != A in the same V_box(v).
+    for (let v = 0; v < nodes.length; v++) {
+      const vis = session.getVisibleWorld(v);
+      const floors = vis.cells.filter(c => c.isFloor && c.virtualNodeId !== null);
+      const backers = new Map<string, { nodeId: number; dir: string; exclusive: boolean }[]>();
+      for (const c of floors) {
+        const nid = c.virtualNodeId!;
+        for (const { dir, dx, dy } of dirs) {
+          if (!c.walls[dir]) continue;
+          const bKey = `${c.tile[0] + dx},${c.tile[1] + dy}`;
+          const { clearance } = computeWallBackingClearance(session, nid, dir);
+          const list = backers.get(bKey) ?? [];
+          list.push({ nodeId: nid, dir, exclusive: clearance === "exclusive" });
+          backers.set(bKey, list);
+          if (clearance === "exclusive") exclusiveCount++;
+        }
+      }
+      for (const [bKey, entries] of backers.entries()) {
+        if (entries.some(e => e.exclusive)) {
+          expect(
+            entries.length,
+            `Backing cell ${bKey} at V_box(${v}) marked exclusive but shared by ${entries.map(e => `${e.nodeId}:${e.dir}`).join(", ")}`
+          ).toBe(1);
+        }
+      }
+    }
+    expect(exclusiveCount).toBeGreaterThan(20);
+
+    // Confirm concave_niche deepens and widens cleanly on exclusive backing vs corner_shared
+    const buildNiche = (clearance: "corner_shared" | "exclusive") => {
+      const g = new THREE.Group();
+      const batch = new GeometryBatcher();
+      const contacts: import("../src/generators/core/contactGeometry.js").WallContacts = { boxes: [] };
+      getWallKit("concave_niche").emit({
+        mats, tileSize: 0.5, wallHeight: 2.35, cardinal: "N",
+        virtualCoord: [1, 1], nodeId: 10, worldSeed: 42, faceSeed: 42,
+        romanLabel: null, insetL: 0.056, insetR: 0.056,
+        deepStone: true, backingClearance: clearance, contacts,
+      }, batch, g);
+      batch.flushToGroup(g);
+      const box = new THREE.Box3().setFromObject(g);
+      disposeOwnedGeometries(g);
+      return { box, opening: contacts.opening! };
+    };
+    const shared = buildNiche("corner_shared");
+    const excl = buildNiche("exclusive");
+    expect(excl.opening.depth).toBeGreaterThan(shared.opening.depth * 1.45);
+    expect(excl.opening.right - excl.opening.left).toBeGreaterThan((shared.opening.right - shared.opening.left) * 1.35);
+    expect(excl.box.min.x).toBeGreaterThanOrEqual(-0.25 - 1e-5);
+    expect(excl.box.max.x).toBeLessThanOrEqual(0.25 + 1e-5);
   });
 });

@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
+import { emitMasonryRelief, emitQuarryBacking, emitWallBaseShell } from "../core/masonryRelief.js";
 import type { WallBuildContext } from "../core/registry.js";
 import {
   CORNICE_HEIGHT,
@@ -120,6 +121,52 @@ export function emitRecessedCavity(
     [0.46, 0.46, 0.46],
     [0.46, 0.46, 0.46]
   );
+}
+
+/**
+ * Shared wall shell + 3D quarry masonry helper: uses deep recessed mortar backing whenever
+ * `ctx.deepStone` is active and no gameplay `ctx.slot` requires a flat mount surface.
+ */
+export function emitWallMasonryShell(
+  batcher: GeometryBatcher,
+  ctx: WallBuildContext,
+  opts: {
+    readonly style: MasonryReliefStyle;
+    readonly worldU0: number;
+    readonly cutouts?: readonly WallKeepOutRect[];
+    readonly keepOuts?: readonly WallKeepOutRect[];
+    readonly insetL?: number;
+    readonly insetR?: number;
+  }
+): boolean {
+  const s = ctx.tileSize;
+  const h = ctx.wallHeight;
+  const cutouts = opts.cutouts ?? [];
+  const keepOuts = opts.keepOuts ?? collectWallKeepOuts(ctx);
+  const deepStone = Boolean(ctx.deepStone) && (!ctx.slot || ctx.slot.kind === "none");
+  const deepEdgeL = deepStone && Boolean(ctx.deepEdgeL);
+  const deepEdgeR = deepStone && Boolean(ctx.deepEdgeR);
+
+  if (deepStone) {
+    emitQuarryBacking(batcher, ctx.mats.stoneMortarBed, s, h, opts.worldU0, cutouts, deepEdgeL, deepEdgeR);
+  } else {
+    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, opts.worldU0, cutouts);
+  }
+  emitMasonryRelief(batcher, ctx.mats, {
+    style: opts.style,
+    deepStone,
+    deepEdgeL,
+    deepEdgeR,
+    tileSize: s,
+    yMin: PLINTH_HEIGHT,
+    yMax: h - CORNICE_HEIGHT,
+    insetL: opts.insetL ?? ctx.insetL,
+    insetR: opts.insetR ?? ctx.insetR,
+    worldU0: opts.worldU0,
+    seed: wallLineSeed(ctx),
+    keepOuts,
+  });
+  return deepStone;
 }
 
 /** Pass 3 — Plinth & cornice trimmed cleanly by `insetL`/`insetR` with omitted back-faces. */

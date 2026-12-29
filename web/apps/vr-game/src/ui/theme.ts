@@ -1,7 +1,7 @@
 export const THEME = {
   panels: {
     lobby: [.56, .31, false] as const,
-    adjust: [.54, .66, false] as const,
+    adjust: [.54, .74, false] as const,
     pause: [.52, .46, true] as const,
     debug: [.56, .5, true, true] as const,
   },
@@ -20,9 +20,12 @@ export const THEME = {
     amberGlow: 0xffc66d,
     amberWarm: 0xffb24c,
     ironDark: 0x26211d,
-    handleIdle: 0xc89b4b,
-    handleHover: 0xf4d284,
-    handleActive: 0xffe4a3,
+    handleIdle: 0x26221e,
+    handleHover: 0x3b3329,
+    handleActive: 0x4f412f,
+    handleGlyphIdle: 0xe6d4b3,
+    handleGlyphHover: 0xf7dfaa,
+    handleGlyphActive: 0xfff0c9,
     warnCrimson: 0xc25242,
   },
 } as const;

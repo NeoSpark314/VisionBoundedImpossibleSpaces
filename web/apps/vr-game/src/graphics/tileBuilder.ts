@@ -1,12 +1,16 @@
 import { emitDeckFloor, type DeckSlice } from "../generators/props/hero/liftDeck.js";
 import * as THREE from "three";
 import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
-import { gridToWorld, type GridTransform } from "../core/types.js";
+import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
+import { hashInt } from "../generators/core/uvTools.js";
+import { IRON_GRATE_WATER_Y } from "../generators/floors/ironGrateFloor.js";
+import type { WaterDripSite } from "./atmosphere.js";
 import {
   CORNER_POST_SIZE,
   type Cardinal,
+  type WallBackingClearance,
   type WallMountAnchor,
   type WallMechanism,
 } from "../generators/core/types.js";
@@ -28,6 +32,10 @@ export interface BuiltTileAssembly {
   readonly stats: BatchBuildStats;
   /** Geometric mount anchors (e.g., recessed alcove shelves) emitted by this tile's wall kits. */
   readonly mountAnchors: readonly WallMountAnchor[];
+  /** World-space position of flowing culvert water when this tile uses `iron_grate`. */
+  readonly waterPos?: THREE.Vector3;
+  /** Optional deterministic ceiling water-drip site for `AmbientWaterDrips`. */
+  readonly dripSite?: WaterDripSite;
 }
 
 export interface TileCutawayOptions {
@@ -51,13 +59,33 @@ export interface TileBuildInput {
   readonly doorwayMarks?: Partial<Record<Cardinal, DoorwayMark>>;
   /** Optional sliced multi-tile wall spans (`length >= 2`) planned across contiguous collinear walls. */
   readonly wallSpans?: Partial<Record<Cardinal, WallSpanAssignment>>;
+  /** Optional visibility-proven backing-cell clearance per closed wall face (defaults to `"corner_shared"`). */
+  readonly backingClearance?: Partial<Record<Cardinal, WallBackingClearance>>;
+  /** Optional `[straightL, straightR]` flags per closed face for continuous deep-mortar seams. */
+  readonly straightEdges?: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
   readonly cutaway?: TileCutawayOptions;
   /** Explicit room or fixture palette. */
   readonly forcedDecoration?: NodeDecoration;
 }
 
-const ROOM_VAULT_EXTRA_HEIGHT = 0.3;
+/**
+ * Resolve the actual ceiling height of a tile while strictly respecting `maxCeilingHeight`
+ * as the player's real physical ceiling cap:
+ * - Vaulted rooms (`kind === "room"`) reach right up to `maxCeilingHeight` (never higher).
+ * - Corridors & spurs step slightly lower when generous headroom is available so entering a
+ *   chamber still feels lofty, tapering smoothly to 0 drop on low ceilings (`<= 2.08 m`).
+ */
+export function resolveTileCeilingHeight(
+  maxCeilingHeight: number,
+  kind: "corridor" | "room" | "spur",
+  extraHeight?: number
+): number {
+  if (extraHeight !== undefined) return maxCeilingHeight + extraHeight;
+  if (kind === "room") return maxCeilingHeight;
+  const corridorDrop = Math.max(0, Math.min(0.14, (maxCeilingHeight - 2.08) * 0.55));
+  return Math.round((maxCeilingHeight - corridorDrop) * 1000) / 1000;
+}
 
 const WALL_FACES: readonly {
   dir: Cardinal;
@@ -117,8 +145,8 @@ export function buildTileAssembly(
       cell.walls,
       overrides
     );
-  const h = tf.ceilingHeight + (deco.extraHeight ??
-    (deco.ceilingKit === "room_vault" ? ROOM_VAULT_EXTRA_HEIGHT : 0));
+  const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
+  const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
 
   const batcher = new GeometryBatcher(mats);
   const phaseX = virtualCoord[0] * s;
@@ -177,6 +205,10 @@ export function buildTileAssembly(
     const excludeBay = requested.recessDepthRatio > 0 && input.playArea &&
       !hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
     const kit = excludeBay ? getWallKit(planned ? "guild_relief_wall" : "irregular_stones") : requested;
+    const [straightL, straightR] = input.straightEdges?.[f.dir] ?? [false, false];
+    const hasBacking = !input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
+    const clearance: WallBackingClearance =
+      !excludeBay && hasBacking ? (input.backingClearance?.[f.dir] ?? "corner_shared") : "corner_shared";
     const cosY = Math.cos(f.angleY);
     const sinY = Math.sin(f.angleY);
     batcher.withTransform(f.angleY, 0, 0, 0, () => {
@@ -186,8 +218,10 @@ export function buildTileAssembly(
           wallHeight: h,
           cardinal: f.dir,
           contacts: contacts.faces[f.dir] = { boxes: [] },
-          deepStone: !excludeBay &&
-            (!input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir)),
+          deepStone: kit.recessDepthRatio === 0 || clearance === "exclusive",
+          deepEdgeL: straightL && !visibleWalls[f.leftDir],
+          deepEdgeR: straightR && !visibleWalls[f.rightDir],
+          backingClearance: clearance,
           virtualCoord,
           nodeId: cell.virtualNodeId!,
           worldSeed,
@@ -246,7 +280,7 @@ export function buildTileAssembly(
   for (const f of WALL_FACES) {
     if (!cell.walls[f.dir] && archSet.has(f.dir)) {
       batcher.withTransform(f.angleY, 0, 0, 0, () => {
-        emitDoorwayArchLintel(batcher, s, tf.ceilingHeight, h, deco.cornerStyle, mats, input.doorwayMarks?.[f.dir]);
+        emitDoorwayArchLintel(batcher, s, corridorH, h, deco.cornerStyle, mats, input.doorwayMarks?.[f.dir]);
       });
     }
   }
@@ -260,6 +294,30 @@ export function buildTileAssembly(
   });
   const shell = batcher.flushToGroup(group);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
-  return { group, stats, mountAnchors, contacts,
+
+  const hasWater = !input.deck && deco.floorKit === "iron_grate";
+  const waterPos = hasWater ? new THREE.Vector3(center.x, IRON_GRATE_WATER_Y, center.z) : undefined;
+  let dripSite: WaterDripSite | undefined;
+  if (!input.deck && ceiling) {
+    const dripRoll = hashInt(worldSeed, cell.virtualNodeId, 613);
+    const shouldDrip =
+      hasWater || (deco.ceilingKit === "shaft" && dripRoll < 0.55) || dripRoll < 0.18;
+    if (shouldDrip) {
+      const lx = (hashInt(worldSeed, cell.virtualNodeId, 617) - 0.5) * s * (hasWater ? 0.36 : 0.48);
+      const lz = (hashInt(worldSeed, cell.virtualNodeId, 619) - 0.5) * s * (hasWater ? 0.36 : 0.48);
+      const off = rotateLocalXZ(lx, lz, yaw);
+      const [_, yMount] = ceiling.mount(s, h, lx, lz);
+      dripSite = {
+        id: cell.virtualNodeId,
+        x: center.x + off.x,
+        yTop: Math.min(h, yMount),
+        yFloor: hasWater ? IRON_GRATE_WATER_Y : 0.002,
+        z: center.z + off.z,
+        intoWater: hasWater,
+      };
+    }
+  }
+
+  return { group, stats, mountAnchors, contacts, waterPos, dripSite,
     suspension: ceiling ? (x,z) => ceiling.mount(s,h,x,z) : undefined };
 }

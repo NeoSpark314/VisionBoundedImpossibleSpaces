@@ -254,8 +254,10 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const pos = new THREE.Vector3(Math.sign(p.x)*.22,.72,.14);
     const right = makeHand({pos,pullDir:p.clone().sub(pos).normalize(),gripDown:true});
     const pulses = {pulseLeftHaptic:vi.fn(),pulseRightHaptic:vi.fn()};
-    const geometry = (root.children[0]!.children[0] as THREE.Mesh).geometry;
-    expect((root.children[1]!.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    const batch = root.getObjectByName("instanced_gold_coins") as THREE.InstancedMesh;
+    coins.flush();
+    expect(batch.count).toBe(2);
+    const geometry = batch.geometry;
     const disposed = vi.fn();
     geometry.addEventListener("dispose",disposed);
     // A better-aligned prop wins without starting a coin flight.
@@ -717,8 +719,8 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       physics.step(.05);
       coins.syncBodiesAndPockets(dir);
       coins.update(.05,{},dir,haptics,1);
-      for (const mesh of root.children) {
-        const p = mesh.position.clone().applyAxisAngle(axis,-yaw);
+      for (const pos of coins.getPositions()) {
+        const p = pos.clone().applyAxisAngle(axis,-yaw);
         expect(Math.max(p.x,p.z)).toBeLessThan(.245);
         expect(p.y).toBeGreaterThan(-.008);
       }
@@ -731,11 +733,11 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     coins.target(right,haptics,"right");
     for (let i=0;i<10;i++) coins.update(.05,{right},dir,haptics,1);
     expect(coins.total).toBe(0);
-    expect(root.children[0]!.position.distanceTo(pos)).toBeLessThan(.001);
+    expect(coins.getPositions()[0]!.distanceTo(pos)).toBeLessThan(.001);
     physics.step(.05);
     coins.syncBodiesAndPockets(dir);
     coins.update(.05,{},dir,haptics,1);
-    expect(root.children[0]!.position.y).toBeLessThan(pos.y);
+    expect(coins.getPositions()[0]!.y).toBeLessThan(pos.y);
     coins.clear(true);
     expect(physics.world.bodies.len()).toBe(0);
     mats.dispose();
@@ -1263,13 +1265,13 @@ describe("Recessed exploration mechanisms", () => {
     if (kind === "pull") expect(manager.getHeldPropId()).toBeTruthy();
     if (span) expect(parts[2]!.root.getObjectByName("socket_gateLeaf")!.position.y).toBeCloseTo(0.245);
     expect(manager.getActiveCounts().coins).toBe(3);
-    const coin = manager.root.children.find(o => o.name === "prop_gold_coin")!;
+    const coinPos = manager.getCoinPositions()[0]!;
     if (span) {
-      frame(coin.position.clone(), {});
+      frame(coinPos.clone(), {});
       expect(manager.getTotalCoins()).toBe(0); // lantern still at the distant control
     }
-    mats.setLanternFogPosition(coin.position);
-    frame(coin.position.clone(), {});
+    mats.setLanternFogPosition(coinPos);
+    frame(coinPos.clone(), {});
     expect(manager.getTotalCoins()).toBe(3);
     if (span || kind === "bolt") {
       mats.setLanternFogPosition(center);
@@ -1565,6 +1567,138 @@ describe("Recessed exploration mechanisms", () => {
     expect(onTick).toHaveBeenCalled();
 
     tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("batches coins in InstancedMesh, keeps resting stacks still, and peels stacked coins top-down on pull", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42);
+    const stackFixture = {
+      getTilePlan(_dir: DungeonDirector, nodeId: number) {
+        if (nodeId !== director.startNodeId) return { nodeId, props: [] };
+        return {
+          nodeId,
+          props: [
+            { id: "stack_0", role: "coin" as const, localPos: [0, 0.002, -0.18] as const, localRot: [0, 0.2, 0] as const },
+            { id: "stack_1", role: "coin" as const, localPos: [0.001, 0.008, -0.179] as const, localRot: [0, 1.1, 0] as const },
+            { id: "stack_2", role: "coin" as const, localPos: [-0.001, 0.014, -0.181] as const, localRot: [0, 2.3, 0] as const },
+            { id: "lean_0", role: "coin" as const, localPos: [0.025, 0.0061, -0.18] as const, localRot: [0.22, Math.PI / 2, 0] as const },
+          ],
+        };
+      },
+      planAnchorProps: () => [],
+      clear: () => {},
+    } as unknown as DungeonContentPlanner;
+
+    const manager = new WorldPropManager(physics, mats, sound, undefined, stackFixture);
+    manager.sync(director, director.startNodeId);
+    const batch = manager.root.getObjectByName("instanced_gold_coins") as THREE.InstancedMesh;
+    expect(batch).toBeInstanceOf(THREE.InstancedMesh);
+    expect(batch.count).toBe(4);
+    expect(manager.root.children.filter(c => c.name === "prop_gold_coin")).toHaveLength(0);
+
+    const startCenter = gridToWorld(director.startTile, director.transform, 0);
+    const headPos = startCenter.clone().add(new THREE.Vector3(0, 1.6, 0.25));
+    const idleHand = makeHand({ pos: startCenter.clone().add(new THREE.Vector3(0, 0.7, 0.25)) });
+
+    // Resting coins stay physically still (zero flat arcade spin).
+    const beforeMat = new THREE.Matrix4();
+    const afterMat = new THREE.Matrix4();
+    batch.getMatrixAt(0, beforeMat);
+    for (let i = 0; i < 15; i++) {
+      manager.update(1 / 60, makeInput(headPos, idleHand), headPos, director, haptics, false);
+    }
+    batch.getMatrixAt(0, afterMat);
+    expect(afterMat.elements).toEqual(beforeMat.elements);
+
+    // Pull the stack: top coin (y = 0.014) peels off and collects first, then lower coins cascade.
+    const pullPos = startCenter.clone().add(new THREE.Vector3(0, 0.45, 0.22));
+    const pullDir = new THREE.Vector3(0, -0.45, -0.40).normalize();
+    const pullHand = makeHand({ pos: pullPos, pullDir, gripDown: true, gripPressed: true });
+    manager.update(1 / 60, makeInput(headPos, pullHand), headPos, director, haptics, false);
+    // Advance just past the first coin's flight start: top coin (y=0.014) lifts before bottom coin (y=0.002).
+    for (let i = 0; i < 4; i++) {
+      manager.update(1 / 60, makeInput(headPos, { ...pullHand, gripPressed: false }), headPos, director, haptics, false);
+    }
+    const midPositions = manager.getCoinPositions();
+    expect(midPositions[2]!.y).toBeGreaterThan(0.05); // top coin already airborne
+    expect(midPositions[0]!.y).toBeCloseTo(0.002, 4); // bottom coin still waiting in stack cascade
+
+    for (let i = 0; i < 45; i++) {
+      manager.update(1 / 60, makeInput(headPos, { ...pullHand, gripPressed: false }), headPos, director, haptics, false);
+    }
+    expect(manager.getTotalCoins()).toBe(4);
+    expect(batch.count).toBe(0);
+
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("never force-collects coins on a grip squeeze already committed to a sliding bolt or held urn", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42);
+    const manager = new WorldPropManager(physics, mats, sound);
+    const nodeId = director.startNodeId;
+    manager.sync(director, nodeId);
+    const parts: WallMechanism[] = [];
+    const built = buildTileAssembly({
+      cell: makeCell(director.startTile[0], director.startTile[1], nodeId, "corridor", { N: false, S: false, E: true, W: false }),
+      virtualCoord: [0, 0], backboneIndex: 0, doorwayArches: [],
+      forcedDecoration: makeDeco({ wallKits: { E: "sliding_bolt" } }),
+      wallSpans: {},
+      addMechanism: part => parts.push(part),
+    }, 42, director.transform, mats);
+    built.group.position.copy(gridToWorld(director.startTile, director.transform, 0));
+    built.group.updateMatrixWorld(true);
+
+    const bolt = parts.find(p => p.kind === "bolt")!;
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    const center = bolt.root.getWorldPosition(new THREE.Vector3());
+    const shelfWorld = bolt.root.localToWorld(new THREE.Vector3(...bolt.shelf!));
+    mats.setLanternFogPosition(center);
+    const point = (t: number, z = 0.045) => bolt.root.localToWorld(new THREE.Vector3(0, t * 0.155, z));
+
+    // 1. Grab the wooden bolt and lift it all the way up to unlock the 3 coins behind it.
+    const slippedPos = point(1, 0.36);
+    const aimIntoShelf = shelfWorld.clone().sub(slippedPos).normalize();
+    physics.step(1 / 60);
+    manager.update(0.05, makeInput(head, makeHand({ pos: point(0), aimDir: aimIntoShelf, gripDown: true, gripPressed: true })),
+      center, director, haptics, false, nodeId, parts);
+    for (let i = 1; i <= 12; i++) {
+      physics.step(1 / 60);
+      manager.update(0.05, makeInput(head, makeHand({ pos: point(i / 12), aimDir: aimIntoShelf, gripDown: true })),
+        center, director, haptics, false, nodeId, parts);
+    }
+    expect(director.wallProgress.get(bolt.key)).toBe(1);
+    expect(manager.getTotalCoins()).toBe(0);
+
+    // 2. Pull hand back past mechanism hold range while STILL holding grip -> must NOT vacuum the unlocked coins!
+    for (let i = 0; i < 30; i++) {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: slippedPos, aimDir: aimIntoShelf, gripDown: true })),
+        center, director, haptics, false, nodeId, parts);
+    }
+    expect(manager.getTotalCoins()).toBe(0);
+
+    // 3. Releasing grip and squeezing fresh empty-handed DOES collect the coins cleanly.
+    physics.step(1 / 60);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: slippedPos, aimDir: aimIntoShelf, gripDown: false, gripReleased: true })),
+      center, director, haptics, false, nodeId, parts);
+    for (let i = 0; i < 45; i++) {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, makeHand({ pos: slippedPos, aimDir: aimIntoShelf, gripDown: true, gripPressed: i === 0 })),
+        center, director, haptics, false, nodeId, parts);
+    }
+    expect(manager.getTotalCoins()).toBe(3);
+
+    disposeOwnedGeometries(built.group);
     manager.dispose();
     mats.dispose();
   });

@@ -100,20 +100,43 @@ export class ElevatorRig {
     this.deck = buildLiftDeck(mats, s, height);
     this.shaftGroup.visible = true;
 
-    // A continuous stone lining, oak courses and a single brass lip at floor level.
-    const innerHalf = s / 2 + .005;
+    // A continuous stone lining, oak courses, proud stone curb, and a single brass lip.
+    // Butt-joint N/S (even sides) and E/W (odd sides) cleanly so zero corner faces or top rims are coplanar.
+    const innerHalf = s / 2 + 0.006;
+    const curbTop = 0.004;
+    const curbH = 0.096;
+    const curbBottom = curbTop - curbH; // -0.092 m
+    const curbThick = 0.085;
+    const wallThick = 0.06;
+    const wallH = SHAFT_TOTAL_HEIGHT + curbBottom;
+    const wallCy = (curbBottom - SHAFT_TOTAL_HEIGHT) * 0.5;
+    const lipThick = 0.005;
+    const beamThick = 0.014;
     const batch = new GeometryBatcher();
     for (let side = 0; side < 4; side++) {
+      const capCorners = side % 2 === 0;
       batch.withTransform(side * Math.PI / 2, 0, 0, 0, () => {
-        batch.addBox(mats.wallDamp, { cx:0, cy:-SHAFT_TOTAL_HEIGHT/2, cz:-innerHalf-.03,
-          sx:2*innerHalf+.06, sy:SHAFT_TOTAL_HEIGHT, sz:.06, uvPhaseX:side*.37 });
-        batch.addBox(mats.trimStone, { cx:0, cy:-.05, cz:-innerHalf-.04,
-          sx:2*innerHalf+.16, sy:.1, sz:.09 });
-        batch.addBox(mats.brass, { cx:0, cy:-.014, cz:-innerHalf,
-          sx:2*innerHalf, sy:.02, sz:.016 });
-        for (let i=1; i<RING_COUNT; i+=2) {
-          batch.addBox(mats.timberWood, { cx:0, cy:-i*RING_HEIGHT, cz:-innerHalf,
-            sx:2*innerHalf, sy:.078, sz:.026, alignVToLongest:true, uvPhaseX:i*.23 });
+        batch.addBox(mats.wallDamp, {
+          cx: 0, cy: wallCy, cz: -innerHalf - wallThick * 0.5,
+          sx: capCorners ? 2 * (innerHalf + wallThick) : 2 * innerHalf,
+          sy: wallH, sz: wallThick, uvPhaseX: side * 0.37,
+        });
+        batch.addBox(mats.trimStone, {
+          cx: 0, cy: curbTop - curbH * 0.5, cz: -innerHalf - curbThick * 0.5,
+          sx: capCorners ? 2 * (innerHalf + curbThick) : 2 * innerHalf,
+          sy: curbH, sz: curbThick,
+        });
+        batch.addBox(mats.brass, {
+          cx: 0, cy: -0.012, cz: -innerHalf + lipThick * 0.5,
+          sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - lipThick),
+          sy: 0.02, sz: lipThick,
+        });
+        for (let i = 1; i < RING_COUNT; i += 2) {
+          batch.addBox(mats.timberWood, {
+            cx: 0, cy: -i * RING_HEIGHT, cz: -innerHalf + beamThick * 0.5,
+            sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - beamThick),
+            sy: 0.078, sz: beamThick, alignVToLongest: true, uvPhaseX: i * 0.23,
+          });
         }
       });
     }

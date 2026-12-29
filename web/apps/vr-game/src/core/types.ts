@@ -21,7 +21,15 @@ export const GAME_VERSION = "v0.3-dev";
 export const DEFAULT_TILE_SIZE = 0.5; // 50 cm default
 export const MIN_TILE_SIZE = 0.5;
 export const MAX_TILE_SIZE = 1.0;
-export const DEFAULT_CEILING_HEIGHT = 2.35;
+export const DEFAULT_CEILING_HEIGHT = 2.2;
+export const MIN_CEILING_HEIGHT = 1.9;
+export const MAX_CEILING_HEIGHT = 3.0;
+
+/** Clamp a physical ceiling height (meters) cleanly to 1 cm precision within `[minHeight, MAX_CEILING_HEIGHT]`. */
+export function clampCeilingHeight(v: number, minHeight = MIN_CEILING_HEIGHT): number {
+  const lo = Math.max(MIN_CEILING_HEIGHT, Math.min(MAX_CEILING_HEIGHT, minHeight));
+  return Math.round(Math.max(lo, Math.min(MAX_CEILING_HEIGHT, v)) * 100) / 100;
+}
 
 /** Rotate a grid-local XZ offset `(lx, lz)` into world XZ using Three.js right-handed Y-up yaw `θ`. */
 export function rotateLocalXZ(lx: number, lz: number, yaw = 0): { x: number; z: number } {
@@ -121,6 +129,7 @@ export interface PlayAreaFit {
   readonly source: "xr_boundary" | "desktop_preset" | "manual_grid";
   readonly mask: WalkableMask;
   readonly tileSize: number;
+  readonly ceilingHeight?: number;
   readonly originOffsetX: number;
   readonly originOffsetZ: number;
   readonly rotationYaw: number;

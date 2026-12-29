@@ -7,6 +7,7 @@ import { tileKey, type VisibleTileCell } from "@vision-spaces/engine";
 import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
+import type { WaterDripSite } from "../graphics/atmosphere.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
@@ -25,6 +26,8 @@ interface PreparedTile {
   readonly virtualNodeId: number;
   readonly group: THREE.Group;
   readonly mountAnchors: readonly WallMountAnchor[];
+  readonly waterPos?: THREE.Vector3;
+  readonly dripSite?: WaterDripSite;
 }
 
 /**
@@ -37,6 +40,8 @@ interface PreparedTile {
 export class TileReconciler {
   readonly mechanisms: WallMechanism[] = [];
   readonly alcoves: TileAlcoveVolume[] = [];
+  readonly waterPositions: THREE.Vector3[] = [];
+  readonly dripSites: WaterDripSite[] = [];
   readonly root = new THREE.Group();
   private readonly mounted = new Map<string, PreparedTile>();
   private readonly physics: PhysicsWorld;
@@ -155,6 +160,9 @@ export class TileReconciler {
     const wallSpans = landing ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
+    const topology = landing
+      ? undefined
+      : this.spanPlanner!.getTileTopology(director.session, id, cell.walls, wallSpans);
     const spanTag = wallSpans
       ? (["N", "E", "S", "W"] as const)
           .map((d) => {
@@ -164,9 +172,19 @@ export class TileReconciler {
           .filter(Boolean)
           .join(",")
       : "";
+    const topoTag = topology
+      ? (["N", "E", "S", "W"] as const)
+          .map((d) => {
+            const c = topology.clearance[d];
+            const e = topology.straightEdges[d];
+            return c ? `${d}:${c[0]}${e?.[0] ? "L" : ""}${e?.[1] ? "R" : ""}` : "";
+          })
+          .filter(Boolean)
+          .join(",")
+      : "";
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
-    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${ovTag}`;
+    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${topoTag}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
     const cached = this.spare.get(sig);
@@ -188,6 +206,8 @@ export class TileReconciler {
         doorwayArches,
         doorwayMarks,
         wallSpans,
+        backingClearance: topology?.clearance,
+        straightEdges: topology?.straightEdges,
       },
       director.worldSeed,
       director.transform,
@@ -198,6 +218,7 @@ export class TileReconciler {
     return {
       suspension: built.suspension, mechanisms, signature: sig, virtualNodeId: id,
       group: built.group, mountAnchors: built.mountAnchors,
+      waterPos: built.waterPos, dripSite: built.dripSite,
       colliders: buildTileColliders(cell, director.transform, built.contacts),
       alcoves: buildTileAlcoves(cell, director.transform, built.contacts),
     };
@@ -230,15 +251,21 @@ export class TileReconciler {
     }
     this.mechanisms.length = 0;
     this.alcoves.length = 0;
+    this.waterPositions.length = 0;
+    this.dripSites.length = 0;
     for (const tile of this.mounted.values()) {
       this.mechanisms.push(...tile.mechanisms);
       this.alcoves.push(...tile.alcoves);
+      if (tile.waterPos) this.waterPositions.push(tile.waterPos);
+      if (tile.dripSite) this.dripSites.push(tile.dripSite);
     }
   }
 
   clear(): void {
     this.mechanisms.length = 0;
     this.alcoves.length = 0;
+    this.waterPositions.length = 0;
+    this.dripSites.length = 0;
     for (const [key, entry] of this.mounted.entries()) {
       this.root.remove(entry.group);
       disposeOwnedGeometries(entry.group);

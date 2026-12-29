@@ -10,8 +10,8 @@ it("keeps the tile counts, precise metric dimensions and adjustment actions toge
   const panel = { setSize: vi.fn(), setContent: (c: PanelRenderContent) => { menu = c; } };
   const callbacks = {
     onEnterAdjustMode: vi.fn(), onSaveAndDoneAdjust: vi.fn(), onAdjustTileSize: vi.fn(),
-    onAdjustGridSize: vi.fn(), onRotateQuarterTurn: vi.fn(), onAutoFit: vi.fn(),
-    onVersionStampTripleTap: vi.fn(),
+    onAdjustCeilingHeight: vi.fn(), onAdjustGridSize: vi.fn(), onRotateQuarterTurn: vi.fn(),
+    onAutoFit: vi.fn(), onVersionStampTripleTap: vi.fn(),
   };
   const show = (mode: "ready" | "adjust") => renderLobbyMenu(panel as unknown as SpatialPanel,
     new MultiTapTrigger(), { width: 3, height: 10, tileSize: 0.55, ceilingHeight: 3 },
@@ -19,15 +19,16 @@ it("keeps the tile counts, precise metric dimensions and adjustment actions toge
   show("ready");
   expect(menu.title).toBe("3 × 10 tiles");
   show("adjust");
-  expect(menu.title).toBe("1.65 × 5.5 m");
-  expect(menu.buttons.filter(b => b.caption === "value").map(b => b.label)).toEqual(["3", "10", "55 cm"]);
-  expect(menu.buttons.filter(b => b.disabled).map(b => b.id)).toEqual(["grid_w_minus", "grid_d_plus"]);
+  expect(menu.title).toBe("1.65 × 5.5 m  ·  3.00 m");
+  expect(menu.buttons.filter(b => b.caption === "value").map(b => b.label)).toEqual(["3", "10", "55 cm", "3.00 m"]);
+  expect(menu.buttons.filter(b => b.disabled).map(b => b.id)).toEqual(["grid_w_minus", "grid_d_plus", "ceiling_plus"]);
   for (const b of menu.buttons) {
     if (!b.disabled) b.onClick?.();
     expect(b.y + b.h).toBeLessThan(0.92);
   }
   expect(callbacks.onAdjustGridSize.mock.calls).toEqual([[1, 0], [0, -1]]);
   expect(callbacks.onAdjustTileSize.mock.calls).toEqual([[-0.05], [0.05]]);
+  expect(callbacks.onAdjustCeilingHeight.mock.calls).toEqual([[-0.05]]);
   expect(callbacks.onSaveAndDoneAdjust).toHaveBeenCalledOnce();
 });
 

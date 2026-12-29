@@ -8,7 +8,7 @@ import { PlaySpaceManager } from "./playSpaceStorage.js";
 import { DEFAULT_TILE_SIZE, gridToWorld, worldToTile, type GamePhase } from "./types.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
-import { AmbientDust } from "../graphics/atmosphere.js";
+import { AmbientDust, AmbientWaterDrips } from "../graphics/atmosphere.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { DesktopInput } from "../input/desktopInput.js";
 import { XrInput } from "../input/xrInput.js";
@@ -47,6 +47,7 @@ export class GameApp {
   private readonly descentCtrl: DescentController;
   private readonly dungeonCtrl: DungeonController;
   private readonly ambientDust: AmbientDust;
+  private readonly ambientWaterDrips: AmbientWaterDrips;
 
   private activeRuntime: IXrRuntime;
   private phase: GamePhase = "lobby";
@@ -62,7 +63,8 @@ export class GameApp {
     xrInput: XrInput,
     emulatorRuntime: DesktopXrEmulator,
     webXrRuntime: WebXrRuntime,
-    ambientDust: AmbientDust
+    ambientDust: AmbientDust,
+    ambientWaterDrips: AmbientWaterDrips
   ) {
     this.services = services;
     this.desktopInput = desktopInput;
@@ -70,6 +72,7 @@ export class GameApp {
     this.emulatorRuntime = emulatorRuntime;
     this.webXrRuntime = webXrRuntime;
     this.ambientDust = ambientDust;
+    this.ambientWaterDrips = ambientWaterDrips;
     this.activeRuntime = emulatorRuntime;
 
     this.lobbyCtrl = new LobbyController(services);
@@ -126,6 +129,9 @@ export class GameApp {
 
     const ambientDust = new AmbientDust(mats);
     scene.add(ambientDust.mesh);
+
+    const ambientWaterDrips = new AmbientWaterDrips(mats);
+    scene.add(ambientWaterDrips.mesh);
 
     const guard = new ProgressionGuard();
     scene.add(guard.beaconGroup);
@@ -194,7 +200,7 @@ export class GameApp {
       finishDescent: () => appRef.finishDescent(),
     };
 
-    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust);
+    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust, ambientWaterDrips);
     await appRef.initBindings(bootOverlay);
     return appRef;
   }
@@ -443,13 +449,37 @@ export class GameApp {
     }
 
     if (!pauseOpen) {
+      const inDungeon = this.phase === "dungeon";
       this.ambientDust.update(
         dt,
-        this.phase === "dungeon" ? lanternPos : headPose.pos,
-        this.phase === "dungeon" ? "dungeon" : "lobby",
+        inDungeon ? lanternPos : headPose.pos,
+        inDungeon ? "dungeon" : "lobby",
         this.director.transform.tileSize,
         lanternPos
       );
+      this.ambientWaterDrips.update(
+        dt,
+        s.reconciler.dripSites,
+        inDungeon,
+        lanternPos,
+        this.director.transform.tileSize,
+        (pos, intoWater) => s.sound.playWaterDrip(pos, intoWater)
+      );
+      if (inDungeon && s.reconciler.waterPositions.length > 0) {
+        let nearest = s.reconciler.waterPositions[0]!;
+        let bestSq = nearest.distanceToSquared(headPose.pos);
+        for (let i = 1; i < s.reconciler.waterPositions.length; i++) {
+          const wp = s.reconciler.waterPositions[i]!;
+          const sq = wp.distanceToSquared(headPose.pos);
+          if (sq < bestSq) {
+            bestSq = sq;
+            nearest = wp;
+          }
+        }
+        s.sound.setWaterProximity(nearest);
+      } else {
+        s.sound.setWaterProximity(null);
+      }
     }
 
     const sample = this.phase === "dungeon" && !s.pauseMenu.isOpen();

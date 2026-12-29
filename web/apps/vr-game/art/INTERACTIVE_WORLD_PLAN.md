@@ -89,3 +89,7 @@ In **Lab**, **Test Course**, or **Dungeon** (with dev mode active), choose **Pau
 - `PhysicalPalm` pushes when empty and waits for separation after release. Each free hand has a separate palm. The lantern hand follows the physical bail.
 - `PendulumChainController` uses constrained link centers, decoupled 1D torsional twist, and nearby wall planes. Thrown props disturb links and can dislodge shelf vessels near the mouth.
 - Run `python build.py check web` at the repository root to verify repo checks, typecheck, `engine` + `vr-game` tests (including `architecture.test.ts` and Quest 3 replay), and production builds.
+
+## Retired / Future Exploration Concepts
+
+- **Delver Lore Inscriptions (`delverLore.ts`, `lore_plate`)**: Retired from live dungeon walls for now because bright brass-framed museum plaques clashed with the raw flooded-quarry aesthetic and diluted gold as a loot cue. Keep the short arm's-length exploration notes in [delverLore.ts](../src/generators/core/delverLore.ts) (still previewable in Generator Studio) for a future visual pass — e.g., chalked surveyor scratches on dark slate, stamped lead tags wired to iron rings, or deeply carved stone ledger slabs.

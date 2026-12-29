@@ -1,18 +1,15 @@
 import { hewnOak } from "../core/hewnOak.js";
-import {
-  emitMasonryRelief,
-  emitWallBaseShell,
-} from "../core/masonryRelief.js";
+import { QUARRY_SETBACK } from "../core/masonryRelief.js";
 import type { WallKitSpec } from "../core/registry.js";
 import { CORNICE_HEIGHT, PLINTH_HEIGHT, type WallKeepOutRect } from "../core/types.js";
 import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   clearSpan,
   collectWallKeepOuts,
+  emitWallMasonryShell,
   wallRelief,
   emitRecessedCavity,
   emitSocketTrimBands,
-  wallLineSeed,
 } from "./shared.js";
 
 export const drainageVentKit: WallKitSpec = {
@@ -49,16 +46,10 @@ export const drainageVentKit: WallKitSpec = {
       { minX: -ventHw - 0.01, maxX: ventHw + 0.01, minY: ventBot - 0.008, maxY: ventTop + 0.008 },
     ];
 
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, cutouts);
-    emitMasonryRelief(batcher, ctx.mats, {
+    const deep = emitWallMasonryShell(batcher, ctx, {
       style: wallRelief(ctx),
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: h - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
       worldU0,
-      seed: wallLineSeed(ctx),
+      cutouts,
       keepOuts: collectWallKeepOuts(ctx, brickKeepOuts),
     });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
@@ -77,13 +68,15 @@ export const drainageVentKit: WallKitSpec = {
     );
 
     const frameT = 0.018;
-    const frameD = 0.018;
+    const frameBack = deep ? Math.max(0, Math.min(QUARRY_SETBACK, s * 0.5 - (grateHw + frameT) - 0.02)) : 0;
+    const frameD = 0.018 + frameBack;
+    const frameCz = zFace + (0.018 - frameBack) * 0.5;
     const grateMidY = (grateBot + grateTop) * 0.5;
     const grateH = grateTop - grateBot;
     batcher.addBox(ctx.mats.ironGrate, {
       cx: 0,
       cy: grateTop + frameT * 0.5,
-      cz: zFace + frameD * 0.5,
+      cz: frameCz,
       sx: grateW + frameT * 2,
       sy: frameT,
       sz: frameD,
@@ -92,7 +85,7 @@ export const drainageVentKit: WallKitSpec = {
     batcher.addBox(ctx.mats.ironGrate, {
       cx: 0,
       cy: grateBot - frameT * 0.5,
-      cz: zFace + frameD * 0.5,
+      cz: frameCz,
       sx: grateW + frameT * 2,
       sy: frameT,
       sz: frameD,
@@ -102,7 +95,7 @@ export const drainageVentKit: WallKitSpec = {
       batcher.addBox(ctx.mats.ironGrate, {
         cx: sx * (grateHw + frameT * 0.5),
         cy: grateMidY,
-        cz: zFace + frameD * 0.5,
+        cz: frameCz,
         sx: frameT,
         sy: grateH,
         sz: frameD,
@@ -122,6 +115,54 @@ export const drainageVentKit: WallKitSpec = {
         rotZ: broken === i ? 0.075 : 0,
         sz: 0.025,
       });
+    }
+
+    // Stone drainage sill & glossy wet spillway nested inside the lower grate opening (Ref: passage.png C)
+    if (!ctx.slot || ctx.slot.kind === "none") {
+      const spoutW = grateW * 0.48;
+      const spoutHw = spoutW * 0.5;
+      // Carved stone runoff trough beneath the grate frame
+      for (const sx of [-1, 1]) {
+        batcher.addBox(ctx.mats.trimStone, {
+          cx: sx * (spoutHw + 0.011),
+          cy: grateBot * 0.5,
+          cz: zFace + 0.013,
+          sx: 0.02,
+          sy: grateBot - 0.008,
+          sz: 0.026,
+          tone: [0.68, 0.67, 0.64],
+          omitBack: true,
+        });
+      }
+      // Glossy animated water runoff film seated inside the carved trough & pooling slightly at the floor
+      batcher.addQuad(
+        ctx.mats.flowingWater,
+        [-spoutHw, 0.004, zFace + 0.02],
+        [spoutHw, 0.004, zFace + 0.02],
+        [spoutHw, grateBot - 0.012, zFace + 0.014],
+        [-spoutHw, grateBot - 0.012, zFace + 0.014],
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [0.86, 0.94, 0.98],
+        [0.86, 0.94, 0.98],
+        [0.74, 0.85, 0.92],
+        [0.74, 0.85, 0.92]
+      );
+      batcher.addHorizontalRect(
+        ctx.mats.flowingWater,
+        -spoutHw * 1.15,
+        spoutHw * 1.15,
+        zFace + 0.018,
+        zFace + 0.068,
+        0.0035,
+        true,
+        0,
+        0,
+        1.0,
+        0.92
+      );
     }
 
     emitRecessedCavity(
@@ -168,17 +209,11 @@ export const timberBracedKit: WallKitSpec = {
     const frameTop = h - CORNICE_HEIGHT;
     const stileH = frameTop - frameBot;
 
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
+    const deep = emitWallMasonryShell(batcher, ctx, {
       style: "cracked_bond",
-      tileSize: s,
-      yMin: frameBot,
-      yMax: frameTop,
+      worldU0,
       insetL: ctx.insetL + (needStileL ? stileW : 0),
       insetR: ctx.insetR + (needStileR ? stileW : 0),
-      worldU0,
-      seed: wallLineSeed(ctx),
-      keepOuts: collectWallKeepOuts(ctx),
     });
     emitSocketTrimBands(batcher, ctx, worldU0, true);
 
@@ -222,16 +257,18 @@ export const timberBracedKit: WallKitSpec = {
     const yMid = 1.01 + deterministicRand(ctx.faceSeed, 97) * 0.34;
     const yTopRail = frameTop - 0.16;
     const railD = Math.min(beamT * 0.92, s * 0.065 - 0.008);
+    const railMaxX = Math.max(Math.abs(innerCenterX - innerW * 0.5), Math.abs(innerCenterX + innerW * 0.5));
+    const railBack = deep ? Math.max(0, Math.min(QUARRY_SETBACK, s * 0.5 - railMaxX - 0.02)) : 0;
     for (const yBar of [0.46, yMid, yTopRail]) {
       ctx.contacts?.boxes.push({ x0: innerCenterX-innerW/2, x1: innerCenterX+innerW/2, y0: yBar-.069,
         y1: yBar+.069, z0: 0, z1: railD, material: "wood" });
       hewnOak(batcher, ctx.mats.timberWood, {
         cx: innerCenterX,
         cy: yBar,
-        cz: zFace + railD * 0.5,
+        cz: zFace + (railD - railBack) * 0.5,
         sx: innerW,
         sy: 0.138,
-        sz: railD,
+        sz: railD + railBack,
         metersPerRepeat: 0.7,
         uvPhaseY: yBar,
         alignVToLongest: true,

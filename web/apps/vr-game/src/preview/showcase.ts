@@ -54,7 +54,7 @@ export function buildShowcase(shot: typeof shots[number], s: number, seed: numbe
     const chain = key === "hanging_chain";
     const prop = getPropGenerator<Record<string, unknown>, { linkCount?: number }>(key)
       .build(mats, chain ? { linkCount: variant } : undefined, seed + variant);
-    const y = chain ? (sluice ? DEFAULT_CEILING_HEIGHT : DEFAULT_CEILING_HEIGHT + 0.3) - prop.bounds.max.y : -prop.bounds.min.y;
+    const y = chain ? DEFAULT_CEILING_HEIGHT - prop.bounds.max.y : -prop.bounds.min.y;
     prop.root.position.copy(point(x, y, z));
     prop.root.rotation.y = yaw;
     group.add(prop.root);

@@ -5,7 +5,7 @@ import { elevatorPedestalPropSpec } from "./hero/elevatorPedestal.js";
 import { lanternPropSpec } from "./hero/lantern.js";
 // Interactive mechanisms (polished + locked-in placeholders)
 import { alcoveShutterPropSpec } from "./interactive/alcoveShutter.js";
-import { moveHandlePropSpec, rotateHandlePropSpec } from "./interactive/floorHandles.js";
+import { ceilingHandlePropSpec, moveHandlePropSpec, rotateHandlePropSpec } from "./interactive/floorHandles.js";
 import { keyedDoorPropSpec } from "./interactive/keyedDoor.js";
 import { portcullisGatePropSpec } from "./interactive/portcullisGate.js";
 import { pressurePlatePropSpec } from "./interactive/pressurePlate.js";
@@ -44,6 +44,7 @@ export function registerBuiltinProps(): void {
   registerPropGenerator(pushButtonPropSpec);
   registerPropGenerator(moveHandlePropSpec);
   registerPropGenerator(rotateHandlePropSpec);
+  registerPropGenerator(ceilingHandlePropSpec);
   registerPropGenerator(treasureChestPropSpec);
   registerPropGenerator(alcoveShutterPropSpec);
   registerPropGenerator(wallLeverPropSpec);

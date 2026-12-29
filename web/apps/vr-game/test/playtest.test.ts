@@ -30,6 +30,7 @@ import {
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { listWallKits } from "../src/generators/core/registry.js";
+import { QUARRY_SETBACK } from "../src/generators/core/masonryRelief.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import * as tileBuilder from "../src/graphics/tileBuilder.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
@@ -796,10 +797,15 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       built.group.position.set(0, 0, 0);
       built.group.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(built.group);
-      expect(box.min.x, `${kitId} min.x protrudes past -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
-      expect(box.max.x, `${kitId} max.x protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
-      expect(box.min.z, `${kitId} min.z protrudes past -s/2`).toBeGreaterThanOrEqual(-halfS - 1e-5);
-      expect(box.max.z, `${kitId} max.z protrudes past +s/2`).toBeLessThanOrEqual(halfS + 1e-5);
+      // Visual quarry mortar setback is strictly bounded by QUARRY_SETBACK and corner-tapered;
+      // no interactive opening may be emitted on perimeter walls.
+      expect(box.min.x, `${kitId} min.x exceeds visual quarry setback`).toBeGreaterThanOrEqual(-halfS - QUARRY_SETBACK - 1e-5);
+      expect(box.max.x, `${kitId} max.x exceeds visual quarry setback`).toBeLessThanOrEqual(halfS + QUARRY_SETBACK + 1e-5);
+      expect(box.min.z, `${kitId} min.z exceeds visual quarry setback`).toBeGreaterThanOrEqual(-halfS - QUARRY_SETBACK - 1e-5);
+      expect(box.max.z, `${kitId} max.z exceeds visual quarry setback`).toBeLessThanOrEqual(halfS + QUARRY_SETBACK + 1e-5);
+      for (const face of Object.values(built.contacts?.faces ?? {})) {
+        expect(face?.opening, `${kitId} perimeter wall must not emit a physical alcove opening`).toBeUndefined();
+      }
 
       // Verify Quest draw-call batching & real 3D masonry geometry + vertex AO attributes
       expect(built.stats.drawCalls, `${kitId} batched draw calls`).toBeGreaterThan(0);

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
 import { WALL_THICKNESS, type Cardinal } from "../generators/core/types.js";
+import { resolveTileCeilingHeight } from "../graphics/tileBuilder.js";
 import type { BoxColliderSpec } from "./physicsWorld.js";
 
 import type { TileContacts, ContactBox } from "../generators/core/contactGeometry.js";
@@ -53,7 +54,7 @@ export function buildTileColliders(cell: VisibleTileCell, tf: GridTransform, con
   const result: BoxColliderSpec[] = [];
   const half = tf.tileSize / 2;
   const yaw = tf.rotationYaw ?? 0;
-  const h = contacts?.height ?? tf.ceilingHeight + (cell.kind === "room" ? .3 : 0);
+  const h = contacts?.height ?? resolveTileCeilingHeight(tf.ceilingHeight, cell.kind);
   const center = gridToWorld(cell.tile, tf, 0);
   for (const y of contacts?.openTop ? [-.04] : [-.04, h + .04]) {
     result.push({ center: new THREE.Vector3(center.x, y, center.z),

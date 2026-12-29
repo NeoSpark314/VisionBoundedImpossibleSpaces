@@ -140,3 +140,144 @@ export class AmbientDust {
     this.mesh.material.dispose();
   }
 }
+
+export interface WaterDripSite {
+  readonly id: number;
+  readonly x: number;
+  readonly yTop: number;
+  readonly yFloor: number;
+  readonly z: number;
+  readonly intoWater: boolean;
+}
+
+const MAX_DRIP_SITES = 4;
+// 2 instances per active site (1 droplet + 1 splash ripple ring)
+const MAX_DRIP_INSTANCES = MAX_DRIP_SITES * 2;
+const GRAVITY = 9.81;
+
+/**
+ * Single-draw-call procedural ceiling water drips & splash ripples (`InstancedMesh`):
+ * - Zero per-frame allocations, zero physics overhead, zero extra lights or emissives.
+ * - Uses `MeshStandardMaterial` + `applyHorizontalLanternFog` so falling teardrops and
+ *   expanding puddle ripples catch specular lantern light and vanish cleanly at `r = 1`.
+ */
+export class AmbientWaterDrips {
+  readonly mesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
+  private readonly matrix = new THREE.Matrix4();
+  private readonly lastCycleBySite = new Map<number, number>();
+  private elapsed = 0;
+
+  constructor(mats: MaterialLibrary) {
+    const geo = new THREE.OctahedronGeometry(1, 1);
+    const mat = applyHorizontalLanternFog(
+      new THREE.MeshStandardMaterial({
+        color: 0xa6c4cf,
+        roughness: 0.08,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+      }),
+      mats.lanternXZUniform
+    );
+    this.mesh = new THREE.InstancedMesh(geo, mat, MAX_DRIP_INSTANCES);
+    this.mesh.name = "ambient_water_drips";
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+  }
+
+  update(
+    dt: number,
+    sites: readonly WaterDripSite[],
+    active: boolean,
+    lanternPos?: THREE.Vector3,
+    tileSize = 0.5,
+    onSplash?: (pos: { x: number; y: number; z: number }, intoWater: boolean) => void
+  ): void {
+    if (!active || sites.length === 0) {
+      this.mesh.count = 0;
+      this.mesh.visible = false;
+      return;
+    }
+
+    this.elapsed += Math.min(0.05, Math.max(0, dt));
+    const t = this.elapsed;
+    const maxR = tileSize * (FOG_FAR_RATIO + 0.1);
+    let count = 0;
+    const limit = Math.min(MAX_DRIP_SITES, sites.length);
+
+    for (let i = 0; i < limit; i++) {
+      const s = sites[i]!;
+      const dropDist = Math.max(0.25, s.yTop - s.yFloor);
+      const fallDur = Math.sqrt((2 * dropDist) / GRAVITY);
+      const swellDur = 0.42;
+      const splashDur = 0.46;
+      const period = 2.3 + ((Math.imul(s.id, 2654435761) >>> 0) % 1000) / 520;
+      const phase = ((Math.imul(s.id + 17, 2246822519) >>> 0) % 1000) / 1000 * period;
+      const u = t + phase;
+      const cycle = Math.floor(u / period);
+      const localT = u - cycle * period;
+
+      const inFogRange =
+        !lanternPos || Math.hypot(s.x - lanternPos.x, s.z - lanternPos.z) <= maxR;
+
+      if (localT < swellDur) {
+        // Swelling pendant drop hanging from the ceiling seam
+        if (inFogRange) {
+          const grow = 0.35 + 0.65 * (localT / swellDur);
+          const rx = 0.0042 * grow;
+          const ry = 0.0075 * grow;
+          this.matrix.makeScale(rx, ry, rx).setPosition(s.x, s.yTop - ry, s.z);
+          this.mesh.setMatrixAt(count++, this.matrix);
+        }
+      } else if (localT < swellDur + fallDur) {
+        // Gravity-accelerated stretched falling teardrop
+        if (inFogRange) {
+          const ft = localT - swellDur;
+          const y = s.yTop - 0.5 * GRAVITY * ft * ft;
+          const stretch = 1.0 + Math.min(1.6, ft * 3.8);
+          this.matrix
+            .makeScale(0.0038, 0.0085 * stretch, 0.0038)
+            .setPosition(s.x, Math.max(s.yFloor + 0.004, y), s.z);
+          this.mesh.setMatrixAt(count++, this.matrix);
+        }
+      } else if (localT < swellDur + fallDur + splashDur) {
+        // Fire spatialized procedural water-drop audio once per impact cycle
+        const prevCycle = this.lastCycleBySite.get(s.id);
+        if (prevCycle !== cycle) {
+          this.lastCycleBySite.set(s.id, cycle);
+          if (prevCycle !== undefined) {
+            onSplash?.({ x: s.x, y: s.yFloor, z: s.z }, s.intoWater);
+          }
+        }
+        // Expanding flat splash ripple ring on floor/water surface
+        if (inFogRange) {
+          const st = (localT - swellDur - fallDur) / splashDur;
+          const rad = 0.012 + st * 0.088;
+          const thick = 0.0024 * (1 - st * 0.85);
+          this.matrix.makeScale(rad, thick, rad).setPosition(s.x, s.yFloor + 0.003, s.z);
+          this.mesh.setMatrixAt(count++, this.matrix);
+        }
+      }
+    }
+
+    // Prune stale site cycle records if many tiles were streamed
+    if (this.lastCycleBySite.size > 32) {
+      const liveIds = new Set(sites.map((s) => s.id));
+      for (const k of this.lastCycleBySite.keys()) {
+        if (!liveIds.has(k)) this.lastCycleBySite.delete(k);
+      }
+    }
+
+    this.mesh.count = count;
+    this.mesh.visible = count > 0;
+    if (count > 0) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+  }
+}

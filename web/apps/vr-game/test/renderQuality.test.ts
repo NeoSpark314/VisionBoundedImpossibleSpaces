@@ -11,7 +11,7 @@ it("cycles independent controls and releases obsolete lantern maps", () => {
   expect(light.shadow.intensity).toBe(0.6);
   expect(light.shadow.mapSize.x).toBe(256);
   new RenderQuality(new URLSearchParams()).apply(light);
-  expect(light.shadow.mapSize.x).toBe(1024);
+  expect(light.shadow.mapSize.x).toBe(512);
   new RenderQuality(new URLSearchParams("shadow=0")).apply(light);
   expect(light.castShadow).toBe(false);
   quality.apply(light);

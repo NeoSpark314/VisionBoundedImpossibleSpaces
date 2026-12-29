@@ -1,6 +1,6 @@
 import type { Tile, WalkableMask, SpaceSession, TileWalls, VirtualNode } from "@vision-spaces/engine";
 import { listMultiTileWallKits } from "../generators/core/registry.js";
-import type { Cardinal, WallKitId, WallSpanContext } from "../generators/core/types.js";
+import type { Cardinal, WallBackingClearance, WallKitId, WallSpanContext } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 
 /** Minimal read-only session view required by `WallSpanPlanner` (satisfied by `SpaceSession` and lightweight snapshots). */
@@ -83,6 +83,68 @@ function findStepNeighbor(
 }
 
 /**
+ * True when `node`'s wall topology is frozen (cannot gain new corridor edges on future frontier
+ * expansion). Rooms, dead-end spurs, fixed fixtures, and corridor tiles >= 2 steps behind the
+ * live frontier are permanently frozen.
+ */
+function isNodeTopologyFrozen(node: VirtualNode, timelineLen: number): boolean {
+  if (node.kind === "room" || node.kind === "spur") return true;
+  if (node.backboneIndex === null || timelineLen <= 4) return true;
+  return node.backboneIndex < timelineLen - 2;
+}
+
+/**
+ * Exact local backing-cell clearance for a closed wall face `(nodeId, dir)`.
+ *
+ * By Condition (C2) (local inducedness in `V_box`), the backing cell `W = tile + dir` is always
+ * non-floor. Another visible floor tile can share `W` in ANY visibility set `V_box(v)` containing
+ * `nodeId` IF AND ONLY IF a 2-step convex L-turn wraps around `W` on the left (`-rx, -ry` then `dir`)
+ * or right (`+rx, +ry` then `dir`). An opposite tile across `W` can coexist only if at least one
+ * such L-turn exists.
+ *
+ * Therefore, when neither side wraps around `W`, `W` is 100% exclusively owned by `(nodeId, dir)`
+ * across every visibility window the player can ever enter.
+ */
+export function computeWallBackingClearance(
+  session: WallSpanSessionView,
+  nodeId: number,
+  dir: Cardinal
+): { readonly clearance: WallBackingClearance; readonly straightL: boolean; readonly straightR: boolean } {
+  const nodes = session.getNodes();
+  const node = nodes[nodeId];
+  if (!node || !hasClosedWall(session, nodes, nodeId, dir)) {
+    return { clearance: "corner_shared", straightL: false, straightR: false };
+  }
+  const timelineLen = session.getTimeline().length;
+  const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+
+  const leftId = findStepNeighbor(session, nodes, nodeId, -rx, -ry);
+  const leftClosed = leftId === null;
+  const straightL =
+    leftId !== null &&
+    isNodeTopologyFrozen(nodes[leftId]!, timelineLen) &&
+    hasClosedWall(session, nodes, leftId, dir);
+  const leftClear = leftClosed || straightL;
+
+  const rightId = findStepNeighbor(session, nodes, nodeId, rx, ry);
+  const rightClosed = rightId === null;
+  const straightR =
+    rightId !== null &&
+    isNodeTopologyFrozen(nodes[rightId]!, timelineLen) &&
+    hasClosedWall(session, nodes, rightId, dir);
+  const rightClear = rightClosed || straightR;
+
+  const clearance: WallBackingClearance =
+    leftClear && rightClear ? "exclusive" : leftClear || rightClear ? "one_sided" : "corner_shared";
+  return { clearance, straightL, straightR };
+}
+
+export interface TileFaceTopology {
+  readonly clearance: Partial<Record<Cardinal, WallBackingClearance>>;
+  readonly straightEdges: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
+}
+
+/**
  * Pure, frontier-safe multi-tile wall span planner.
  *
  * Inspects contiguous collinear wall runs along the already-generated virtual graph in
@@ -97,6 +159,10 @@ function findStepNeighbor(
 export class WallSpanPlanner {
   private readonly worldSeed: number;
   private readonly frozen = new Map<string, WallSpanAssignment | null>();
+  private readonly frozenTopology = new Map<
+    string,
+    { readonly clearance: WallBackingClearance; readonly straightL: boolean; readonly straightR: boolean }
+  >();
 
   constructor(worldSeed: number) {
     this.worldSeed = worldSeed;
@@ -104,6 +170,82 @@ export class WallSpanPlanner {
 
   clear(): void {
     this.frozen.clear();
+    this.frozenTopology.clear();
+  }
+
+  /**
+   * Resolve frozen, pop-free backing clearances and straight-seam flags for `nodeId`'s closed faces.
+   * For multi-tile spans, every slice gets `"exclusive"` only when ALL slices of the span are clear
+   * so span depth stays uniform across internal seams.
+   */
+  getTileTopology(
+    session: WallSpanSessionView,
+    nodeId: number,
+    walls: TileWalls,
+    spans?: Partial<Record<Cardinal, WallSpanAssignment>>
+  ): TileFaceTopology {
+    const nodes = session.getNodes();
+    const node = nodes[nodeId];
+    if (!node) return { clearance: {}, straightEdges: {} };
+
+    const clearance: Partial<Record<Cardinal, WallBackingClearance>> = {};
+    const straightEdges: Partial<Record<Cardinal, readonly [boolean, boolean]>> = {};
+
+    for (const dir of CARDINALS) {
+      if (!walls[dir]) continue;
+      const key = faceKey(nodeId, dir);
+      let topo = this.frozenTopology.get(key);
+      if (!topo) {
+        topo = computeWallBackingClearance(session, nodeId, dir);
+        const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+        // If part of a multi-tile span, ensure every slice in the span shares the most restrictive clearance
+        const sp = spans?.[dir];
+        if (sp && sp.length >= 2 && topo.clearance === "exclusive") {
+          let allExclusive = true;
+          let cur = nodeId;
+          for (let step = 0; step < sp.index && allExclusive; step++) {
+            const prev = findStepNeighbor(session, nodes, cur, -rx, -ry);
+            if (prev === null || computeWallBackingClearance(session, prev, dir).clearance !== "exclusive") {
+              allExclusive = false;
+              break;
+            }
+            cur = prev;
+          }
+          cur = nodeId;
+          for (let step = sp.index + 1; step < sp.length && allExclusive; step++) {
+            const next = findStepNeighbor(session, nodes, cur, rx, ry);
+            if (next === null || computeWallBackingClearance(session, next, dir).clearance !== "exclusive") {
+              allExclusive = false;
+              break;
+            }
+            cur = next;
+          }
+          if (!allExclusive) {
+            topo = { ...topo, clearance: "corner_shared" };
+          }
+        }
+        // Keep continuous deep-stone seams strictly symmetric: only skip edge tapering when BOTH
+        // sides of the straight seam are exclusive (guaranteeing both faces emit deepStone).
+        let straightL = false;
+        let straightR = false;
+        if (topo.clearance === "exclusive") {
+          if (topo.straightL) {
+            const leftId = findStepNeighbor(session, nodes, nodeId, -rx, -ry);
+            straightL = leftId !== null && computeWallBackingClearance(session, leftId, dir).clearance === "exclusive";
+          }
+          if (topo.straightR) {
+            const rightId = findStepNeighbor(session, nodes, nodeId, rx, ry);
+            straightR = rightId !== null && computeWallBackingClearance(session, rightId, dir).clearance === "exclusive";
+          }
+        }
+        topo = { clearance: topo.clearance, straightL, straightR };
+        this.frozenTopology.set(key, topo);
+      }
+      clearance[dir] = topo.clearance;
+      straightEdges[dir] = [topo.straightL, topo.straightR];
+    }
+
+    return { clearance, straightEdges };
   }
 
   /**

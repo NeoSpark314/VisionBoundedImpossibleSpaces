@@ -4,7 +4,7 @@ Run `python build.py check web` from the repository root for consistency checks,
 
 | Change | Automated checks | Manual check |
 | --- | --- | --- |
-| New kit or material | [Generator contracts](test/generators.test.ts) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) |
+| New kit or material | [Generator contracts](test/generators.test.ts) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and [6-panel look-dev sheet](http://localhost:5174/test/lookdev.html) |
 | Toy or debris | [Template ownership, bounds and warmup](test/propWarmup.test.ts) and [physical handling](test/physicalHandling.test.ts) | Spawn in the [Lab](http://localhost:5174/?lab=1&skip=1) and test near walls |
 | Wall control | [Interaction and lifecycle tests](test/interactions.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test course](http://localhost:5174/?course=1&skip=1) and [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) |
 | Presentation | [Menus](test/menu.test.ts), [layout](test/lobbyLayout.test.ts), [audio](test/audio.test.ts) and [hand tracking](test/jointHand.test.ts) | Check compact and wide lifts, pause and [sound workshop](http://localhost:5174/test/audio.html) |

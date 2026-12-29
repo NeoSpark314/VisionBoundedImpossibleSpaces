@@ -138,6 +138,23 @@ export function intersectHorizontalPlane(
   return out.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, t);
 }
 
+/** Ray-plane intersection onto a vertical plane passing through `planePoint` facing `normalXZ`. */
+export function intersectVerticalPlane(
+  raycaster: THREE.Raycaster,
+  planePoint: THREE.Vector3,
+  normalXZ: { readonly x: number; readonly z: number },
+  out = new THREE.Vector3()
+): THREE.Vector3 | null {
+  const denom = raycaster.ray.direction.x * normalXZ.x + raycaster.ray.direction.z * normalXZ.z;
+  if (Math.abs(denom) < 1e-4) return null;
+  const num =
+    (planePoint.x - raycaster.ray.origin.x) * normalXZ.x +
+    (planePoint.z - raycaster.ray.origin.z) * normalXZ.z;
+  const t = num / denom;
+  if (t <= 0.02 || t > 18) return null;
+  return out.copy(raycaster.ray.origin).addScaledVector(raycaster.ray.direction, t);
+}
+
 function isObjectVisibleInHierarchy(obj: THREE.Object3D): boolean {
   let cur: THREE.Object3D | null = obj;
   while (cur) {

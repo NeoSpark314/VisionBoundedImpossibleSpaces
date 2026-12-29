@@ -23,6 +23,8 @@ export class PropHand {
   flight?: { prop: LiveGrabbable; start: THREE.Vector3; lip: THREE.Vector3;
     goal: THREE.Vector3; elapsed: number; duration: number; fromShelf: boolean };
   heldPropId: string | null = null;
+  /** True once the current grip squeeze has owned a prop, mechanism, chain, or lantern; clears only on grip release. */
+  gripCommitted = false;
   private readonly comScratch = new THREE.Vector3();
 
   constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
@@ -55,6 +57,7 @@ export class PropHand {
     this.grip.release();
     this.flight = undefined;
     this.heldPropId = null;
+    this.gripCommitted = false;
   }
 }
 

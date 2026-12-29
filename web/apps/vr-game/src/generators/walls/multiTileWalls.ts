@@ -1,35 +1,28 @@
 import * as THREE from "three";
-import { liveLoreIndices } from "../core/delverLore.js";
-import { emitLorePlate } from "../core/guildMarks.js";
-import {
-  emitMasonryRelief,
-  emitWallBaseShell,
-} from "../core/masonryRelief.js";
+import { hewnOak } from "../core/hewnOak.js";
 import type { WallKitSpec } from "../core/registry.js";
-import {
-  CORNICE_HEIGHT,
-  PLINTH_HEIGHT,
-  type WallKeepOutRect,
-} from "../core/types.js";
+import { type WallKeepOutRect } from "../core/types.js";
 import { wallWorldUOrigin } from "../core/uvTools.js";
 import {
   collectWallKeepOuts,
+  emitWallMasonryShell,
   wallRelief,
   emitSocketTrimBands,
-  wallLineSeed,
 } from "./shared.js";
 
 /**
- * 2- or 3-Tile Mason's Guild Carved Relief Frieze Wall (`1.0–1.5 m` wide at `50 cm` tiles).
+ * 2- or 3-Tile Grounded Quarry Structural Span (`1.0–1.5 m` wide at `50 cm` tiles).
  *
- * Flush architectural centerpiece (zero outward recess, zero self-illumination):
- * - Outer caps (`index === 0`, `index === length - 1`) anchor heavy beveled stone pilasters.
- * - Continuous horizontal carved stone dado & frieze rails weld seamlessly across every slice.
- * - Interior bays carry recessed dark-stone & antique-brass mason relief panels.
+ * Flush architectural centerpiece (zero outward recess, zero bright decorative brass, zero
+ * extra draw calls — 100% batched into quarry stone, hewn oak, and forged iron).
+ * Deterministically picks one of three seeded flooded-quarry engineering styles per span:
+ * - Variant 0: Heavy Timber Mine-Shoring Span (continuous oak beams, iron-collared posts, braces)
+ * - Variant 1: Blind Masonry Arcade & Iron Tie-Rods (carved stone arches + bolted iron tie-rods)
+ * - Variant 2: Flood-Gauge Ashlar & Iron Mooring Wall (carved water-level notches + iron ring)
  */
 export const guildReliefWallKit: WallKitSpec = {
   id: "guild_relief_wall",
-  label: "2–3-Tile Mason's Relief Frieze",
+  label: "2–3-Tile Quarry Structural Span",
   artStatus: "polished",
   supportedSpanLengths: [2, 3],
   recessHalfWidthRatio: 0,
@@ -37,7 +30,6 @@ export const guildReliefWallKit: WallKitSpec = {
   maxChestProtrusionRatio: 0.068,
   emit: (ctx, batcher) => {
     const s = ctx.tileSize;
-    const h = ctx.wallHeight;
     const zFace = -s / 2;
     const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
 
@@ -45,42 +37,35 @@ export const guildReliefWallKit: WallKitSpec = {
     const spanLen = ctx.span?.length ?? 1;
     const isLeft = spanIdx === 0;
     const isRight = spanIdx === spanLen - 1;
+    const seed = Math.abs(ctx.span?.spanSeed ?? ctx.faceSeed);
+    const variant = seed % 3;
 
-    const friezeBot = 1.02;
-    const friezeTop = 1.66;
-    const friezeKeepOut: WallKeepOutRect = {
+    const bandBot = variant === 0 ? 0.84 : 0.96;
+    const bandTop = variant === 0 ? 1.72 : 1.66;
+    const bandKeepOut: WallKeepOutRect = {
       minX: -s * 0.5,
       maxX: s * 0.5,
-      minY: friezeBot - 0.05,
-      maxY: friezeTop + 0.05,
+      minY: bandBot - 0.04,
+      maxY: bandTop + 0.04,
     };
 
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, []);
-    emitMasonryRelief(batcher, ctx.mats, {
+    emitWallMasonryShell(batcher, ctx, {
       style: wallRelief(ctx),
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: h - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
       worldU0,
-      seed: wallLineSeed(ctx),
-      keepOuts: collectWallKeepOuts(ctx, [friezeKeepOut]),
+      keepOuts: collectWallKeepOuts(ctx, variant === 0 ? [] : [bandKeepOut]),
     });
-    emitSocketTrimBands(batcher, ctx, worldU0, false);
+    emitSocketTrimBands(batcher, ctx, worldU0, variant === 0);
 
-    // Mouldings reach the exact seam. All carving that rises above them
-    // stays in its own bay, even at the minimum 50 cm tile size.
     const left = -s / 2 + (isLeft ? ctx.insetL + 0.004 : 0);
     const right = s / 2 - (isRight ? ctx.insetR + 0.004 : 0);
-    const mid = (friezeBot + friezeTop) / 2;
+    const mid = (bandBot + bandTop) * 0.5;
     const slot = collectWallKeepOuts(ctx)[0];
     const intersects = (x0: number, x1: number, y0: number, y1: number) =>
-      slot && x0 < slot.maxX && x1 > slot.minX && y0 < slot.maxY && y1 > slot.minY;
+      Boolean(slot && x0 < slot.maxX && x1 > slot.minX && y0 < slot.maxY && y1 > slot.minY);
+
     function stone(x0: number, x1: number, y0: number, y1: number, depth: number, dark = false): void {
       if (x1 <= x0 || y1 <= y0) return;
       if (slot && intersects(x0, x1, y0, y1)) {
-        // Leave the entire padded mount available, including through the rails.
         stone(x0, x1, y0, slot.minY, depth, dark);
         stone(x0, x1, slot.maxY, y1, depth, dark);
         stone(x0, slot.minX, Math.max(y0, slot.minY), Math.min(y1, slot.maxY), depth, dark);
@@ -90,66 +75,168 @@ export const guildReliefWallKit: WallKitSpec = {
       batcher.addBeveledStone(dark ? ctx.mats.stoneBlock : ctx.mats.trimStone, {
         x0, x1, y0, y1, zBase: zFace, depth, bevel: 0.006,
         flushLeft: x0 === -s / 2, flushRight: x1 === s / 2,
-        uvPhaseX: worldU0 + s / 2, uvPhaseY: 0, aoBase: 0.49, aoFace: dark ? 0.65 : 0.96,
-        tone: dark ? [0.63, 0.68, 0.71] : [1, 0.97, 0.88],
+        uvPhaseX: worldU0 + s / 2, uvPhaseY: 0, aoBase: 0.42, aoFace: dark ? 0.56 : 0.9,
+        tone: dark ? [0.58, 0.6, 0.62] : [0.88, 0.85, 0.78],
       });
-    }
-    stone(left, right, friezeBot, friezeTop, 0.008, true);
-    for (const sign of [-1, 1]) {
-      const railY = mid + sign * 0.34;
-      stone(left, right, railY - 0.02, railY + 0.02, 0.029);
-      stone(left, right, railY - 0.036, railY + 0.036, 0.018);
-      const y = mid + sign * 0.26;
-      if (!intersects(left, right, y - 0.01, y + 0.01)) {
-        batcher.addBox(ctx.mats.collectibleMetal, {
-          cx: (left + right) / 2, cy: y, cz: zFace + 0.01,
-          sx: right - left, sy: 0.009, sz: 0.006, omitBack: true, tone: [0.7, 0.39, 0.13],
-        });
-      }
-      if (sign < 0 ? !isLeft : !isRight) continue;
-      const x = sign < 0 ? left + 0.028 : right - 0.028;
-      stone(x - 0.022, x + 0.022, mid - 0.305, mid + 0.305, 0.025);
-      for (const end of [-1, 1]) {
-        const cy = mid + end * 0.28;
-        stone(x - 0.028, x + 0.028, cy - 0.026, cy + 0.026, 0.029);
-      }
     }
 
-    const a = left + (isLeft ? 0.06 : 0.008);
-    const b = right - (isRight ? 0.06 : 0.008);
-    const cx = (a + b) / 2;
-    if (intersects(a, b, mid - 0.24, mid + 0.24)) return;
-    const seed = Math.abs(ctx.span?.spanSeed ?? ctx.faceSeed);
-    const plateBay = spanLen === 2 ? seed % 2 : Math.floor(spanLen / 2);
-    if (spanIdx === plateBay) {
-      const entry = liveLoreIndices[Math.floor(seed / 2) % liveLoreIndices.length]!;
-      batcher.withTransform(0, cx, mid, zFace + 0.007, () => {
-        emitLorePlate(batcher, ctx.mats, entry, Math.min(1, (b - a) / 0.32), 0.63);
-      });
-    } else {
-      // Nested mason's squares are deliberately symmetric. Arrows are reserved
-      // for real forward transitions, never arbitrary closed wall faces.
-      const r = Math.min(0.18, (b - a) * 0.46);
-      const diamond = (radius: number) => new THREE.Shape([
-        new THREE.Vector2(radius, 0), new THREE.Vector2(0, radius),
-        new THREE.Vector2(-radius, 0), new THREE.Vector2(0, -radius),
-      ]);
-      for (const [radius, width, bevel, mat, tone] of [
-        [r, 0.024, 0.004, ctx.mats.trimStone, [1, 0.96, 0.86]],
-        [r * 0.69, 0.012, 0.002, ctx.mats.collectibleMetal, [0.8, 0.43, 0.12]],
-      ] as const) {
-        const frame = diamond(radius);
-        frame.holes.push(diamond(radius - width));
-        const geo = new THREE.ExtrudeGeometry(frame, {
-          depth: 0.008, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1,
-        });
-        batcher.addBufferGeometry(mat, geo.translate(cx, mid, zFace + 0.008), { tone });
+    const spanW = right - left;
+    const cx = (left + right) * 0.5;
+    const beamD = Math.min(0.028, s * 0.056);
+
+    if (variant === 0) {
+      // Variant 0: Heavy Timber Mine-Shoring Span — continuous oak beams, iron collars & knee braces
+      for (const yBar of [bandBot, bandTop]) {
+        if (!intersects(left, right, yBar - 0.055, yBar + 0.055)) {
+          hewnOak(batcher, ctx.mats.timberWood, {
+            cx, cy: yBar, cz: zFace + beamD * 0.5, sx: spanW, sy: 0.105, sz: beamD,
+            metersPerRepeat: 0.72, uvPhaseX: worldU0, alignVToLongest: true, omitBack: true,
+          });
+          // Forged iron splice plates at slice joints
+          if (!isLeft && !intersects(left, left + 0.04, yBar - 0.055, yBar + 0.055)) {
+            batcher.addBox(ctx.mats.ironGrate, {
+              cx: left + 0.018, cy: yBar, cz: zFace + beamD + 0.003,
+              sx: 0.036, sy: 0.095, sz: 0.006, omitBack: true,
+            });
+          }
+          if (!isRight && !intersects(right - 0.04, right, yBar - 0.055, yBar + 0.055)) {
+            batcher.addBox(ctx.mats.ironGrate, {
+              cx: right - 0.018, cy: yBar, cz: zFace + beamD + 0.003,
+              sx: 0.036, sy: 0.095, sz: 0.006, omitBack: true,
+            });
+          }
+        }
       }
-      for (let i = 0; i < 8; i++) {
-        const length = r * (i % 2 ? 0.15 : 0.25);
-        const ray = new THREE.OctahedronGeometry(1).scale(length, r * 0.088, 0.009);
-        ray.translate(length, 0, 0).rotateZ(i * Math.PI / 4).translate(cx, mid, zFace + 0.011);
-        batcher.addBufferGeometry(ctx.mats.collectibleMetal, ray, { tone: [0.82, 0.47, 0.14] });
+
+      // Outer vertical shoring posts on caps
+      for (const [enabled, px] of [[isLeft, left + 0.046], [isRight, right - 0.046]] as const) {
+        if (!enabled || intersects(px - 0.044, px + 0.044, bandBot, bandTop)) continue;
+        hewnOak(batcher, ctx.mats.timberWood, {
+          cx: px, cy: mid, cz: zFace + beamD * 0.52,
+          sx: 0.084, sy: bandTop - bandBot, sz: beamD,
+          metersPerRepeat: 0.72, alignVToLongest: true, omitBack: true,
+        });
+        for (const cy of [bandBot + 0.09, bandTop - 0.09]) {
+          batcher.addBox(ctx.mats.ironGrate, {
+            cx: px, cy, cz: zFace + beamD + 0.002,
+            sx: 0.09, sy: 0.044, sz: 0.008, omitBack: true,
+          });
+        }
+      }
+
+      // Forged iron masonry X-anchor plate bolted into the quarry stone between beams
+      if (!intersects(cx - 0.09, cx + 0.09, mid - 0.09, mid + 0.09)) {
+        for (const rot of [Math.PI / 4, -Math.PI / 4]) {
+          batcher.addBox(ctx.mats.ironGrate, {
+            cx, cy: mid, cz: zFace + 0.022,
+            sx: 0.16, sy: 0.022, sz: 0.01, rotZ: rot, omitBack: true,
+          });
+        }
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx, cy: mid, cz: zFace + 0.028,
+          sx: 0.032, sy: 0.032, sz: 0.01, omitBack: true, tone: [1.18, 1.05, 0.9],
+        });
+      }
+      return;
+    }
+
+    if (variant === 1) {
+      // Variant 1: Blind Masonry Arcade & Continuous Forged Iron Tie-Rod
+      stone(left, right, bandBot, bandTop, 0.007, true);
+      for (const railY of [bandBot - 0.02, bandTop + 0.02]) {
+        stone(left, right, railY - 0.022, railY + 0.022, 0.027);
+      }
+      // Stone pilasters at slice edges forming a continuous blind arcade
+      for (const [edge, px] of [[true, left + 0.026], [true, right - 0.026]] as const) {
+        if (!edge) continue;
+        stone(px - 0.024, px + 0.024, bandBot, bandTop, 0.024);
+      }
+      // Corbelled stone blind arch lintel spanning between pilasters
+      const innerL = left + 0.052;
+      const innerR = right - 0.052;
+      if (innerR > innerL + 0.08) {
+        stone(innerL, innerR, bandTop - 0.075, bandTop - 0.01, 0.02);
+        const stepW = (innerR - innerL) * 0.24;
+        stone(innerL, innerL + stepW, bandTop - 0.145, bandTop - 0.072, 0.018);
+        stone(innerR - stepW, innerR, bandTop - 0.145, bandTop - 0.072, 0.018);
+      }
+      // Continuous horizontal forged iron tie-rod + bolted anchor turnbuckle across the span
+      if (!intersects(left, right, mid - 0.03, mid + 0.03)) {
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx, cy: mid, cz: zFace + 0.018,
+          sx: spanW, sy: 0.015, sz: 0.014, omitBack: true,
+        });
+        // Turnbuckle / forged collar at center of each bay
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx, cy: mid, cz: zFace + 0.02,
+          sx: 0.068, sy: 0.032, sz: 0.02, omitBack: true, tone: [1.14, 1.02, 0.88],
+        });
+        for (const [cap, ax] of [[isLeft, left + 0.032], [isRight, right - 0.032]] as const) {
+          if (!cap) continue;
+          batcher.addBox(ctx.mats.ironGrate, {
+            cx: ax, cy: mid, cz: zFace + 0.025,
+            sx: 0.028, sy: 0.14, sz: 0.014, omitBack: true,
+          });
+        }
+      }
+      return;
+    }
+
+    // Variant 2: Flood-Gauge Ashlar & Forged Iron Mooring Wall
+    stone(left, right, bandBot, bandTop, 0.01, true);
+    stone(left, right, bandBot - 0.032, bandBot + 0.008, 0.026);
+    stone(left, right, bandTop - 0.008, bandTop + 0.032, 0.024);
+
+    // Dressed limestone courses with carved high-water flood gauge notches
+    const courses = 3;
+    const courseH = (bandTop - bandBot) / courses;
+    for (let i = 0; i < courses; i++) {
+      const y0 = bandBot + i * courseH + 0.004;
+      const y1 = bandBot + (i + 1) * courseH - 0.004;
+      stone(left, right, y0, y1, 0.016 + (i % 2) * 0.004);
+    }
+
+    // Deeply recessed carved flood-level survey ticks (pure geometry, zero text)
+    const focalBay = spanLen === 2 ? seed % 2 : Math.floor(spanLen / 2);
+    if (!intersects(cx - 0.1, cx + 0.1, bandBot + 0.06, bandTop - 0.06)) {
+      if (spanIdx === focalBay) {
+        // Heavy forged iron mooring ring & bolted iron anchor boss
+        batcher.addBox(ctx.mats.ironGrate, {
+          cx, cy: mid + 0.02, cz: zFace + 0.02,
+          sx: 0.092, sy: 0.092, sz: 0.01, omitBack: true,
+        });
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            batcher.addBox(ctx.mats.ironGrate, {
+              cx: cx + sx * 0.032, cy: mid + 0.02 + sy * 0.032, cz: zFace + 0.026,
+              sx: 0.012, sy: 0.012, sz: 0.007, omitBack: true, tone: [1.2, 1.06, 0.9],
+            });
+          }
+        }
+        const ring = new THREE.TorusGeometry(0.05, 0.01, 7, 16);
+        batcher.addBufferGeometry(
+          ctx.mats.ironGrate,
+          ring.translate(cx, mid - 0.032, zFace + 0.021),
+          { tone: [0.92, 0.88, 0.84], ao: 0.94 }
+        );
+      } else {
+        // Carved stone flood-gauge scale (5 recessed horizontal water-level notches + vertical spine)
+        batcher.addBox(ctx.mats.pitDarkStone, {
+          cx, cy: mid, cz: zFace + 0.018,
+          sx: 0.012, sy: 0.42, sz: 0.007, omitBack: true,
+        });
+        for (let k = -2; k <= 2; k++) {
+          const major = k === 0 || Math.abs(k) === 2;
+          batcher.addBox(ctx.mats.pitDarkStone, {
+            cx: cx + (major ? 0.032 : 0.02),
+            cy: mid + k * 0.088,
+            cz: zFace + 0.018,
+            sx: major ? 0.068 : 0.044,
+            sy: 0.012,
+            sz: 0.007,
+            omitBack: true,
+          });
+        }
       }
     }
   },

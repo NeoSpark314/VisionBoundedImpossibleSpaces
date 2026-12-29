@@ -8,6 +8,8 @@ import {
   type BoundarySignature,
 } from "./playArea.js";
 import {
+  clampCeilingHeight,
+  DEFAULT_CEILING_HEIGHT,
   DEFAULT_TILE_SIZE,
   MAX_TILE_SIZE,
   MIN_TILE_SIZE,
@@ -30,6 +32,7 @@ export interface SavedRoomCalibration {
   readonly width: number;
   readonly height: number;
   readonly tileSize: number;
+  readonly ceilingHeight?: number;
   readonly originOffsetX: number;
   readonly originOffsetZ: number;
   readonly rotationYaw: number;
@@ -40,6 +43,7 @@ export interface SavedRoomCalibration {
 export interface PlaySpaceStorageData {
   readonly version: 1;
   readonly tileSize: number;
+  readonly ceilingHeight: number;
   readonly manualWidth: number;
   readonly manualHeight: number;
   /** Tier 1: Most recent WebXR persistent anchor calibration (survives reboots & recentering). */
@@ -48,6 +52,7 @@ export interface PlaySpaceStorageData {
     readonly width: number;
     readonly height: number;
     readonly tileSize: number;
+    readonly ceilingHeight?: number;
   } | null;
   /** Tier 2: Per-room calibrations matched by continuous boundary polygon signature. */
   readonly boundaryProfiles: Record<string, SavedRoomCalibration>;
@@ -67,6 +72,7 @@ export function defaultPlaySpaceStorage(): PlaySpaceStorageData {
   return {
     version: 1,
     tileSize: DEFAULT_TILE_SIZE,
+    ceilingHeight: DEFAULT_CEILING_HEIGHT,
     manualWidth: 5,
     manualHeight: 5,
     persistentAnchor: null,
@@ -87,6 +93,10 @@ export function loadPlaySpaceStorage(storage?: Storage | null): PlaySpaceStorage
     return {
       version: 1,
       tileSize: typeof parsed.tileSize === "number" ? clampTileSize(parsed.tileSize) : def.tileSize,
+      ceilingHeight:
+        typeof parsed.ceilingHeight === "number"
+          ? clampCeilingHeight(parsed.ceilingHeight)
+          : def.ceilingHeight,
       manualWidth:
         typeof parsed.manualWidth === "number" ? clampGridDim(parsed.manualWidth) : def.manualWidth,
       manualHeight:
@@ -100,6 +110,10 @@ export function loadPlaySpaceStorage(storage?: Storage | null): PlaySpaceStorage
               width: clampGridDim(parsed.persistentAnchor.width),
               height: clampGridDim(parsed.persistentAnchor.height),
               tileSize: clampTileSize(parsed.persistentAnchor.tileSize),
+              ceilingHeight:
+                typeof parsed.persistentAnchor.ceilingHeight === "number"
+                  ? clampCeilingHeight(parsed.persistentAnchor.ceilingHeight)
+                  : undefined,
             }
           : null,
       boundaryProfiles:
@@ -138,6 +152,7 @@ export interface MutablePlaySpaceState {
   width: number;
   height: number;
   tileSize: number;
+  ceilingHeight: number;
   originOffsetX: number;
   originOffsetZ: number;
   rotationYaw: number;
@@ -175,6 +190,7 @@ export class PlaySpaceManager {
       width: this.data.manualWidth,
       height: this.data.manualHeight,
       tileSize: this.data.tileSize,
+      ceilingHeight: this.data.ceilingHeight,
       originOffsetX: 0,
       originOffsetZ: 0,
       rotationYaw: 0,
@@ -226,6 +242,7 @@ export class PlaySpaceManager {
         this.state.width = pa.width;
         this.state.height = pa.height;
         this.state.tileSize = pa.tileSize;
+        this.state.ceilingHeight = clampCeilingHeight(pa.ceilingHeight ?? this.data.ceilingHeight);
         this.state.originOffsetX = 0;
         this.state.originOffsetZ = 0;
         this.state.rotationYaw = 0;
@@ -242,6 +259,7 @@ export class PlaySpaceManager {
         this.state.width = saved.width;
         this.state.height = saved.height;
         this.state.tileSize = saved.tileSize;
+        this.state.ceilingHeight = clampCeilingHeight(saved.ceilingHeight ?? this.data.ceilingHeight);
         this.state.originOffsetX = saved.originOffsetX;
         this.state.originOffsetZ = saved.originOffsetZ;
         this.state.rotationYaw = saved.rotationYaw;
@@ -255,18 +273,20 @@ export class PlaySpaceManager {
       this.state.width = fit.mask.width;
       this.state.height = fit.mask.height;
       this.state.tileSize = fit.tileSize;
+      this.state.ceilingHeight = this.data.ceilingHeight;
       this.state.originOffsetX = fit.originOffsetX;
       this.state.originOffsetZ = fit.originOffsetZ;
       this.state.rotationYaw = fit.rotationYaw;
       this.state.isManual = false;
       this.state.tier = "boundary_auto";
-      return fit;
+      return { ...fit, ceilingHeight: this.state.ceilingHeight };
     }
 
     // Tier 3: local-floor without bounds -> use saved manual dimensions centered at (0, 0)
     this.state.width = this.data.manualWidth;
     this.state.height = this.data.manualHeight;
     this.state.tileSize = this.data.tileSize;
+    this.state.ceilingHeight = this.data.ceilingHeight;
     this.state.originOffsetX = 0;
     this.state.originOffsetZ = 0;
     this.state.rotationYaw = 0;
@@ -321,6 +341,18 @@ export class PlaySpaceManager {
       this.state.rotationYaw = fit.rotationYaw;
       return fit;
     }
+    return this.buildCurrentFit();
+  }
+
+  /** Smoothly set physical max ceiling height (1 cm precision, never below `minHeight`). */
+  setCeilingHeight(heightMeters: number, minHeight?: number): number {
+    this.state.ceilingHeight = clampCeilingHeight(heightMeters, minHeight);
+    return this.state.ceilingHeight;
+  }
+
+  /** Step ceiling height from the Adjust panel (`±5 cm`, clamped cleanly above `minHeight`). */
+  adjustCeilingHeight(deltaMeters: number, minHeight?: number): PlayAreaFit {
+    this.state.ceilingHeight = clampCeilingHeight(this.state.ceilingHeight + deltaMeters, minHeight);
     return this.buildCurrentFit();
   }
 
@@ -384,6 +416,7 @@ export class PlaySpaceManager {
       width: this.state.width,
       height: this.state.height,
       tileSize: this.state.tileSize,
+      ceilingHeight: this.state.ceilingHeight,
       originOffsetX: this.state.originOffsetX,
       originOffsetZ: this.state.originOffsetZ,
       rotationYaw: this.state.rotationYaw,
@@ -418,6 +451,7 @@ export class PlaySpaceManager {
           width: this.state.width,
           height: this.state.height,
           tileSize: this.state.tileSize,
+          ceilingHeight: this.state.ceilingHeight,
         };
         this.lastAnchorPose = {
           x: this.state.originOffsetX,
@@ -432,6 +466,7 @@ export class PlaySpaceManager {
     this.data = {
       version: 1,
       tileSize: this.state.tileSize,
+      ceilingHeight: this.state.ceilingHeight,
       manualWidth: this.state.width,
       manualHeight: this.state.height,
       persistentAnchor: nextPersistent,
@@ -450,21 +485,28 @@ export class PlaySpaceManager {
     clearPlaySpaceStorage(this.storageBackend);
     this.data = defaultPlaySpaceStorage();
     this.state.tileSize = this.data.tileSize;
+    this.state.ceilingHeight = this.data.ceilingHeight;
     return this.autoFit();
   }
 
   buildCurrentFit(): PlayAreaFit {
     if (!this.state.isManual && this.state.boundaryPolygon) {
-      return fitPlayAreaFromPolygon(this.state.boundaryPolygon, this.state.tileSize);
+      return {
+        ...fitPlayAreaFromPolygon(this.state.boundaryPolygon, this.state.tileSize),
+        ceilingHeight: this.state.ceilingHeight,
+      };
     }
-    return fitPlayAreaManualGrid(
-      this.state.width,
-      this.state.height,
-      this.state.tileSize,
-      this.state.originOffsetX,
-      this.state.originOffsetZ,
-      this.state.rotationYaw
-    );
+    return {
+      ...fitPlayAreaManualGrid(
+        this.state.width,
+        this.state.height,
+        this.state.tileSize,
+        this.state.originOffsetX,
+        this.state.originOffsetZ,
+        this.state.rotationYaw
+      ),
+      ceilingHeight: this.state.ceilingHeight,
+    };
   }
 
   private findMatchingBoundaryProfileKey(

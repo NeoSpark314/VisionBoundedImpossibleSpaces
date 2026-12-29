@@ -94,74 +94,115 @@ function subtractKeepOuts(
 }
 
 /**
- * Weathered quarry limestone tonal variation: natural spread of cool-slate, neutral taupe,
- * and warm sand stones, plus organic damp grime & subtle olive moss along the lower 45 cm.
+ * Weathered quarry limestone tonal variation: natural spread of dark damp slate, weathered
+ * umber, and muted warm limestone, plus organic damp grime & mossy crevices along lower courses.
  */
 function stoneTone(col: number, row: number, seed: number, yCenter: number): RgbColor {
   const moisture = hashStone(col, row, seed + 76);
-  const baseShift = .95 - .2 * moisture;
-  const luma = (0.69 + hashStone(col, row, seed + 3) * 0.43) * baseShift;
-  const temp = (hashStone(col, row, seed + 11) - 0.5) * 0.17;
-  let r = luma + temp * 0.8;
-  let g = luma + temp * 0.2;
-  let b = luma - temp * 0.85;
+  const baseShift = 0.88 - 0.24 * moisture;
+  const luma = (0.60 + hashStone(col, row, seed + 3) * 0.44) * baseShift;
+  const temp = (hashStone(col, row, seed + 11) - 0.5) * 0.16;
+  let r = luma + temp * 0.72;
+  let g = luma + temp * 0.18;
+  let b = luma - temp * 0.72;
 
   // Ground-contact dampness & subtle muted olive moss along lower courses
-  const dampReach = .44 + moisture * 1.21;
+  const dampReach = 0.52 + moisture * 1.25;
   if (yCenter < dampReach) {
     const t = 1 - yCenter / dampReach;
     const mossRoll = hashStone(col, row, seed + 29);
-    const grime = t * t * (.16 + .4 * moisture);
-    r *= 1 - grime * 0.85;
-    g *= 1 - grime * (mossRoll > 0.42 ? 0.32 : 0.72);
-    b *= 1 - grime * 0.9;
+    const grime = t * t * (0.18 + 0.42 * moisture);
+    r *= 1 - grime * 0.88;
+    g *= 1 - grime * (mossRoll > 0.36 ? 0.24 : 0.72);
+    b *= 1 - grime * 0.92;
   }
 
   return [r, g, b];
 }
 
-/** Uneven arrises and a shallow broken crown. All samples belong to the
- * quarry block, never to the tile that happens to contain a fragment. */
+/** Uneven arrises and a broad chiseled crown with steeply shadowed roots. All samples belong
+ * to the quarry block, never to the tile that happens to contain a fragment. */
 function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: BeveledStoneOptions, seed: number) {
   const { x0, x1, y0, y1, depth, zBase, tone = [1, 1, 1] } = o;
   const w = x1 - x0, h = y1 - y0;
   const rand = (i: number) => hashStone(i, 61, seed);
-  const vertex = (x: number, y: number, z: number, ao: number) => {
+  const dampBand = Math.max(0, 1 - (y0 + h * 0.5) / 1.35);
+  const hasMossLedge = dampBand > 0.08 && rand(91) < 0.65;
+  const vertex = (x: number, y: number, z: number, ao: number, mossHint = 0) => {
     const u = x + o.uvPhaseX;
     // Warp the bed joints in a common coordinate field across every course.
     const v = y + 0.016 * Math.sin(u * 6 + y * 13) + 0.008 * Math.cos(u * 11 - y * 7);
     const p = [x + 0.018 * Math.sin(u * 9 + y * 9), v, zBase + z] as const;
+    const m = hasMossLedge ? mossHint * dampBand : 0;
+    const tr = tone[0] * (1 - m * 0.46) * ao;
+    const tg = tone[1] * (1 + m * 0.16) * ao;
+    const tb = tone[2] * (1 - m * 0.58) * ao;
     return { p, uv: [(p[0] + o.uvPhaseX) * 1.55 + rand(86), v * 1.55 + rand(87)] as const,
-      c: [tone[0] * ao, tone[1] * ao, tone[2] * ao] as const };
+      c: [tr, tg, tb] as const };
   };
   const corners = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
   const rim = (layer: number) => corners.flatMap(([x, y], i) => {
-    const dx = (0.035 + rand(4 + i) * 0.101) * w;
-    const dy = (0.04 + rand(8 + i) * 0.129) * h;
+    const dx = (0.032 + rand(4 + i) * 0.098) * w;
+    const dy = (0.036 + rand(8 + i) * 0.122) * h;
     const points = x === y ? [[0, dy], [dx, 0], [w * 0.5, 0]]
                            : [[dx, 0], [0, dy], [0, h * 0.5]];
     return points.map(([a, b], j) => {
       const k = i * 3 + j;
       // Contract along rays toward one interior point so an unusually deep
       // chip cannot fold the adjacent corner back over the front face.
-      const bite = 0.112 + rand(20 + k) * 0.265;
-      const t = layer === 0 ? 0 : layer === 1 ? bite * 0.4 : bite;
-      const z = layer === 0 ? 0 : depth * (layer === 1 ? 0.25 + rand(40 + k) * 0.26 : 0.57 + rand(60 + k) * 0.43);
+      const bite = 0.095 + rand(20 + k) * 0.235;
+      const t = layer === 0 ? 0 : layer === 1 ? bite * 0.46 : bite;
+      // Keep the outer shoulder (layer 2) proud & crisp while plunging layer 0/1 deep into mortar.
+      const z = layer === 0 ? 0 : depth * (layer === 1 ? 0.34 + rand(40 + k) * 0.26 : 0.74 + rand(60 + k) * 0.26);
+      const ao = layer === 0 ? 0.042 : layer === 1 ? 0.23 + rand(k) * 0.24 : 0.86 + rand(32 + k) * 0.22;
+      // Moss clings to the top horizontal ledge (y === 1) of shadowed crevices.
+      const mossHint = layer === 1 && y === 1 ? 0.72 : layer === 2 && y === 1 ? 0.28 : 0;
       return vertex(x0 + w / 2 + (x ? 1 : -1) * (w / 2 - a!) * (1 - t),
         y0 + h / 2 + (y ? 1 : -1) * (h / 2 - b!) * (1 - t),
-        z, layer === 0 ? 0.065 : layer === 1 ? 0.29 + rand(k) * 0.29 : 0.87 + rand(32 + k) * 0.26);
+        z, ao, mossHint);
     });
   });
   const rings = [rim(0), rim(1), rim(2)];
-  const crown = vertex(x0 + w / 2, y0 + h / 2, depth, 1);
+  const crown = vertex(x0 + w / 2 + (rand(94) - 0.5) * w * 0.16,
+    y0 + h / 2 + (rand(95) - 0.5) * h * 0.16, depth * (0.94 + rand(96) * 0.08), 1.02);
+
+  // Compute area-weighted smooth vertex normals per boulder to eliminate hard internal
+  // radial triangle creases while keeping sharp visual depth at the dark mortar roots.
+  type RockVert = ReturnType<typeof vertex> & { n?: RgbColor };
+  const allVerts: RockVert[] = [...rings[0]!, ...rings[1]!, ...rings[2]!, crown];
+  const acc = allVerts.map(() => [0, 0, 0] as [number, number, number]);
+  const triList: [number, number, number][] = [];
+  const idxOf = (layer: number, i: number) => layer * 12 + i;
+  const crownIdx = 36;
   for (let i = 0; i < 12; i++) {
     const j = (i + 1) % 12;
     for (let k = 0; k < 2; k++) {
-      const a = rings[k]!, b = rings[k + 1]!;
-      batch.addTriangle(mat, a[i]!, a[j]!, b[i]!);
-      batch.addTriangle(mat, b[i]!, a[j]!, b[j]!);
+      triList.push([idxOf(k, i), idxOf(k, j), idxOf(k + 1, i)]);
+      triList.push([idxOf(k + 1, i), idxOf(k, j), idxOf(k + 1, j)]);
     }
-    batch.addTriangle(mat, rings[2]![i]!, rings[2]![j]!, crown);
+    triList.push([idxOf(2, i), idxOf(2, j), crownIdx]);
+  }
+  for (const [ia, ib, ic] of triList) {
+    const pa = allVerts[ia]!.p, pb = allVerts[ib]!.p, pc = allVerts[ic]!.p;
+    const e1x = pb[0] - pa[0], e1y = pb[1] - pa[1], e1z = pb[2] - pa[2];
+    const e2x = pc[0] - pa[0], e2y = pc[1] - pa[1], e2z = pc[2] - pa[2];
+    const nx = e1y * e2z - e1z * e2y;
+    const ny = e1z * e2x - e1x * e2z;
+    const nz = e1x * e2y - e1y * e2x;
+    for (const id of [ia, ib, ic]) {
+      const a = acc[id]!;
+      a[0] += nx;
+      a[1] += ny;
+      a[2] += nz;
+    }
+  }
+  for (let i = 0; i < allVerts.length; i++) {
+    const [nx, ny, nz] = acc[i]!;
+    const len = Math.hypot(nx, ny, nz);
+    allVerts[i]!.n = len > 1e-9 ? [nx / len, ny / len, nz / len] : [0, 0, 1];
+  }
+  for (const [ia, ib, ic] of triList) {
+    batch.addTriangle(mat, allVerts[ia]!, allVerts[ib]!, allVerts[ic]!);
   }
 }
 
@@ -204,37 +245,109 @@ function emitFracture(batch: GeometryBatcher, mat: THREE.Material, o: BeveledSto
   }
 }
 
-// Exact returns at 4% of a tile from each end. At every vertex the setback
-// is smaller than the distance to the end, even on a 50 cm tile. This also
-// holds on each triangle by convexity. A rectangular bay begins >= 27% in.
+// Exact returns at 4% of a tile from each end when tapering for a corner or mixed seam.
+// At every vertex the setback is smaller than the distance to the end, even on a 50 cm tile.
+// Along a continuous straight deep-stone wall (`deepEdgeL` / `deepEdgeR`), the taper is skipped
+// on that side so deep mortar crevices flow continuously across tile seams without pinching.
 export const QUARRY_SETBACK = 0.048;
-function quarryProfile(s: number) {
+function quarryProfile(s: number, deepEdgeL = false, deepEdgeR = false) {
+  const half = s / 2;
   const edge = 0.46 * s, shoulder = 0.32 * s;
-  const cuts = [-s / 2, -edge, -shoulder, shoulder, edge, s / 2];
+  const invSpan = 1 / (edge - shoulder);
+  const cuts: number[] = [-half];
+  if (!deepEdgeL) cuts.push(-edge, -shoulder);
+  if (!deepEdgeR) cuts.push(shoulder, edge);
+  cuts.push(half);
+  const reliefRange = 0.017;
+  const reliefExp = 1.85;
   const deform = ([x, y, z]: RgbColor): RgbColor => {
-    const t = Math.max(0, Math.min(1, (edge - Math.abs(x)) / (edge - shoulder)));
-    // Keep proud crowns in place, pull the roots into the wall.
-    const relief = Math.max(0, (z + s / 2) / 0.022);
-    return [x, y, z - QUARRY_SETBACK * t * (1 - relief)];
+    const tL = deepEdgeL ? 1 : Math.max(0, Math.min(1, (edge + x) * invSpan));
+    const tR = deepEdgeR ? 1 : Math.max(0, Math.min(1, (edge - x) * invSpan));
+    const t = Math.min(tL, tR);
+    // Keep proud rock faces & shoulders out near the passage while plunging roots sharply into mortar.
+    const relief = Math.max(0, Math.min(1, (z + half) / reliefRange));
+    const rootWeight = Math.pow(1 - relief, reliefExp);
+    return [x, y, z - QUARRY_SETBACK * t * rootWeight];
   };
-  return { cuts, deform };
+  // Exact inverse-transpose Jacobian of (x, y, z) -> (x, y, z + g(x, z)) so smooth boulder
+  // normals stay continuous across every internal triangle edge even inside tapered panels.
+  const deformNormal = ([x, _y, z]: RgbColor, [nx, ny, nz]: RgbColor): RgbColor => {
+    const rawL = deepEdgeL ? 2 : (edge + x) * invSpan;
+    const rawR = deepEdgeR ? 2 : (edge - x) * invSpan;
+    const tL = Math.max(0, Math.min(1, rawL));
+    const tR = Math.max(0, Math.min(1, rawR));
+    const t = Math.min(tL, tR);
+    const dtDx = rawL <= rawR
+      ? (!deepEdgeL && rawL > 0 && rawL < 1 ? invSpan : 0)
+      : (!deepEdgeR && rawR > 0 && rawR < 1 ? -invSpan : 0);
+    const rawRel = (z + half) / reliefRange;
+    const relief = Math.max(0, Math.min(1, rawRel));
+    const oneMinus = 1 - relief;
+    const rootWeight = Math.pow(oneMinus, reliefExp);
+    const gx = -QUARRY_SETBACK * dtDx * rootWeight;
+    const gz = rawRel > 0 && rawRel < 1
+      ? QUARRY_SETBACK * t * (reliefExp / reliefRange) * Math.pow(oneMinus, reliefExp - 1)
+      : 0;
+    const onePlusGz = 1 + gz;
+    const rx = nx * onePlusGz - nz * gx;
+    const ry = ny * onePlusGz;
+    const rz = nz;
+    const len = Math.hypot(rx, ry, rz);
+    return len > 1e-9 ? [rx / len, ry / len, rz / len] : [nx, ny, nz];
+  };
+  return { cuts, deform, deformNormal };
 }
 
-/** A continuous five-panel lining, with closed top and bottom returns.
- * No flat shell behind the exposed joints, which would mask the relief. */
-export function emitQuarryBacking(batch: GeometryBatcher, mat: THREE.Material, s: number, h: number, u: number) {
-  const { cuts, deform } = quarryProfile(s);
+/**
+ * Continuous deep quarry mortar lining with closed top and bottom returns.
+ * Supports rectangular cutouts (for recessed bays and drainage vents) so feature walls share the
+ * same deep shadowed joints as plain stone walls.
+ */
+export function emitQuarryBacking(
+  batch: GeometryBatcher,
+  mat: THREE.Material,
+  s: number,
+  h: number,
+  u: number,
+  cutouts: readonly WallKeepOutRect[] = [],
+  deepEdgeL = false,
+  deepEdgeR = false
+) {
+  const { cuts, deform } = quarryProfile(s, deepEdgeL, deepEdgeR);
   const at = (x: number, y: number) => deform([x, y, -s / 2]);
   const uv = (x: number, y: number) => [u + x + s / 2, y] as const;
-  const dark: RgbColor = [0.45, 0.45, 0.45];
-  for (let i = 1; i < cuts.length; i++) {
-    const a = cuts[i - 1]!, b = cuts[i]!;
-    for (const y of [0, h / 2]) {
-      const top = y + h / 2;
-      batch.addQuad(mat, at(a, y), at(b, y), at(b, top), at(a, top),
-        uv(a, y), uv(b, y), uv(b, top), uv(a, top), dark, dark, dark, dark);
+  const dark: RgbColor = [0.34, 0.34, 0.35];
+
+  // Collect all X breakpoints (profile cuts + cutout vertical edges) and Y bands
+  const xSet = new Set<number>(cuts);
+  const ySet = new Set<number>([0, h * 0.5, h]);
+  for (const c of cutouts) {
+    const x0 = Math.max(-s / 2, Math.min(s / 2, c.minX));
+    const x1 = Math.max(-s / 2, Math.min(s / 2, c.maxX));
+    const y0 = Math.max(0, Math.min(h, c.minY));
+    const y1 = Math.max(0, Math.min(h, c.maxY));
+    xSet.add(x0);
+    xSet.add(x1);
+    ySet.add(y0);
+    ySet.add(y1);
+  }
+  const xs = [...xSet].sort((a, b) => a - b);
+  const ys = [...ySet].sort((a, b) => a - b);
+
+  for (let i = 1; i < xs.length; i++) {
+    const a = xs[i - 1]!, b = xs[i]!;
+    if (b - a < 1e-5) continue;
+    const midX = (a + b) * 0.5;
+    for (let j = 1; j < ys.length; j++) {
+      const bot = ys[j - 1]!, top = ys[j]!;
+      if (top - bot < 1e-5) continue;
+      const midY = (bot + top) * 0.5;
+      if (cutouts.some(c => midX > c.minX && midX < c.maxX && midY > c.minY && midY < c.maxY)) continue;
+      batch.addQuad(mat, at(a, bot), at(b, bot), at(b, top), at(a, top),
+        uv(a, bot), uv(b, bot), uv(b, top), uv(a, top), dark, dark, dark, dark);
     }
-    if (i === 1 || i === cuts.length - 1) continue;
+    const za = at(a, 0)[2], zb = at(b, 0)[2];
+    if (za >= -s / 2 - 1e-6 && zb >= -s / 2 - 1e-6) continue;
     for (const y of [0, h]) {
       const [l, r] = y === 0 ? [a, b] : [b, a];
       const p = (x: number, z: number) => ({ p: [x, y, z] as const, uv: uv(x, z), c: dark });
@@ -248,6 +361,8 @@ export function emitQuarryBacking(batch: GeometryBatcher, mat: THREE.Material, s
 
 export interface MasonryReliefInput {
   readonly deepStone?: boolean;
+  readonly deepEdgeL?: boolean;
+  readonly deepEdgeR?: boolean;
   readonly style: MasonryReliefStyle;
   readonly tileSize: number;
   readonly yMin: number;
@@ -273,11 +388,16 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
     return subtractKeepOuts(left, right, bottom, top, keepOuts)
       .map(({ x0, x1 }) => ({ left: x0, right: x1, bottom, top, axis: 1 as const }));
   });
-  const profile = input.deepStone ? quarryProfile(tileSize) : null;
-  const windows = profile ? spans.flatMap(w => profile.cuts.slice(1).map((end, i) => ({
-    ...w, left: Math.max(w.left, profile.cuts[i]!), right: Math.min(w.right, end),
-    deform: i === 0 || i === 4 ? undefined : profile.deform,
-  })).filter(p => p.right > p.left)) : spans;
+  const profile = input.deepStone ? quarryProfile(tileSize, input.deepEdgeL, input.deepEdgeR) : null;
+  const windows = profile ? spans.flatMap(w => profile.cuts.slice(1).map((end, i) => {
+    const start = profile.cuts[i]!;
+    const flatStrip = (!input.deepEdgeL && i === 0) || (!input.deepEdgeR && i === profile.cuts.length - 2);
+    return {
+      ...w, left: Math.max(w.left, start), right: Math.min(w.right, end),
+      deform: flatStrip ? undefined : profile.deform,
+      deformNormal: flatStrip ? undefined : profile.deformNormal,
+    };
+  }).filter(p => p.right > p.left)) : spans;
   const pitch = 0.432;
   let y = 0.025;
   for (let row = 0; y < yMax + 0.025; row++) {
@@ -381,9 +501,11 @@ export function emitFlagstoneFloor(
       const hRand = hashStone(col, row, seed + 97);
       // Peak smoothly around y = -0.0008 .. +0.0015 m (flush with Rapier floor collider at y = 0!)
       const thickness = 0.0062 + hRand * 0.0024;
-      const luma = (dressed ? 0.88 : 0.78) + hashStone(col, row, seed + 31) * 0.22;
-      const warm = (hashStone(col, row, seed + 47) - 0.5) * 0.07;
-      const tone: RgbColor = [luma + warm, luma + warm * 0.2, luma - warm * 0.75];
+      const damp = hashStone(col, row, seed + 83);
+      const luma = ((dressed ? 0.76 : 0.62) + hashStone(col, row, seed + 31) * 0.28) * (1 - damp * 0.18);
+      const warm = (hashStone(col, row, seed + 47) - 0.5) * 0.08;
+      const mossBit = !dressed && damp > 0.72 ? 0.12 : 0;
+      const tone: RgbColor = [luma + warm - mossBit * 0.4, luma + warm * 0.2 + mossBit * 0.25, luma - warm * 0.72 - mossBit * 0.45];
 
       const tAmp = dressed ? 0.0006 : 0.0012;
       const tilt: readonly [number, number, number, number] = [
@@ -396,7 +518,7 @@ export function emitFlagstoneFloor(
       const slab = (x0: number, x1: number, z0: number, z1: number) =>
         batcher.addBeveledFloorSlab(stoneMat, {
           x0, x1, z0, z1, yBase: yMortar, thickness, bevel, uvPhaseX, uvPhaseZ,
-          tone, aoBase: 0.58, aoTop: 0.96, cornerTilt: tilt,
+          tone, aoBase: 0.34, aoTop: 0.94, cornerTilt: tilt,
         });
       if (whole && variant === "cobble") {
         const mx = (rawX0 + rawX1) / 2, mz = (rawZ0 + rawZ1) / 2;

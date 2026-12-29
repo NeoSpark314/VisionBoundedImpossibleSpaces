@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { DELVER_LORE_PLATES, LORE_COLUMNS, LORE_HEIGHT, LORE_ROWS, LORE_WIDTH } from "../generators/core/delverLore.js";
-import { toRomanNumeral } from "../generators/core/uvTools.js";
 import {
   GpuTextureBaker,
   type BakedPbrTextures,
@@ -125,7 +124,7 @@ export function applyHorizontalLanternFog<T extends THREE.Material>(
   if (mat.userData?.hasLanternXzFog) return mat;
   mat.userData = { ...mat.userData, hasLanternXzFog: true };
   const useGroundMist = mat.blending !== THREE.AdditiveBlending;
-  mat.customProgramCacheKey = () => (useGroundMist ? "lantern_xz_fog_v4_mist" : "lantern_xz_fog_v4");
+  mat.customProgramCacheKey = () => (useGroundMist ? "lantern_xz_fog_v5_mist" : "lantern_xz_fog_v5");
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uLanternXZ = lanternXZUniform;
     shader.uniforms.uFogTime = SHARED_FOG_TIME_UNIFORM;
@@ -159,10 +158,23 @@ float mistAmt = groundH * groundH * mistWave * mistReach * 0.24;
 gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.20, 0.17, 0.14 ), mistAmt );`
       : "";
 
+    const physicalPars = THREE.ShaderChunk.lights_physical_pars_fragment
+      .replace(
+        "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
+        `float rawDotNL = dot( geometryNormal, directLight.direction );
+	float dotNL = saturate( rawDotNL );
+	float wrapNL = saturate( ( rawDotNL + 0.22 ) / 1.22 );`
+      )
+      .replace(
+        "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );",
+        "reflectedLight.directDiffuse += ( wrapNL * ( 0.55 + 0.45 * wrapNL ) * directLight.color ) * BRDF_Lambert( material.diffuseColor );"
+      );
+
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <lights_pars_begin>", THREE.ShaderChunk.lights_pars_begin.replace(
         "pow( lightDistance, decayExponent )", "pow( length(vec2(lightDistance, 0.235)), decayExponent )"
       ))
+      .replace("#include <lights_physical_pars_fragment>", physicalPars)
       .replace(
         "#include <fog_pars_fragment>",
         `#include <fog_pars_fragment>
@@ -244,6 +256,7 @@ export class MaterialLibrary {
   readonly beeswax: THREE.MeshStandardMaterial;
   readonly vialGlass: THREE.MeshStandardMaterial;
   readonly vialInlay: THREE.MeshStandardMaterial;
+  readonly flowingWater: THREE.MeshStandardMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -341,6 +354,7 @@ export class MaterialLibrary {
     this.vialInlay = this.createFoggedShell({
       color: 0xffffff, roughness: 0.3, metalness: 0.4, vertexColors: true,
     });
+    this.flowingWater = this.createFlowingWaterMaterial();
     this.lanternGlass = applyHorizontalLanternFog(
       new THREE.MeshStandardMaterial({
         color: 0xffe4aa,
@@ -374,6 +388,70 @@ export class MaterialLibrary {
 
     // 3. FLOOR STAGE: Enqueue Floor 1 dungeon PBR materials + depth plaques for zero-jitter elevator warmup
     this.enqueueFloorTasks(1);
+  }
+
+  /**
+   * Shared GPU-animated subterranean water shader (zero CPU/frame, zero emissive, zero lights):
+   * perturbs surface normals with scrolling ripples driven by `uFogTime` so the real dynamic
+   * lantern light casts shimmering amber reflections across grate channels and drainage trickles.
+   */
+  private createFlowingWaterMaterial(): THREE.MeshStandardMaterial {
+    const mat = this.createFoggedShell({
+      color: 0x2a4044,
+      roughness: 0.12,
+      metalness: 0.18,
+      vertexColors: true,
+    });
+    const baseCompile = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_flowing_water_v3";
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.uniforms.uWaterTime = SHARED_FOG_TIME_UNIFORM;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+varying vec3 vWaterWorldPos;`
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+vec4 waterWp = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+waterWp = instanceMatrix * waterWp;
+#endif
+vWaterWorldPos = ( modelMatrix * waterWp ).xyz;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+uniform float uWaterTime;
+varying vec3 vWaterWorldPos;`
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+vec2 wP = vWaterWorldPos.xz * 11.0 + vec2(0.0, vWaterWorldPos.y * 13.0);
+float wA = sin(wP.x * 1.35 + uWaterTime * 2.4 + cos(wP.y * 1.1 - uWaterTime * 1.5));
+float wB = cos(wP.y * 2.2 - uWaterTime * 3.1 + sin(wP.x * 1.7 + uWaterTime * 1.9));
+float wCrest = 0.5 + 0.5 * (wA * 0.55 + wB * 0.45);
+diffuseColor.rgb *= mix(0.68, 1.52, wCrest);`
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+roughnessFactor = mix(0.18, 0.05, wCrest);`
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          `#include <normal_fragment_begin>
+float wGx = cos(vWaterWorldPos.x * 14.0 + uWaterTime * 2.4) * 0.19 + cos((vWaterWorldPos.x - vWaterWorldPos.z) * 18.0 - uWaterTime * 3.3) * 0.12;
+float wGz = sin(vWaterWorldPos.z * 15.5 - uWaterTime * 3.1) * 0.19 + sin((vWaterWorldPos.x + vWaterWorldPos.z) * 20.0 + uWaterTime * 2.7) * 0.12;
+normal = normalize(normal + vec3(wGx, wGz * 0.45, wGz));`
+        );
+    };
+    return mat;
   }
 
   private createFoggedShell(opts: {
@@ -535,16 +613,12 @@ export class MaterialLibrary {
         label: "ceilingStone",
         mat: this.ceilingStone,
         recipe: {
-          kind: "masonry_grid",
+          kind: "micro_stone",
           seed: 707 + seedShift,
-          rows: 3,
-          cols: 3,
-          baseRgb: [68, 66, 64],
-          mortarRgb: [38, 37, 35],
-          mossAmount: 0.0,
-          crackIntensity: 0.25,
-          roughnessBase: 0.94,
-          normalStrength: 1.2,
+          baseRgb: [72, 69, 66],
+          mossAmount: 0.16,
+          roughnessBase: 0.9,
+          normalStrength: 1.75,
         },
         roughMap: true,
       },
@@ -571,21 +645,6 @@ export class MaterialLibrary {
         label: s.label,
         run: () => this.bakeIntoMaterial(s.mat, s.recipe, s.roughMap),
       });
-    }
-
-    // Pre-warm the first 12 Roman depth plaques (V .. LX) during elevator descent too
-    // so walking past milestone markers never allocates a canvas mid-exploration!
-    if (typeof document !== "undefined") {
-      this.warmupQueue.push({ label: "delver inscriptions", run: () => this.getLorePlateMaterial() });
-      for (let step = 5; step <= 60; step += 5) {
-        const roman = toRomanNumeral(step);
-        this.warmupQueue.push({
-          label: `plaque:${roman}`,
-          run: () => {
-            this.getRomanPlaqueMaterial(roman);
-          },
-        });
-      }
     }
 
     this.totalTasks = this.warmupQueue.length;
@@ -796,6 +855,7 @@ export class MaterialLibrary {
     this.beeswax.dispose();
     this.vialGlass.dispose();
     this.vialInlay.dispose();
+    this.flowingWater.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();

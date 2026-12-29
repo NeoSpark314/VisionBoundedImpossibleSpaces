@@ -43,6 +43,16 @@ export interface WallMechanism {
 
 export type Cardinal = "N" | "E" | "S" | "W";
 
+/**
+ * Exact visibility-proven backing-cell clearance behind a closed wall face `(u, dir)`:
+ * - `"corner_shared"`: a convex 90-degree L-turn wraps around the backing cell on both sides
+ *   (or unknown/unfrozen frontier) — strictly enforces `recessHalfWidthRatio + recessDepthRatio <= 0.46`.
+ * - `"one_sided"`: only one side has a convex corner around the backing cell.
+ * - `"exclusive"`: neither side wraps around the backing cell, so by Condition (C2) no other
+ *   simultaneously visible tile can ever share that backing cell — permitting deep sculpted alcoves.
+ */
+export type WallBackingClearance = "corner_shared" | "one_sided" | "exclusive";
+
 export type CornerStyle = "stone_quoin" | "timber_post";
 
 /** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */
@@ -89,6 +99,9 @@ export const CORNER_POST_SIZE = 0.056;
 export const PLINTH_HEIGHT = 0.08;
 export const CORNICE_HEIGHT = 0.095;
 export const MAX_CORNER_SAFE_RECESS_SUM = 0.46;
+/** Proven safe recess limits when `backingClearance === "exclusive"` and physical interior backing exists. */
+export const MAX_EXCLUSIVE_RECESS_DEPTH = 0.44;
+export const MAX_EXCLUSIVE_RECESS_HALF_WIDTH = 0.30;
 
 /**
  * Axis-aligned keep-out / cutout rectangle in local wall-face coordinates:

@@ -7,7 +7,13 @@ import {
 } from "@vision-spaces/engine";
 import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
 import { TestCourse } from "./testCourse.js";
-import { DEFAULT_CEILING_HEIGHT, type DungeonMode, type GridTransform, type PlayAreaFit } from "../core/types.js";
+import {
+  clampCeilingHeight,
+  DEFAULT_CEILING_HEIGHT,
+  type DungeonMode,
+  type GridTransform,
+  type PlayAreaFit,
+} from "../core/types.js";
 
 /** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
 export interface NodeGameplayState {
@@ -69,7 +75,7 @@ export class DungeonDirector {
       width: fit.mask.width,
       height: fit.mask.height,
       tileSize: fit.tileSize,
-      ceilingHeight: DEFAULT_CEILING_HEIGHT,
+      ceilingHeight: clampCeilingHeight(fit.ceilingHeight ?? DEFAULT_CEILING_HEIGHT),
       originOffsetX: fit.originOffsetX,
       originOffsetZ: fit.originOffsetZ,
       rotationYaw: fit.rotationYaw,

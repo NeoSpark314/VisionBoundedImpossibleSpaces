@@ -11,7 +11,7 @@ export class RenderQuality {
 
   constructor(params: URLSearchParams) {
     const requested = params.get("shadow");
-    this.size = shadowSizes.find(n => String(n) === requested) ?? 1024;
+    this.size = shadowSizes.find(n => String(n) === requested) ?? 512;
     this.strength = strengths.find(n => n === Number(params.get("strength"))) ?? 0.78;
   }
 

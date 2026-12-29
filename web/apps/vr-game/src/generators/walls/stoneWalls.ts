@@ -1,4 +1,5 @@
-import { emitQuarryBacking, emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
+import * as THREE from "three";
+import { QUARRY_SETBACK } from "../core/masonryRelief.js";
 import type { WallKitSpec } from "../core/registry.js";
 import {
   CORNICE_HEIGHT,
@@ -10,28 +11,54 @@ import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   clearSpan,
   collectWallKeepOuts,
+  emitWallMasonryShell,
   wallRelief,
   emitSocketTrimBands,
-  wallLineSeed,
 } from "./shared.js";
 
 function quarry(id: string, label: string, style: MasonryReliefStyle): WallKitSpec {
   return {
     id, label, artStatus: "polished",
-    recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.045,
+    recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.048,
     emit(ctx, batch) {
-      const { tileSize: s, wallHeight: h, mats } = ctx;
-      const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-      const keepOuts = collectWallKeepOuts(ctx);
-      const deepStone = ctx.deepStone && !keepOuts.length;
-      if (deepStone) emitQuarryBacking(batch, mats.stoneMortarBed, s, h, worldU0);
-      else emitWallBaseShell(batch, mats.stoneMortarBed, s, h, worldU0);
-      emitMasonryRelief(batch, mats, {
-        style, deepStone, tileSize: s,
-        yMin: PLINTH_HEIGHT, yMax: h - CORNICE_HEIGHT, insetL: ctx.insetL, insetR: ctx.insetR,
-        worldU0, seed: wallLineSeed(ctx), keepOuts,
-      });
+      const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, ctx.tileSize);
+      emitWallMasonryShell(batch, ctx, { style, worldU0 });
       emitSocketTrimBands(batch, ctx, worldU0, false);
+
+      // Seeded industrial quarry ironwork (forged masonry tie-anchor or mooring ring) on ~20% of faces
+      if (!ctx.slot || ctx.slot.kind === "none") {
+        const roll = deterministicRand(ctx.faceSeed, 71);
+        const { width, centerX } = clearSpan(ctx);
+        if (roll < 0.22 && width >= 0.28) {
+          const zFace = -ctx.tileSize * 0.5;
+          const cy = 1.24 + deterministicRand(ctx.faceSeed, 72) * 0.32;
+          const cx = centerX + (deterministicRand(ctx.faceSeed, 73) - 0.5) * Math.min(0.08, width * 0.2);
+          if (roll < 0.12) {
+            // Forged masonry X-tie anchor bolted into the rock
+            for (const rot of [Math.PI / 4, -Math.PI / 4]) {
+              batch.addBox(ctx.mats.ironGrate, {
+                cx, cy, cz: zFace + 0.014, sx: 0.14, sy: 0.018, sz: 0.008,
+                rotZ: rot, omitBack: true,
+              });
+            }
+            batch.addBox(ctx.mats.ironGrate, {
+              cx, cy, cz: zFace + 0.018, sx: 0.024, sy: 0.024, sz: 0.007,
+              omitBack: true, tone: [1.15, 1.04, 0.9],
+            });
+          } else {
+            // Forged iron mooring ring & bolted iron plate
+            batch.addBox(ctx.mats.ironGrate, {
+              cx, cy, cz: zFace + 0.014, sx: 0.068, sy: 0.068, sz: 0.008, omitBack: true,
+            });
+            const ring = new THREE.TorusGeometry(0.036, 0.0075, 6, 14);
+            batch.addBufferGeometry(
+              ctx.mats.ironGrate,
+              ring.translate(cx, cy - 0.036, zFace + 0.014),
+              { tone: [0.92, 0.88, 0.84] }
+            );
+          }
+        }
+      }
     },
   };
 }
@@ -73,24 +100,19 @@ export const buttressWallKit: WallKitSpec = {
       maxY: h - CORNICE_HEIGHT,
     };
 
-    emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0);
-    emitMasonryRelief(batcher, ctx.mats, {
+    const deep = emitWallMasonryShell(batcher, ctx, {
       style: wallRelief(ctx),
-      tileSize: s,
-      yMin: PLINTH_HEIGHT,
-      yMax: h - CORNICE_HEIGHT,
-      insetL: ctx.insetL,
-      insetR: ctx.insetR,
       worldU0,
-      seed: wallLineSeed(ctx),
       keepOuts: collectWallKeepOuts(ctx, [buttressKeepOut]),
     });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
+    const pierMaxX = Math.max(Math.abs(centerX - baseW * 0.5), Math.abs(centerX + baseW * 0.5));
+    const backSeat = deep ? Math.max(0, Math.min(QUARRY_SETBACK, s * 0.5 - pierMaxX - 0.02)) : 0;
     const stone = (y0: number, y1: number, w: number, d: number, shade = 1) =>
       batcher.addBeveledStone(ctx.mats.trimStone, {
-        x0: centerX - w / 2, x1: centerX + w / 2, y0, y1, depth: d,
-        bevel: 0.008, zBase: zFace, uvPhaseX: worldU0 + s / 2, uvPhaseY: 0,
+        x0: centerX - w / 2, x1: centerX + w / 2, y0, y1, depth: d + backSeat,
+        bevel: 0.008, zBase: zFace - backSeat, uvPhaseX: worldU0 + s / 2, uvPhaseY: 0,
         tone: [shade, shade * 0.96, shade * 0.87],
       });
     const rim = Math.min(0.033, 0.068 * s);

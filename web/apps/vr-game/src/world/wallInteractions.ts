@@ -179,7 +179,7 @@ export class WallInteractions {
         p.copy(eye).addScaledVector(ray, -eye.z / ray.z);
       } else if (p.z < -0.045 || p.z > (this.hold ? 0.29 : 0.17)) continue;
 
-      if (this.hold && Math.hypot(p.x, p.y) > 0.26) continue;
+      if (this.hold && Math.hypot(p.x, p.y) > 0.34) continue;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const contact: Contact = {
         point: p, progress: old, dt, desktop: mouse, blocked: blocked.has(key),
@@ -228,8 +228,23 @@ export class WallInteractions {
         if (part.shelf) {
           root.updateMatrixWorld(true);
           const [x, y, z] = part.shelf;
-          for (let i = 0; i < 3; i++) {
-            const local = new THREE.Vector3(x + (i - 1) * 0.044, y, z);
+          // Deterministic natural mini-stack or slightly staggered pocket cluster (always 3 coins, tight inside shelf).
+          const seed = part.nodeId * 31 + part.key.length * 17;
+          const stacked = (seed & 1) === 0;
+          const offsets: readonly (readonly [number, number, number])[] = stacked
+            ? [
+                [-0.024, 0, -0.004],
+                [-0.022, 0.006, -0.002],
+                [0.026, 0, 0.006],
+              ]
+            : [
+                [-0.041, 0, -0.006],
+                [0.003, 0, 0.007],
+                [0.043, 0, -0.003],
+              ];
+          for (let i = 0; i < offsets.length; i++) {
+            const [dx, dy, dz] = offsets[i]!;
+            const local = new THREE.Vector3(x + dx, y + dy, z + dz);
             reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part);
           }
         }

@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Impossible Descent — Art Look-Dev Contact Sheet</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; padding: 14px; background: #0c0e13; color: #ece5d8;
+      font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+    }
+    .bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      padding: 8px 12px; background: #161922; border: 1px solid #2b3242; border-radius: 6px;
+      margin-bottom: 10px;
+    }
+    button, input {
+      background: #232938; color: #ece5d8; border: 1px solid #3c465d;
+      border-radius: 5px; padding: 5px 10px; font-size: 12px;
+    }
+    button.primary { background: #9c742e; border-color: #d6aa55; color: #fff; font-weight: 600; cursor: pointer; }
+    #status { font-family: ui-monospace, Menlo, Consolas, monospace; color: #9fc5f8; margin-bottom: 8px; }
+    canvas { max-width: 100%; height: auto; border: 1px solid #2b3242; display: block; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <strong>Look-Dev Contact Sheet (6 Panels @ 50 cm)</strong>
+    <label>Name: <input id="sheetName" value="lookdev" style="width:140px" /></label>
+    <label>Seed: <input id="seedInput" type="number" value="42" style="width:64px" /></label>
+    <button id="renderBtn" class="primary">Render &amp; Save</button>
+  </div>
+  <div id="status">Initializing WebGL2 look-dev renderer…</div>
+  <div id="out"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { makeRectMask } from "@vision-spaces/engine";
+    import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
+    import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+    import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
+    import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+    import { prepareCasters } from "../src/graphics/renderQuality.js";
+    import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+    import { AmbientWaterDrips } from "../src/graphics/atmosphere.js";
+    import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
+    import { makeCell, makeDeco } from "../src/preview/fixtures.js";
+    import { buildGoldCoinProp } from "../src/generators/props/collectibles/goldCoin.js";
+    import { PlaySpaceHandles } from "../src/scenes/playSpaceHandles.js";
+
+    ensureGeneratorsRegistered();
+
+    const CELL_W = 600;
+    const CELL_H = 460;
+    const COLS = 3;
+    const ROWS = 2;
+
+    const statusEl = document.getElementById("status");
+    const outEl = document.getElementById("out");
+    const sheetNameInput = document.getElementById("sheetName");
+    const seedInput = document.getElementById("seedInput");
+    const renderBtn = document.getElementById("renderBtn");
+
+    const params = new URLSearchParams(location.search);
+    if (params.get("name")) sheetNameInput.value = params.get("name");
+    if (params.get("seed")) seedInput.value = params.get("seed");
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(CELL_W, CELL_H);
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+
+    const mats = new MaterialLibrary(renderer, 1024);
+    mats.ensureFloorReady();
+    mats.setFogTime(2.4);
+
+    function makeLanternLight(pos, intensity = 5.4, shadow = true) {
+      const l = new THREE.PointLight(0xffbd73, intensity, 3.2, 1.7);
+      l.position.copy(pos);
+      if (shadow) {
+        l.castShadow = true;
+        l.shadow.mapSize.set(1024, 1024);
+        l.shadow.camera.near = 0.04;
+        l.shadow.camera.far = 3.2;
+        l.shadow.bias = -0.0004;
+        l.shadow.normalBias = 0.004;
+      }
+      return l;
+    }
+
+    function addAmbientFill(scene, intensity = 0.16) {
+      scene.add(new THREE.HemisphereLight(0xc9d7ee, 0x26201a, intensity));
+    }
+
+    function addTiles(scene, tileInputs, tf, seed) {
+      let draws = 0;
+      let tris = 0;
+      const groups = [];
+      for (const inp of tileInputs) {
+        const built = buildTileAssembly(inp, seed, tf, mats);
+        prepareCasters(built.group);
+        scene.add(built.group);
+        groups.push(built.group);
+        draws += built.stats.drawCalls;
+        tris += built.stats.triangles;
+      }
+      return {
+        draws,
+        tris,
+        dispose() {
+          for (const g of groups) {
+            scene.remove(g);
+            disposeOwnedGeometries(g);
+          }
+        },
+      };
+    }
+
+    function renderPanel(buildFn, seed) {
+      const s = 0.5;
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x050608);
+      const spec = buildFn(scene, s, seed);
+      renderer.render(scene, spec.camera);
+      const snap = document.createElement("canvas");
+      snap.width = CELL_W;
+      snap.height = CELL_H;
+      const ctx = snap.getContext("2d");
+      ctx.drawImage(renderer.domElement, 0, 0);
+
+      // Clean caption footer
+      ctx.fillStyle = "rgba(8, 10, 14, 0.84)";
+      ctx.fillRect(0, CELL_H - 42, CELL_W, 42);
+      ctx.strokeStyle = "rgba(214, 170, 85, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(0, CELL_H - 42);
+      ctx.lineTo(CELL_W, CELL_H - 42);
+      ctx.stroke();
+
+      ctx.fillStyle = "#f4d694";
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.fillText(spec.title, 10, CELL_H - 23);
+      ctx.fillStyle = "#c8c2b6";
+      ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
+      ctx.fillText(`${spec.subtitle}  |  draws=${spec.draws} tris=${Math.round(spec.tris)}`, 10, CELL_H - 7);
+
+      spec.dispose();
+      return snap;
+    }
+
+    const PANELS = [
+      // 1. 25 cm close-up stone relief: perimeter face (left) vs interior face (right) with straight seam
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        // Play area 2x2 with (0,1) blocked so x=0 N-face has NO interior backing (perimeter)
+        // while x=1 N-face HAS interior backing (1,1), joined along a continuous straight wall.
+        const mask = makeRectMask(2, 2, [[0, 1]]);
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(0, 0, 10, "corridor", { N: true, S: false, W: false, E: false }),
+            virtualCoord: [0, 0], backboneIndex: 10, doorwayArches: [], playArea: mask,
+            straightEdges: { N: [false, true] },
+            forcedDecoration: makeDeco({ wallKits: { N: "irregular_stones" }, floorKit: "flagstone" }),
+          },
+          {
+            cell: makeCell(1, 0, 11, "corridor", { N: true, S: false, W: false, E: false }),
+            virtualCoord: [1, 0], backboneIndex: 11, doorwayArches: [], playArea: mask,
+            straightEdges: { N: [true, false] },
+            forcedDecoration: makeDeco({ wallKits: { N: "brick_cracked" }, floorKit: "flagstone" }),
+          },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(0.14, 1.32, 0.04);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.12);
+        const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.08, 1.18, 0.42);
+        camera.lookAt(0.0, 1.14, -0.25);
+        return {
+          title: "1. Quarry Stone Seam (L: Perimeter / R: Interior)",
+          subtitle: "Ref: contact.png TL — continuous deep mortar, moss & wet sheen",
+          camera, ...res,
+        };
+      },
+
+      // 2. Concave corner timber post + iron collars + beveled flagstones (Ref: passage.png Panel 1)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(0, 1, 20, "corridor", { N: true, W: true, S: false, E: false }),
+            virtualCoord: [0, 1], backboneIndex: 20, doorwayArches: [],
+            forcedDecoration: makeDeco({
+              cornerStyle: "timber_post",
+              wallKits: { N: "timber_braced", W: "irregular_stones" },
+              floorKit: "flagstone", ceilingKit: "timber_rafters",
+            }),
+          },
+          {
+            cell: makeCell(0, 0, 21, "corridor", { N: false, W: true, S: false, E: false }),
+            virtualCoord: [0, 0], backboneIndex: 21, doorwayArches: [],
+            forcedDecoration: makeDeco({
+              cornerStyle: "timber_post",
+              wallKits: { W: "irregular_stones" },
+              floorKit: "flagstone", ceilingKit: "timber_rafters",
+            }),
+          },
+          {
+            cell: makeCell(1, 1, 22, "corridor", { N: true, W: false, S: false, E: false }),
+            virtualCoord: [1, 1], backboneIndex: 22, doorwayArches: [],
+            forcedDecoration: makeDeco({
+              cornerStyle: "timber_post",
+              wallKits: { N: "brick_cracked" },
+              floorKit: "flagstone", ceilingKit: "timber_rafters",
+            }),
+          },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(-0.05, 1.05, -0.05);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(66, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.08, 0.88, 0.24);
+        camera.lookAt(-0.44, 0.68, -0.44);
+        return {
+          title: "2. Corner Timber Post & Flagstones",
+          subtitle: "Ref: passage.png L — post plinth, collars, wet stone",
+          camera, ...res,
+        };
+      },
+
+      // 3. Iron grate floor + drainage wall (Ref: passage.png Panel 2)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(0, 0, 30, "corridor", { N: false, W: true, E: true, S: false }),
+            virtualCoord: [0, 0], backboneIndex: 30, doorwayArches: [],
+            forcedDecoration: makeDeco({
+              wallKits: { W: "drainage_vent", E: "irregular_stones" },
+              floorKit: "iron_grate", ceilingKit: "shaft",
+            }),
+          },
+          {
+            cell: makeCell(0, 1, 31, "corridor", { N: true, W: true, E: true, S: false }),
+            virtualCoord: [0, 1], backboneIndex: 31, doorwayArches: [],
+            forcedDecoration: makeDeco({
+              wallKits: { W: "irregular_stones", N: "brick_cracked", E: "brick_plain" },
+              floorKit: "flagstone", ceilingKit: "timber_rafters",
+            }),
+          },
+        ], tf, seed);
+        const drips = new AmbientWaterDrips(mats);
+        scene.add(drips.mesh);
+        drips.update(0.016, [
+          { id: 30, x: -0.24, yTop: 1.55, yFloor: -0.22, z: 0.08, intoWater: true },
+          { id: 31, x: -0.22, yTop: 1.85, yFloor: 0.002, z: -0.22, intoWater: false },
+        ], true);
+        const lPos = new THREE.Vector3(-0.22, 0.68, 0.16);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.12);
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.08, 0.72, 0.42);
+        camera.lookAt(-0.28, 0.08, -0.05);
+        return {
+          title: "3. Iron Grate Floor, Flowing Water & Drips",
+          subtitle: "Ref: passage.png C — riveted bars, ripples, wall trickle",
+          camera,
+          draws: res.draws + 1,
+          tris: res.tris,
+          dispose() {
+            drips.dispose();
+            res.dispose();
+          },
+        };
+      },
+
+      // 4. Arched alcove + sill + urn/coins (Ref: passage.png Panel 3)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const mask = makeRectMask(3, 3);
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(1, 1, 40, "spur", { N: true, W: true, E: true, S: false }),
+            virtualCoord: [1, 1], backboneIndex: 40, doorwayArches: [], playArea: mask,
+            backingClearance: { N: "exclusive", W: "exclusive", E: "exclusive" },
+            forcedDecoration: makeDeco({
+              wallKits: { N: "concave_niche", W: "irregular_stones", E: "irregular_stones" },
+              floorKit: "flagstone", ceilingKit: "slab",
+            }),
+          },
+          {
+            cell: makeCell(1, 0, 41, "corridor", { N: false, W: true, E: true, S: false }),
+            virtualCoord: [1, 0], backboneIndex: 41, doorwayArches: [], playArea: mask,
+            forcedDecoration: makeDeco({
+              wallKits: { W: "irregular_stones", E: "brick_cracked" },
+              floorKit: "flagstone", ceilingKit: "slab",
+            }),
+          },
+        ], tf, seed);
+        // Place sample gold coins on the open half of the shelf for visual scale
+        const coinGroup = new THREE.Group();
+        const extraCoins = [];
+        for (const [cx, cz] of [[-0.04, -0.29], [0.0, -0.30], [0.03, -0.27]]) {
+          const c = buildGoldCoinProp(mats);
+          c.root.position.set(cx, 1.18, cz);
+          coinGroup.add(c.root);
+          extraCoins.push(c);
+        }
+        scene.add(coinGroup);
+        const lPos = new THREE.Vector3(-0.08, 1.34, 0.02);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.0, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.14, 1.32, 0.34);
+        camera.lookAt(0.02, 1.24, -0.32);
+        return {
+          title: "4. Deep Arched Alcove (Exclusive Spur)",
+          subtitle: "Ref: passage.png R — arch voussoirs, sill, depth",
+          camera,
+          draws: res.draws,
+          tris: res.tris,
+          dispose() {
+            scene.remove(coinGroup);
+            for (const c of extraCoins) c.dispose();
+            res.dispose();
+          },
+        };
+      },
+
+      // 5. Cutaway backing-clearance stress test (L-turn corner_shared vs exclusive dead-end)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const mask = makeRectMask(3, 3);
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(0, 1, 50, "corridor", { N: false, E: true, S: true, W: true }),
+            virtualCoord: [0, 1], backboneIndex: 50, doorwayArches: [], playArea: mask,
+            cutaway: { hideCeiling: true, hideWalls: ["W"] },
+            backingClearance: { E: "corner_shared", S: "exclusive" },
+            forcedDecoration: makeDeco({
+              wallKits: { E: "concave_niche", S: "concave_niche" },
+              floorKit: "flagstone",
+            }),
+          },
+          {
+            cell: makeCell(0, 2, 51, "corridor", { N: true, W: true, S: false, E: false }),
+            virtualCoord: [0, 2], backboneIndex: 51, doorwayArches: [], playArea: mask,
+            cutaway: { hideCeiling: true, hideWalls: ["N", "W"] },
+            forcedDecoration: makeDeco({ floorKit: "flagstone" }),
+          },
+          {
+            cell: makeCell(1, 2, 52, "corridor", { N: true, E: true, S: true, W: false }),
+            virtualCoord: [1, 2], backboneIndex: 52, doorwayArches: [], playArea: mask,
+            cutaway: { hideCeiling: true, hideWalls: ["N", "E"] },
+            backingClearance: { S: "corner_shared" },
+            forcedDecoration: makeDeco({
+              wallKits: { S: "concave_niche" },
+              floorKit: "iron_grate",
+            }),
+          },
+        ], tf, seed);
+        scene.background = new THREE.Color(0x141820);
+        scene.add(new THREE.HemisphereLight(0xf6efe2, 0x3b3832, 1.35));
+        const dir = new THREE.DirectionalLight(0xfff1d6, 1.0);
+        dir.position.set(1.8, 3.6, 2.2);
+        scene.add(dir);
+        const camera = new THREE.PerspectiveCamera(46, CELL_W / CELL_H, 0.05, 25);
+        camera.position.set(1.05, 2.45, 1.15);
+        camera.lookAt(-0.15, 0.72, -0.15);
+        return {
+          title: "5. Cutaway: Convex L-Corner vs Exclusive Backing",
+          subtitle: "Shared corner stays <=0.46; exclusive S wall goes deep",
+          camera, ...res,
+        };
+      },
+
+      // 6. Real gameplay Lantern + r=1 Horizontal Fog view
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const mask = makeRectMask(3, 3);
+        const res = addTiles(scene, [
+          {
+            cell: makeCell(1, 0, 60, "corridor", { N: false, W: true, E: true, S: true }),
+            virtualCoord: [1, 0], backboneIndex: 60, doorwayArches: [], playArea: mask,
+            backingClearance: { W: "exclusive", E: "exclusive" },
+            forcedDecoration: makeDeco({
+              cornerStyle: "timber_post",
+              wallKits: { W: "irregular_stones", E: "concave_niche", S: "brick_plain" },
+              floorKit: "flagstone", ceilingKit: "timber_rafters",
+            }),
+          },
+          {
+            cell: makeCell(1, 1, 61, "corridor", { N: false, W: true, E: true, S: false }),
+            virtualCoord: [1, 1], backboneIndex: 61, doorwayArches: [], playArea: mask,
+            backingClearance: { W: "exclusive", E: "exclusive" },
+            forcedDecoration: makeDeco({
+              cornerStyle: "timber_post",
+              wallKits: { W: "drainage_vent", E: "timber_braced" },
+              floorKit: "iron_grate", ceilingKit: "timber_rafters",
+            }),
+          },
+          {
+            cell: makeCell(1, 2, 62, "corridor", { N: true, W: true, E: true, S: false }),
+            virtualCoord: [1, 2], backboneIndex: 62, doorwayArches: [], playArea: mask,
+            forcedDecoration: makeDeco({
+              wallKits: { N: "brick_cracked", W: "brick_plain", E: "irregular_stones" },
+              floorKit: "flagstone", ceilingKit: "slab",
+            }),
+          },
+        ], tf, seed);
+        scene.background = new THREE.Color(0x000000);
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const lPos = new THREE.Vector3(0.04, 1.08, 0.14);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.4, true));
+        const camera = new THREE.PerspectiveCamera(72, CELL_W / CELL_H, 0.04, 15);
+        camera.position.set(0.0, 1.38, 0.44);
+        camera.lookAt(0.0, 0.92, -0.32);
+        return {
+          title: "6. Live r=1 Lantern Fog Gameplay View",
+          subtitle: "True darkness, grazing wet glints & 0.90-tile cutoff",
+          camera, ...res,
+        };
+      },
+    ];
+
+    const CEILING_PANELS = [
+      // 1. Coffered Quarry Slab Ceiling (looking up)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 1, "corridor", { N: false, S: true, W: true, E: false }), virtualCoord: [0, 0], backboneIndex: 1, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "slab" }) },
+          { cell: makeCell(1, 0, 2, "corridor", { N: false, S: true, W: false, E: true }), virtualCoord: [1, 0], backboneIndex: 2, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "slab" }) },
+          { cell: makeCell(0, 1, 3, "corridor", { N: true, S: false, W: true, E: false }), virtualCoord: [0, 1], backboneIndex: 3, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "slab" }) },
+          { cell: makeCell(1, 1, 4, "corridor", { N: true, S: false, W: false, E: true }), virtualCoord: [1, 1], backboneIndex: 4, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "slab" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(0.08, 1.62, 0.08);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(70, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.18, 1.35, 0.28);
+        camera.lookAt(0.04, 2.12, -0.18);
+        return { title: "1. Coffered Quarry Slab Ceiling", subtitle: "3D beveled slabs + mortar joints + dressed lintel", camera, ...res };
+      },
+
+      // 2. Hewn Oak Joist & Plank Ceiling
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 11, "corridor", { N: false, S: true, W: true, E: false }), virtualCoord: [0, 0], backboneIndex: 11, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "timber_rafters" }) },
+          { cell: makeCell(1, 0, 12, "corridor", { N: false, S: true, W: false, E: true }), virtualCoord: [1, 0], backboneIndex: 12, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "timber_rafters" }) },
+          { cell: makeCell(0, 1, 13, "corridor", { N: true, S: false, W: true, E: false }), virtualCoord: [0, 1], backboneIndex: 13, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "timber_rafters" }) },
+          { cell: makeCell(1, 1, 14, "corridor", { N: true, S: false, W: false, E: true }), virtualCoord: [1, 1], backboneIndex: 14, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "timber_rafters" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(0.06, 1.58, 0.08);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(70, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.22, 1.32, 0.30);
+        camera.lookAt(0.05, 2.10, -0.18);
+        return { title: "2. Hewn Oak Rafters & Plank Ceiling", subtitle: "Beveled dark oak decking + iron-strapped joists", camera, ...res };
+      },
+
+      // 3. Ribbed Groin Vault Ceiling (2x2 room capped strictly at 2.20 m)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 21, "room", { N: false, S: true, W: true, E: false }, 0), virtualCoord: [0, 0], backboneIndex: 21, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "room_vault" }) },
+          { cell: makeCell(1, 0, 22, "room", { N: false, S: true, W: false, E: true }, 0), virtualCoord: [1, 0], backboneIndex: 22, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "room_vault" }) },
+          { cell: makeCell(0, 1, 23, "room", { N: true, S: false, W: true, E: false }, 0), virtualCoord: [0, 1], backboneIndex: 23, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "room_vault" }) },
+          { cell: makeCell(1, 1, 24, "room", { N: true, S: false, W: false, E: true }, 0), virtualCoord: [1, 1], backboneIndex: 24, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "room_vault" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(-0.08, 1.56, 0.08);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.6, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(72, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.24, 1.28, 0.34);
+        camera.lookAt(0.06, 2.14, -0.18);
+        return { title: "3. Ribbed Groin Vault Ceiling (<= 2.20 m)", subtitle: "Angled stone vault webs + arched ribs + bronze boss", camera, ...res };
+      },
+
+      // 4. Barred Overhead Lightwell Shaft
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 31, "corridor", { N: false, S: true, W: true, E: true }), virtualCoord: [0, 0], backboneIndex: 31, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "shaft" }) },
+          { cell: makeCell(0, 1, 32, "corridor", { N: true, S: false, W: true, E: true }), virtualCoord: [0, 1], backboneIndex: 32, doorwayArches: [], forcedDecoration: makeDeco({ ceilingKit: "slab" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(-0.22, 1.62, 0.14);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.22, 1.25, 0.38);
+        camera.lookAt(-0.25, 2.18, 0.12);
+        return { title: "4. Barred Overhead Lightwell", subtitle: "Sculpted trim collar + heavy forged iron bars", camera, ...res };
+      },
+
+      // 5. Refreshed Clean Room-Setup Handles + Overhead Ceiling Canopy
+      (scene, s) => {
+        scene.background = new THREE.Color(0x161412);
+        const floor = new THREE.Mesh(
+          new THREE.PlaneGeometry(6, 6),
+          new THREE.MeshStandardMaterial({ color: 0x201d1a, roughness: 0.92 })
+        );
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+        const handles = new PlaySpaceHandles();
+        handles.syncLayout(5, 5, s, 0, 0, 0, 2.2);
+        handles.setVisible(true);
+        scene.add(handles.root);
+        scene.add(new THREE.HemisphereLight(0xf6efe2, 0x3b3832, 1.6));
+        const dir = new THREE.DirectionalLight(0xfff4df, 1.2);
+        dir.position.set(1.5, 4.0, 2.5);
+        scene.add(dir);
+        const camera = new THREE.PerspectiveCamera(56, CELL_W / CELL_H, 0.05, 25);
+        camera.position.set(1.35, 1.55, 2.65);
+        camera.lookAt(0, 0.88, 0.15);
+        return {
+          title: "5. Clean Room-Setup Handles & Ceiling Canopy",
+          subtitle: "Matte slate & cream Move, Rotate & Overhead Ceiling handles",
+          camera,
+          draws: 6,
+          tris: 820,
+          dispose() {
+            scene.remove(handles.root);
+            floor.geometry.dispose();
+            floor.material.dispose();
+          },
+        };
+      },
+
+      // 6. Low-Ceiling 2.00 m Doorway & Vault Check
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.0 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 41, "corridor", { N: false, S: true, W: true, E: true }), virtualCoord: [0, 0], backboneIndex: 41, doorwayArches: ["N"], forcedDecoration: makeDeco({ wallKits: { W: "concave_niche", E: "irregular_stones" }, ceilingKit: "timber_rafters" }) },
+          { cell: makeCell(0, 1, 42, "room", { N: true, S: false, W: true, E: true }, 0), virtualCoord: [0, 1], backboneIndex: 42, doorwayArches: ["S"], forcedDecoration: makeDeco({ wallKits: { N: "brick_cracked", W: "irregular_stones", E: "timber_braced" }, ceilingKit: "room_vault" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(-0.22, 1.24, 0.12);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.24, 1.24, 0.44);
+        camera.lookAt(-0.24, 1.56, -0.35);
+        return { title: "6. Low-Ceiling (2.00 m) Doorway & Vault Fit", subtitle: "Doorway lintel, rafters & vault all strictly <= 2.00 m", camera, ...res };
+      },
+    ];
+
+    const QUARRY_PANELS = [
+      // 1. Seamless Wet Gloss Close-Up (reproducing user's screenshot angle!)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(1, 1, 70, "corridor", { N: true, W: true, E: true, S: false }), virtualCoord: [1, 1], backboneIndex: 70, doorwayArches: [], backingClearance: { N: "exclusive" }, forcedDecoration: makeDeco({ wallKits: { N: "concave_niche", W: "irregular_stones", E: "irregular_stones" } }) },
+          { cell: makeCell(1, 0, 71, "corridor", { N: false, W: true, E: true, S: false }), virtualCoord: [1, 0], backboneIndex: 71, doorwayArches: [], forcedDecoration: makeDeco({ wallKits: { W: "irregular_stones", E: "brick_cracked" } }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(-0.08, 1.32, 0.04);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(58, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(-0.04, 1.28, 0.32);
+        camera.lookAt(-0.18, 1.24, -0.32);
+        return { title: "1. Seamless Wet Specular Close-Up", subtitle: "Integer V-period — zero horizontal gloss seam", camera, ...res };
+      },
+
+      // 2. Pure Carved Quarry Tally Milestone (V / XV)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [
+          { cell: makeCell(0, 0, 72, "corridor", { N: true, S: false, W: false, E: false }), virtualCoord: [0, 0], backboneIndex: 15, doorwayArches: [], straightEdges: { N: [false, true] }, forcedDecoration: makeDeco({ wallKits: { N: "roman_plaque" }, romanLabel: "XV" }) },
+          { cell: makeCell(1, 0, 73, "corridor", { N: true, S: false, W: false, E: false }), virtualCoord: [1, 0], backboneIndex: 25, doorwayArches: [], straightEdges: { N: [true, false] }, forcedDecoration: makeDeco({ wallKits: { N: "roman_plaque" }, romanLabel: "XXV" }) },
+        ], tf, seed);
+        const lPos = new THREE.Vector3(0.0, 1.48, 0.16);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.2, true));
+        addAmbientFill(scene, 0.14);
+        const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.0, 1.32, 0.56);
+        camera.lookAt(0.0, 1.30, -0.25);
+        return { title: "2. Pure Carved Quarry Tally Milestones", subtitle: "3D chiseled 5-tally gates + forged iron cramps (0 canvas)", camera, ...res };
+      },
+
+      // 3. Multi-Tile Quarry Span Variant 0: Heavy Timber Mine-Shoring
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [0, 1, 2].map(i => ({
+          cell: makeCell(i, 1, 80 + i, "room", { N: true, S: false, W: i === 0, E: i === 2 }, 0),
+          virtualCoord: [i, 1], backboneIndex: 80 + i, doorwayArches: [],
+          wallSpans: { N: { kitId: "guild_relief_wall", index: i, length: 3, spanSeed: 30, isRoomWall: true } },
+          forcedDecoration: makeDeco({ ceilingKit: "room_vault" }),
+        })), tf, seed);
+        const lPos = new THREE.Vector3(0.15, 1.38, 0.25);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.18);
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.0, 1.28, 0.85);
+        camera.lookAt(0.0, 1.26, -0.5);
+        return { title: "3. Span Variant 0: Timber Mine-Shoring", subtitle: "Continuous oak beams + iron collars + X-anchors", camera, ...res };
+      },
+
+      // 4. Multi-Tile Quarry Span Variant 1: Blind Arcade & Iron Tie-Rod
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [0, 1, 2].map(i => ({
+          cell: makeCell(i, 1, 84 + i, "room", { N: true, S: false, W: i === 0, E: i === 2 }, 0),
+          virtualCoord: [i, 1], backboneIndex: 84 + i, doorwayArches: [],
+          wallSpans: { N: { kitId: "guild_relief_wall", index: i, length: 3, spanSeed: 31, isRoomWall: true } },
+          forcedDecoration: makeDeco({ ceilingKit: "room_vault" }),
+        })), tf, seed);
+        const lPos = new THREE.Vector3(-0.15, 1.38, 0.25);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.18);
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.0, 1.28, 0.85);
+        camera.lookAt(0.0, 1.26, -0.5);
+        return { title: "4. Span Variant 1: Blind Arcade & Tie-Rod", subtitle: "Stepped stone arches + forged iron turnbuckle tie-rod", camera, ...res };
+      },
+
+      // 5. Multi-Tile Quarry Span Variant 2: Flood-Gauge & Iron Mooring Ring
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [0, 1, 2].map(i => ({
+          cell: makeCell(i, 1, 88 + i, "room", { N: true, S: false, W: i === 0, E: i === 2 }, 0),
+          virtualCoord: [i, 1], backboneIndex: 88 + i, doorwayArches: [],
+          wallSpans: { N: { kitId: "guild_relief_wall", index: i, length: 3, spanSeed: 32, isRoomWall: true } },
+          forcedDecoration: makeDeco({ ceilingKit: "room_vault" }),
+        })), tf, seed);
+        const lPos = new THREE.Vector3(0.05, 1.38, 0.25);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.18);
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.0, 1.28, 0.85);
+        camera.lookAt(0.0, 1.26, -0.5);
+        return { title: "5. Span Variant 2: Flood-Gauge & Mooring", subtitle: "Carved high-water survey notches + forged mooring ring", camera, ...res };
+      },
+
+      // 6. Reforged Grand Arch Alcove (Iron Mooring Ring, Zero Brass Stars)
+      (scene, s, seed) => {
+        const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: 2.2 };
+        const res = addTiles(scene, [0, 1].map(i => ({
+          cell: makeCell(i, 1, 92 + i, "room", { N: true, S: false, W: i === 0, E: i === 1 }, 0),
+          virtualCoord: [i, 1], backboneIndex: 92 + i, doorwayArches: [],
+          backingClearance: { N: "exclusive" },
+          wallSpans: { N: { kitId: "grand_arch_alcove", index: i, length: 2, spanSeed: 7, isRoomWall: true } },
+          forcedDecoration: makeDeco({ ceilingKit: "room_vault" }),
+        })), tf, seed);
+        const lPos = new THREE.Vector3(0.06, 1.32, 0.18);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.8, true));
+        addAmbientFill(scene, 0.16);
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 15);
+        camera.position.set(0.0, 1.24, 0.65);
+        camera.lookAt(0.0, 1.24, -0.5);
+        return { title: "6. Reforged Grand Arch Alcove", subtitle: "Deep exclusive vault + iron mooring ring (no brass star)", camera, ...res };
+      },
+    ];
+
+    async function renderAndSave() {
+      const seed = Number(seedInput.value) || 42;
+      const name = (sheetNameInput.value || "lookdev").trim();
+      const mode = params.get("mode");
+      const activePanels = mode === "ceilings" ? CEILING_PANELS : mode === "quarry" ? QUARRY_PANELS : PANELS;
+      renderBtn.disabled = true;
+      statusEl.textContent = `Rendering 6 look-dev panels (seed=${seed})…`;
+
+      const composite = document.createElement("canvas");
+      composite.width = CELL_W * COLS;
+      composite.height = CELL_H * ROWS;
+      const ctx = composite.getContext("2d");
+      ctx.fillStyle = "#080a0e";
+      ctx.fillRect(0, 0, composite.width, composite.height);
+
+      try {
+        for (let i = 0; i < activePanels.length; i++) {
+          const panelCanvas = renderPanel(activePanels[i], seed);
+          const col = i % COLS;
+          const row = Math.floor(i / COLS);
+          ctx.drawImage(panelCanvas, col * CELL_W, row * CELL_H);
+        }
+        outEl.innerHTML = "";
+        outEl.appendChild(composite);
+
+        const pngDataUrl = composite.toDataURL("image/png");
+        const res = await fetch("/__dev/recordings/sheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: `${name}.png`, pngDataUrl }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          statusEl.textContent = `SAVED: ${data.file}`;
+        } else {
+          statusEl.textContent = `RENDERED (save failed: ${res.status})`;
+        }
+      } catch (err) {
+        statusEl.textContent = `ERROR: ${err instanceof Error ? err.stack : String(err)}`;
+      } finally {
+        renderBtn.disabled = false;
+      }
+    }
+
+    renderBtn.addEventListener("click", renderAndSave);
+    if (params.get("auto") === "1") {
+      renderAndSave();
+    } else {
+      renderAndSave();
+    }
+  </script>
+</body>
+</html>

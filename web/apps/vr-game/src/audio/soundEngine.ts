@@ -34,7 +34,7 @@ export class SoundEngine {
       this.interfaceSounds = new InterfaceSounds(this.ctx, masterGain);
       this.liftSounds = new LiftSounds(this.ctx, masterGain);
       this.itemSounds = new ItemSounds(this.ctx, masterGain);
-      this.dungeonAmbience = new DungeonAmbience(this.ctx, masterGain);
+      this.dungeonAmbience = new DungeonAmbience(this.ctx, masterGain, this.mixer);
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume();
@@ -134,5 +134,13 @@ export class SoundEngine {
     this.dungeonAmbience?.setDungeonAmbience(level);
     // Automatically enable subtle stone-chamber acoustics in the dungeon and keep open lobby dry.
     this.mixer?.setReverbLevel(level > 0.005 ? 0.24 : 0);
+  }
+
+  setWaterProximity(nearestWaterPos: SoundVec3 | null): void {
+    this.dungeonAmbience?.setWaterProximity(nearestWaterPos);
+  }
+
+  playWaterDrip(pos?: SoundVec3, intoWater = false): void {
+    this.dungeonAmbience?.playWaterDrip(pos, intoWater);
   }
 }

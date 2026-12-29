@@ -10,6 +10,7 @@ import type {
   PropBuildResult,
   PropCategory,
   WallKitId,
+  WallBackingClearance,
   WallMountAnchor,
   WallMechanism,
   WallSlot,
@@ -18,8 +19,13 @@ import type {
 
 export interface WallBuildContext {
   readonly contacts?: import("./contactGeometry.js").WallContacts;
-  /** Visual relief only, enabled after checking physical backing. */
+  /** Purely visual quarry mortar setback behind the solid wall plane. */
   readonly deepStone?: boolean;
+  /** Keep full quarry mortar setback continuously across the left (-X) or right (+X) straight tile seam. */
+  readonly deepEdgeL?: boolean;
+  readonly deepEdgeR?: boolean;
+  /** Visibility-proven backing-cell clearance behind this wall face (defaults to `"corner_shared"`). */
+  readonly backingClearance?: WallBackingClearance;
   readonly tileSize: number;
   readonly wallHeight: number;
   readonly cardinal: Cardinal;

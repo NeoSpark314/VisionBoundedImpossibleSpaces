@@ -1,4 +1,12 @@
-import { GAME_VERSION, MAX_TILE_SIZE, MIN_TILE_SIZE, type DungeonMode, type GridTransform } from "../core/types.js";
+import {
+  GAME_VERSION,
+  MAX_CEILING_HEIGHT,
+  MAX_TILE_SIZE,
+  MIN_CEILING_HEIGHT,
+  MIN_TILE_SIZE,
+  type DungeonMode,
+  type GridTransform,
+} from "../core/types.js";
 import { layoutButtonRows, type SpatialPanel, type PanelButtonRowSpec } from "./spatialPanel.js";
 import { THEME, type MultiTapTrigger } from "./theme.js";
 
@@ -8,6 +16,7 @@ export interface LobbyCallbacks {
   readonly onEnterAdjustMode: () => void;
   readonly onSaveAndDoneAdjust: () => void;
   readonly onAdjustTileSize: (deltaMeters: number) => void;
+  readonly onAdjustCeilingHeight?: (deltaMeters: number) => void;
   readonly onAdjustGridSize: (deltaWidth: number, deltaHeight: number) => void;
   readonly onRotateQuarterTurn: () => void;
   readonly onAutoFit: () => void;
@@ -19,9 +28,11 @@ export function renderLobbyMenu(
   mode: LobbyMode, canDescend: boolean, onElevatorTile: boolean, cb: LobbyCallbacks, statusNotice: string
 ) {
   const s = tf.tileSize;
+  const h = tf.ceilingHeight;
   const metres = (tiles: number) => (tiles * s).toFixed(2).replace(/(\.\d)0$/, "$1");
   const dimensions = `${metres(tf.width)} × ${metres(tf.height)} m`;
   const tileSize = Math.round(s * 100) + " cm";
+  const ceilingLabel = `${h.toFixed(2)} m`;
   const [width, height] = mode === "adjust" ? THEME.panels.adjust : THEME.panels.lobby;
   panel.setSize(width, height);
   const stamp = {
@@ -38,7 +49,7 @@ export function renderLobbyMenu(
     panel.setContent({
       ...stamp,
       title: `${fixture}${tf.width} × ${tf.height} tiles`,
-      lines: [`${dimensions}  ·  ${tileSize} tiles`, hint].filter(Boolean),
+      lines: [`${dimensions}  ·  ${tileSize}  ·  ${ceilingLabel} high`, hint].filter(Boolean),
       buttons: layoutButtonRows([{ items: [{
         id: "adjust_space", label: "Adjust play area", primary: !canDescend, onClick: cb.onEnterAdjustMode,
       }] }], { top: 0.6, bottom: 0.86, marginX: 0.1 }),
@@ -60,6 +71,8 @@ export function renderLobbyMenu(
     stepper("grid_d", "Depth", String(tf.height), tf.height <= 3, tf.height >= 10, d => cb.onAdjustGridSize(0, d)),
     stepper("tile", "Tile size", tileSize, s <= MIN_TILE_SIZE + 0.001, s >= MAX_TILE_SIZE - 0.001,
       d => cb.onAdjustTileSize(d * 0.05)),
+    stepper("ceiling", "Ceiling", ceilingLabel, h <= MIN_CEILING_HEIGHT + 0.001, h >= MAX_CEILING_HEIGHT - 0.001,
+      d => cb.onAdjustCeilingHeight?.(d * 0.05)),
     { items: [
       { id: "rotate_90", label: "Rotate 90°", onClick: cb.onRotateQuarterTurn },
       { id: "auto_fit", label: "Auto-fit", onClick: cb.onAutoFit },
@@ -68,8 +81,8 @@ export function renderLobbyMenu(
   ];
   panel.setContent({
     ...stamp,
-    title: dimensions,
+    title: `${dimensions}  ·  ${ceilingLabel}`,
     lines: notice ? [notice] : [],
-    buttons: layoutButtonRows(rows, { top: notice ? 0.23 : 0.19, bottom: 0.91, gapY: 0.033, gapX: 0.03 }),
+    buttons: layoutButtonRows(rows, { top: notice ? 0.22 : 0.17, bottom: 0.91, gapY: 0.026, gapX: 0.03 }),
   });
 }

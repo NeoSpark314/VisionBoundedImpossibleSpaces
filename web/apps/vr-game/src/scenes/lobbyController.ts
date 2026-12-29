@@ -65,6 +65,31 @@ export class LobbyController implements GamePhaseController {
         this.services.playSpace.setPose(ox, oz, yaw);
         this.rebuild("", true);
       },
+      onCeilingPreview: (ceilingH) => {
+        const minSafeY = this.services.getRuntime().getHeadPose().pos.y + 0.14;
+        const clamped = this.services.playSpace.setCeilingHeight(ceilingH, minSafeY);
+        const dir = this.services.getDirector();
+        // Refresh the floating Adjust plaque live so the numeric readout updates smoothly as your hand moves
+        const liveDir = {
+          ...dir,
+          transform: { ...dir.transform, ceilingHeight: clamped },
+          capabilities: dir.capabilities,
+          mode: dir.mode,
+        } as unknown as DungeonDirector;
+        this.services.lobby.refreshPlaque(
+          liveDir,
+          this.mode,
+          this.lastOnElevatorTile,
+          this.makeLobbyCallbacks(),
+          this.statusNotice
+        );
+      },
+      onCeilingCommit: (ceilingH) => {
+        const minSafeY = this.services.getRuntime().getHeadPose().pos.y + 0.14;
+        this.services.sound.playHandleSnap();
+        this.services.playSpace.setCeilingHeight(ceilingH, minSafeY);
+        this.rebuild("", true);
+      },
     });
   }
 
@@ -325,12 +350,13 @@ export class LobbyController implements GamePhaseController {
       s.debugPanel.panel.clearHover();
     }
 
-    // 2. Route 3D interactables (Move/Rotate handles in Adjust Mode)
+    // 2. Route 3D interactables (Move/Rotate/Ceiling handles in Adjust Mode) + overhead hand touch
     this.router.update(input, closestUiDist);
     if (!this.active) return;
 
-    // Optional controller right-thumbstick fine-tune in Adjust Mode
     if (this.mode === "adjust") {
+      s.lobby.handles.updateOverheadTouch(input);
+      if (!this.active) return;
       if (!this.router.isDragging() && (input.stickX !== 0 || input.stickY !== 0)) {
         const st = s.playSpace.getState();
         const pose = runtime.getHeadPose();
@@ -340,7 +366,7 @@ export class LobbyController implements GamePhaseController {
         const nextZ = st.originOffsetZ + pose.forwardXZ.z * nudgeDist;
         s.playSpace.setPose(nextX, nextZ, nextYaw);
         s.lobby.updateLivePose(nextX, nextZ, nextYaw);
-        s.lobby.handles.syncLayout(st.width, st.height, st.tileSize, nextX, nextZ, nextYaw);
+        s.lobby.handles.syncLayout(st.width, st.height, st.tileSize, nextX, nextZ, nextYaw, st.ceilingHeight);
         this.thumbstickDirty = true;
         this.thumbstickIdleTimer = 0;
       } else if (this.thumbstickDirty) {
@@ -457,6 +483,12 @@ export class LobbyController implements GamePhaseController {
       onAdjustTileSize: (delta) => {
         s.sound.playHandleSnap();
         s.playSpace.adjustTileSize(delta);
+        this.rebuild("", true);
+      },
+      onAdjustCeilingHeight: (delta) => {
+        s.sound.playHandleSnap();
+        const minSafeY = s.getRuntime().getHeadPose().pos.y + 0.14;
+        s.playSpace.adjustCeilingHeight(delta, minSafeY);
         this.rebuild("", true);
       },
       onAdjustGridSize: (dW, dH) => {

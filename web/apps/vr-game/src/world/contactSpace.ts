@@ -90,6 +90,20 @@ export class ContactSpace {
   }
 }
 
+/** Clone a standard material with grazing-angle rim tint while preserving its fog shader and depth test. */
+export function createFocusMaterial(source: THREE.Material): THREE.Material {
+  const lit = source.clone();
+  lit.customProgramCacheKey = () => source.customProgramCacheKey() + "-focus";
+  lit.onBeforeCompile = (shader, renderer) => {
+    source.onBeforeCompile(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_fragment>", `
+            float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .72, .29), .08 + .58 * rim);
+            #include <lights_physical_fragment>`);
+  };
+  return lit;
+}
+
 /** Tint the lit albedo at grazing angles. Preserve the source fog shader and depth test. */
 export class PickupFocus {
   private materials = new Map<THREE.Material, THREE.Material>();
@@ -103,15 +117,7 @@ export class PickupFocus {
       const source: THREE.Material = obj.material;
       let lit = this.materials.get(source);
       if (!lit) {
-        lit = source.clone();
-        lit.customProgramCacheKey = () => source.customProgramCacheKey() + "-focus";
-        lit.onBeforeCompile = (shader, renderer) => {
-          source.onBeforeCompile(shader, renderer);
-          shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_fragment>", `
-            float rim = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 2.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .72, .29), .08 + .58 * rim);
-            #include <lights_physical_fragment>`);
-        };
+        lit = createFocusMaterial(source);
         this.materials.set(source, lit);
       }
       this.selected.set(obj, source);

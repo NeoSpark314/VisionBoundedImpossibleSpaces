@@ -15,6 +15,8 @@ export type PlannedProp =
       readonly gem?: boolean;
       readonly shelfYaw?: number;
       readonly localPos: readonly [number, number, number];
+      /** Optional tile-local Euler [pitchX, yawY, rollZ] ("YXZ" order) for resting/leaning coins. */
+      readonly localRot?: readonly [number, number, number];
     }
   | {
       readonly id: string;
@@ -48,6 +50,110 @@ export interface TileContentPlan {
 }
 
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
+const COIN_THICKNESS = 0.006;
+const COIN_MIN_SEPARATION = 0.043;
+const LEAN_PITCH = 0.22; // ~12.6 deg: rests high rim cleanly on top of a 6 mm neighbor coin
+const LEAN_LIFT = 0.0041; // 19 mm * sin(0.22) so low rim touches the support surface cleanly
+const LEAN_OFFSET = 0.025;
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function pushCoinStack(
+  out: PlannedProp[],
+  idPrefix: string,
+  cx: number,
+  baseY: number,
+  cz: number,
+  height: number,
+  seed: number,
+  shelfYaw?: number
+): void {
+  let x = cx;
+  let z = cz;
+  for (let k = 0; k < height; k++) {
+    if (k > 0) {
+      x += (hashInt(seed, k * 13 + 1, 701) - 0.5) * 0.0042;
+      z += (hashInt(seed, k * 13 + 2, 702) - 0.5) * 0.0042;
+    }
+    const yaw = hashInt(seed, k * 13 + 3, 703) * Math.PI * 2;
+    out.push({
+      id: `${idPrefix}_s${k}`,
+      role: "coin",
+      shelfYaw,
+      localPos: [x, baseY + k * COIN_THICKNESS, z],
+      localRot: [0, yaw, 0],
+    });
+  }
+}
+
+function pushLeaningCoin(
+  out: PlannedProp[],
+  id: string,
+  baseX: number,
+  baseY: number,
+  baseZ: number,
+  dirAngle: number,
+  shelfYaw?: number
+): void {
+  // With YXZ Euler, positive pitchX tilts local -Z UP; ry = PI/2 - dirAngle aims local -Z back onto (baseX, baseZ).
+  const x = baseX + Math.cos(dirAngle) * LEAN_OFFSET;
+  const z = baseZ + Math.sin(dirAngle) * LEAN_OFFSET;
+  const ry = Math.PI * 0.5 - dirAngle;
+  out.push({
+    id,
+    role: "coin",
+    shelfYaw,
+    localPos: [x, baseY + LEAN_LIFT, z],
+    localRot: [LEAN_PITCH, ry, 0],
+  });
+}
+
+function pushScatteredCoins(
+  out: PlannedProp[],
+  idPrefix: string,
+  cx: number,
+  baseY: number,
+  cz: number,
+  count: number,
+  spreadR: number,
+  bounds: readonly [number, number, number, number],
+  seed: number,
+  occupied: [number, number][],
+  gemFirst = false
+): void {
+  const [minX, maxX, minZ, maxZ] = bounds;
+  let placed = 0;
+  for (let i = 0; i < count; i++) {
+    let px = clamp(cx, minX, maxX);
+    let pz = clamp(cz, minZ, maxZ);
+    let accepted = false;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const a = hashInt(seed, i * 29 + attempt * 3 + 1, 731) * Math.PI * 2;
+      const r = Math.sqrt(hashInt(seed, i * 29 + attempt * 3 + 2, 732)) * spreadR;
+      const tx = clamp(cx + Math.cos(a) * r, minX, maxX);
+      const tz = clamp(cz + Math.sin(a) * r, minZ, maxZ);
+      if (occupied.every(([ox, oz]) => Math.hypot(tx - ox, tz - oz) >= COIN_MIN_SEPARATION)) {
+        px = tx;
+        pz = tz;
+        accepted = true;
+        break;
+      }
+    }
+    if (!accepted && occupied.length > 0) continue;
+    occupied.push([px, pz]);
+    const yaw = hashInt(seed, i * 29 + 7, 733) * Math.PI * 2;
+    out.push({
+      id: `${idPrefix}_${placed}`,
+      role: "coin",
+      gem: gemFirst && placed === 0,
+      localPos: [px, baseY, pz],
+      localRot: [0, yaw, 0],
+    });
+    placed++;
+  }
+}
 
 /**
  * Deterministic, frozen-per-node level content planner.
@@ -111,15 +217,70 @@ export class DungeonContentPlanner {
           localYaw: a.localYaw,
         });
       } else {
-        for (let k = 0; k < 2; k++) {
-          const off = (k - 0.5) * 0.044;
-          const ox = Math.cos(a.localYaw) * off;
-          const oz = -Math.sin(a.localYaw) * off;
-          out.push({
-            id: `n${nodeId}_shelf_${a.cardinal}_${i}_c${k}`,
-            role: "coin",
-            shelfYaw: a.localYaw, localPos: [lx + ox, ly, lz + oz],
-          });
+        const shelfSeed = worldSeed * 19 + nodeId * 53 + i * 17;
+        const halfW = Math.max(0, a.width * 0.5 - 0.024);
+        const halfD = Math.min(0.014, Math.max(0, a.depth * 0.5 - 0.024));
+        const tx = Math.cos(a.localYaw);
+        const tz = -Math.sin(a.localYaw);
+        const nx = Math.sin(a.localYaw);
+        const nz = Math.cos(a.localYaw);
+        const toShelf = (along: number, depthOff: number): [number, number] => [
+          lx + tx * along + nx * depthOff,
+          lz + tz * along + nz * depthOff,
+        ];
+        const motif = hashInt(shelfSeed, 1, 317);
+        const d0 = (hashInt(shelfSeed, 2, 318) - 0.5) * 2 * halfD;
+        const d1 = (hashInt(shelfSeed, 3, 319) - 0.5) * 2 * halfD;
+        const idBase = `n${nodeId}_shelf_${a.cardinal}_${i}`;
+
+        if (motif < 0.42 && halfW >= 0.022) {
+          // Mini-stack (2–3 coins) on one side + 1 loose coin slightly staggered across the shelf.
+          const side = hashInt(shelfSeed, 4, 320) < 0.5 ? -1 : 1;
+          const stackH = 2 + (hashInt(shelfSeed, 5, 321) < 0.45 ? 1 : 0);
+          const stackOff = side * Math.min(halfW * 0.72, 0.024 + hashInt(shelfSeed, 6, 322) * 0.016);
+          const [sx, sz] = toShelf(stackOff, d0);
+          pushCoinStack(out, `${idBase}_c`, sx, ly, sz, stackH, shelfSeed + 7, a.localYaw);
+          if (halfW >= 0.032) {
+            const looseOff = -side * Math.min(halfW * 0.78, 0.024 + hashInt(shelfSeed, 7, 323) * 0.018);
+            const [cx, cz] = toShelf(looseOff, d1);
+            const gem = hashInt(shelfSeed, 8, 324) < 0.14;
+            out.push({
+              id: `${idBase}_loose`,
+              role: "coin",
+              gem,
+              shelfYaw: a.localYaw,
+              localPos: [cx, ly, cz],
+              localRot: [0, hashInt(shelfSeed, 9, 325) * Math.PI * 2, 0],
+            });
+          }
+        } else if (motif < 0.76 && halfW >= 0.026) {
+          // 2–3 irregularly staggered loose coins with slight depth variation (never a rigid symmetric pair).
+          const count = halfW >= 0.056 && hashInt(shelfSeed, 10, 326) < 0.5 ? 3 : 2;
+          const span = Math.min(halfW * 0.86, count === 3 ? 0.058 : 0.034);
+          for (let k = 0; k < count; k++) {
+            const base = ((k / (count - 1)) * 2 - 1) * span;
+            const jitter = (hashInt(shelfSeed, 20 + k, 327) - 0.5) * 0.012;
+            const along = clamp(base + jitter, -halfW, halfW);
+            const depthOff = (hashInt(shelfSeed, 30 + k, 328) - 0.5) * 2 * halfD;
+            const [cx, cz] = toShelf(along, depthOff);
+            out.push({
+              id: `${idBase}_c${k}`,
+              role: "coin",
+              shelfYaw: a.localYaw,
+              localPos: [cx, ly, cz],
+              localRot: [0, hashInt(shelfSeed, 40 + k, 329) * Math.PI * 2, 0],
+            });
+          }
+        } else {
+          // Tight 2-coin mini-stack + optional leaning coin resting against its base if shelf width allows.
+          const centerOff = (hashInt(shelfSeed, 11, 330) - 0.5) * halfW * 0.6;
+          const [sx, sz] = toShelf(centerOff, d0);
+          pushCoinStack(out, `${idBase}_c`, sx, ly, sz, 2, shelfSeed + 13, a.localYaw);
+          if (halfW >= 0.034) {
+            const leanSign = centerOff > 0 ? -1 : 1;
+            const dir = Math.atan2(tz * leanSign, tx * leanSign) + (hashInt(shelfSeed, 12, 331) - 0.5) * 0.25;
+            pushLeaningCoin(out, `${idBase}_lean`, sx, ly, sz, dir, a.localYaw);
+          }
         }
       }
     }
@@ -147,6 +308,14 @@ export class DungeonContentPlanner {
 
     if (director.isLanding(nodeId)) return { nodeId, props };
 
+    const floorBounds: readonly [number, number, number, number] = [
+      walls.W ? -s * 0.31 : -s * 0.36,
+      walls.E ? s * 0.31 : s * 0.36,
+      walls.N ? -s * 0.31 : -s * 0.36,
+      walls.S ? s * 0.31 : s * 0.36,
+    ];
+    const tileSeed = seed * 31 + nodeId * 97;
+
     // 2. Dead-End Spurs — rewarding treasure pockets
     if (kind === "spur") {
       props.push({
@@ -157,16 +326,32 @@ export class DungeonContentPlanner {
         localPos: [-s * 0.2, 0.004, -s * 0.16],
         localYaw: r0 * Math.PI * 2,
       });
-      const count = 3 + Math.floor(r1 * 3);
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * Math.PI * 2 + r2;
-        const rad = 0.05 + (i % 2) * 0.045;
-        props.push({
-          id: `n${nodeId}_spur_coin_${i}`,
-          gem: i === 0 && r0 < .35,
-          role: "coin",
-          localPos: [s * 0.14 + Math.cos(a) * rad, 0.002, s * 0.1 + Math.sin(a) * rad],
-        });
+      const hoardX = clamp(s * (0.11 + (r1 - 0.5) * 0.08), floorBounds[0] + 0.05, floorBounds[1] - 0.05);
+      const hoardZ = clamp(s * (0.09 + (r2 - 0.5) * 0.08), floorBounds[2] + 0.05, floorBounds[3] - 0.05);
+      const occupied: [number, number][] = [[-s * 0.2, -s * 0.16], [hoardX, hoardZ]];
+      if (r1 < 0.55) {
+        // Hoard motif A: 3–4 coin stack + 1 leaning coin + 2–3 scattered coins (with optional cut gem).
+        const stackH = 3 + (r2 < 0.45 ? 1 : 0);
+        pushCoinStack(props, `n${nodeId}_spur_coin`, hoardX, 0.002, hoardZ, stackH, tileSeed + 1);
+        const leanDir = hashInt(tileSeed, 2, 341) * Math.PI * 2;
+        pushLeaningCoin(props, `n${nodeId}_spur_coin_lean`, hoardX, 0.002, hoardZ, leanDir);
+        occupied.push([hoardX + Math.cos(leanDir) * LEAN_OFFSET, hoardZ + Math.sin(leanDir) * LEAN_OFFSET]);
+        pushScatteredCoins(
+          props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
+          2 + (r0 < 0.45 ? 1 : 0), 0.11, floorBounds, tileSeed + 3, occupied, r0 < 0.35
+        );
+      } else {
+        // Hoard motif B: twin mini-stacks (3 + 2) + 1–2 spilled coins.
+        pushCoinStack(props, `n${nodeId}_spur_coinA`, hoardX, 0.002, hoardZ, 3, tileSeed + 5);
+        const pairAngle = hashInt(tileSeed, 6, 342) * Math.PI * 2;
+        const bx = clamp(hoardX + Math.cos(pairAngle) * 0.052, floorBounds[0], floorBounds[1]);
+        const bz = clamp(hoardZ + Math.sin(pairAngle) * 0.052, floorBounds[2], floorBounds[3]);
+        pushCoinStack(props, `n${nodeId}_spur_coinB`, bx, 0.002, bz, 2, tileSeed + 7);
+        occupied.push([bx, bz]);
+        pushScatteredCoins(
+          props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
+          2, 0.115, floorBounds, tileSeed + 9, occupied, r0 < 0.35
+        );
       }
       if (r2 < 0.5) {
         props.push({
@@ -184,9 +369,11 @@ export class DungeonContentPlanner {
     // 3. Vaulted Chambers (`kind === "room"`)
     if (kind === "room") {
       const closedCount = CARDINALS.filter((d) => walls[d]).length;
+      const occupied: [number, number][] = [];
       if (closedCount >= 2 && r0 < 0.55) {
         const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.26;
         const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.26;
+        occupied.push([cx, cz]);
         props.push({
           id: `n${nodeId}_room_vase`,
           role: "grabbable",
@@ -198,6 +385,7 @@ export class DungeonContentPlanner {
       } else if (closedCount >= 2 && r0 < 0.8) {
         const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.24;
         const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.24;
+        occupied.push([cx, cz]);
         props.push({
           id: `n${nodeId}_room_rubble`,
           role: "grabbable",
@@ -208,13 +396,30 @@ export class DungeonContentPlanner {
         });
       }
       if (r1 < 0.45) {
-        for (let i = 0; i < 4; i++) {
-          const a = (i / 4) * Math.PI * 2 + r0;
-          props.push({
-            id: `n${nodeId}_room_coin_${i}`,
-            role: "coin",
-            localPos: [Math.cos(a) * 0.08, 0.002, Math.sin(a) * 0.08],
-          });
+        const cx = (hashInt(tileSeed, 11, 351) - 0.5) * s * 0.24;
+        const cz = (hashInt(tileSeed, 12, 352) - 0.5) * s * 0.24;
+        if (r2 < 0.52) {
+          // Stacked chamber cache: 3-coin stack + leaning coin + 1–2 spilled coins.
+          pushCoinStack(props, `n${nodeId}_room_coin`, cx, 0.002, cz, 3, tileSeed + 13);
+          occupied.push([cx, cz]);
+          const leanDir = hashInt(tileSeed, 14, 353) * Math.PI * 2;
+          pushLeaningCoin(props, `n${nodeId}_room_coin_lean`, cx, 0.002, cz, leanDir);
+          occupied.push([cx + Math.cos(leanDir) * LEAN_OFFSET, cz + Math.sin(leanDir) * LEAN_OFFSET]);
+          pushScatteredCoins(
+            props, `n${nodeId}_room_coin_sc`, cx, 0.002, cz,
+            1 + (r0 < 0.5 ? 1 : 0), 0.105, floorBounds, tileSeed + 15, occupied
+          );
+        } else {
+          // Organic dropped spill: 4 coins in an irregular loose cluster with 1 leaning overlap.
+          pushScatteredCoins(
+            props, `n${nodeId}_room_coin`, cx, 0.002, cz,
+            3, 0.115, floorBounds, tileSeed + 17, occupied
+          );
+          const anchor = occupied[occupied.length - 1];
+          if (anchor) {
+            const leanDir = hashInt(tileSeed, 18, 354) * Math.PI * 2;
+            pushLeaningCoin(props, `n${nodeId}_room_coin_lean`, anchor[0], 0.002, anchor[1], leanDir);
+          }
         }
       }
       if (r2 < 0.35) {
@@ -222,14 +427,14 @@ export class DungeonContentPlanner {
           id: `n${nodeId}_room_chain`,
           role: "chain",
           linkCount: 10, hooked: nodeId % 2 === 0,
-          localPos: [(r0 - 0.5) * s * 0.35, h + 0.3, (r1 - 0.5) * s * 0.35],
+          localPos: [(r0 - 0.5) * s * 0.35, h, (r1 - 0.5) * s * 0.35],
           localYaw: 0,
         });
       }
       return { nodeId, props };
     }
 
-    // 4. Corridors — hanging chains, loose coin trails & corner clay vessels
+    // 4. Corridors — hanging chains, organic coin spills/mini-stacks & corner clay vessels
     if (r0 < 0.24) {
       const sideX = walls.E ? s * 0.28 : walls.W ? -s * 0.28 : (r1 - 0.5) * s * 0.3;
       const sideZ = walls.S ? s * 0.28 : walls.N ? -s * 0.28 : (r2 - 0.5) * s * 0.3;
@@ -241,12 +446,32 @@ export class DungeonContentPlanner {
         localYaw: 0,
       });
     } else if (r0 < 0.38) {
-      for (let i = 0; i < 3; i++) {
-        props.push({
-          id: `n${nodeId}_corr_coin_${i}`,
-          role: "coin",
-          localPos: [(i - 1) * 0.065, 0.002, (r1 - 0.5) * 0.14],
-        });
+      // Bias slightly toward a closed corridor wall so coins feel tucked/dropped naturally rather than centered in a row.
+      const biasX = (walls.E ? 0.12 : walls.W ? -0.12 : (r1 - 0.5) * 0.18) * s;
+      const biasZ = (walls.S ? 0.12 : walls.N ? -0.12 : (r2 - 0.5) * 0.18) * s;
+      const cx = clamp(biasX, floorBounds[0] + 0.04, floorBounds[1] - 0.04);
+      const cz = clamp(biasZ, floorBounds[2] + 0.04, floorBounds[3] - 0.04);
+      const occupied: [number, number][] = [];
+      if (r2 < 0.45) {
+        // Wall-side mini-stack (2–3 coins) + 1 loose coin nearby.
+        const stackH = 2 + (r1 < 0.45 ? 1 : 0);
+        pushCoinStack(props, `n${nodeId}_corr_coin`, cx, 0.002, cz, stackH, tileSeed + 21);
+        occupied.push([cx, cz]);
+        pushScatteredCoins(
+          props, `n${nodeId}_corr_coin_sc`, cx, 0.002, cz,
+          1, 0.085, floorBounds, tileSeed + 23, occupied
+        );
+      } else {
+        // Dropped-pouch irregular scatter (3 coins, with an occasional leaning coin).
+        const looseCount = r1 < 0.45 ? 2 : 3;
+        pushScatteredCoins(
+          props, `n${nodeId}_corr_coin`, cx, 0.002, cz,
+          looseCount, 0.10, floorBounds, tileSeed + 25, occupied
+        );
+        if (looseCount === 2 && occupied[0]) {
+          const leanDir = hashInt(tileSeed, 26, 361) * Math.PI * 2;
+          pushLeaningCoin(props, `n${nodeId}_corr_coin_lean`, occupied[0][0], 0.002, occupied[0][1], leanDir);
+        }
       }
     } else if (r0 < 0.48) {
       const sideX = walls.E ? s * 0.26 : walls.W ? -s * 0.26 : s * 0.22;

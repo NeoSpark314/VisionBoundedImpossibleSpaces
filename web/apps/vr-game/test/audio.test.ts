@@ -147,6 +147,13 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.playImpact("stone", "iron", 0.8, { pos: { x: 0.2, y: 1.1, z: -0.5 }, massA: 3.2 });
     sound.playLanternClank(0.65, "wood", { x: -0.2, y: 1.1, z: -0.2 });
     expect(oscillators.length).toBeGreaterThan(beforeImpact + 8);
+
+    // Spatialized flowing water stream and ceiling drip cues synthesize cleanly
+    const beforeDrip = oscillators.length;
+    sound.setWaterProximity({ x: 0.3, y: -0.22, z: -0.4 });
+    sound.playWaterDrip({ x: 0.3, y: -0.22, z: -0.4 }, true);
+    sound.setWaterProximity(null);
+    expect(oscillators.length).toBe(beforeDrip + 1);
   } finally {
     vi.unstubAllGlobals();
   }
