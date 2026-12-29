@@ -30,7 +30,7 @@ import { buildGoldCoinProp } from "../generators/props/collectibles/goldCoin.js"
 import { buildUrn } from "../generators/props/dynamic/clayVase.js";
 import { buildHangingChainProp } from "../generators/props/dynamic/hangingChain.js";
 import { buildLanternProp } from "../generators/props/hero/lantern.js";
-import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
+import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { AmbientDust } from "../graphics/atmosphere.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -66,21 +66,6 @@ export type EmbedOutboundMessage =
   | { readonly type: "user_drag_start" };
 
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
-
-function doorwayMark(
-  from: VirtualNode,
-  to: VirtualNode,
-  rooms: readonly PlacedRoom[]
-): DoorwayMark | undefined {
-  if (from.kind === "corridor" && to.kind === "spur") return "spur";
-  if (from.kind === "spur" || to.kind === "spur" || from.kind === to.kind) return;
-  const entering = to.kind === "room";
-  const door = entering ? to : from;
-  const room = door.roomId === null ? undefined : rooms[door.roomId];
-  if (!room || (entering ? room.role === "start" : room.role === "final")) return;
-  const doors = room.doorNodeIds;
-  if (doors[entering ? 0 : doors.length - 1] === door.id) return "forward";
-}
 
 /**
  * Lightweight, physics-free graph facade over a serialized `SpaceSession` snapshot.
@@ -278,7 +263,6 @@ export class EmbedWalkPreview {
   // Scratch vectors
   private readonly lanternPos = new THREE.Vector3();
   private readonly anchorPos = new THREE.Vector3();
-  private readonly camFwd = new THREE.Vector3();
   private readonly camRight = new THREE.Vector3();
 
   private readonly onPose?: (angleDeg: number, nodeId: number) => void;
@@ -784,7 +768,6 @@ export class EmbedWalkPreview {
 
     const bobY = speed > 0.05 ? Math.sin(this.walkPhase) * 0.015 * Math.min(1, speed * 1.4) : 0;
     const swayLat = speed > 0.05 ? Math.cos(this.walkPhase * 0.5) * 0.007 * Math.min(1, speed * 1.4) : 0;
-    this.camFwd.set(-Math.sin(totalYaw), 0, -Math.cos(totalYaw));
     this.camRight.set(Math.cos(totalYaw), 0, -Math.sin(totalYaw));
 
     this.camera.position.set(

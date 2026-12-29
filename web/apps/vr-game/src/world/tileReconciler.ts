@@ -1,8 +1,8 @@
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
-import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
-import { tileKey, type PlacedRoom, type VirtualNode, type VisibleTileCell } from "@vision-spaces/engine";
+import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
+import { tileKey, type VisibleTileCell } from "@vision-spaces/engine";
 import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
@@ -13,20 +13,7 @@ import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileAlcoves, buildTileColliders, type TileAlcoveVolume } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 
-/** Room interiors have no reliable backbone index. The engine records room
- * doors in traversal order, with only an exit at the start and an entry at the end. */
-export function doorwayMark(
-  from: VirtualNode, to: VirtualNode, rooms: readonly PlacedRoom[]
-): DoorwayMark | undefined {
-  if (from.kind === "corridor" && to.kind === "spur") return "spur";
-  if (from.kind === "spur" || to.kind === "spur" || from.kind === to.kind) return;
-  const entering = to.kind === "room";
-  const door = entering ? to : from;
-  const room = door.roomId === null ? undefined : rooms[door.roomId];
-  if (!room || (entering ? room.role === "start" : room.role === "final")) return;
-  const doors = room.doorNodeIds;
-  if (doors[entering ? 0 : doors.length - 1] === door.id) return "forward";
-}
+export { doorwayMark };
 
 interface PreparedTile {
   readonly colliders: ReturnType<typeof buildTileColliders>;

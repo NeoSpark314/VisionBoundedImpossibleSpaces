@@ -1,10 +1,28 @@
 import * as THREE from "three";
+import type { PlacedRoom, VirtualNode } from "@vision-spaces/engine";
 import { emitCompass } from "../core/guildMarks.js";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
 import type { CornerStyle } from "../core/types.js";
 
 export type DoorwayMark = "forward" | "spur";
+
+/** Room interiors have no reliable backbone index. The engine records room
+ * doors in traversal order, with only an exit at the start and an entry at the end. */
+export function doorwayMark(
+  from: VirtualNode,
+  to: VirtualNode,
+  rooms: readonly PlacedRoom[]
+): DoorwayMark | undefined {
+  if (from.kind === "corridor" && to.kind === "spur") return "spur";
+  if (from.kind === "spur" || to.kind === "spur" || from.kind === to.kind) return;
+  const entering = to.kind === "room";
+  const door = entering ? to : from;
+  const room = door.roomId === null ? undefined : rooms[door.roomId];
+  if (!room || (entering ? room.role === "start" : room.role === "final")) return;
+  const doors = room.doorNodeIds;
+  if (doors[entering ? 0 : doors.length - 1] === door.id) return "forward";
+}
 
 /** Frame open transitions into rooms or spurs with a sculpted, non-overlapping stone/timber arch lintel. */
 export function emitDoorwayArchLintel(
