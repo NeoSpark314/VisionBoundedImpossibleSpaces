@@ -20,8 +20,17 @@ export class DescentController implements GamePhaseController {
   private ignited = false;
   private uploads?: GeometryWarmup;
   private props?: Generator<Object3D[]>;
+  private vistaWarmup?: Generator<Object3D[]>;
 
   private stepProps() {
+    if (this.vistaWarmup) {
+      const vb = this.vistaWarmup.next();
+      if (!vb.done) {
+        this.uploads!.draw(vb.value);
+        return true;
+      }
+      this.vistaWarmup = undefined;
+    }
     const batch = this.props?.next();
     if (!batch || batch.done) {
       this.props = undefined;
@@ -32,6 +41,7 @@ export class DescentController implements GamePhaseController {
   }
 
   private finishWarmup() {
+    this.vistaWarmup = undefined;
     this.props = undefined;
     this.uploads?.dispose();
     this.uploads = undefined;
@@ -96,6 +106,7 @@ export class DescentController implements GamePhaseController {
     const s = this.services;
     s.mats.prepareFloor(1);
     this.uploads = new GeometryWarmup(s.renderer);
+    this.vistaWarmup = s.vista.warmup();
     this.props = s.worldProps.warmup();
     s.reconciler.queueNearby(s.getDirector(), entry, s.getDecoOverrides(), limit);
   }

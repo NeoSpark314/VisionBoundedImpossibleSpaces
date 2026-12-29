@@ -49,6 +49,8 @@
     import { makeCell, makeDeco } from "../src/preview/fixtures.js";
     import { buildGoldCoinProp } from "../src/generators/props/collectibles/goldCoin.js";
     import { PlaySpaceHandles } from "../src/scenes/playSpaceHandles.js";
+    import { VistaSystem } from "../src/graphics/vista/vistaSystem.js";
+    import { VISTA_MOTIF_YAW } from "../src/graphics/vista/sunkenCisternDiorama.js";
 
     ensureGeneratorsRegistered();
 
@@ -77,7 +79,7 @@
     sheetNameInput.value = params.get("name") || defaultName;
     if (params.get("seed")) seedInput.value = params.get("seed");
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil: true });
     renderer.setSize(CELL_W, CELL_H);
     renderer.setPixelRatio(1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -942,6 +944,141 @@
       ];
     }
 
+    const VISTA_PANELS = [
+      // 1. Sector A — Aqueduct Crossing (Wide Hero View)
+      (scene) => {
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.aqueduct, 1, 0);
+        vista.update(1.4, [], new THREE.Vector2(), 0.5);
+        scene.add(vista.root);
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(0, 1.3, 0);
+        camera.lookAt(0, 0.5, -20);
+        return {
+          title: "1. Aqueduct Crossing (0°)",
+          subtitle: `Sunken Cistern · ${vista.triangleCount} tris · 4 draws`,
+          camera, draws: 4, tris: vista.triangleCount,
+          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 2. Sector B — Cistern Shaft & Timber Hoists (+120°)
+      (scene) => {
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.cistern_shaft, 1, 0);
+        vista.update(2.1, [], new THREE.Vector2(), 0.5);
+        scene.add(vista.root);
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(0, 1.3, 0);
+        camera.lookAt(0, 0.8, -20);
+        return {
+          title: "2. Cistern Shaft & Hoists (+120°)",
+          subtitle: "Stacked blind galleries + oak gantries",
+          camera, draws: 4, tris: vista.triangleCount,
+          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 3. Sector C — Piranesi / Escher Stair Chasm (+240°)
+      (scene) => {
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.stair_chasm, 1, 0);
+        vista.update(2.8, [], new THREE.Vector2(), 0.5);
+        scene.add(vista.root);
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(0, 1.3, 0);
+        camera.lookAt(0, 1.2, -20);
+        return {
+          title: "3. Piranesi Stair Chasm (+240°)",
+          subtitle: "Criss-crossing stone stairs & distant embers",
+          camera, draws: 4, tris: vista.triangleCount,
+          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 4. Downward Abyss Shaft Look-Down (for abyss_grate)
+      (scene) => {
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, new THREE.Vector3(0, 0.95, 0), 0.2, 1, 0);
+        vista.update(1.7, [], new THREE.Vector2(), 0.5);
+        scene.add(vista.root);
+        const camera = new THREE.PerspectiveCamera(72, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(0, 0.4, 0.08);
+        camera.lookAt(0, -24, -0.05);
+        return {
+          title: "4. Vertical Abyss Drop (-32 m)",
+          subtitle: "Receding quarry rings + flooded basin below",
+          camera, draws: 4, tris: vista.triangleCount,
+          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 5. Stencil Portal Proof (Warm Dungeon Wall + Stencil Aperture into Cool Abyss)
+      (scene, s) => {
+        const tf = { width: 5, height: 5, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const lPos = new THREE.Vector3(-0.14, 1.28, 0.14);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.4, true));
+        // Simple warm stone frame with iron bars + stencil quad behind it
+        const frameGroup = new THREE.Group();
+        const barMat = mats.ironGrate;
+        const stoneMat = mats.stoneBlock;
+        const addB = (mat, cx, cy, cz, sx, sy, sz) => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+          m.position.set(cx, cy, cz);
+          frameGroup.add(m);
+        };
+        addB(stoneMat, -0.22, 1.25, -0.28, 0.14, 1.2, 0.16);
+        addB(stoneMat, 0.22, 1.25, -0.28, 0.14, 1.2, 0.16);
+        addB(stoneMat, 0, 0.78, -0.28, 0.56, 0.24, 0.20);
+        addB(stoneMat, 0, 1.78, -0.28, 0.56, 0.26, 0.18);
+        for (const bx of [-0.08, 0, 0.08]) addB(barMat, bx, 1.28, -0.30, 0.018, 0.80, 0.018);
+        scene.add(frameGroup);
+
+        const vista = new VistaSystem();
+        vista.update(1.9, [{
+          key: "lookdev_portal",
+          kind: "window",
+          worldPos: new THREE.Vector3(0, 1.28, -0.35),
+          worldQuat: new THREE.Quaternion(),
+          tileCenterXZ: new THREE.Vector2(0, 0),
+          width: 0.34,
+          height: 0.78,
+          isOuterPerimeter: true,
+          motifSeed: 101,
+        }], new THREE.Vector2(0, 0), s);
+        scene.add(vista.root);
+
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.03, 180);
+        camera.position.set(0.03, 1.32, 0.24);
+        camera.lookAt(0, 1.24, -1.0);
+        return {
+          title: "5. Single-Pass Stencil Portal",
+          subtitle: "Warm lantern bars occluding cool 60 m cistern",
+          camera, draws: 11, tris: vista.triangleCount + 120,
+          dispose: () => {
+            scene.remove(frameGroup);
+            disposeOwnedGeometries(frameGroup);
+            scene.remove(vista.root);
+            vista.dispose();
+          },
+        };
+      },
+      // 6. High Overhead Looking Down into Full Cistern (Lift Overview)
+      (scene) => {
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), 0.55, 1, 0);
+        vista.update(3.2, [], new THREE.Vector2(), 0.5);
+        scene.add(vista.root);
+        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(0, 14, 18);
+        camera.lookAt(0, -14, -10);
+        return {
+          title: "6. Full Sunken Cistern Overview",
+          subtitle: "360° open-mode vista for Vista Lift",
+          camera, draws: 4, tris: vista.triangleCount,
+          dispose: () => { scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+    ];
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -953,7 +1090,9 @@
             ? CEILING_PANELS
             : modeParam === "quarry"
               ? QUARRY_PANELS
-              : PANELS;
+              : modeParam === "vista"
+                ? VISTA_PANELS
+                : PANELS;
       renderBtn.disabled = true;
       statusEl.textContent = `Rendering 6 look-dev panels (seed=${seed})…`;
 

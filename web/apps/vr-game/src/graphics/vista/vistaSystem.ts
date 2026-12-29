@@ -1,0 +1,365 @@
+import * as THREE from "three";
+import type { VistaMotif, VistaPortalKind } from "../../generators/core/types.js";
+import { hashInt } from "../../generators/core/uvTools.js";
+import {
+  buildSunkenCisternGeometries,
+  VISTA_MOTIF_YAW,
+  type SunkenCisternGeometries,
+} from "./sunkenCisternDiorama.js";
+import { createVistaMaterials, type VistaMaterialSet } from "./vistaMaterials.js";
+
+/** World-space active vista portal emitted by mounted tiles (`TileReconciler.vistaPortals`). */
+export interface WorldVistaPortal {
+  readonly key: string;
+  readonly kind: VistaPortalKind;
+  readonly worldPos: THREE.Vector3;
+  readonly worldQuat: THREE.Quaternion;
+  /** World-space XZ center of the portal's host tile (for exact V_box Chebyshev horizon fade). */
+  readonly tileCenterXZ: THREE.Vector2;
+  readonly width: number;
+  readonly height: number;
+  readonly isOuterPerimeter: boolean;
+  readonly motifSeed: number;
+}
+
+const MAX_PORTAL_SLOTS = 4;
+const MOTIFS: readonly VistaMotif[] = ["aqueduct", "cistern_shaft", "stair_chasm"];
+
+/**
+ * Exact V_box-aligned Chebyshev horizon fade for vista portals:
+ * - 100% visible anywhere inside the portal's own tile and near neighbors (`dInf <= 0.85 * tileSize`).
+ * - Smoothly fades to 0.0 pure black by `1.38 * tileSize` — strictly BEFORE the host tile can
+ *   unmount at `dInf >= 1.47 * tileSize` (zero popping guarantee).
+ */
+export function computePortalVisibility(
+  lanternXZ: THREE.Vector2,
+  tileCenterXZ: THREE.Vector2,
+  tileSize: number
+): number {
+  const dInf = Math.max(
+    Math.abs(lanternXZ.x - tileCenterXZ.x),
+    Math.abs(lanternXZ.y - tileCenterXZ.y)
+  );
+  const near = tileSize * 0.85;
+  const far = tileSize * 1.38;
+  if (dInf <= near) return 1;
+  if (dInf >= far) return 0;
+  const t = (dInf - near) / Math.max(1e-4, far - near);
+  // Smoothstep falloff (1 -> 0)
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** Deterministic architectural motif & elevation offset per portal seed (stable on backtracking). */
+export function selectVistaMotif(motifSeed: number): {
+  readonly motif: VistaMotif;
+  readonly sectorYaw: number;
+  readonly elevationOffset: number;
+} {
+  const h0 = hashInt(motifSeed, 17, 3);
+  const h1 = hashInt(motifSeed, 29, 7);
+  const h2 = hashInt(motifSeed, 43, 11);
+  const motif = MOTIFS[Math.floor(h0 * MOTIFS.length) % MOTIFS.length]!;
+  const jitterYaw = (h1 - 0.5) * 0.32;
+  const elevationOffset = (h2 - 0.5) * 5.0;
+  return {
+    motif,
+    sectorYaw: VISTA_MOTIF_YAW[motif] + jitterYaw,
+    elevationOffset,
+  };
+}
+
+interface PortalSlot {
+  readonly ref: number;
+  readonly group: THREE.Group;
+  readonly maskMesh: THREE.Mesh;
+  readonly maskMat: THREE.MeshBasicMaterial;
+  readonly depthResetMesh: THREE.Mesh;
+  readonly depthResetMat: THREE.ShaderMaterial;
+  readonly dioramaRoot: THREE.Group;
+  readonly mats: VistaMaterialSet;
+}
+
+/**
+ * Single-pass hardware stencil portal renderer for Subterranean Vistas ("The Sunken Quarry Cistern").
+ *
+ * Architecture:
+ * - Builds ONE shared procedural 3D diorama geometry (`SunkenCisternGeometries`, ~4 draw calls/slot)
+ *   and pre-allocates `MAX_PORTAL_SLOTS = 4` stencil slots (refs 1..4) — zero runtime GPU allocations.
+ * - Pass order inside Three.js's single stereo forward pass (Desktop + Quest 3 XRProjectionLayer):
+ *   - `renderOrder 0`: Dungeon opaque walls, window jambs, iron bars, props, hands.
+ *   - `renderOrder 10+3i`: Stencil aperture mask quad (`depthTest: true`, `colorWrite: false`, `stencilWrite: ref`).
+ *   - `renderOrder 11+3i`: Far-plane depth reset quad inside `stencil == ref` (`depthFunc: AlwaysDepth`).
+ *   - `renderOrder 12+3i`: Self-shaded 3D Sunken Cistern diorama (`stencil == ref`, `depthTest: true`).
+ *   - `renderOrder 500`: `LightingRig.dungeonBackdrop` (early-Z skips vista pixels, locks alpha = 1.0 elsewhere).
+ * - Also supports `setOpenMode(true, ...)` for Phase 4's Open-Air Vista Lift (bypasses stencil so the
+ *   full 360° Sunken Cistern surrounds the descending lift cage).
+ */
+export class VistaSystem {
+  readonly root = new THREE.Group();
+
+  private readonly sharedQuad = new THREE.PlaneGeometry(1, 1);
+  private readonly geos: SunkenCisternGeometries;
+  private readonly slots: PortalSlot[] = [];
+  private readonly warmupObjects: THREE.Object3D[] = [];
+  private readonly originScratch = new THREE.Vector3();
+  private readonly rotScratch = new THREE.Quaternion();
+  private readonly eulerScratch = new THREE.Euler(0, 0, 0, "YXZ");
+
+  private activeSlotCount = 0;
+  private maxPortalProximity = 0;
+  private openMode = false;
+  private elapsed = 0;
+
+  constructor() {
+    this.root.name = "subterranean_vista_root";
+    this.geos = buildSunkenCisternGeometries();
+
+    for (let i = 0; i < MAX_PORTAL_SLOTS; i++) {
+      const ref = i + 1;
+      const baseOrder = 10 + i * 3;
+      const group = new THREE.Group();
+      group.name = `vista_slot_${ref}`;
+      group.visible = false;
+
+      // 1. Aperture stencil writer (occluded naturally by window bars, jambs, props, and gloves)
+      const maskMat = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        colorWrite: false,
+        depthWrite: false,
+        depthTest: true,
+        fog: false,
+        stencilWrite: true,
+        stencilRef: ref,
+        stencilFunc: THREE.AlwaysStencilFunc,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.ReplaceStencilOp,
+      });
+      const maskMesh = new THREE.Mesh(this.sharedQuad, maskMat);
+      maskMesh.renderOrder = baseOrder;
+      maskMesh.frustumCulled = false;
+      group.add(maskMesh);
+
+      // 2. Depth-reset quad strictly inside stencil == ref (pushes depth to far plane so interior-wall
+      //    portals never get clipped by distant corridors behind the wall while foreground bars stay intact)
+      const depthResetMat = new THREE.ShaderMaterial({
+        vertexShader: /* glsl */ `
+          void main() {
+            vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            clip.z = clip.w * 0.999998;
+            gl_Position = clip;
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          void main() {
+            gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+          }
+        `,
+        colorWrite: false,
+        depthWrite: true,
+        depthTest: true,
+        depthFunc: THREE.AlwaysDepth,
+        fog: false,
+        stencilWrite: false,
+        stencilRef: ref,
+        stencilFunc: THREE.EqualStencilFunc,
+        stencilFuncMask: 0xff,
+      });
+      const depthResetMesh = new THREE.Mesh(this.sharedQuad, depthResetMat);
+      depthResetMesh.renderOrder = baseOrder + 1;
+      depthResetMesh.frustumCulled = false;
+      group.add(depthResetMesh);
+
+      // 3. Shared 3D Sunken Cistern diorama (4 batched draw calls, zero lights, zero shadow cost)
+      const mats = createVistaMaterials();
+      mats.setStencil(ref);
+
+      const dioramaRoot = new THREE.Group();
+      dioramaRoot.name = `vista_diorama_${ref}`;
+      const meshes: [THREE.BufferGeometry, THREE.ShaderMaterial, string][] = [
+        [this.geos.mistDome, mats.mistDome, "vista_mist_dome"],
+        [this.geos.masonry, mats.masonry, "vista_masonry"],
+        [this.geos.water, mats.water, "vista_water"],
+        [this.geos.embers, mats.embers, "vista_embers"],
+      ];
+      for (const [geo, mat, name] of meshes) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = name;
+        mesh.renderOrder = baseOrder + 2;
+        mesh.frustumCulled = false;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        dioramaRoot.add(mesh);
+      }
+      group.add(dioramaRoot);
+
+      this.root.add(group);
+      this.slots.push({
+        ref,
+        group,
+        maskMesh,
+        maskMat,
+        depthResetMesh,
+        depthResetMat,
+        dioramaRoot,
+        mats,
+      });
+      if (i === 0) {
+        this.warmupObjects.push(maskMesh, depthResetMesh, ...dioramaRoot.children);
+      }
+    }
+  }
+
+  get triangleCount(): number {
+    return this.geos.triangleCount;
+  }
+
+  get activePortals(): number {
+    return this.activeSlotCount;
+  }
+
+  /** Strongest active portal visibility (0..1) this frame, used to drive ambient cavern draft audio. */
+  get proximity(): number {
+    return this.maxPortalProximity;
+  }
+
+  /** Yield representative meshes for `GeometryWarmup` under the elevator blackout veil. */
+  *warmup(): Generator<THREE.Object3D[]> {
+    yield this.warmupObjects;
+  }
+
+  /**
+   * Toggle open 360° vista mode (e.g. during the Open-Air Vista Lift descent or look-dev wide shots).
+   * Disables stencil clipping on slot 0 and places the Sunken Cistern directly around `origin`.
+   */
+  setOpenMode(
+    enabled: boolean,
+    origin?: THREE.Vector3,
+    yaw = 0,
+    visibility = 1,
+    yOffset = 0
+  ): void {
+    this.openMode = enabled;
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
+      if (enabled && i === 0) {
+        slot.group.visible = visibility > 0.001;
+        slot.maskMesh.visible = false;
+        slot.depthResetMesh.visible = false;
+        slot.mats.setStencil(null);
+        slot.mats.setVisibility(visibility);
+        slot.mats.setTime(this.elapsed);
+        if (origin) {
+          this.originScratch.set(origin.x, origin.y + yOffset, origin.z);
+        } else {
+          this.originScratch.set(0, yOffset, 0);
+        }
+        slot.dioramaRoot.position.copy(this.originScratch);
+        slot.dioramaRoot.rotation.set(0, yaw, 0);
+        slot.mats.setOrigin(this.originScratch);
+      } else {
+        slot.group.visible = false;
+        slot.maskMesh.visible = true;
+        slot.depthResetMesh.visible = true;
+        slot.mats.setStencil(slot.ref);
+      }
+    }
+    this.activeSlotCount = enabled && visibility > 0.001 ? 1 : 0;
+    this.maxPortalProximity = enabled ? visibility : 0;
+  }
+
+  /**
+   * Update active stencil portals for the current frame.
+   * Automatically culls portals whose `uPortalVisibility <= 0.001` (zero GPU work away from windows).
+   */
+  update(
+    dt: number,
+    portals: readonly WorldVistaPortal[],
+    lanternXZ: THREE.Vector2,
+    tileSize: number
+  ): void {
+    this.elapsed += Math.min(0.05, Math.max(0, dt));
+    if (this.openMode) {
+      this.slots[0]!.mats.setTime(this.elapsed);
+      return;
+    }
+
+    // Score & pick up to MAX_PORTAL_SLOTS closest visible portals
+    const ranked: { portal: WorldVistaPortal; vis: number; distSq: number }[] = [];
+    for (const portal of portals) {
+      const vis = computePortalVisibility(lanternXZ, portal.tileCenterXZ, tileSize);
+      if (vis <= 0.001) continue;
+      const dx = lanternXZ.x - portal.worldPos.x;
+      const dz = lanternXZ.y - portal.worldPos.z;
+      ranked.push({ portal, vis, distSq: dx * dx + dz * dz });
+    }
+    ranked.sort((a, b) => a.distSq - b.distSq);
+
+    this.activeSlotCount = Math.min(MAX_PORTAL_SLOTS, ranked.length);
+    this.maxPortalProximity = ranked[0]?.vis ?? 0;
+
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]!;
+      const entry = ranked[i];
+      if (!entry) {
+        slot.group.visible = false;
+        continue;
+      }
+
+      const { portal, vis } = entry;
+      slot.group.visible = true;
+      slot.maskMesh.visible = true;
+      slot.depthResetMesh.visible = true;
+      slot.mats.setStencil(slot.ref);
+      slot.mats.setTime(this.elapsed);
+      slot.mats.setVisibility(vis);
+
+      // Position stencil aperture & far-depth reset quad right on the portal opening
+      slot.maskMesh.position.copy(portal.worldPos);
+      slot.maskMesh.quaternion.copy(portal.worldQuat);
+      slot.maskMesh.scale.set(portal.width, portal.height, 1);
+
+      slot.depthResetMesh.position.copy(portal.worldPos);
+      slot.depthResetMesh.quaternion.copy(portal.worldQuat);
+      slot.depthResetMesh.scale.set(portal.width, portal.height, 1);
+
+      // Orient the shared Sunken Cistern diorama to match this portal's motif & viewpoint
+      const { sectorYaw, elevationOffset } = selectVistaMotif(portal.motifSeed);
+      if (portal.kind === "abyss") {
+        // Horizontal downward grate: keep diorama strictly upright (+Y up) centered directly under the grate
+        this.originScratch.set(portal.worldPos.x, portal.worldPos.y + 0.95, portal.worldPos.z);
+        slot.dioramaRoot.position.copy(this.originScratch);
+        slot.dioramaRoot.rotation.set(0, sectorYaw, 0);
+      } else {
+        // Vertical wall window or balcony: extract horizontal yaw from portal orientation and align sector outward (-Z)
+        this.eulerScratch.setFromQuaternion(portal.worldQuat, "YXZ");
+        this.rotScratch.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.eulerScratch.y + sectorYaw);
+        this.originScratch.set(portal.worldPos.x, portal.worldPos.y + elevationOffset, portal.worldPos.z);
+        slot.dioramaRoot.position.copy(this.originScratch);
+        slot.dioramaRoot.quaternion.copy(this.rotScratch);
+      }
+      slot.mats.setOrigin(this.originScratch);
+    }
+  }
+
+  clear(): void {
+    this.openMode = false;
+    this.activeSlotCount = 0;
+    this.maxPortalProximity = 0;
+    for (const slot of this.slots) {
+      slot.group.visible = false;
+      slot.mats.setStencil(slot.ref);
+    }
+  }
+
+  dispose(): void {
+    this.clear();
+    this.sharedQuad.dispose();
+    this.geos.dispose();
+    for (const slot of this.slots) {
+      slot.maskMat.dispose();
+      slot.depthResetMat.dispose();
+      slot.mats.dispose();
+    }
+  }
+}

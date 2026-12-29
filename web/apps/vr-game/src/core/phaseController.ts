@@ -7,6 +7,7 @@ import type { PlaySpaceManager } from "./playSpaceStorage.js";
 import type { FrameInput, GamePhase } from "./types.js";
 import type { LightingRig } from "../graphics/lighting.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import type { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { IXrRuntime } from "../input/xrRuntime.js";
 import type { LanternCarry } from "../world/lanternCarry.js";
@@ -37,6 +38,7 @@ export interface GameServices {
   readonly sound: SoundEngine;
   readonly mats: MaterialLibrary;
   readonly lighting: LightingRig;
+  readonly vista: VistaSystem;
   readonly carry: LanternCarry;
   readonly lantern: LanternRig;
   readonly reconciler: TileReconciler;

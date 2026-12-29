@@ -21,6 +21,14 @@ At the center of the smallest tile a player is only 25 cm from the wall. Judge t
 
 Taper broken stone back into the mortar near a tile edge. Keep chipped roots in shadow and rounded working surfaces within reach. Give a shelf a thick sill and dark returns. Leave enough room to see the object against its back. Every recess should look closed even after the player empties it.
 
+## Subterranean vistas — The Sunken Quarry Cistern
+
+Occasionally a barred perimeter window, abyssal floor grate, cliff overlook balcony, or open-air lift breaks the cramped stone passages and reveals the colossal flooded Piranesi/Escher limestone cistern beneath the floor.
+
+- **Warm foreground vs. cool abyss**: Keep the near 25 cm stone jambs, forged-iron bars, and oak rails lit solely by the warm amber lantern (`~2700 K`), framing a cool misty slate-blue chasm (`~6800 K`) lit analytically by indirect overhead sinkhole light—zero extra real-time lights and zero neon/sci-fi glow.
+- **Three depth layers**: Pair near-field stereo anchors (`2–6 m` flanking buttresses and hanging hoist chains) with mid-distance crossing arched aqueducts / Escher stair flights (`12–35 m`), vertical waterfall ribbons, and far stratified cavern mist + tiny distant amber surveyor-lantern dots (`35–75 m`) for instant scale.
+- **Pop-free horizon**: Every vista portal smoothly fades (`uPortalVisibility`) to pure black on Chebyshev distance $d_\infty \in [0.85s, 1.38s]$ from its host tile center—strictly before the tile unmounts from $V_\square$—and preserves `alpha = 1.0` so AR passthrough never leaks.
+
 ## Show how things move
 
 A player should be able to predict motion from construction. Put a worn arc beside a pivot, polished wood at the grip and iron where a latch strikes. Keep decorative braces pinned flat. Reserve projecting handles for working controls.

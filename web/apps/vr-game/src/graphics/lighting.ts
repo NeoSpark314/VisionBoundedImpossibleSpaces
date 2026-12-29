@@ -50,7 +50,7 @@ export class LightingRig {
       depthTest: true,
       depthWrite: false,
     });
-    this.dungeonBackdrop = new THREE.Mesh(new THREE.BoxGeometry(36, 36, 36), this.voidMat);
+    this.dungeonBackdrop = new THREE.Mesh(new THREE.BoxGeometry(180, 180, 180), this.voidMat);
     this.dungeonBackdrop.renderOrder = 500;
     this.dungeonBackdrop.frustumCulled = false;
     this.dungeonBackdrop.visible = false;

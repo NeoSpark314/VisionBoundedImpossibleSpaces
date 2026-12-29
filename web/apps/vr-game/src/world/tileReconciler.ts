@@ -8,6 +8,7 @@ import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/cor
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { WaterDripSite } from "../graphics/atmosphere.js";
+import type { WorldVistaPortal } from "../graphics/vista/vistaSystem.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
@@ -42,6 +43,7 @@ export class TileReconciler {
   readonly alcoves: TileAlcoveVolume[] = [];
   readonly waterPositions: THREE.Vector3[] = [];
   readonly dripSites: WaterDripSite[] = [];
+  readonly vistaPortals: WorldVistaPortal[] = [];
   readonly root = new THREE.Group();
   private readonly mounted = new Map<string, PreparedTile>();
   private readonly physics: PhysicsWorld;
@@ -253,6 +255,7 @@ export class TileReconciler {
     this.alcoves.length = 0;
     this.waterPositions.length = 0;
     this.dripSites.length = 0;
+    this.vistaPortals.length = 0;
     for (const tile of this.mounted.values()) {
       this.mechanisms.push(...tile.mechanisms);
       this.alcoves.push(...tile.alcoves);
@@ -266,6 +269,7 @@ export class TileReconciler {
     this.alcoves.length = 0;
     this.waterPositions.length = 0;
     this.dripSites.length = 0;
+    this.vistaPortals.length = 0;
     for (const [key, entry] of this.mounted.entries()) {
       this.root.remove(entry.group);
       disposeOwnedGeometries(entry.group);

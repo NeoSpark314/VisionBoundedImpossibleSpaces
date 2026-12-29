@@ -10,6 +10,7 @@ import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { AmbientDust, AmbientWaterDrips } from "../graphics/atmosphere.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import { DesktopInput } from "../input/desktopInput.js";
 import { XrInput } from "../input/xrInput.js";
 import { DesktopXrEmulator, WebXrRuntime, type IXrRuntime } from "../input/xrRuntime.js";
@@ -90,7 +91,7 @@ export class GameApp {
   }
 
   static async create(bootOverlay: HTMLElement, hudOverlay: HTMLElement): Promise<GameApp> {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
@@ -99,7 +100,7 @@ export class GameApp {
     document.body.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 40);
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 180);
 
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
@@ -122,6 +123,9 @@ export class GameApp {
 
     const reconciler = new TileReconciler(physics, mats);
     scene.add(reconciler.root);
+
+    const vista = new VistaSystem();
+    scene.add(vista.root);
 
     const worldProps = new WorldPropManager(physics, mats, sound, reconciler.root);
     worldProps.root.visible = false;
@@ -168,6 +172,7 @@ export class GameApp {
       sound,
       mats,
       lighting,
+      vista,
       lantern,
       carry: new LanternCarry(lantern,physics),
       reconciler,

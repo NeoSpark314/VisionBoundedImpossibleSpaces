@@ -85,6 +85,25 @@ export type FloorKitId = BuiltinFloorKitId | (string & {});
 export type BuiltinCeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";
 export type CeilingKitId = BuiltinCeilingKitId | (string & {});
 
+export type VistaPortalKind = "window" | "abyss" | "balcony";
+export type VistaMotif = "aqueduct" | "cistern_shaft" | "stair_chasm";
+
+/** Pure geometric portal aperture emitted by window, abyss-grate, or cliff-balcony kits. */
+export interface VistaPortalAnchor {
+  readonly kind: VistaPortalKind;
+  /** Tile-local center of the stencil aperture quad (meters). */
+  readonly localPos: readonly [number, number, number];
+  /** Tile-local Euler rotation [rx, ry, rz] (YXZ) orienting +Z normal toward the viewer. */
+  readonly localRot: readonly [number, number, number];
+  /** Aperture quad width & height (meters). */
+  readonly width: number;
+  readonly height: number;
+  /** True when the portal faces outside the physical play area (or straight down -Y). */
+  readonly isOuterPerimeter: boolean;
+  /** Deterministic seed selecting vista sector motif & elevation offset. */
+  readonly motifSeed: number;
+}
+
 /**
  * Architectural Socket Contract Constants:
  * - WALL_THICKNESS: static Rapier physics collider thickness behind z = -tileSize/2
