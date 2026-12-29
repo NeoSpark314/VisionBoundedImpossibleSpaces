@@ -48,7 +48,9 @@
     import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
     import { makeCell, makeDeco } from "../src/preview/fixtures.js";
     import { buildGoldCoinProp } from "../src/generators/props/collectibles/goldCoin.js";
+    import { buildPotionVialProp, createPotionSplatGeometry, POTION_PALETTES } from "../src/generators/props/dynamic/potionVial.js";
     import { PlaySpaceHandles } from "../src/scenes/playSpaceHandles.js";
+    import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
     import { VistaSystem } from "../src/graphics/vista/vistaSystem.js";
     import { VISTA_MOTIF_YAW } from "../src/graphics/vista/sunkenCisternDiorama.js";
 
@@ -1118,6 +1120,264 @@
       },
     ];
 
+    // Curated Quarry Cableway, Balcony Door & Potion Splat Look-Dev Sheet (`?mode=cableway`)
+    const CABLEWAY_PANELS = [
+      // 1. Act 1 Breakout — Upper Departure Bastion, Stone Collar & Twin Haulage Cables
+      (scene, s) => {
+        const origin = new THREE.Vector3(0, 0, 0);
+        const rig = new OpenAirLiftRig();
+        rig.start(origin, 0, 1.0, DEFAULT_CEILING_HEIGHT, mats);
+        const res = rig.update(rig.duration * 0.25, true);
+        scene.add(rig.root);
+
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
+        vista.update(2.0, [], new THREE.Vector2(), s);
+        scene.add(vista.root);
+
+        const lPos = new THREE.Vector3(0.0, 1.45, 0.22);
+        mats.setLanternFogPosition(new THREE.Vector3(0, 1.4, 0));
+        scene.add(makeLanternLight(lPos, 7.5, false));
+        addAmbientFill(scene, 0.55);
+
+        const camera = new THREE.PerspectiveCamera(66, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-1.35, 0.72, 2.95);
+        camera.lookAt(0, 1.85, -0.15);
+        return {
+          title: "1. Upper Departure Bastion (Act 1)",
+          subtitle: "Bastion pocket, stone collar, trolley yoke & cables",
+          camera, draws: 9, tris: vista.triangleCount,
+          dispose: () => { scene.remove(rig.root); rig.stop(); scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 2. Act 2 Mid-Flight — Player POV Gliding Along Twin Overhead Cables Across Chasm
+      (scene, s) => {
+        const origin = new THREE.Vector3(0, 0, 0);
+        const rig = new OpenAirLiftRig();
+        rig.start(origin, 0, 1.0, DEFAULT_CEILING_HEIGHT, mats);
+        const res = rig.update(rig.duration * 0.44, true);
+        scene.add(rig.root);
+
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
+        vista.update(2.5, [], new THREE.Vector2(), s);
+        scene.add(vista.root);
+
+        const lPos = new THREE.Vector3(-0.22, 1.38, 0.14);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.5, false));
+        addAmbientFill(scene, 0.42);
+
+        const camera = new THREE.PerspectiveCamera(72, CELL_W / CELL_H, 0.04, 180);
+        camera.position.set(0.0, 1.56, -0.26);
+        camera.lookAt(0.0, 0.92, 12.0);
+        return {
+          title: "2. Cableway Mid-Flight POV (Act 2)",
+          subtitle: "Overhead iron yoke, twin cables & cavern chasm",
+          camera, draws: 9, tris: vista.triangleCount,
+          dispose: () => { scene.remove(rig.root); rig.stop(); scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 3. Act 2->3 Approach — Beacon-Lit Lower Receiving Gatehouse & Receiving Throat
+      (scene, s) => {
+        const origin = new THREE.Vector3(0, 0, 0);
+        const rig = new OpenAirLiftRig();
+        rig.start(origin, 0, 1.0, DEFAULT_CEILING_HEIGHT, mats);
+        const res = rig.update(rig.duration * 0.65, true);
+        scene.add(rig.root);
+
+        const vista = new VistaSystem();
+        vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
+        vista.update(3.1, [], new THREE.Vector2(), s);
+        scene.add(vista.root);
+
+        const lPos = new THREE.Vector3(0.20, 1.36, 0.16);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.5, false));
+        addAmbientFill(scene, 0.42);
+
+        const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.04, 180);
+        camera.position.set(0.0, 1.54, -0.22);
+        camera.lookAt(0.0, 0.65, 8.5);
+        return {
+          title: "3. Lower Receiving Gatehouse (Act 3)",
+          subtitle: "Beacon-lit cliffside arch & receiving stone well",
+          camera, draws: 9, tris: vista.triangleCount,
+          dispose: () => { scene.remove(rig.root); rig.stop(); scene.remove(vista.root); vista.dispose(); },
+        };
+      },
+      // 4. Balcony Door — Closed & Sealed (`pose = 0.0`, zero vista leak!)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const balcony = buildTileAssembly({
+          cell: makeCell(1, 2, 31, "spur", { N: true, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [1, 2], backboneIndex: null, doorwayArches: ["S"],
+          forcedDecoration: makeDeco({ wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" } }),
+        }, seed, tf, mats);
+        const approach = buildTileAssembly({
+          cell: makeCell(1, 1, 30, "corridor", { N: false, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [1, 1], backboneIndex: 5, doorwayArches: [],
+          forcedDecoration: makeDeco({ wallKits: { N: "irregular_stones", E: "irregular_stones", S: "irregular_stones", W: "brick_cracked" } }),
+        }, seed, tf, mats);
+        poseMechanisms(balcony.group, 0);
+        prepareCasters(balcony.group);
+        prepareCasters(approach.group);
+        scene.add(balcony.group, approach.group);
+
+        const lPos = new THREE.Vector3(approach.group.position.x - 0.08, 1.24, approach.group.position.z - 0.02);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.10);
+
+        const camera = new THREE.PerspectiveCamera(66, CELL_W / CELL_H, 0.03, 180);
+        camera.position.set(approach.group.position.x + 0.04, 1.28, approach.group.position.z + 0.22);
+        camera.lookAt(balcony.group.position.x, 1.15, balcony.group.position.z + 0.22);
+        return {
+          title: "4. Balcony Door — Closed (pose 0.0)",
+          subtitle: "4-slat telescoping oak shutter sealing vista completely",
+          camera, draws: balcony.stats.drawCalls + approach.stats.drawCalls,
+          tris: balcony.stats.triangles + approach.stats.triangles,
+          dispose: () => {
+            scene.remove(balcony.group, approach.group);
+            disposeOwnedGeometries(balcony.group);
+            disposeOwnedGeometries(approach.group);
+          },
+        };
+      },
+      // 5. Balcony Door — Half-Raised (`pose = 0.55`) Revealing 100% Non-Fading Vista
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const balcony = buildTileAssembly({
+          cell: makeCell(1, 2, 31, "spur", { N: true, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [1, 2], backboneIndex: null, doorwayArches: ["S"],
+          forcedDecoration: makeDeco({ wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" } }),
+        }, seed, tf, mats);
+        const approach = buildTileAssembly({
+          cell: makeCell(1, 1, 30, "corridor", { N: false, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [1, 1], backboneIndex: 5, doorwayArches: [],
+          forcedDecoration: makeDeco({ wallKits: { N: "irregular_stones", E: "irregular_stones", S: "irregular_stones", W: "brick_cracked" } }),
+        }, seed, tf, mats);
+        poseMechanisms(balcony.group, 0.55);
+        prepareCasters(balcony.group);
+        prepareCasters(approach.group);
+        scene.add(balcony.group, approach.group);
+
+        const lPos = new THREE.Vector3(approach.group.position.x - 0.08, 1.24, approach.group.position.z - 0.02);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.10);
+
+        const vista = new VistaSystem();
+        const portals = balcony.vistaPortals.map((p, idx) => ({
+          key: `bd_${idx}`, kind: p.kind,
+          worldPos: new THREE.Vector3(balcony.group.position.x + p.localPos[0], p.localPos[1], balcony.group.position.z + p.localPos[2]),
+          worldQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.localRot[0], p.localRot[1], p.localRot[2], "YXZ")),
+          tileCenterXZ: new THREE.Vector2(balcony.group.position.x, balcony.group.position.z),
+          width: p.width, height: p.height, isOuterPerimeter: p.isOuterPerimeter, motifSeed: 42,
+        }));
+        vista.update(2.4, portals, new THREE.Vector2(balcony.group.position.x, balcony.group.position.z), s);
+        scene.add(vista.root);
+
+        const camera = new THREE.PerspectiveCamera(66, CELL_W / CELL_H, 0.03, 180);
+        camera.position.set(approach.group.position.x - 0.02, 1.26, approach.group.position.z + 0.18);
+        camera.lookAt(balcony.group.position.x + 0.08, 1.12, balcony.group.position.z - 0.35);
+        return {
+          title: "5. Balcony Door — Half-Raised (0.55)",
+          subtitle: "Disjoint telescoping slats revealing bright cistern",
+          camera, draws: balcony.stats.drawCalls + approach.stats.drawCalls + 12,
+          tris: balcony.stats.triangles + approach.stats.triangles + vista.triangleCount * 2,
+          dispose: () => {
+            scene.remove(balcony.group, approach.group, vista.root);
+            disposeOwnedGeometries(balcony.group);
+            disposeOwnedGeometries(approach.group);
+            vista.dispose();
+          },
+        };
+      },
+      // 6. Broken Potion Splats (`mats.potionSplat`) + Sloshing Vial (`mats.potionLiquid`)
+      (scene, s, seed) => {
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        const tile = buildTileAssembly({
+          cell: makeCell(1, 1, 50, "corridor", { N: true, W: true, E: true, S: false }),
+          virtualCoord: [1, 1], backboneIndex: 1, doorwayArches: [],
+          forcedDecoration: makeDeco({
+            wallKits: { N: "irregular_stones", W: "brick_cracked", E: "irregular_stones" },
+            floorKit: "flagstone", ceilingKit: "slab",
+          }),
+        }, seed, tf, mats);
+        prepareCasters(tile.group);
+        scene.add(tile.group);
+        const cx = tile.group.position.x;
+        const cz = tile.group.position.z;
+
+        // Single InstancedMesh rendering emerald, ruby & cobalt puddles on floor + north wall
+        const splatGeo = createPotionSplatGeometry();
+        const splatMesh = new THREE.InstancedMesh(splatGeo, mats.potionSplat, 4);
+        splatMesh.receiveShadow = true;
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const sc = new THREE.Vector3();
+        const col = new THREE.Color();
+        const specs = [
+          { x: cx - 0.09, y: 0.004, z: cz - 0.04, yaw: 0.4, scale: 0.86, pal: 0, wall: false },
+          { x: cx + 0.07, y: 0.004, z: cz + 0.04, yaw: 1.9, scale: 0.78, pal: 1, wall: false },
+          { x: cx - 0.08, y: 0.004, z: cz + 0.12, yaw: 3.1, scale: 0.72, pal: 2, wall: false },
+          { x: cx + 0.01, y: 0.17, z: cz - s * 0.5 + 0.036, yaw: 0.6, scale: 0.56, pal: 1, wall: true },
+        ];
+        specs.forEach((sp, idx) => {
+          if (sp.wall) {
+            q.setFromEuler(new THREE.Euler(Math.PI * 0.5, 0, sp.yaw));
+          } else {
+            q.setFromEuler(new THREE.Euler(0, sp.yaw, 0));
+          }
+          sc.setScalar(sp.scale);
+          m.compose(new THREE.Vector3(sp.x, sp.y, sp.z), q, sc);
+          splatMesh.setMatrixAt(idx, m);
+          col.setHex(POTION_PALETTES[sp.pal].splatHex);
+          splatMesh.setColorAt(idx, col);
+        });
+        splatMesh.instanceMatrix.needsUpdate = true;
+        if (splatMesh.instanceColor) splatMesh.instanceColor.needsUpdate = true;
+        scene.add(splatMesh);
+
+        // Tilted intact ruby vial beside the puddles to show `mats.potionLiquid` slosh shader too
+        mats.setPotionLiquidState(0.28, -0.12, 0.012, 0.14);
+        const vial = buildPotionVialProp(mats, 1);
+        vial.root.position.set(cx + 0.09, 0.044, cz - 0.10);
+        vial.root.rotation.set(0.32, 0.4, -0.68);
+        prepareCasters(vial.root);
+        scene.add(vial.root);
+
+        const lPos = new THREE.Vector3(cx + 0.06, 0.36, cz + 0.14);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 5.4, true));
+        addAmbientFill(scene, 0.16);
+
+        const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.02, 15);
+        camera.position.set(cx + 0.02, 0.38, cz + 0.30);
+        camera.lookAt(cx - 0.01, 0.05, cz - 0.06);
+        return {
+          title: "6. Potion Splats & Liquid Shader",
+          subtitle: "Emerald/ruby/cobalt InstancedMesh puddles + slosh vial",
+          camera, draws: tile.stats.drawCalls + 1 + vial.stats.drawCalls,
+          tris: tile.stats.triangles + vial.stats.triangles,
+          dispose: () => {
+            scene.remove(tile.group, splatMesh, vial.root);
+            disposeOwnedGeometries(tile.group);
+            splatGeo.dispose();
+            vial.dispose();
+          },
+        };
+      },
+    ];
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1131,7 +1391,9 @@
               ? QUARRY_PANELS
               : modeParam === "vista"
                 ? VISTA_PANELS
-                : PANELS;
+                : modeParam === "cableway"
+                  ? CABLEWAY_PANELS
+                  : PANELS;
       renderBtn.disabled = true;
       statusEl.textContent = `Rendering 6 look-dev panels (seed=${seed})…`;
 

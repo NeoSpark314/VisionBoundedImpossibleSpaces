@@ -199,13 +199,15 @@ export class OpenAirLiftRig {
     upperBatch.flushToGroup(this.upperCollarGroup);
     this.upperCollarGroup.position.set(0, 0, 0);
 
-    // 3. Lower Arrival Masonry Throat seating flush atop Floor d+1's `liftLanding` walls (`y = wallHeight + 1.5`)
-    const landingTopY = wallHeight + 1.5;
+    // 3. Lower Arrival Receiving Well (`y = 0.0 .. 3.40 m`) + carved mouth lip (`3.40 .. 3.64 m`)
+    //    seated flush with the Lower Gatehouse floor (`CABLEWAY_LOWER_MOUTH.y = LOWER_FLOOR.y + 3.6 m`),
+    //    so it stays strictly BELOW the incoming Act 2 glide path and never blocks the archway approach!
     const lowerBatch = new GeometryBatcher();
-    emitCollar(lowerBatch, landingTopY, landingTopY + 3.4, mats.wallDamp);
-    emitCollar(lowerBatch, landingTopY + 3.4, landingTopY + 3.64, mats.trimStone, 0.055);
+    emitCollar(lowerBatch, 0.0, 3.4, mats.wallDamp);
+    emitCollar(lowerBatch, 3.4, 3.64, mats.trimStone, 0.055);
     lowerBatch.flushToGroup(this.lowerCollarGroup);
     this.lowerCollarGroup.position.subVectors(CABLEWAY_LOWER_FLOOR, CABLEWAY_UPPER_FLOOR);
+    this.lowerCollarGroup.visible = true;
 
     this.elapsed = 0;
     this.arrivalFired = false;
@@ -261,6 +263,9 @@ export class OpenAirLiftRig {
 
     const upperCleared = progress >= CABLEWAY_T_EXIT_UPPER + 0.015;
     const showLowerFloor = readyToLand && progress >= CABLEWAY_T_ENTER_LOWER;
+    // Once Floor d+1's real `liftLanding` stone chamber mounts at the lower mouth, hide the
+    // receiving well sleeve so Floor d+1's open exit doorway stays 100% unobstructed.
+    this.lowerCollarGroup.visible = !showLowerFloor;
     const remainingM = Math.max(0, this.posScratch.y - CABLEWAY_LOWER_FLOOR.y);
 
     // Tactile winch + overhead cableway trolley vibration & breakaway/docking haptics
