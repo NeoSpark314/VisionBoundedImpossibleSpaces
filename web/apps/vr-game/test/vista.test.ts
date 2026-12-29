@@ -54,18 +54,21 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     geos.dispose();
   });
 
-  it("enforces pop-free V_box Chebyshev portal fade strictly before d_inf = 2 unmount", () => {
+  it("enforces Euclidean horizon fade to block diagonal corner leaks strictly before d_inf = 2 unmount", () => {
     const s = 0.5;
     const center = new THREE.Vector2(0, 0);
-    // 100% full brightness inside own tile and immediately around a 90-degree turn (<= 1.25s)
+    // 100% full brightness inside own tile and when approaching the doorway (`d2 <= 0.82s`)
     expect(computePortalVisibility(new THREE.Vector2(0, 0), center, s)).toBe(1);
-    expect(computePortalVisibility(new THREE.Vector2(s * 1.25, 0.2), center, s)).toBe(1);
-    // Late safety ramp between 1.25s and 1.44s (hidden behind corner/embrasure)
-    const mid = computePortalVisibility(new THREE.Vector2(s * 1.35, 0), center, s);
+    expect(computePortalVisibility(new THREE.Vector2(s * 0.82, 0), center, s)).toBe(1);
+    // Smooth transition right at the doorway approach (`0.82s .. 1.08s`)
+    const mid = computePortalVisibility(new THREE.Vector2(s * 0.95, 0), center, s);
     expect(mid).toBeGreaterThan(0.1);
     expect(mid).toBeLessThan(0.9);
-    // Strictly 0.0 at 1.44s — before d_inf=2 tile unmount at >= 1.47s
-    expect(computePortalVisibility(new THREE.Vector2(s * 1.44, 0), center, s)).toBe(0);
+    // Strictly 0.0 on any diagonally adjacent tile (e.g. `(1, 1)` at `d2 = 1.414s`, or `(0.85, 0.70)` at `d2 = 1.10s`)
+    // so balcony vistas never leak past corner posts while their stone rails are still pitch-black!
+    expect(computePortalVisibility(new THREE.Vector2(s, s), center, s)).toBe(0);
+    expect(computePortalVisibility(new THREE.Vector2(s * 0.85, s * 0.7), center, s)).toBe(0);
+    // Strictly 0.0 before d_inf=2 tile unmount at >= 1.47s
     expect(computePortalVisibility(new THREE.Vector2(0, s * 1.47), center, s)).toBe(0);
   });
 

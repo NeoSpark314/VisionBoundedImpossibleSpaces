@@ -26,27 +26,27 @@ const MAX_PORTAL_SLOTS = 4;
 const MOTIFS: readonly VistaMotif[] = ["aqueduct", "cistern_shaft", "stair_chasm"];
 
 /**
- * Exact V_box-aligned Chebyshev horizon fade for vista portals:
- * - Because sightline-safe vistas only spawn after a 90° turn or behind a deep ~42° embrasure baffle,
- *   they stay at 100% realistic brightness across the entire visible neighborhood (`dInf <= 1.25 * tileSize`)
- *   with zero artificial fade-in when rounding a corner.
- * - A late safety ramp (`1.25 * tileSize -> 1.44 * tileSize`, occluded by the turn/jamb) guarantees
- *   0.0 strictly before the host tile unmounts at `dInf >= 1.47 * tileSize`.
+ * Euclidean V_box-aligned horizon fade for vista portals:
+ * - Uses Euclidean distance `d2` (matching the circular `FOG_FAR_RATIO = 0.90 * tileSize` lantern
+ *   horizon!) rather than Chebyshev `dInf`, so a balcony or window on a diagonally adjacent tile
+ *   (`dInf = 1.0s`, `d2 = 1.414s`, where its stone walls and rails are still pitch-black!) never
+ *   leaks a floating bright vista sliver past a corner post before the player rounds the turn.
+ * - Stays at 100% brightness across the host tile and the approach doorway (`d2 <= 0.82 * tileSize`)
+ *   and reaches 0.0 strictly at `d2 >= 1.08 * tileSize` (well before `dInf >= 1.47 * tileSize` unmount).
  */
 export function computePortalVisibility(
   lanternXZ: THREE.Vector2,
   tileCenterXZ: THREE.Vector2,
   tileSize: number
 ): number {
-  const dInf = Math.max(
-    Math.abs(lanternXZ.x - tileCenterXZ.x),
-    Math.abs(lanternXZ.y - tileCenterXZ.y)
-  );
-  const near = tileSize * 1.25;
-  const far = tileSize * 1.44;
-  if (dInf <= near) return 1;
-  if (dInf >= far) return 0;
-  const t = (dInf - near) / Math.max(1e-4, far - near);
+  const dx = lanternXZ.x - tileCenterXZ.x;
+  const dz = lanternXZ.y - tileCenterXZ.y;
+  const d2 = Math.hypot(dx, dz);
+  const near = tileSize * 0.82;
+  const far = tileSize * 1.08;
+  if (d2 <= near) return 1;
+  if (d2 >= far) return 0;
+  const t = (d2 - near) / Math.max(1e-4, far - near);
   // Smoothstep falloff (1 -> 0)
   return 1 - t * t * (3 - 2 * t);
 }
