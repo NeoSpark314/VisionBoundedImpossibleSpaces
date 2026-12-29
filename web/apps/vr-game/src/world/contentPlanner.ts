@@ -306,7 +306,7 @@ export class DungeonContentPlanner {
     const r1 = hashInt(seed, nodeId, 302);
     const r2 = hashInt(seed, nodeId, 303);
 
-    if (director.isLanding(nodeId)) return { nodeId, props };
+    if (director.isLanding(nodeId) || director.isDepthLift(nodeId)) return { nodeId, props };
 
     const floorBounds: readonly [number, number, number, number] = [
       walls.W ? -s * 0.31 : -s * 0.36,

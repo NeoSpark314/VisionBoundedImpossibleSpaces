@@ -30,6 +30,7 @@ import { WallSpanPlanner, computeWallBackingClearance, hasInteriorBacking } from
 import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { buildLiftCurb } from "../src/generators/props/hero/liftDeck.js";
 import { ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
 import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
 import { findCoplanarOverlaps } from "./coplanarCheck.js";
@@ -1132,5 +1133,15 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     ).toBe(0);
     rig.stop();
     disposeOwnedGeometries(upperLanding);
+
+    // 5. Mid-Dungeon Open-Air Vista Lift rig (cage + 22 m shaft & guide-column) must have zero Z-fighting
+    const openLift = new OpenAirLiftRig();
+    openLift.start(new THREE.Vector3(), 0, 1.0, 2.2, mats);
+    const openLiftRes = findCoplanarOverlaps(openLift.root, { distTol: 0.0015, minArea: 2.5e-5 });
+    expect(
+      openLiftRes.hitCount,
+      `OpenAirLiftRig has coplanar Z-fighting: ${JSON.stringify(openLiftRes.worst)}`
+    ).toBe(0);
+    openLift.stop();
   });
 });

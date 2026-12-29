@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { makeRectMask } from "@vision-spaces/engine";
+import { checkFloorPlan, makeRectMask } from "@vision-spaces/engine";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
@@ -16,6 +16,7 @@ import {
   type WorldVistaPortal,
 } from "../src/graphics/vista/vistaSystem.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
 
@@ -257,5 +258,82 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(built.contacts?.faces.E?.opening).toBeUndefined();
     disposeOwnedGeometries(built.group);
     mats.dispose();
+  });
+
+  it("drives a solid 3-act Mid-Dungeon Open-Air Vista Lift from Floor 1 to anchored Floor 2", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const reconciler = new TileReconciler(physics, mats);
+    const rig = new OpenAirLiftRig();
+
+    try {
+      const floor1 = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, "dungeon");
+      expect(floor1.depth).toBe(1);
+      const fin = floor1.steerToFinalRoom();
+      expect(fin).not.toBeNull();
+
+      const fp = floor1.getDepthLiftFootprint()!;
+      expect(fp).not.toBeNull();
+      expect(fp.wide).toBe(true);
+      const brake = floor1.getDepthLiftBrakePlacement()!;
+      expect(brake).not.toBeNull();
+      expect(floor1.isDepthLift(brake.nodeId)).toBe(true);
+
+      // Mounting the Depth Lift Chamber emits the tactile iron brake mechanism & toggleable oak lift deck
+      reconciler.sync(floor1, brake.nodeId);
+      expect(reconciler.mechanisms.some((m) => m.kind === "brake" && m.key === `depth_lift:${brake.nodeId}`)).toBe(true);
+      reconciler.setLiftDeckVisible(false);
+      let hiddenDecks = 0;
+      reconciler.root.traverse((o) => {
+        if (o.userData.isLiftDeck && !o.visible) hiddenDecks++;
+      });
+      expect(hiddenDecks).toBeGreaterThanOrEqual(4);
+      reconciler.setLiftDeckVisible(true);
+
+      // Floor 2 anchors onto the EXACT physical footprint & player tile (zero VR teleportation!)
+      const playerTile = floor1.session.getNodes()[brake.nodeId]!.tile;
+      const floor2 = floor1.createNextFloor(brake.nodeId);
+      expect(floor2.depth).toBe(2);
+      expect(floor2.liftRoom?.origin).toEqual(fp.origin);
+      expect(floor2.startTile).toEqual(playerTile);
+      expect(checkFloorPlan(floor2.session.toFloorPlanGraph(), "box").valid).toBe(true);
+
+      // Verify 3-act OpenAirLiftRig progression: solid departure -> open 360° vista -> solid landing
+      rig.start(fp.center, 0, fp.span, floor1.transform.ceilingHeight, mats);
+      const t0 = rig.update(0.1, false);
+      expect(t0.vistaAlpha).toBe(0);
+      expect(t0.upperCleared).toBe(false);
+      expect(t0.showLowerFloor).toBe(false);
+
+      // Mid-ride holds safely in the open chasm if Floor 2 isn't warmed up yet
+      let mid = t0;
+      for (let i = 0; i < 120; i++) mid = rig.update(0.08, false);
+      expect(mid.upperCleared).toBe(true);
+      expect(mid.vistaAlpha).toBeGreaterThan(0.95);
+      expect(mid.showLowerFloor).toBe(false);
+      expect(mid.finished).toBe(false);
+
+      // Once Floor 2 is ready, vista seals cleanly behind lower throat before Floor 2 glides to y = 0
+      let sawLowerGlide = false;
+      let arrivalCues = 0;
+      let last = mid;
+      for (let i = 0; i < 100 && !last.finished; i++) {
+        last = rig.update(0.08, true);
+        if (last.showLowerFloor && !last.finished) {
+          sawLowerGlide = true;
+          expect(last.vistaAlpha).toBeLessThan(0.05);
+        }
+        if (last.arrivalCue) arrivalCues++;
+      }
+      expect(sawLowerGlide).toBe(true);
+      expect(arrivalCues).toBe(1);
+      expect(last.finished).toBe(true);
+      expect(last.remainingM).toBe(0);
+      expect(last.vistaAlpha).toBe(0);
+    } finally {
+      rig.stop();
+      reconciler.clear();
+      mats.dispose();
+    }
   });
 });

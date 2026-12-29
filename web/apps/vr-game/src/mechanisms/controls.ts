@@ -111,3 +111,26 @@ export const pull: Mechanism = {
     }, "iron", true);
   },
 };
+
+/** Vertical pull-down depth-lift winch brake: springs back if let go early, latches cleanly at 1. */
+export const brake: Mechanism = {
+  requiresGrip: true,
+  idle: spring(false),
+  begin(c) {
+    const handleY = -0.18 * c.progress;
+    if (c.progress >= 1) return;
+    if (Math.abs(c.point.x) <= 0.105 && Math.abs(c.point.y - handleY) <= 0.085) {
+      const startY = c.point.y + 0.18 * c.progress;
+      return drag(
+        c,
+        (frame) => {
+          const t = frame.desktop
+            ? frame.progress + frame.dt * 1.45
+            : (startY - frame.point.y) / 0.18;
+          return t >= 0.96 ? 1 : t;
+        },
+        "iron"
+      );
+    }
+  },
+};

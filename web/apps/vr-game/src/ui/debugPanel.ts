@@ -26,6 +26,7 @@ export interface DungeonDebugCallbacks {
   readonly onEmulatorJumpSteps?: (delta: number) => void;
   readonly onEmulatorJumpNextRoom?: () => void;
   readonly onEmulatorJumpNearestSpur?: () => void;
+  readonly onEmulatorJumpDepthLift?: () => void;
   readonly onEmulatorReplayElevator?: () => void;
 }
 
@@ -174,7 +175,7 @@ export class DebugPanel {
     const cm = Math.round(tf.tileSize * 100);
     const rooms = director.session.getRooms().length;
     const lines = [
-      `Node #${activeNodeId} · Visited ${director.getVisitedCount()} · ${rooms} rooms`,
+      `Floor ${director.depth} · Node #${activeNodeId} · Visited ${director.getVisitedCount()} · ${rooms} rooms`,
       `${tf.width}×${tf.height} @ ${cm}cm · Seed ${director.worldSeed}`,
       ...(note ? [note] : []),
     ];
@@ -215,6 +216,9 @@ export class DebugPanel {
           items: [
             ...(cb.onEmulatorJumpNearestSpur
               ? [{ id: "dbg_jump_spur", label: "Nearest spur", onClick: cb.onEmulatorJumpNearestSpur }]
+              : []),
+            ...(cb.onEmulatorJumpDepthLift
+              ? [{ id: "dbg_jump_lift", label: "Depth lift", primary: true, onClick: cb.onEmulatorJumpDepthLift }]
               : []),
             ...(cb.onEmulatorReplayElevator
               ? [{ id: "dbg_replay", label: "Replay descent", onClick: cb.onEmulatorReplayElevator }]

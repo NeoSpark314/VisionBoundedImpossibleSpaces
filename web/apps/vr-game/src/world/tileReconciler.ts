@@ -156,15 +156,27 @@ export class TileReconciler {
 
     const fixture = director.fixture?.fixtures(node);
     const landing = director.isLanding(id);
-    const room = director.liftRoom;
+    const depthLift = director.isDepthLift(id);
+    const isLiftTile = landing || depthLift;
+    const room = landing ? director.liftRoom : depthLift ? director.depthLiftRoom : undefined;
     const s = director.transform.tileSize;
-    const deck = !landing ? undefined : room ? {
+    const deck = !isLiftTile ? undefined : room ? {
       span: 2*s, x: (cell.tile[0]-room.origin[0]-.5)*s, z: (room.origin[1]+.5-cell.tile[1])*s,
     } : {span:s, x:0, z:0};
-    const wallSpans = landing ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
+    const brakeSpot = depthLift ? director.getDepthLiftBrakePlacement() : null;
+    const brakeDir = brakeSpot && brakeSpot.nodeId === id ? brakeSpot.cardinal : null;
+    const forcedDecoration = isLiftTile
+      ? brakeDir
+        ? {
+            ...liftLanding,
+            wallKits: { ...liftLanding.wallKits, [brakeDir]: "depth_lift_brake" as const },
+          }
+        : liftLanding
+      : fixture?.decoration;
+    const wallSpans = isLiftTile ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
-    const topology = landing
+    const topology = isLiftTile
       ? undefined
       : this.spanPlanner!.getTileTopology(director.session, id, cell.walls, wallSpans);
     const spanTag = wallSpans
@@ -189,7 +201,8 @@ export class TileReconciler {
       : "";
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
-    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${topoTag}:${ovTag}`;
+    const liftTag = `${isLiftTile ? "L" : ""}${brakeDir ?? ""}`;
+    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
     const cached = this.spare.get(sig);
@@ -204,7 +217,7 @@ export class TileReconciler {
         cell, deck,
         playArea: director.fit.mask,
         liveShelves: true,
-        forcedDecoration: landing ? liftLanding : fixture?.decoration,
+        forcedDecoration,
         addMechanism: part => mechanisms.push(part),
         virtualCoord: node.virtualCoord,
         backboneIndex: node.backboneIndex,
@@ -290,7 +303,15 @@ export class TileReconciler {
     }
   }
 
+  /** Toggle visibility of mounted lift-deck oak planks (used during smooth mid-dungeon lift departure & arrival). */
+  setLiftDeckVisible(visible: boolean): void {
+    this.root.traverse((obj) => {
+      if (obj.userData.isLiftDeck) obj.visible = visible;
+    });
+  }
+
   clear(): void {
+    this.root.position.set(0, 0, 0);
     this.mechanisms.length = 0;
     this.alcoves.length = 0;
     this.waterPositions.length = 0;

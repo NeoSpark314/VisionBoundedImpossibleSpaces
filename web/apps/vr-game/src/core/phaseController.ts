@@ -14,6 +14,7 @@ import type { LanternCarry } from "../world/lanternCarry.js";
 import type { LanternRig } from "../physics/lanternRig.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { ElevatorRig } from "../scenes/elevatorRig.js";
+import type { OpenAirLiftRig } from "../scenes/openAirLiftRig.js";
 import type { LobbyScene } from "../scenes/lobbyScene.js";
 import type { PauseMenu } from "../scenes/pauseMenu.js";
 import type { CornerControlsHandle, DesktopHud } from "../ui/bootOverlay.js";
@@ -46,6 +47,7 @@ export interface GameServices {
   readonly guard: ProgressionGuard;
   readonly lobby: LobbyScene;
   readonly elevator: ElevatorRig;
+  readonly openAirLift: OpenAirLiftRig;
   readonly pauseMenu: PauseMenu;
   readonly debugPanel: DebugPanel;
   readonly minimap: DebugMinimap;
@@ -61,8 +63,10 @@ export interface GameServices {
   getDecoOverrides(): DecorationOverrides;
   toggleDebugMode(): void;
   enterLobby(notice?: string, preserveMenuTransform?: boolean): void;
-  /** Begin physical descent (strictly requires standing on the lift). */
+  /** Begin physical descent from lobby (strictly requires standing on the lift). */
   beginDescent(skipAnimation: boolean): void;
+  /** Begin seamless Mid-Dungeon Open-Air Vista Lift ride from Floor d to Floor d+1. */
+  beginDepthDescent(): void;
   finishDescent(): void;
 }
 

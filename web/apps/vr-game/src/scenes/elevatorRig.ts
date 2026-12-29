@@ -25,7 +25,7 @@ const RING_COUNT = 13;
 const RING_HEIGHT = 0.7;
 const SHAFT_TOTAL_HEIGHT = RING_COUNT * RING_HEIGHT; // 9.1 m rich parallax shaft
 
-function smootherstep(x: number): number {
+export function smootherstep(x: number): number {
   const t = Math.max(0, Math.min(1, x));
   return t * t * t * (t * (t * 6 - 15) + 10);
 }

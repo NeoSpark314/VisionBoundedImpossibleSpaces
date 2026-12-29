@@ -187,6 +187,21 @@ export class DungeonController implements GamePhaseController {
               }
             }
           : undefined,
+        onEmulatorJumpDepthLift: emulatorSupported
+          ? () => {
+              s.sound.playUiClick();
+              const dir = s.getDirector();
+              if (!dir.getDepthLiftFootprint()) dir.steerToFinalRoom();
+              const brake = dir.getDepthLiftBrakePlacement();
+              if (brake) {
+                this.emulatorWarpToNode(brake.nodeId, brake.cardinal);
+                this.togglePause(false);
+              } else {
+                this.debugNote = "Depth lift unavailable on this grid.";
+                this.refreshDebugDrawer();
+              }
+            }
+          : undefined,
         onEmulatorReplayElevator: emulatorSupported
           ? () => {
               s.sound.playUiClick();
@@ -293,6 +308,16 @@ export class DungeonController implements GamePhaseController {
 
     if (!pauseOpen) {
       this.lab.sampleTelemetry(res);
+      // Launch seamless Mid-Dungeon Open-Air Vista Lift when the Depth Lift brake latches while standing on the deck
+      if (director.isDepthLift(res.activeNodeId)) {
+        const brake = director.getDepthLiftBrakePlacement();
+        const key = brake ? `depth_lift:${brake.nodeId}` : "";
+        if (key && (director.wallProgress.get(key) ?? 0) >= 0.99) {
+          director.wallProgress.delete(key);
+          s.beginDepthDescent();
+          return;
+        }
+      }
     }
 
     if (runtime.isEmulator) {
@@ -310,7 +335,10 @@ export class DungeonController implements GamePhaseController {
             : "";
       const coins = s.worldProps.getTotalCoins();
       const lampHint = !this.carry.reserved && director.isLanding(res.activeNodeId)
-        ? "V Pick up lantern · " : "";
+        ? "V Pick up lantern · "
+        : director.isDepthLift(res.activeNodeId)
+          ? "Pull iron brake to descend · "
+          : "";
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
       if (pauseOpen) {
@@ -318,7 +346,7 @@ export class DungeonController implements GamePhaseController {
       } else if (s.debug.debugMode || this.lab.isRecording) {
         const recTag = this.lab.isRecording ? ` · ${this.lab.recordingStatus}` : "";
         s.desktopHud.setText(
-          `Node ${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${recTag} · ${lampHint}RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
+          `Floor ${director.depth} · Node ${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${recTag} · ${lampHint}RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
@@ -327,6 +355,16 @@ export class DungeonController implements GamePhaseController {
         );
       }
     }
+  }
+
+  /** Hand off seamlessly to the Mid-Dungeon Open-Air Vista Lift while preserving the live held lantern and walls. */
+  suspendForLift(): void {
+    this.active = false;
+    const s = this.services;
+    const runtime = s.getRuntime();
+    s.pauseMenu.setOpen(false, runtime.getHeadPose(), s.getDirector(), this.makePauseCallbacks());
+    s.debugPanel.setVisible(false);
+    s.minimap.setVisible(false);
   }
 
   exit(): void {
@@ -350,7 +388,7 @@ export class DungeonController implements GamePhaseController {
   }
 
   /** Strictly Emulator-only warp helper (guarded by `runtime.emulatorWarpTo` — no-op in real VR). */
-  private emulatorWarpToNode(targetNodeId: number): void {
+  private emulatorWarpToNode(targetNodeId: number, lookDir?: "N" | "E" | "S" | "W"): void {
     const s = this.services;
     const runtime = s.getRuntime();
     if (!runtime.emulatorWarpTo) return;
@@ -363,12 +401,19 @@ export class DungeonController implements GamePhaseController {
     s.guard.reset(targetNodeId, director.transform.tileSize);
     this.syncDungeonWorld(director, targetNodeId);
 
-    const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
-    if (firstNbrId !== undefined && nodes[firstNbrId]) {
-      const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, director.transform, 0);
-      runtime.emulatorWarpTo(pos.x, pos.z, nbrPos.x, nbrPos.z);
+    if (lookDir) {
+      const dx = lookDir === "E" ? 1 : lookDir === "W" ? -1 : 0;
+      const dy = lookDir === "N" ? 1 : lookDir === "S" ? -1 : 0;
+      const lookPos = gridToWorld([node.tile[0] + dx, node.tile[1] + dy], director.transform, 0);
+      runtime.emulatorWarpTo(pos.x, pos.z, lookPos.x, lookPos.z);
     } else {
-      runtime.emulatorWarpTo(pos.x, pos.z);
+      const firstNbrId = director.session.getNeighbors(targetNodeId)[0];
+      if (firstNbrId !== undefined && nodes[firstNbrId]) {
+        const nbrPos = gridToWorld(nodes[firstNbrId]!.tile, director.transform, 0);
+        runtime.emulatorWarpTo(pos.x, pos.z, nbrPos.x, nbrPos.z);
+      } else {
+        runtime.emulatorWarpTo(pos.x, pos.z);
+      }
     }
     s.lantern.teleport(new THREE.Vector3(pos.x, 1.18, pos.z));
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());

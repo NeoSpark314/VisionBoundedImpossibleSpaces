@@ -1,26 +1,39 @@
+import * as THREE from "three";
 import { LANDING_CUE } from "./elevatorRig.js";
-import { type Object3D } from "three";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { liftLayout } from "./liftLayout.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
+import { selectVistaMotif } from "../graphics/vista/vistaSystem.js";
+import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 /**
  * Unified VR-First Elevator Descent Phase Controller:
- * - NEVER teleports or moves the player's physical rig — assumes the player is already
- *   physically standing on the lift (enforced identically in VR & Desktop Emulator).
- * - Drives the slow-breakaway 7.6 s physical masonry shaft descent with live passthrough
- *   above the rising pit collar, subtle winch haptics, and blackout-only dungeon preparation.
+ * - Supports TWO distinct grounded lift rides (zero VR teleportation, zero artificial rotation):
+ *   1. **Lobby Descent (`mode: "lobby"`)**: enclosed pitch-black 7.6 s masonry shaft ride from
+ *      the player's passthrough living room down into Floor 1 (preserves the first vista surprise!).
+ *   2. **Mid-Dungeon Open-Air Vista Lift (`mode: "mid_dungeon"`)**: seamless 3-act 11.2 s ride
+ *      from Floor d's Depth Lift Chamber -> 360° Sunken Quarry Cistern chasm -> solid hydraulic
+ *      landing straight into Floor d+1's anchored chamber with ZERO blackout and live lantern light!
  */
 export class DescentController implements GamePhaseController {
   readonly phase = "descending" as const;
   private readonly services: GameServices;
+  private mode: "lobby" | "mid_dungeon" = "lobby";
   private hapticCooldown = 0;
   private revealed = false;
   private ignited = false;
   private uploads?: GeometryWarmup;
-  private props?: Generator<Object3D[]>;
-  private vistaWarmup?: Generator<Object3D[]>;
+  private props?: Generator<THREE.Object3D[]>;
+  private vistaWarmup?: Generator<THREE.Object3D[]>;
+
+  // Mid-dungeon Open-Air Vista Lift state
+  private nextFloorDirector?: DungeonDirector;
+  private upperDisposed = false;
+  private lowerMounted = false;
+  private liftCenter = new THREE.Vector3();
+  private liftSectorYaw = 0;
+  private liftBaseElevation = 0;
 
   private stepProps() {
     if (this.vistaWarmup) {
@@ -51,12 +64,22 @@ export class DescentController implements GamePhaseController {
     this.services = services;
   }
 
+  /** True when riding the live-lantern Mid-Dungeon Open-Air Vista Lift (allows holding/waving lantern). */
+  get isMidDungeonRide(): boolean {
+    return this.mode === "mid_dungeon";
+  }
+
+  /** Enter enclosed living-room lobby descent into Floor 1. */
   enter(skipAnimation: boolean, entry = this.services.getDirector().startNodeId): boolean {
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
     if (director.capabilities.dominantSccSize === 0) return false;
 
+    this.mode = "lobby";
+    this.nextFloorDirector = undefined;
+    this.upperDisposed = false;
+    this.lowerMounted = false;
     this.hapticCooldown = 0;
     s.lobby.root.visible = false;
     if (!skipAnimation) {
@@ -102,6 +125,63 @@ export class DescentController implements GamePhaseController {
     return true;
   }
 
+  /**
+   * Enter seamless 3-act Mid-Dungeon Open-Air Vista Lift from Floor d -> Floor d+1.
+   * Keeps the player's live handheld lantern active and slides Floor d's real walls smoothly upward
+   * before opening 360° into the Sunken Quarry Cistern and landing smoothly into Floor d+1!
+   */
+  enterMidDungeon(playerNodeId: number): boolean {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+    const fp = director.getDepthLiftFootprint();
+    if (!fp) return false;
+
+    this.mode = "mid_dungeon";
+    this.hapticCooldown = 0;
+    this.revealed = false;
+    this.ignited = false;
+    this.upperDisposed = false;
+    this.lowerMounted = false;
+    this.finishWarmup();
+
+    s.debugPanel.setVisible(false);
+    runtime.emulatorSetUiOverlayOpen?.(false);
+
+    // Pre-build Floor d+1 anchored to the exact physical lift footprint & player tile (zero VR teleport!)
+    this.nextFloorDirector = director.createNextFloor(playerNodeId);
+    this.liftCenter.copy(fp.center);
+    const motif = selectVistaMotif(director.worldSeed * 19 + director.depth * 37);
+    this.liftSectorYaw = motif.sectorYaw + (director.transform.rotationYaw ?? 0);
+    this.liftBaseElevation = -(director.depth - 1) * 3.0;
+
+    // Keep live lantern & shadows running so the oak lift cage, chains, guide-column & arriving walls stay lit!
+    s.quality.apply(s.lantern.light);
+    s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
+    s.lighting.applyDungeonMode(director.transform.tileSize);
+
+    // Swap Floor d's oak deck planks seamlessly to the stationary lift cage deck at y = 0,
+    // while keeping Floor d's real stone walls & doorway visible so they glide smoothly upward!
+    s.reconciler.root.visible = true;
+    s.reconciler.root.position.set(0, 0, 0);
+    s.reconciler.setLiftDeckVisible(false);
+    s.worldProps.clear(true);
+    s.worldProps.root.visible = false;
+    s.vista.clear();
+
+    s.openAirLift.start(
+      fp.center,
+      director.transform.rotationYaw ?? 0,
+      fp.span,
+      director.transform.ceilingHeight,
+      s.mats
+    );
+    s.sound.playElevatorDescent(s.openAirLift.duration);
+    runtime.pulseLeftHaptic(0.28, 55);
+    runtime.pulseRightHaptic(0.28, 55);
+    return true;
+  }
+
   private beginWarmup(entry: number, limit?: number) {
     const s = this.services;
     s.mats.prepareFloor(1);
@@ -129,6 +209,11 @@ export class DescentController implements GamePhaseController {
   }
 
   update(dt: number, _input: FrameInput): void {
+    if (this.mode === "mid_dungeon") {
+      this.updateMidDungeon(dt);
+      return;
+    }
+
     const s = this.services;
     const runtime = s.getRuntime();
     const director = s.getDirector();
@@ -183,10 +268,114 @@ export class DescentController implements GamePhaseController {
     }
   }
 
+  private updateMidDungeon(dt: number): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+
+    // Advance the 3-act vertical ride (holds cleanly in the deep chasm if Floor d+1 warmup isn't ready yet)
+    const res = s.openAirLift.update(dt, this.revealed);
+
+    // Act 1: Slide Floor d's real stone walls & doorway smoothly upward behind the upper masonry collar!
+    if (!this.upperDisposed) {
+      s.reconciler.root.position.y = res.travelM;
+      if (res.upperCleared && this.nextFloorDirector) {
+        this.upperDisposed = true;
+        s.reconciler.clear();
+        s.reconciler.root.visible = false;
+        // Install Floor d+1 and begin bounded-time background GPU warmup while riding through the chasm!
+        const nextDir = this.nextFloorDirector;
+        s.setDirector(nextDir);
+        s.setWorldSeed(nextDir.worldSeed);
+        s.guard.reset(nextDir.startNodeId, nextDir.transform.tileSize);
+        this.uploads = new GeometryWarmup(s.renderer);
+        s.reconciler.queueNearby(nextDir, nextDir.startNodeId, s.getDecoOverrides(), 12);
+      }
+    }
+
+    // Act 2: Silently finish Floor d+1 GPU warmup during the open-air chasm cruise (zero frame drops!)
+    if (this.upperDisposed && !this.revealed) {
+      const deadline = performance.now() + 2.5;
+      let done = false;
+      for (let i = 0; i < 3; i++) {
+        if (!s.reconciler.stepWarmup((group) => this.uploads!.draw([group]))) {
+          done = true;
+          break;
+        }
+        if (performance.now() >= deadline) break;
+      }
+      if (done) {
+        this.finishWarmup();
+        this.revealed = true;
+      }
+    }
+
+    // Drive the 360° Sunken Quarry Cistern open-air vista scrolling smoothly upward around the lift!
+    if (res.vistaAlpha > 0.001) {
+      const vistaYOffset = this.liftBaseElevation + Math.max(0, res.travelM - 3.6) * 0.62;
+      s.vista.setOpenMode(true, this.liftCenter, this.liftSectorYaw, res.vistaAlpha, vistaYOffset);
+      s.vista.update(dt, [], s.mats.lanternXZUniform.value, s.getDirector().transform.tileSize);
+      s.sound.setVistaProximity(res.vistaAlpha, null);
+    } else {
+      s.vista.setOpenMode(false);
+      s.sound.setVistaProximity(0, null);
+    }
+
+    // Act 3: Mount Floor d+1's real stone landing chamber below the lower throat and glide it cleanly to y = 0!
+    if (res.showLowerFloor) {
+      const nextDir = s.getDirector();
+      if (!this.lowerMounted) {
+        this.lowerMounted = true;
+        s.reconciler.sync(nextDir, nextDir.startNodeId, s.getDecoOverrides());
+        s.reconciler.setLiftDeckVisible(false);
+        s.reconciler.root.visible = true;
+      }
+      s.reconciler.root.position.y = -res.remainingM;
+    }
+
+    if (res.arrivalCue && !this.ignited) {
+      this.ignited = true;
+      s.sound.playLiftArrival();
+      runtime.pulseLeftHaptic(0.28, 70);
+      runtime.pulseRightHaptic(0.28, 70);
+    }
+
+    // Periodic mechanical winch & guide-rail haptic rumble
+    this.hapticCooldown -= dt;
+    if (res.rumbleStrength > 0.04 && this.hapticCooldown <= 0) {
+      this.hapticCooldown = 0.095;
+      runtime.pulseLeftHaptic(res.rumbleStrength, 52);
+      runtime.pulseRightHaptic(res.rumbleStrength, 52);
+    }
+
+    if (res.finished) {
+      s.reconciler.root.position.set(0, 0, 0);
+      s.reconciler.setLiftDeckVisible(true);
+      s.vista.setOpenMode(false);
+      s.sound.setVistaProximity(0, null);
+      this.nextFloorDirector = undefined;
+      s.finishDescent();
+      return;
+    }
+
+    if (runtime.isEmulator) {
+      s.desktopHud.setCrosshairVisible(false);
+      const nextDepth = (this.nextFloorDirector ?? s.getDirector()).depth;
+      s.desktopHud.setText(`Descending to Floor ${nextDepth}…`);
+    }
+  }
+
   exit(): void {
     const s = this.services;
     this.finishWarmup();
+    this.nextFloorDirector = undefined;
+    this.upperDisposed = false;
+    this.lowerMounted = false;
+    s.reconciler.root.position.set(0, 0, 0);
+    s.reconciler.setLiftDeckVisible(true);
+    s.vista.setOpenMode(false);
+    s.sound.setVistaProximity(0, null);
     s.elevator.stop();
+    s.openAirLift.stop();
     s.quality.apply(s.lantern.light, false);
     s.renderer.shadowMap.enabled = false;
   }

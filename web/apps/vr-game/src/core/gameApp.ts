@@ -20,6 +20,7 @@ import { PhysicsWorld } from "../physics/physicsWorld.js";
 import { DescentController } from "../scenes/descentController.js";
 import { DungeonController } from "../scenes/dungeonController.js";
 import { ElevatorRig } from "../scenes/elevatorRig.js";
+import { OpenAirLiftRig } from "../scenes/openAirLiftRig.js";
 import { LobbyController } from "../scenes/lobbyController.js";
 import { LobbyScene } from "../scenes/lobbyScene.js";
 import { PauseMenu } from "../scenes/pauseMenu.js";
@@ -147,6 +148,9 @@ export class GameApp {
     const elevator = new ElevatorRig();
     scene.add(elevator.root);
 
+    const openAirLift = new OpenAirLiftRig();
+    scene.add(openAirLift.root);
+
     const pauseMenu = new PauseMenu();
     scene.add(pauseMenu.panel.mesh);
 
@@ -180,6 +184,7 @@ export class GameApp {
       guard,
       lobby,
       elevator,
+      openAirLift,
       pauseMenu,
       debugPanel,
       minimap,
@@ -202,6 +207,7 @@ export class GameApp {
       toggleDebugMode: () => appRef.toggleDebugMode(),
       enterLobby: (notice = "", preserve = false) => appRef.enterLobby(notice, preserve),
       beginDescent: (skip) => appRef.beginDescent(skip),
+      beginDepthDescent: () => appRef.beginDepthDescent(),
       finishDescent: () => appRef.finishDescent(),
     };
 
@@ -390,6 +396,18 @@ export class GameApp {
     this.descentCtrl.enter(skipAnimation, entry);
   }
 
+  private beginDepthDescent(): void {
+    if (this.phase !== "dungeon") return;
+    const activeNodeId = this.services.guard.getActiveNodeId();
+    if (!this.director.isDepthLift(activeNodeId)) return;
+    this.dungeonCtrl.suspendForLift();
+    this.phase = "descending";
+    if (!this.descentCtrl.enterMidDungeon(activeNodeId)) {
+      this.phase = "dungeon";
+      this.dungeonCtrl.enter();
+    }
+  }
+
   private finishDescent(): void {
     this.phase = "dungeon";
     this.dungeonCtrl.enter();
@@ -429,8 +447,9 @@ export class GameApp {
           : undefined,
     });
 
+    const midDungeonRide = this.phase === "descending" && this.descentCtrl.isMidDungeonRide;
     if (!pauseOpen) {
-      if (this.phase === "dungeon") this.dungeonCtrl.driveLantern(dt, input);
+      if (this.phase === "dungeon" || midDungeonRide) this.dungeonCtrl.driveLantern(dt, input);
       s.physics.step(dt);
     }
     s.lantern.syncVisual(!!s.carry.owner);
@@ -454,7 +473,7 @@ export class GameApp {
     }
 
     if (!pauseOpen) {
-      const inDungeon = this.phase === "dungeon";
+      const inDungeon = this.phase === "dungeon" || midDungeonRide;
       this.ambientDust.update(
         dt,
         inDungeon ? lanternPos : headPose.pos,

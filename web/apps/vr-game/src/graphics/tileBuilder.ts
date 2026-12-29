@@ -168,19 +168,29 @@ export function buildTileAssembly(
   const phaseZ = virtualCoord[1] * s;
   const vistaPortals: VistaPortalAnchor[] = [];
 
-  // 1. Floor Kit
-  if (input.deck) emitDeckFloor(batcher, mats, s, input.deck);
-  else getFloorKit(deco.floorKit).emit(
-    {
-      tileSize: s,
-      virtualCoord,
-      kind: cell.kind,
-      worldSeed,
-      addVistaPortal: (p) => vistaPortals.push(p),
-      mats,
-    },
-    batcher
-  );
+  // 1. Floor Kit (flush lift decks as direct tagged children of `group` so tile consumers keep
+  //    flat mesh traversal while mid-dungeon lifts can hide only the oak planks cleanly)
+  if (input.deck) {
+    const deckBatch = new GeometryBatcher(mats);
+    emitDeckFloor(deckBatch, mats, s, input.deck);
+    const prevCount = group.children.length;
+    deckBatch.flushToGroup(group);
+    for (let i = prevCount; i < group.children.length; i++) {
+      group.children[i]!.userData.isLiftDeck = true;
+    }
+  } else {
+    getFloorKit(deco.floorKit).emit(
+      {
+        tileSize: s,
+        virtualCoord,
+        kind: cell.kind,
+        worldSeed,
+        addVistaPortal: (p) => vistaPortals.push(p),
+        mats,
+      },
+      batcher
+    );
+  }
 
   const ceiling = deco.ceilingKit && getCeilingKit(deco.ceilingKit);
   if (ceiling && !cutaway?.hideCeiling) {

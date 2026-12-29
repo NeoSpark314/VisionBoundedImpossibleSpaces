@@ -2,14 +2,17 @@ import {
   createSpaceSession,
   type PlayAreaCapabilities,
   type SpaceSession,
+  type StartAnchor,
   type Tile,
   type VisibleWorld,
 } from "@vision-spaces/engine";
+import type { Cardinal } from "../generators/core/types.js";
 import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
 import { TestCourse } from "./testCourse.js";
 import {
   clampCeilingHeight,
   DEFAULT_CEILING_HEIGHT,
+  gridToWorld,
   type DungeonMode,
   type GridTransform,
   type PlayAreaFit,
@@ -50,6 +53,8 @@ export class DungeonDirector {
   readonly transform: GridTransform;
   readonly session: SpaceSession;
   readonly worldSeed: number;
+  /** 1-indexed floor depth (Floor 1, Floor 2, Floor 3...) incremented on each Mid-Dungeon Open-Air Lift ride. */
+  readonly depth: number;
   onTreasure?: (kind: "gold" | "gems") => void;
   readonly wallProgress = new Map<string, number>();
   readonly startNodeId: number;
@@ -59,6 +64,8 @@ export class DungeonDirector {
   private readonly blockedEdges = new Set<string>();
   private roomsInserted = 0;
   private lastRoomBackboneIdx = 0;
+  private finalLiftNodeId: number | null = null;
+  private depthBrakeCache: { nodeId: number; cardinal: Cardinal } | null | undefined;
   private visCacheKey = "";
   private visCacheVal: VisibleWorld | null = null;
 
@@ -72,15 +79,119 @@ export class DungeonDirector {
       r.width === 2 && r.height === 2 && r.nodeIds.includes(this.startNodeId));
   }
 
+  /** Mid-dungeon 2x2 Depth Lift Chamber at the end of the current floor (if spawned). */
+  get depthLiftRoom() {
+    return this.session.getRooms().find(r => r.role === "final" && r.width === 2 && r.height === 2);
+  }
+
   /** Membership follows virtual visits, so reusing a physical tile never reopens the shaft. */
   isLanding(id: number): boolean {
     return !this.fixture && (id === this.startNodeId ||
       !!this.liftRoom?.nodeIds.includes(id));
   }
 
-  constructor(fit: PlayAreaFit, seed = 42, requestedMode: DungeonMode | boolean = "dungeon") {
+  /** True when `id` belongs to the floor's outgoing Mid-Dungeon Depth Lift Chamber. */
+  isDepthLift(id: number): boolean {
+    if (this.fixture) return false;
+    const room = this.depthLiftRoom;
+    if (room) return room.nodeIds.includes(id);
+    return this.finalLiftNodeId !== null && id === this.finalLiftNodeId;
+  }
+
+  /** Deterministic closed wall face inside the Depth Lift Chamber hosting the forged-iron brake lever. */
+  getDepthLiftBrakePlacement(): { readonly nodeId: number; readonly cardinal: Cardinal } | null {
+    if (this.fixture) return null;
+    if (this.depthBrakeCache !== undefined) return this.depthBrakeCache;
+    const room = this.depthLiftRoom;
+    const nodeIds = room ? room.nodeIds : this.finalLiftNodeId !== null ? [this.finalLiftNodeId] : [];
+    if (nodeIds.length === 0) return null;
+
+    const doorId = room ? room.doorNodeIds[0]! : this.finalLiftNodeId!;
+    const nodes = this.session.getNodes();
+    const doorTile = nodes[doorId]!.tile;
+    const outsideNbr = this.session.getNeighbors(doorId).find((nid) => !nodeIds.includes(nid));
+    const entryDir: Cardinal | null = outsideNbr !== undefined
+      ? (() => {
+          const nt = nodes[outsideNbr]!.tile;
+          const dx = doorTile[0] - nt[0];
+          const dy = doorTile[1] - nt[1];
+          return dy === 1 ? "N" : dy === -1 ? "S" : dx === 1 ? "E" : "W";
+        })()
+      : null;
+
+    // Prefer a closed wall straight ahead of the entry doorway (opposite entry wall) so the
+    // iron brake lever greets the player immediately on stepping onto the oak lift deck!
+    let best: { nodeId: number; cardinal: Cardinal; score: number } | null = null;
+    for (const nid of nodeIds) {
+      const vis = this.getVisibleWorld(nid);
+      const cell = vis.cells.find((c) => c.virtualNodeId === nid);
+      if (!cell) continue;
+      const distFromDoor = Math.abs(cell.tile[0] - doorTile[0]) + Math.abs(cell.tile[1] - doorTile[1]);
+      for (const dir of ["N", "E", "S", "W"] as const) {
+        if (!cell.walls[dir]) continue;
+        let score = distFromDoor * 10;
+        if (entryDir && dir === entryDir) score += 25;
+        if (!best || score > best.score) best = { nodeId: nid, cardinal: dir, score };
+      }
+    }
+    this.depthBrakeCache = best ? { nodeId: best.nodeId, cardinal: best.cardinal } : null;
+    return this.depthBrakeCache;
+  }
+
+  /** World-space footprint of the current floor's Depth Lift Chamber (2x2 or 1x1). */
+  getDepthLiftFootprint() {
+    if (this.fixture) return null;
+    const tf = this.transform;
+    const room = this.depthLiftRoom;
+    const nodes = this.session.getNodes();
+    if (room) {
+      const doorNodeId = room.doorNodeIds[0]!;
+      const tile = [room.origin[0] + 0.5, room.origin[1] + 0.5] as const;
+      return {
+        origin: room.origin,
+        span: 2 * tf.tileSize,
+        center: gridToWorld(tile, tf),
+        wide: true,
+        avoidDoorTile: nodes[doorNodeId]?.tile,
+      };
+    }
+    if (this.finalLiftNodeId !== null && nodes[this.finalLiftNodeId]) {
+      const liftTile = nodes[this.finalLiftNodeId]!.tile;
+      const prevNbr = this.session.getNeighbors(this.finalLiftNodeId)[0];
+      return {
+        origin: liftTile,
+        span: tf.tileSize,
+        center: gridToWorld(liftTile, tf),
+        wide: false,
+        avoidDoorTile: prevNbr !== undefined ? nodes[prevNbr]?.tile : undefined,
+      };
+    }
+    return null;
+  }
+
+  /** Create the next deeper dungeon floor anchored to the exact physical Depth Lift footprint & player tile. */
+  createNextFloor(playerNodeId: number): DungeonDirector {
+    const nodes = this.session.getNodes();
+    const playerTile = nodes[playerNodeId]?.tile ?? this.startTile;
+    const fp = this.getDepthLiftFootprint();
+    const anchor: StartAnchor | undefined = fp
+      ? { origin: fp.origin, startTile: playerTile, avoidDoorTile: fp.avoidDoorTile }
+      : { origin: playerTile, startTile: playerTile };
+    return new DungeonDirector(this.fit, this.worldSeed + 997, "dungeon", {
+      depth: this.depth + 1,
+      anchor,
+    });
+  }
+
+  constructor(
+    fit: PlayAreaFit,
+    seed = 42,
+    requestedMode: DungeonMode | boolean = "dungeon",
+    opts?: { readonly depth?: number; readonly anchor?: StartAnchor }
+  ) {
     this.fit = fit;
     this.worldSeed = seed;
+    this.depth = Math.max(1, opts?.depth ?? 1);
     this.transform = {
       width: fit.mask.width,
       height: fit.mask.height,
@@ -139,14 +250,15 @@ export class DungeonDirector {
     }
     this.mode = "dungeon";
 
-    // Prefer starting inside a 1-exit 2x2 start chamber anchored at grid origin (0, 0)
+    // Prefer starting inside a 1-exit 2x2 start chamber (anchored to exact physical footprint on Floor 2+)
+    const anchor = opts?.anchor;
     const has22 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 2 && r.height === 2
     );
-    if (has22) {
-      this.session.startInRoom({ width: 2, height: 2 }, true);
+    if (has22 && this.session.startInRoom({ width: 2, height: 2 }, !anchor, anchor)) {
+      // Started cleanly inside 2x2 lift chamber
     } else {
-      this.session.startCorridor(undefined, true);
+      this.session.startCorridor(undefined, !anchor, anchor);
     }
 
     // Stream an initial stretch of corridors + optional room + dead-end alcoves/spurs
@@ -241,7 +353,14 @@ export class DungeonDirector {
     if (!cur || cur.backboneIndex === null) return;
 
     const prevBbLen = this.session.getBackboneLength();
+    if (this.depthLiftRoom || this.finalLiftNodeId !== null) return;
     if (prevBbLen - cur.backboneIndex > 12) return;
+
+    // After exploring ~38 backbone tiles on a floor, automatically steer into the Depth Lift Chamber
+    // so players naturally discover the Mid-Dungeon Open-Air Vista Lift down to the next floor.
+    if (cur.backboneIndex >= 38) {
+      if (this.steerToFinalRoom()) return;
+    }
 
     this.session.advanceFrontier(14);
     const has22 = this.session.capabilities.supportedRoomSizes.some(
@@ -263,16 +382,31 @@ export class DungeonDirector {
     this.session.attachDeadEndSpurs(3, 4, 2, Math.max(2, prevBbLen - 2));
   }
 
-  /** Steer into a verified 1-exit final chamber on demand, returning its arrival nodeId. */
+  /** Steer into a verified 1-exit Depth Lift Chamber (2x2 when supported, 1x1 corridor lift fallback). */
   steerToFinalRoom(): { stepsTaken: number; roomNodeId: number } | null {
-    const has33 = this.session.capabilities.supportedRoomSizes.some(
-      (r) => r.width === 3 && r.height === 3
+    if (this.depthLiftRoom) {
+      return { stepsTaken: 0, roomNodeId: this.depthLiftRoom.doorNodeIds[0]! };
+    }
+    if (this.finalLiftNodeId !== null) {
+      return { stepsTaken: 0, roomNodeId: this.finalLiftNodeId };
+    }
+    const has22 = this.session.capabilities.supportedRoomSizes.some(
+      (r) => r.width === 2 && r.height === 2
     );
-    const sz = has33 ? { width: 3, height: 3 } : { width: 2, height: 2 };
-    const res = this.session.steerToFinalRoom(sz);
-    if (!res) return null;
+    if (has22) {
+      const res = this.session.steerToFinalRoom({ width: 2, height: 2 });
+      if (!res) return null;
+      this.depthBrakeCache = undefined;
+      const tl = this.session.getTimeline();
+      return { stepsTaken: res.stepsTaken, roomNodeId: tl[tl.length - 1] ?? res.room.doorNodeIds[0]! };
+    }
+    // Corridor-only play areas: designate the frontier tip tile as a 1x1 Depth Lift alcove
     const tl = this.session.getTimeline();
-    return { stepsTaken: res.stepsTaken, roomNodeId: tl[tl.length - 1] ?? res.room.doorNodeIds[0]! };
+    const tip = tl[tl.length - 1];
+    if (tip === undefined || tip === this.startNodeId) return null;
+    this.finalLiftNodeId = tip;
+    this.depthBrakeCache = undefined;
+    return { stepsTaken: 0, roomNodeId: tip };
   }
 
   /** Debug jump helper: advance `delta` timeline steps forward (streaming if needed). */
