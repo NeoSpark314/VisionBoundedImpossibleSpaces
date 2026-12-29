@@ -116,3 +116,35 @@ it("points the index finger independently on controllers via grip and capacitive
   expect(hand.curls?.[1]).toBeGreaterThan(0.9);
   expect(hand.indexTip).toBeUndefined();
 });
+
+it("aligns Quest controller glove orientation with targetRaySpace while preserving gripSpace wrist roll", () => {
+  const rays = [new Group(), new Group()];
+  const grips = [new Group(), new Group()];
+  const camera = new PerspectiveCamera();
+  const spaces = [sampleHand(), sampleHand()];
+  // Simulate Quest 3 Touch Plus: gripSpace pitches +45 deg up and yaws +7 deg relative to level targetRaySpace.
+  grips[1]!.rotation.set(Math.PI / 4, -7 * Math.PI / 180, 0, "YXZ");
+  grips[1]!.updateMatrixWorld(true);
+  rays[1]!.updateMatrixWorld(true);
+
+  const renderer = { xr: {
+    getController: (i: number) => rays[i],
+    getControllerGrip: (i: number) => grips[i],
+    getHand: (i: number) => spaces[i],
+    getCamera: () => camera,
+  } } as unknown as WebGLRenderer;
+  const xr = new XrInput(renderer, new Group());
+  rays[1]!.dispatchEvent({
+    type: "connected",
+    data: { handedness: "right", gamepad: { buttons: [{ pressed: false, touched: false, value: 0 }, { pressed: true, touched: true, value: 1 }], axes: [] } },
+  } as never);
+
+  const hand = xr.update(camera, false, 0.016).rightHand!;
+  const fingers = new Group().position.set(0, 0, -1).applyQuaternion(hand.quat!);
+  const thumbUp = new Group().position.set(0, 1, 0).applyQuaternion(hand.quat!);
+  // Glove fingers (-Z) follow the natural pointing ray instead of tilting 45 deg into the ceiling.
+  expect(fingers.dot(hand.aimDir!)).toBeCloseTo(1, 5);
+  expect(thumbUp.y).toBeGreaterThan(0.99);
+  expect(hand.pullDir!.x).toBeLessThan(-0.99);
+  expect(hand.indexTip!.z).toBeLessThan(hand.pos!.z - 0.09);
+});

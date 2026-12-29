@@ -65,8 +65,22 @@ class HandTracker {
 
     const pose = grip?.visible ? grip : ctrl;
     const pos = pose.getWorldPosition(new THREE.Vector3());
-    const quat = pose.getWorldQuaternion(new THREE.Quaternion());
+    const rawQuat = pose.getWorldQuaternion(new THREE.Quaternion());
     const aimDir = new THREE.Vector3(0, 0, -1).transformDirection(ctrl.matrixWorld);
+
+    // Align physical controller gripSpace to the anatomical Glove/JointHand frame:
+    // -Z follows the controller's hardware-calibrated pointing axis (targetRaySpace aimDir,
+    // removing Quest Touch Plus's ~45° upward gripSpace tilt) while +X keeps gripSpace's
+    // palm/back-of-hand roll. Tracked hands (JointHand) return above and are unaffected.
+    const zAxis = aimDir.clone().negate();
+    const xAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(rawQuat);
+    xAxis.addScaledVector(zAxis, -xAxis.dot(zAxis));
+    const quat = rawQuat.clone();
+    if (xAxis.lengthSq() > 1e-4) {
+      xAxis.normalize();
+      const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis).normalize();
+      quat.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
+    }
 
     const safeDt = Math.max(0.004, Math.min(0.1, dt));
     if (this.prevPos) {
