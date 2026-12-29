@@ -3,6 +3,9 @@ import { listMultiTileWallKits } from "../generators/core/registry.js";
 import type { Cardinal, WallKitId, WallSpanContext } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 
+/** Minimal read-only session view required by `WallSpanPlanner` (satisfied by `SpaceSession` and lightweight snapshots). */
+export type WallSpanSessionView = Pick<SpaceSession, "getNodes" | "getNeighbors" | "getTimeline">;
+
 /** Assigned multi-tile wall kit slice for a single `(virtualNodeId, cardinal)` face. */
 export interface WallSpanAssignment extends WallSpanContext {
   readonly kitId: WallKitId;
@@ -42,7 +45,7 @@ function faceKey(nodeId: number, dir: Cardinal): string {
 
 /** Check if virtual node `nodeId` has a closed wall on cardinal face `dir` in `session`. */
 function hasClosedWall(
-  session: SpaceSession,
+  session: WallSpanSessionView,
   nodes: readonly VirtualNode[],
   nodeId: number,
   dir: Cardinal
@@ -62,7 +65,7 @@ function hasClosedWall(
 
 /** Find the directly connected virtual neighbor shifted by `(dx, dy)` on the physical grid. */
 function findStepNeighbor(
-  session: SpaceSession,
+  session: WallSpanSessionView,
   nodes: readonly VirtualNode[],
   nodeId: number,
   dx: number,
@@ -108,7 +111,7 @@ export class WallSpanPlanner {
    * Returns a partial map keyed by cardinal direction (empty if all walls are single-tile).
    */
   getTileSpans(
-    session: SpaceSession,
+    session: WallSpanSessionView,
     nodeId: number,
     walls: TileWalls
   ): Partial<Record<Cardinal, WallSpanAssignment>> {
@@ -140,7 +143,7 @@ export class WallSpanPlanner {
   }
 
   private planRunForFace(
-    session: SpaceSession,
+    session: WallSpanSessionView,
     nodes: readonly VirtualNode[],
     seedNodeId: number,
     dir: Cardinal,

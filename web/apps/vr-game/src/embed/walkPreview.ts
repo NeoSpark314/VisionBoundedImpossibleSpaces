@@ -35,7 +35,7 @@ import { AmbientDust } from "../graphics/atmosphere.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
-import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
+import { WallSpanPlanner, type WallSpanSessionView } from "../graphics/wallSpanPlanner.js";
 
 /** Wire payload sent from the landing page / 2D Explorer to `embed.html`. */
 export interface EmbedSessionSnapshot {
@@ -86,7 +86,7 @@ function doorwayMark(
  * Lightweight, physics-free graph facade over a serialized `SpaceSession` snapshot.
  * Computes exact r=1 `VisibleWorld` via `@vision-spaces/engine` and feeds `WallSpanPlanner`.
  */
-class SnapshotGraph {
+export class SnapshotGraph implements WallSpanSessionView {
   readonly playArea: WalkableMask;
   readonly nodes: readonly VirtualNode[];
   readonly rooms: readonly PlacedRoom[];
@@ -130,6 +130,10 @@ class SnapshotGraph {
 
   getRooms(): readonly PlacedRoom[] {
     return this.rooms;
+  }
+
+  getTimeline(): readonly number[] {
+    return this.timeline;
   }
 
   getVisibleWorld(activeNodeId: number): VisibleWorld {
@@ -480,11 +484,7 @@ export class EmbedWalkPreview {
     }
     doorwayArches.sort();
 
-    const wallSpans = this.spanPlanner!.getTileSpans(
-      graph as unknown as SpaceSession,
-      id,
-      cell.walls
-    );
+    const wallSpans = this.spanPlanner!.getTileSpans(graph, id, cell.walls);
     const spanTag = CARDINALS.map((d) => {
       const sp = wallSpans[d];
       return sp ? `${d}:${sp.kitId}@${sp.index}/${sp.length}` : "";

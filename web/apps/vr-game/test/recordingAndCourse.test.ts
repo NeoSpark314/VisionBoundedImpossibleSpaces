@@ -1,8 +1,11 @@
 /// <reference types="vite/client" />
 import * as THREE from "three";
-import { checkWalk } from "@vision-spaces/engine";
+import { checkWalk, EXPLORER_PRESETS } from "@vision-spaces/engine";
 import { describe, expect, it } from "vitest";
-import { gridToWorld, type FrameInput, type HandState, type PlayAreaFit } from "../src/core/types.js";
+import { DEFAULT_CEILING_HEIGHT, gridToWorld, type FrameInput, type HandState, type PlayAreaFit } from "../src/core/types.js";
+import { serializeSpaceSession, SnapshotGraph } from "../src/embed/walkPreview.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { WallSpanPlanner } from "../src/graphics/wallSpanPlanner.js";
 import {
   formatRecordingSummary,
   InputRecording,
@@ -275,5 +278,51 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
     expect(report.brokenProps).toBeGreaterThanOrEqual(1);
     expect(report.mechanismProgress["4:W:fracture"] ?? 0).toBeGreaterThanOrEqual(0.5);
     expect(report.coins).toBeGreaterThanOrEqual(10);
+  });
+
+  it("reconstructs exact VisibleWorld and multi-tile spans for all landing embed presets via SnapshotGraph", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    mats.ensureFloorReady();
+    for (const presetId of ["g5-floorplan", "g5-sloop", "g4-fig8"] as const) {
+      const preset = EXPLORER_PRESETS.find((p) => p.id === presetId)!;
+      const session = preset.build(7);
+      const snap = serializeSpaceSession(session, 7);
+      const graph = new SnapshotGraph(snap);
+      const planner = new WallSpanPlanner(7);
+      const tf = {
+        width: snap.playArea.width,
+        height: snap.playArea.height,
+        tileSize: 0.5,
+        ceilingHeight: DEFAULT_CEILING_HEIGHT,
+      };
+      const startId = snap.timeline[0]!;
+      const vis = graph.getVisibleWorld(startId);
+      const refVis = session.getVisibleWorld(startId);
+      expect(vis.cells.length).toBe(refVis.cells.length);
+      let builtFloors = 0;
+      for (const cell of vis.cells) {
+        if (!cell.isFloor || cell.virtualNodeId === null) continue;
+        const spans = planner.getTileSpans(graph, cell.virtualNodeId, cell.walls);
+        const node = graph.nodes[cell.virtualNodeId]!;
+        const built = buildTileAssembly(
+          {
+            cell,
+            playArea: graph.playArea,
+            liveShelves: true,
+            virtualCoord: node.virtualCoord,
+            backboneIndex: node.backboneIndex,
+            doorwayArches: [],
+            wallSpans: spans,
+          },
+          7,
+          tf,
+          mats
+        );
+        expect(built.group.children.length).toBeGreaterThan(0);
+        builtFloors++;
+      }
+      expect(builtFloors).toBeGreaterThan(0);
+    }
+    mats.dispose();
   });
 });
