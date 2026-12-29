@@ -104,7 +104,6 @@ export class LightingRig {
     skylightFactor = Math.max(0, 1 - t * 1.8),
     passthroughFade = Math.max(0, Math.min(1, (t - 0.36) / 0.24))
   ): void {
-    const k = Math.max(0, Math.min(1, t));
     const sky = Math.max(0, Math.min(1, skylightFactor));
     const bgFade = Math.max(0, Math.min(1, passthroughFade));
     this.lobbyHemi.intensity = 1.35 * sky * sky;

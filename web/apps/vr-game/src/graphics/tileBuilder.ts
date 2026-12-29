@@ -8,7 +8,6 @@ import {
   type Cardinal,
   type WallMountAnchor,
   type WallMechanism,
-  type WallSlot,
 } from "../generators/core/types.js";
 import { ceilingMount } from "../generators/ceilings/ceilingKits.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
@@ -49,8 +48,6 @@ export interface TileBuildInput {
   /** Open faces that transition between corridor <-> room or corridor <-> spur (framed with arch lintels). */
   readonly doorwayArches: readonly Cardinal[];
   readonly doorwayMarks?: Partial<Record<Cardinal, DoorwayMark>>;
-  /** Optional per-wall gameplay slots (levers, plaques, wall buttons) kept clear of 3D masonry. */
-  readonly wallSlots?: Partial<Record<Cardinal, WallSlot>>;
   /** Optional sliced multi-tile wall spans (`length >= 2`) planned across contiguous collinear walls. */
   readonly wallSpans?: Partial<Record<Cardinal, WallSpanAssignment>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
@@ -93,7 +90,6 @@ export function buildTileAssembly(
     virtualCoord,
     backboneIndex,
     doorwayArches,
-    wallSlots,
     wallSpans,
     cutaway,
     forcedDecoration,
@@ -200,7 +196,6 @@ export function buildTileAssembly(
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
           addMechanism: input.addMechanism,
-          slot: wallSlots?.[f.dir],
           span: planned
             ? {
                 index: planned.index,

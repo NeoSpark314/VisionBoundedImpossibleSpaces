@@ -38,14 +38,6 @@ export type PlannedProp =
       readonly linkCount: number;
       readonly localPos: readonly [number, number, number];
       readonly localYaw: number;
-    }
-  | {
-      readonly id: string;
-      readonly role: "static_decor";
-      readonly propId: string;
-      readonly variantSeed: number;
-      readonly localPos: readonly [number, number, number];
-      readonly localYaw: number;
     };
 
 export interface TileContentPlan {

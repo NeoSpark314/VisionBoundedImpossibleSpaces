@@ -226,9 +226,6 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
         virtualCoord: [1, 1],
         backboneIndex: 3,
         doorwayArches: ["E"],
-        wallSlots: {
-          N: { kind: "interactable_mount", id: "lever_1", width: 0.14, height: 0.24, centerY: 1.2 },
-        },
       },
       42,
       tf,

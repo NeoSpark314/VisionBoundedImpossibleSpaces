@@ -38,20 +38,7 @@ This guide is the technical contract for humans and coding agents authoring proc
    - For Lobby/un-fogged assets: share module-scoped materials with `fog: false` (or dispose any per-instance animated material inside `result.dispose()`).
 4. **Advisory VR Performance Guidelines** *(soft targets displayed in `preview.html`, not hard build failures)*:
 
-| Category | Draw-Call Guideline | Triangle Guideline |
-|---|---|---|
-| Wall | 0 extra, batched into tile | 4,000 triangles |
-| Floor or ceiling | 0 extra, batched into tile | 1,400 triangles each |
-| Full tile | 8 | 12,000 triangles |
-| Hero Prop (`hero/`) | `<= 6` draw calls | `<= 6,000` tris |
-| Interactive Mechanism (`interactive/`) | `<= 5` draw calls | `<= 2,800` tris |
-| Dynamic Toy (`dynamic/`) | `<= 3` draw calls | `<= 2,000` tris |
-| Collectible (`collectibles/`) | `<= 2` draw calls | `<= 1,200` tris |
-| Static Decor (`decor/`) | `<= 3` draw calls | `<= 2,000` tris |
-
----
-
-These are asset review targets. Profile frame times in stereo on the target headset during streaming, close inspection and a densely dressed room before raising them again. Check draw calls independently of triangles.
+See [GENERATOR_BUDGET_GUIDELINES](../src/generators/core/types.ts) for the targets used in the studio and tests. Profile frame times in stereo on the target headset during streaming, close inspection and a densely dressed room before raising them again. Check draw calls independently of triangles.
 
 ## 3. Hard Safety Invariants (Enforced Automatically by `test/generators.test.ts`)
 
@@ -80,68 +67,9 @@ These are asset review targets. Profile frame times in stereo on the target head
 
 ---
 
-## 4. Minimal Recipe: Adding a New Procedural Prop
+## 4. Adding a prop
 
-```ts
-// src/generators/props/dynamic/clayVase.ts
-import * as THREE from "three";
-import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
-import { GeometryBatcher } from "../../core/geometryBatcher.js";
-import type { PropGeneratorSpec } from "../../core/registry.js";
-import type { PropBuildResult } from "../../core/types.js";
-import { disposeOwnedGeometries } from "../../core/uvTools.js";
-
-export interface ClayVaseSockets extends Record<string, unknown> {
-  readonly centerOfMass: THREE.Object3D;
-}
-
-export function buildClayVaseProp(mats: MaterialLibrary, seed = 1): PropBuildResult<ClayVaseSockets> {
-  const root = new THREE.Group();
-  root.name = "prop_clay_vase";
-
-  const batcher = new GeometryBatcher();
-  // Lathe profile for a chunky medieval terracotta amphora (12 radial segments = crisp & VR-fast)
-  const profile = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.055, 0.0),
-    new THREE.Vector2(0.085, 0.11),
-    new THREE.Vector2(0.078, 0.19),
-    new THREE.Vector2(0.042, 0.24),
-    new THREE.Vector2(0.054, 0.28),
-  ];
-  const lathe = new THREE.LatheGeometry(profile, 12);
-  batcher.addBufferGeometry(mats.trimStone, lathe, { tone: [0.88, 0.56, 0.42], ao: 0.94 });
-
-  const stats = batcher.flushToGroup(root);
-  const centerOfMass = new THREE.Object3D();
-  centerOfMass.position.set(0, 0.13, 0);
-  root.add(centerOfMass);
-
-  return {
-    root,
-    sockets: { centerOfMass },
-    bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "cylinder", center: [0, 0.14, 0], radius: 0.085, halfHeight: 0.14 },
-    stats,
-    dispose: () => disposeOwnedGeometries(root),
-  };
-}
-
-export const clayVasePropSpec: PropGeneratorSpec<ClayVaseSockets> = {
-  id: "clay_vase",
-  label: "Terracotta Clay Amphora",
-  category: "dynamic",
-  requiredSockets: ["centerOfMass"],
-  build: (mats, _params, seed) => buildClayVaseProp(mats, seed),
-};
-```
-
-Then register it with **one line** in `src/generators/props/index.ts`:
-```ts
-registerPropGenerator(clayVasePropSpec);
-```
-
----
+Start with the [small crate](../src/generators/props/dynamic/smallCrate.ts) for a rigid model or the [vase](../src/generators/props/dynamic/clayVase.ts) for a shaped vessel. Use the actual implementations as examples so the recipe tracks the current API. Register studio models in the [catalogue](../src/generators/props/index.ts). A studio model alone has no gameplay behavior.
 
 ## 5. Verify changes
 

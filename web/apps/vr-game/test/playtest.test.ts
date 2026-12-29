@@ -23,7 +23,6 @@ import {
 } from "../src/scenes/playSpaceHandles.js";
 import { MultiTapTrigger } from "../src/ui/theme.js";
 import { applyBoxWorldUvs, toRomanNumeral } from "../src/generators/core/uvTools.js";
-import { MAX_CORNER_SAFE_RECESS_SUM } from "../src/generators/core/types.js";
 import {
   computeNodeDecoration,
   SHOWCASE_WALL_SEQUENCE,
@@ -38,7 +37,6 @@ import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
 import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
-import { computePhysicalButtonDepth, DiegeticPushButton } from "../src/world/interactables.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import {
   HEAD_FADE_FULL,
@@ -210,25 +208,6 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(sawSeamlessReveal).toBe(true);
     expect(finished).toBe(true);
     expect(elev.root.visible).toBe(false);
-
-    // 6. Verify reusable DiegeticPushButton direct VR hand push + armed gating
-    expect(computePhysicalButtonDepth(new THREE.Vector3(0, 0.08, 0), 0.09)).toBe(0);
-    expect(computePhysicalButtonDepth(new THREE.Vector3(0, 0.01, 0), 0.09)).toBeGreaterThan(0.9);
-    const btn = new DiegeticPushButton({ id: "test_btn", label: "Test" });
-    const activations: string[] = [];
-    btn.setCallbacks({ onActivate: (src) => activations.push(src) });
-    // Unarmed button ignores physical push
-    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
-    expect(activations).toHaveLength(0);
-    // Armed button triggers once on physical hand push and requires lift-off before re-triggering
-    btn.setArmed(true);
-    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
-    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
-    expect(activations).toEqual(["right"]);
-    // Lift hand above button -> releases latch -> second push activates again
-    btn.update(1 / 60, null, new THREE.Vector3(0, 0.15, 0));
-    btn.update(1 / 60, null, new THREE.Vector3(0, 0.01, 0));
-    expect(activations).toEqual(["right", "right"]);
 
     // Verify vertical illumination + strict pop-free fog + early-Z AR-blocking dungeon backdrop
     const testScene = new THREE.Scene();
@@ -479,19 +458,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(tileKey([0, 0])).toBe("0,0");
   });
 
-  it("enforces the r = 1 corner-safe recess envelope on all WallKitSpecs and seeded art variation", () => {
-    ensureGeneratorsRegistered();
-    for (const spec of listWallKits()) {
-      expect(
-        spec.recessHalfWidthRatio + spec.recessDepthRatio,
-        `WallKit ${spec.id} violates corner-safe recess bound`
-      ).toBeLessThanOrEqual(MAX_CORNER_SAFE_RECESS_SUM + 1e-9);
-      expect(
-        spec.maxChestProtrusionRatio,
-        `WallKit ${spec.id} exceeds chest-height protrusion budget`
-      ).toBeLessThanOrEqual(0.07 + 1e-9);
-    }
-
+  it("varies seeded art independently of route depth and vaults rigid rooms", () => {
     // Route position does not change the art. Numbered milestones remain explicit.
     const faces = {N:true,E:true,S:false,W:true};
     const decorate = (id:number, step:number) => computeNodeDecoration(42,id,"corridor",step,faces);

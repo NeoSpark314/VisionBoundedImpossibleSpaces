@@ -10,7 +10,6 @@ import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
-import { getPropGenerator } from "../generators/core/registry.js";
 import { WallInteractions } from "./wallInteractions.js";
 import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -20,7 +19,7 @@ import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import { getItemBehavior } from "./itemBehaviors.js";
 
-interface LiveStaticDecor {
+interface LiveHook {
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
 }
@@ -63,7 +62,7 @@ export class WorldPropManager {
   private readonly grabbables = new Map<string, LiveGrabbable>();
   private readonly grabbableByCollider = new Map<number, LiveGrabbable>();
   private readonly chains: ChainSystem;
-  private readonly staticDecors: LiveStaticDecor[] = [];
+  private readonly mountedHooks: LiveHook[] = [];
   private readonly effects: BreakEffects;
 
   private readonly space = new ContactSpace();
@@ -155,7 +154,7 @@ export class WorldPropManager {
 
   *hooks() {
     yield* this.chains.hooks();
-    for (const d of this.staticDecors) {
+    for (const d of this.mountedHooks) {
       const saddle = d.built.sockets.saddle;
       if (saddle instanceof THREE.Object3D) yield saddle;
     }
@@ -368,11 +367,11 @@ export class WorldPropManager {
 
     this.chains.clear();
 
-    for (const d of this.staticDecors) {
+    for (const d of this.mountedHooks) {
       this.root.remove(d.built.root);
       d.built.dispose();
     }
-    this.staticDecors.length = 0;
+    this.mountedHooks.length = 0;
 
     this.effects.clear();
     this.mountedNodes.clear();
@@ -430,13 +429,12 @@ export class WorldPropManager {
       } else if (item.role === "chain") {
         this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else {
-        const built = item.role === 'hook' ? instance(this.templates.wallHook()) :
-          getPropGenerator(item.propId).build(this.mats, undefined, item.variantSeed);
+        const built = instance(this.templates.wallHook());
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
         this.root.add(built.root);
         prepareCasters(built.root);
-        this.staticDecors.push({ ownerNodeId: nodeId, built });
+        this.mountedHooks.push({ ownerNodeId: nodeId, built });
       }
     }
   }
@@ -510,12 +508,12 @@ export class WorldPropManager {
       this.pendingImpacts = this.pendingImpacts.filter((e) => !e.prop.disposed && !e.prop.broken);
     }
     this.chains.unmount(nodeId);
-    for (let i = this.staticDecors.length - 1; i >= 0; i--) {
-      const d = this.staticDecors[i]!;
+    for (let i = this.mountedHooks.length - 1; i >= 0; i--) {
+      const d = this.mountedHooks[i]!;
       if (d.ownerNodeId === nodeId) {
         this.root.remove(d.built.root);
         d.built.dispose();
-        this.staticDecors.splice(i, 1);
+        this.mountedHooks.splice(i, 1);
       }
     }
   }
