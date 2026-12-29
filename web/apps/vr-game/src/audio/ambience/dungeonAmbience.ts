@@ -5,6 +5,9 @@ export class DungeonAmbience {
   private waterGain: GainNode | null = null;
   private waterPanner: StereoPannerNode | null = null;
   private waterFilter: BiquadFilterNode | null = null;
+  private vistaGain: GainNode | null = null;
+  private vistaPanner: StereoPannerNode | null = null;
+  private vistaFilter: BiquadFilterNode | null = null;
   private lastDripTime = 0;
 
   constructor(
@@ -21,6 +24,7 @@ export class DungeonAmbience {
     this.ambientGain.gain.setTargetAtTime(Math.max(0, Math.min(0.15, level)), this.ctx.currentTime, 0.35);
     if (level <= 0.001) {
       this.setWaterProximity(null);
+      this.setVistaProximity(0, null);
     }
   }
 
@@ -46,6 +50,34 @@ export class DungeonAmbience {
     }
     if (this.waterFilter) {
       this.waterFilter.frequency.setTargetAtTime(Math.min(1800, 480 + sp.distGain * 980), t, 0.2);
+    }
+  }
+
+  /**
+   * Subtle procedural subterranean chasm draft & distant hollow waterfall rumble
+   * modulated by active vista portal proximity (`0..1`) and optional world-space direction.
+   */
+  setVistaProximity(proximity: number, nearestPortalPos: SoundVec3 | null): void {
+    const p = Math.max(0, Math.min(1, proximity));
+    if (p <= 0.01) {
+      if (this.vistaGain) {
+        this.vistaGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.32);
+      }
+      return;
+    }
+    this.ensureVistaDraft();
+    if (!this.vistaGain || !this.mixer) return;
+    const t = this.ctx.currentTime;
+    const level = 0.048 * p * p;
+    this.vistaGain.gain.setTargetAtTime(level, t, 0.28);
+    if (this.vistaFilter) {
+      this.vistaFilter.frequency.setTargetAtTime(210 + p * 310, t, 0.3);
+    }
+    if (this.vistaPanner && nearestPortalPos) {
+      const sp = this.mixer.spatialize(nearestPortalPos);
+      this.vistaPanner.pan.setTargetAtTime(sp.pan * 0.75, t, 0.16);
+    } else if (this.vistaPanner) {
+      this.vistaPanner.pan.setTargetAtTime(0, t, 0.16);
     }
   }
 
@@ -109,6 +141,40 @@ export class DungeonAmbience {
       this.waterPanner = this.ctx.createStereoPanner();
       gain.connect(this.waterPanner);
       this.waterPanner.connect(this.masterGain);
+    } else {
+      gain.connect(this.masterGain);
+    }
+    src.start(this.ctx.currentTime);
+  }
+
+  private ensureVistaDraft(): void {
+    if (this.vistaGain || !this.mixer) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.mixer.noiseBuffer;
+    src.loop = true;
+
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 95;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 380;
+    lp.Q.value = 0.9;
+    this.vistaFilter = lp;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    this.vistaGain = gain;
+
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(gain);
+
+    if (typeof this.ctx.createStereoPanner === "function") {
+      this.vistaPanner = this.ctx.createStereoPanner();
+      gain.connect(this.vistaPanner);
+      this.vistaPanner.connect(this.masterGain);
     } else {
       gain.connect(this.masterGain);
     }

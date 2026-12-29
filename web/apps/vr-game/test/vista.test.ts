@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { makeRectMask } from "@vision-spaces/engine";
+import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
+import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { buildSunkenCisternGeometries } from "../src/graphics/vista/sunkenCisternDiorama.js";
 import {
   computePortalVisibility,
@@ -7,6 +14,9 @@ import {
   VistaSystem,
   type WorldVistaPortal,
 } from "../src/graphics/vista/vistaSystem.js";
+import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { DungeonDirector } from "../src/world/dungeonDirector.js";
+import { TileReconciler } from "../src/world/tileReconciler.js";
 
 function makePortal(key: string, x: number, z: number, kind: WorldVistaPortal["kind"] = "window"): WorldVistaPortal {
   return {
@@ -94,5 +104,82 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     vista.setOpenMode(false);
     expect(vista.activePortals).toBe(0);
     vista.dispose();
+  });
+
+  it("emits barred quarry_window and abyss_grate VistaPortalAnchors cleanly without opening perimeter physics", () => {
+    ensureGeneratorsRegistered();
+    const mats = new MaterialLibrary(undefined, 128);
+    const tf = { width: 3, height: 3, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    const built = buildTileAssembly(
+      {
+        cell: {
+          tile: [1, 2],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: 5,
+          kind: "corridor",
+          roomId: null,
+          walls: { N: true, E: false, S: false, W: false },
+        },
+        playArea: makeRectMask(3, 3),
+        virtualCoord: [1, 2],
+        backboneIndex: 2,
+        doorwayArches: [],
+        forcedDecoration: {
+          cornerStyle: "stone_quoin",
+          wallKits: { N: "quarry_window", E: "irregular_stones", S: "irregular_stones", W: "irregular_stones" },
+          romanLabel: null,
+          floorKit: "abyss_grate",
+          ceilingKit: "slab",
+          roomCornerPillar: false,
+        },
+      },
+      42,
+      tf,
+      mats
+    );
+    expect(built.vistaPortals).toHaveLength(2);
+    const winPortal = built.vistaPortals.find((p) => p.kind === "window")!;
+    const abyssPortal = built.vistaPortals.find((p) => p.kind === "abyss")!;
+    expect(winPortal.isOuterPerimeter).toBe(true);
+    expect(winPortal.width).toBeGreaterThan(0.15);
+    expect(winPortal.height).toBeGreaterThan(0.5);
+    expect(abyssPortal.localPos[1]).toBeLessThan(-0.2);
+    // Security bars seal the perimeter wall physically (no open alcove reach past the play boundary)
+    expect(built.contacts?.faces.N?.opening).toBeUndefined();
+    disposeOwnedGeometries(built.group);
+    mats.dispose();
+  });
+
+  it("mounts Lab and 4x4 Test Course vista portals in TileReconciler with valid world poses", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const reconciler = new TileReconciler(physics, mats);
+
+    const labDir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, "lab");
+    // Step to SE tile of 3x2 Lab where quarry_window + abyss_grate live
+    const seNode = labDir.session.getNodes().find((n) => n.virtualCoord[0] === 2 && n.virtualCoord[1] === 0)!;
+    reconciler.sync(labDir, seNode.id);
+    expect(reconciler.vistaPortals.some((p) => p.kind === "window")).toBe(true);
+    expect(reconciler.vistaPortals.some((p) => p.kind === "abyss")).toBe(true);
+
+    const fit4x4 = {
+      label: "4x4",
+      source: "manual_grid" as const,
+      mask: makeRectMask(4, 4),
+      tileSize: 0.5,
+      originOffsetX: 0,
+      originOffsetZ: 0,
+      rotationYaw: 0,
+      polygonMeters: [[-1, 1], [1, 1], [1, -1], [-1, -1]] as [number, number][],
+    };
+    const courseDir = new DungeonDirector(fit4x4, 42, "course");
+    reconciler.sync(courseDir, 2);
+    expect(reconciler.vistaPortals.some((p) => p.kind === "window" && p.isOuterPerimeter)).toBe(true);
+    reconciler.sync(courseDir, 8);
+    expect(reconciler.vistaPortals.some((p) => p.kind === "abyss")).toBe(true);
+
+    reconciler.clear();
+    mats.dispose();
   });
 });

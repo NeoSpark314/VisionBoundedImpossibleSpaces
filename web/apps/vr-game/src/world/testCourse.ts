@@ -91,8 +91,10 @@ export class TestCourse implements AuthoredFixture {
     };
 
     if (id === 1) wallKits.N = "concave_niche";
+    if (id === 2) wallKits.E = "quarry_window";
     if (id === 3) wallKits.W = "loose_stone";
     if (id === 4) wallKits.W = "fractured_cache";
+    if (id === 5) wallKits.N = "quarry_window";
     if (id === 6) {
       spans.S = { kitId: "winch_gate", index: 0, length: 2, spanSeed: 106, isRoomWall: false };
     }
@@ -110,7 +112,7 @@ export class TestCourse implements AuthoredFixture {
     }
 
     const decoration: NodeDecoration = {
-      floorKit: id >= 14 ? "cobble" : id === 6 ? "iron_grate" : "flagstone",
+      floorKit: id >= 14 ? "cobble" : id === 6 ? "iron_grate" : id === 8 ? "abyss_grate" : "flagstone",
       ceilingKit: id % 4 === 2 ? "timber_rafters" : "slab",
       cornerStyle: "stone_quoin",
       romanLabel: id === 0 ? "I" : id === 13 ? "II" : id === 15 ? "III" : null,

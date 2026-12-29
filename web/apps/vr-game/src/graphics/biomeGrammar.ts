@@ -60,7 +60,8 @@ export function computeNodeDecoration(
   kind: VirtualNodeKind,
   backboneIndex: number | null,
   walls: TileWalls,
-  overrides?: DecorationOverrides
+  overrides?: DecorationOverrides,
+  outerFaces?: Partial<Record<Cardinal, boolean>>
 ): NodeDecoration {
   ensureGeneratorsRegistered();
   const closedFaces = CARDINALS.filter((f) => walls[f]);
@@ -122,7 +123,10 @@ export function computeNodeDecoration(
     const nicheProb = kind === "spur" ? 0.34 : kind === "room" ? 0.16 : 0.14;
     for (let i = 0; i < CARDINALS.length; i++) {
       const f = CARDINALS[i]!;
-      if (walls[f] && hashInt(worldSeed, virtualNodeId, 50 + i) < nicheProb) {
+      if (!walls[f]) continue;
+      if (outerFaces?.[f] && hashInt(worldSeed, virtualNodeId, 71 + i) < 0.20) {
+        wallKits[f] = "quarry_window";
+      } else if (hashInt(worldSeed, virtualNodeId, 50 + i) < nicheProb) {
         wallKits[f] = "concave_niche";
       }
     }
@@ -130,7 +134,7 @@ export function computeNodeDecoration(
 
   let floorKit: FloorKitId = "flagstone";
   if (kind === "corridor" && rFloor < 0.18) {
-    floorKit = "iron_grate";
+    floorKit = hashInt(worldSeed, virtualNodeId, 83) < 0.24 ? "abyss_grate" : "iron_grate";
   } else if (kind !== "room" && rFloor < 0.42) {
     floorKit = "cobble";
   }

@@ -10,6 +10,7 @@ import type { WaterDripSite } from "./atmosphere.js";
 import {
   CORNER_POST_SIZE,
   type Cardinal,
+  type VistaPortalAnchor,
   type WallBackingClearance,
   type WallMountAnchor,
   type WallMechanism,
@@ -32,6 +33,8 @@ export interface BuiltTileAssembly {
   readonly stats: BatchBuildStats;
   /** Geometric mount anchors (e.g., recessed alcove shelves) emitted by this tile's wall kits. */
   readonly mountAnchors: readonly WallMountAnchor[];
+  /** Pure geometric subterranean vista portal apertures emitted by windows, abyss grates, or balconies. */
+  readonly vistaPortals: readonly VistaPortalAnchor[];
   /** World-space position of flowing culvert water when this tile uses `iron_grate`. */
   readonly waterPos?: THREE.Vector3;
   /** Optional deterministic ceiling water-drip site for `AmbientWaterDrips`. */
@@ -132,8 +135,17 @@ export function buildTileAssembly(
   group.rotation.y = yaw;
 
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
-    return { group, stats: { drawCalls: 0, triangles: 0 }, mountAnchors: [] };
+    return { group, stats: { drawCalls: 0, triangles: 0 }, mountAnchors: [], vistaPortals: [] };
   }
+
+  const outerFaces: Partial<Record<Cardinal, boolean>> | undefined = input.playArea
+    ? {
+        N: cell.walls.N && !hasInteriorBacking(input.playArea, cell.tile, "N"),
+        E: cell.walls.E && !hasInteriorBacking(input.playArea, cell.tile, "E"),
+        S: cell.walls.S && !hasInteriorBacking(input.playArea, cell.tile, "S"),
+        W: cell.walls.W && !hasInteriorBacking(input.playArea, cell.tile, "W"),
+      }
+    : undefined;
 
   const deco =
     forcedDecoration ??
@@ -143,7 +155,8 @@ export function buildTileAssembly(
       cell.kind,
       backboneIndex,
       cell.walls,
-      overrides
+      overrides,
+      outerFaces
     );
   const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
   const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
@@ -151,6 +164,7 @@ export function buildTileAssembly(
   const batcher = new GeometryBatcher(mats);
   const phaseX = virtualCoord[0] * s;
   const phaseZ = virtualCoord[1] * s;
+  const vistaPortals: VistaPortalAnchor[] = [];
 
   // 1. Floor Kit
   if (input.deck) emitDeckFloor(batcher, mats, s, input.deck);
@@ -160,6 +174,7 @@ export function buildTileAssembly(
       virtualCoord,
       kind: cell.kind,
       worldSeed,
+      addVistaPortal: (p) => vistaPortals.push(p),
       mats,
     },
     batcher
@@ -202,11 +217,12 @@ export function buildTileAssembly(
     propHost.rotation.y = f.angleY;
     const planned = wallSpans?.[f.dir];
     const requested = getWallKit(planned?.kitId ?? deco.wallKits[f.dir]);
-    const excludeBay = requested.recessDepthRatio > 0 && input.playArea &&
-      !hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
+    const hasBacking = !input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
+    const isOuterPerimeter = Boolean(input.playArea) && !hasBacking;
+    const excludeBay =
+      requested.recessDepthRatio > 0 && isOuterPerimeter && !requested.allowOuterPerimeter;
     const kit = excludeBay ? getWallKit(planned ? "guild_relief_wall" : "irregular_stones") : requested;
     const [straightL, straightR] = input.straightEdges?.[f.dir] ?? [false, false];
-    const hasBacking = !input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
     const clearance: WallBackingClearance =
       !excludeBay && hasBacking ? (input.backingClearance?.[f.dir] ?? "corner_shared") : "corner_shared";
     const cosY = Math.cos(f.angleY);
@@ -222,6 +238,7 @@ export function buildTileAssembly(
           deepEdgeL: straightL && !visibleWalls[f.leftDir],
           deepEdgeR: straightR && !visibleWalls[f.rightDir],
           backingClearance: clearance,
+          isOuterPerimeter,
           virtualCoord,
           nodeId: cell.virtualNodeId!,
           worldSeed,
@@ -250,6 +267,19 @@ export function buildTileAssembly(
               localYaw: f.angleY,
               width: a.width,
               depth: a.depth,
+            });
+          },
+          addVistaPortal: (p) => {
+            const lx = p.faceX * cosY + p.faceZ * sinY;
+            const lz = -p.faceX * sinY + p.faceZ * cosY;
+            vistaPortals.push({
+              kind: p.kind,
+              localPos: [lx, p.faceY, lz],
+              localRot: [0, f.angleY, 0],
+              width: p.width,
+              height: p.height,
+              isOuterPerimeter: p.isOuterPerimeter,
+              motifSeed: p.motifSeed,
             });
           },
           mats,
@@ -318,6 +348,6 @@ export function buildTileAssembly(
     }
   }
 
-  return { group, stats, mountAnchors, contacts, waterPos, dripSite,
+  return { group, stats, mountAnchors, vistaPortals, contacts, waterPos, dripSite,
     suspension: ceiling ? (x,z) => ceiling.mount(s,h,x,z) : undefined };
 }

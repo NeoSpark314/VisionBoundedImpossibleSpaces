@@ -273,6 +273,7 @@ export class DungeonController implements GamePhaseController {
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
     s.vista.update(dt, s.reconciler.vistaPortals, s.mats.lanternXZUniform.value, director.transform.tileSize);
+    s.sound.setVistaProximity(s.vista.proximity, s.reconciler.vistaPortals[0]?.worldPos ?? null);
 
     s.worldProps.update(
       dt,
@@ -342,6 +343,7 @@ export class DungeonController implements GamePhaseController {
     s.worldProps.clear(true);
     s.worldProps.root.visible = false;
     s.vista.clear();
+    s.sound.setVistaProximity(0, null);
     s.pauseMenu.setOpen(false, runtime.getHeadPose(), dir, this.makePauseCallbacks());
     s.debugPanel.setVisible(false);
     s.minimap.setVisible(false);

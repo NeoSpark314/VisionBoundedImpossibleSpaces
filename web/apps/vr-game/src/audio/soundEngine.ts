@@ -148,6 +148,10 @@ export class SoundEngine {
     this.dungeonAmbience?.setWaterProximity(nearestWaterPos);
   }
 
+  setVistaProximity(proximity: number, nearestPortalPos: SoundVec3 | null): void {
+    this.dungeonAmbience?.setVistaProximity(proximity, nearestPortalPos);
+  }
+
   playWaterDrip(pos?: SoundVec3, intoWater = false): void {
     this.dungeonAmbience?.playWaterDrip(pos, intoWater);
   }

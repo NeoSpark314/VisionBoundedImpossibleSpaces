@@ -15,6 +15,8 @@ import type {
   WallMechanism,
   WallSlot,
   WallSpanContext,
+  VistaPortalAnchor,
+  VistaPortalKind,
 } from "./types.js";
 
 export interface WallBuildContext {
@@ -26,6 +28,8 @@ export interface WallBuildContext {
   readonly deepEdgeR?: boolean;
   /** Visibility-proven backing-cell clearance behind this wall face (defaults to `"corner_shared"`). */
   readonly backingClearance?: WallBackingClearance;
+  /** True when this face sits on the outer physical perimeter of the play area (`!hasInteriorBacking`). */
+  readonly isOuterPerimeter?: boolean;
   readonly tileSize: number;
   readonly wallHeight: number;
   readonly cardinal: Cardinal;
@@ -54,6 +58,16 @@ export interface WallBuildContext {
     readonly width: number;
     readonly depth: number;
   }) => void;
+  readonly addVistaPortal?: (portal: {
+    readonly kind: VistaPortalKind;
+    readonly faceX: number;
+    readonly faceY: number;
+    readonly faceZ: number;
+    readonly width: number;
+    readonly height: number;
+    readonly isOuterPerimeter: boolean;
+    readonly motifSeed: number;
+  }) => void;
   readonly mats: MaterialLibrary;
 }
 
@@ -62,6 +76,8 @@ export interface WallKitSpec {
   readonly passage?: { order: number; weight: number };
   readonly id: WallKitId;
   readonly label?: string;
+  /** Permit this recessed wall kit on outer-perimeter faces (sealed by bars/parapet, no physical opening). */
+  readonly allowOuterPerimeter?: boolean;
   /** Art production status (`"placeholder"` until upgraded by the art/geometry pass). */
   readonly artStatus?: PropArtStatus;
   /** Short 1-line sculpting brief shown in Generator Studio (`preview.html?mode=walls`). */
@@ -86,6 +102,7 @@ export interface FloorBuildContext {
   readonly virtualCoord: Tile;
   readonly kind: VirtualNodeKind;
   readonly worldSeed: number;
+  readonly addVistaPortal?: (portal: VistaPortalAnchor) => void;
   readonly mats: MaterialLibrary;
 }
 

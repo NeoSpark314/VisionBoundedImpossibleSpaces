@@ -75,11 +75,12 @@ export type BuiltinWallKitId =
   | "grand_arch_alcove"
   | "guild_relief_wall"
   | "sluice_works"
-  | "urn_gallery";
+  | "urn_gallery"
+  | "quarry_window";
 
 export type WallKitId = BuiltinWallKitId | (string & {});
 
-export type BuiltinFloorKitId = "flagstone" | "cobble" | "iron_grate";
+export type BuiltinFloorKitId = "flagstone" | "cobble" | "iron_grate" | "abyss_grate";
 export type FloorKitId = BuiltinFloorKitId | (string & {});
 
 export type BuiltinCeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";

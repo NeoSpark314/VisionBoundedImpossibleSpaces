@@ -73,7 +73,7 @@ export class InteractionRoom implements AuthoredFixture {
       spans.W = { kitId: "urn_gallery", index: y, length: 2, spanSeed: 11, isRoomWall: true };
     }
     const decoration: NodeDecoration = {
-      floorKit: "flagstone",
+      floorKit: x === this.width - 1 && y === 0 ? "abyss_grate" : "flagstone",
       ceilingKit: "slab",
       cornerStyle: "stone_quoin",
       romanLabel: null,
@@ -81,7 +81,7 @@ export class InteractionRoom implements AuthoredFixture {
       wallKits: {
         N: "irregular_stones",
         W: y ? "timber_braced" : "concave_niche",
-        E: y || this.height === 1 ? "trace_gauge" : this.width === 2 ? "sliding_bolt" : "concave_niche",
+        E: y || this.height === 1 ? "trace_gauge" : this.width === 2 ? "sliding_bolt" : "quarry_window",
         S: x === 0 ? "loose_stone" : x === 1 ? "fractured_cache" : "sliding_bolt",
       },
     };

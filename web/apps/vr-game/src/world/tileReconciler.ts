@@ -4,6 +4,7 @@ import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type VisibleTileCell } from "@vision-spaces/engine";
+import { gridToWorld, rotateLocalXZ } from "../core/types.js";
 import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
@@ -27,6 +28,7 @@ interface PreparedTile {
   readonly virtualNodeId: number;
   readonly group: THREE.Group;
   readonly mountAnchors: readonly WallMountAnchor[];
+  readonly vistaPortals: readonly WorldVistaPortal[];
   readonly waterPos?: THREE.Vector3;
   readonly dripSite?: WaterDripSite;
 }
@@ -217,9 +219,30 @@ export class TileReconciler {
       overrides
     );
     prepareCasters(built.group);
+    const yaw = director.transform.rotationYaw ?? 0;
+    const center = gridToWorld(cell.tile, director.transform, 0);
+    const tileCenterXZ = new THREE.Vector2(center.x, center.z);
+    const tileYawQuat = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, yaw);
+    const vistaPortals: WorldVistaPortal[] = built.vistaPortals.map((p, idx) => {
+      const off = rotateLocalXZ(p.localPos[0], p.localPos[2], yaw);
+      const localQuat = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(p.localRot[0], p.localRot[1], p.localRot[2], "YXZ")
+      );
+      return {
+        key: `${id}:${p.kind}:${idx}`,
+        kind: p.kind,
+        worldPos: new THREE.Vector3(center.x + off.x, p.localPos[1], center.z + off.z),
+        worldQuat: tileYawQuat.clone().multiply(localQuat),
+        tileCenterXZ: tileCenterXZ.clone(),
+        width: p.width,
+        height: p.height,
+        isOuterPerimeter: p.isOuterPerimeter,
+        motifSeed: p.motifSeed,
+      };
+    });
     return {
       suspension: built.suspension, mechanisms, signature: sig, virtualNodeId: id,
-      group: built.group, mountAnchors: built.mountAnchors,
+      group: built.group, mountAnchors: built.mountAnchors, vistaPortals,
       waterPos: built.waterPos, dripSite: built.dripSite,
       colliders: buildTileColliders(cell, director.transform, built.contacts),
       alcoves: buildTileAlcoves(cell, director.transform, built.contacts),
@@ -259,6 +282,7 @@ export class TileReconciler {
     for (const tile of this.mounted.values()) {
       this.mechanisms.push(...tile.mechanisms);
       this.alcoves.push(...tile.alcoves);
+      this.vistaPortals.push(...tile.vistaPortals);
       if (tile.waterPos) this.waterPositions.push(tile.waterPos);
       if (tile.dripSite) this.dripSites.push(tile.dripSite);
     }
