@@ -12,7 +12,7 @@ import {
 import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   collectWallKeepOuts,
-  defaultReliefForTier,
+  wallRelief,
   emitSocketTrimBands,
   wallLineSeed,
 } from "./shared.js";
@@ -44,8 +44,7 @@ export const romanPlaqueKit: WallKitSpec = {
 
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, ctx.wallHeight, worldU0);
     emitMasonryRelief(batcher, ctx.mats, {
-      style: defaultReliefForTier(ctx.depthTier),
-      depthTier: ctx.depthTier,
+      style: wallRelief(ctx),
       tileSize: s,
       yMin: PLINTH_HEIGHT,
       yMax: ctx.wallHeight - CORNICE_HEIGHT,

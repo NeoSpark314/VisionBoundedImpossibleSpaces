@@ -79,7 +79,6 @@ export class PauseMenu {
     });
     const rows: PanelButtonRowSpec[] = [
       { height: 1, items: [control("shadow"), control("strength")] },
-      { height: 1, items: [control("depth"), control("batch")] },
       {
         height: 1.35,
         items: [{ id: "recover", label: "Recover light", onClick: cb.onRecover }, { id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],

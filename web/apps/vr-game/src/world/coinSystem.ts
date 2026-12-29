@@ -2,8 +2,7 @@ import { groups, type PhysicsWorld, type DynamicPropBodyHandle } from "../physic
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
-import { getPropGenerator } from "../generators/core/registry.js";
-import type { PropBuildResult } from "../generators/core/types.js";
+import { buildGoldCoinProp } from "../generators/props/collectibles/goldCoin.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -15,7 +14,7 @@ interface LiveCoin {
   pocket?: string;
   readonly id: string;
   readonly ownerNodeId: number;
-  readonly built: PropBuildResult<Record<string, unknown>>;
+  readonly built: {root: THREE.Group};
   readonly body?: DynamicPropBodyHandle["body"];
   readonly spinPhase: number;
   readonly spillOrigin?: THREE.Vector3;
@@ -25,6 +24,7 @@ interface LiveCoin {
     elapsed: number;
     duration: number;
     startPos: THREE.Vector3;
+    exit: THREE.Vector3;
     arcMid: THREE.Vector3;
   } | null;
   collected: boolean;
@@ -37,6 +37,7 @@ const DIRECT_COIN_RADIUS = 0.28;
 export class CoinSystem {
   private readonly coins = new Map<string, LiveCoin>();
   private readonly sweep;
+  private readonly template;
   private readonly rotation = new THREE.Quaternion();
   private readonly travel = new THREE.Vector3();
   private readonly next = new THREE.Vector3();
@@ -45,16 +46,24 @@ export class CoinSystem {
   private plingStreak = 0;
   private plingIdleTimer = 0;
 
-  constructor(private root: THREE.Group, private mats: MaterialLibrary,
+  constructor(private root: THREE.Group, mats: MaterialLibrary,
               private sound: SoundEngine, private space: ContactSpace, private physics: PhysicsWorld) {
+    // Build once at startup. Clones have independent transforms and highlights.
+    this.template = buildGoldCoinProp(mats);
     // Shallow disc clears the support surface when a resting coin starts a pull.
     this.sweep = new physics.rapier.Cylinder(.002,.019);
   }
 
-  private dispose(coin: LiveCoin) {
+  get warmupRoot() { return this.template.root; }
+
+  dispose() {
+    this.clear(true);
+    this.template.dispose();
+  }
+
+  private remove(coin: LiveCoin) {
     if (coin.body) this.physics.removeDynamicBody(coin.body);
     this.root.remove(coin.built.root);
-    coin.built.dispose();
   }
 
   private cancel(coin: LiveCoin) {
@@ -73,7 +82,7 @@ export class CoinSystem {
 
   clear(reset: boolean) {
     for (const c of this.coins.values()) {
-      this.dispose(c);
+      this.remove(c);
     }
     this.coins.clear();
 
@@ -85,7 +94,7 @@ export class CoinSystem {
   unmount(nodeId: number) {
     for (const [id, c] of [...this.coins.entries()]) {
       if (c.ownerNodeId === nodeId) {
-        this.dispose(c);
+        this.remove(c);
         this.coins.delete(id);
       }
     }
@@ -113,13 +122,13 @@ export class CoinSystem {
     popVel: THREE.Vector3 | null = null, shelfNormal?: THREE.Vector3, pocket?: string
   ): void {
     if (state.collectedIds[id] || this.coins.has(id)) return;
-    const built = getPropGenerator("gold_coin").build(this.mats, undefined, 0);
+    const built = {root:this.template.root.clone()};
     built.root.position.copy(worldPos);
     built.root.rotation.y = hashInt(17, id.length + Math.round(worldPos.x * 100), 5) * Math.PI * 2;
     this.root.add(built.root);
     let body;
-    if (popVel && built.colliderHint) {
-      body = this.physics.createDynamicPropBody(built.colliderHint,worldPos,built.root.quaternion,{
+    if (popVel && this.template.colliderHint) {
+      body = this.physics.createDynamicPropBody(this.template.colliderHint,worldPos,built.root.quaternion,{
         mass:.027, ccd:true, collisionGroups:groups.loot, restitution:.31, friction:.62,
         angularDamping:2.2, linearDamping:.55,
       }).body;
@@ -143,10 +152,11 @@ export class CoinSystem {
       this.space.canReach(p, coin.shelfNormal, hand);
   }
 
-  target(hand: HandState, haptics: PropHapticCallbacks, side: HandSide) {
+  target(hand: HandState, haptics: PropHapticCallbacks, side: HandSide, competingScore = Infinity) {
     const handPos = hand.pos!;
     const aimDir = hand.pullDir ?? hand.aimDir;
     const cluster: LiveCoin[] = [];
+    let bestScore = Infinity;
     let launchBatch = 0;
     const toCoin = new THREE.Vector3();
     for (const coin of this.coins.values()) {
@@ -161,10 +171,19 @@ export class CoinSystem {
       if (!inDirectPalm && !inAimCone) continue;
 
       cluster.push(coin);
-      if (!hand.gripDown) continue;
+      const align = aimDir && dist > 1e-4 ? toCoin.dot(aimDir)/dist : 0;
+      bestScore = Math.min(bestScore, dist < .125 ? 0 : 1-align+dist*.015);
+    }
+    // A neighbouring urn must not steal a pull aimed at its coins.
+    if (bestScore >= competingScore) return [];
+    if (!hand.gripDown) return cluster;
+    for (const coin of cluster) {
+      const dist = handPos.distanceTo(coin.built.root.position);
       const startPos = coin.built.root.position.clone();
-      const arcMid = startPos.clone().lerp(handPos, 0.5);
-      if (coin.shelfNormal) arcMid.addScaledVector(coin.shelfNormal, .11);
+      // Extract straight through the opening before steering sideways or down.
+      const exit = this.space.lip(startPos, coin.shelfNormal);
+      if (coin.shelfNormal) exit.y += .018;
+      const arcMid = exit.clone().lerp(handPos, 0.5);
       arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
       coin.body?.setEnabled(false);
       coin.pull = {
@@ -172,7 +191,7 @@ export class CoinSystem {
         delay: launchBatch * 0.065,
         elapsed: 0,
         duration: Math.max(0.16, Math.min(0.32, 0.14 + dist * 0.1)),
-        startPos,
+        startPos, exit,
         arcMid,
       };
       launchBatch++;
@@ -216,12 +235,14 @@ export class CoinSystem {
         }
         coin.pull.elapsed += dt * speed;
         const t = Math.min(1, coin.pull.elapsed / coin.pull.duration);
-        const ease = t * t * (3 - 2 * t);
+        const split = coin.shelfNormal ? .35 : 0;
+        const u = Math.max(0,(t-split)/(1-split));
+        const ease = u * u * (3 - 2 * u);
         const inv = 1 - ease;
-        const next = this.next.set(
-          inv * inv * coin.pull.startPos.x + 2 * inv * ease * coin.pull.arcMid.x + ease * ease * handPos.x,
-          inv * inv * coin.pull.startPos.y + 2 * inv * ease * coin.pull.arcMid.y + ease * ease * handPos.y,
-          inv * inv * coin.pull.startPos.z + 2 * inv * ease * coin.pull.arcMid.z + ease * ease * handPos.z
+        const next = t < split ? this.next.lerpVectors(coin.pull.startPos,coin.pull.exit,t/split) : this.next.set(
+          inv * inv * coin.pull.exit.x + 2 * inv * ease * coin.pull.arcMid.x + ease * ease * handPos.x,
+          inv * inv * coin.pull.exit.y + 2 * inv * ease * coin.pull.arcMid.y + ease * ease * handPos.y,
+          inv * inv * coin.pull.exit.z + 2 * inv * ease * coin.pull.arcMid.z + ease * ease * handPos.z
         );
         // A clear line to the hand does not imply a clear curved flight.
         const { world,rapier } = this.physics;
@@ -262,7 +283,7 @@ export class CoinSystem {
   ): void {
     coin.collected = true;
     director.getNodeState(coin.ownerNodeId).collectedIds[coin.id] = true;
-    this.dispose(coin);
+    this.remove(coin);
 
     this.totalCoins++;
     this.sound.playCoinPling(this.plingStreak);

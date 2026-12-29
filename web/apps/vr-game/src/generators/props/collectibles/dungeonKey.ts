@@ -128,7 +128,7 @@ export function buildDungeonKeyProp(
 }
 
 export const dungeonKeyPropSpec: PropGeneratorSpec<DungeonKeySockets> = {
-  id: "dungeon_key",
+  id: "dungeon_key", variantCount: 3,
   label: "Forged Dungeon Key",
   category: "collectible",
   artStatus: "polished",

@@ -1,0 +1,127 @@
+import * as THREE from "three";
+import { expect, it, vi } from "vitest";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { getPropGenerator } from "../src/generators/core/registry.js";
+import { buildUrn, buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
+import { buildHangingChainProp, createChainStock } from "../src/generators/props/dynamic/hangingChain.js";
+import { GeometryWarmup } from "../src/graphics/geometryWarmup.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { listItemBehaviors } from "../src/world/itemBehaviors.js";
+import { PropTemplates } from "../src/world/propTemplates.js";
+
+ensureGeneratorsRegistered();
+
+function meshes(root: THREE.Object3D) {
+  const result: THREE.Mesh[] = [];
+  root.traverse(o => { if (o instanceof THREE.Mesh) result.push(o); });
+  return result;
+}
+
+it("reuses every warmed item variant with independent transforms and sockets", () => {
+  const mats = new MaterialLibrary(undefined,128);
+  const library = new PropTemplates(mats);
+  const warmed = new Set([...library.warmup()].flat().flatMap(meshes).map(m => m.geometry));
+  const dispose = vi.fn();
+  for (const geometry of warmed) geometry.addEventListener("dispose",dispose);
+  for (const {propId} of listItemBehaviors()) {
+    const count = getPropGenerator(propId).variantCount ?? 1;
+    for (let seed=0; seed<count; seed++) {
+      const first = library.spawn(propId,seed);
+      const second = library.spawn(propId,seed+count);
+      for (const [i,mesh] of meshes(first.root).entries()) {
+        expect(warmed.has(mesh.geometry)).toBe(true);
+        expect(mesh.geometry).toBe(meshes(second.root)[i]!.geometry);
+      }
+      for (const [name,socket] of Object.entries(first.sockets)) {
+        const node = socket as THREE.Object3D;
+        expect(node).not.toBe(second.sockets[name]);
+        expect(first.root.getObjectById(node.id)).toBe(node);
+      }
+      first.dispose();
+      second.dispose();
+    }
+  }
+  for (const seed of [0,1,2,47]) for (const piece of library.shards(seed))
+    for (const mesh of meshes(piece.root)) expect(warmed.has(mesh.geometry)).toBe(true);
+  expect(dispose).not.toHaveBeenCalled();
+  library.dispose();
+  expect(dispose).toHaveBeenCalledTimes(warmed.size);
+  mats.dispose();
+});
+
+it("fits reusable urns, metal bands and fragments to generated shelf dimensions", () => {
+  const mats = new MaterialLibrary(undefined,128);
+  const library = new PropTemplates(mats);
+  const warmed = new Set([...library.warmup()].flat().flatMap(meshes).map(m => m.geometry));
+  for (const jade of [false,true]) for (const height of [.137,.2,.234]) {
+    const shape = {height,radius:.041,jade};
+    const direct = [buildUrn(mats,shape),...buildClayVaseShards(mats,0,shape)];
+    const fitted = [library.spawn("clay_vase",77,shape),...library.shards(77,shape)];
+    for (const [i,model] of fitted.entries()) {
+      const original = direct[i]!;
+      const reference = meshes(original.root);
+      model.root.updateMatrixWorld(true);
+      for (const [j,mesh] of meshes(model.root).entries()) {
+        expect(warmed.has(mesh.geometry)).toBe(true);
+        const box = new THREE.Box3().setFromObject(mesh);
+        const exact = new THREE.Box3().setFromObject(reference[j]!);
+        expect(box.min.distanceTo(exact.min)).toBeLessThan(1e-6);
+        expect(box.max.distanceTo(exact.max)).toBeLessThan(1e-6);
+      }
+      const hint = model.colliderHint!, expected = original.colliderHint!;
+      expect(hint.kind).toBe(expected.kind);
+      const center = new THREE.Vector3(...hint.center);
+      expect(center.distanceTo(new THREE.Vector3(...expected.center))).toBeLessThan(1e-6);
+      if (hint.kind === "box" && expected.kind === "box")
+        expect(new THREE.Vector3(...hint.halfExtents).distanceTo(new THREE.Vector3(...expected.halfExtents))).toBeLessThan(1e-6);
+      original.dispose();
+    }
+  }
+  library.dispose();
+  mats.dispose();
+});
+
+it("returns chain instance buffers for different lengths without sharing moving poses", () => {
+  const mats = new MaterialLibrary(undefined,128);
+  const stock = createChainStock(mats);
+  const warmed = stock.warmup();
+  const linkMesh = (root: THREE.Group) => meshes(root).find(m => m instanceof THREE.InstancedMesh)!;
+  const a = buildHangingChainProp(mats,{linkCount:6},stock);
+  const b = buildHangingChainProp(mats,{linkCount:9},stock);
+  const first = linkMesh(a.root);
+  expect(warmed.includes(first)).toBe(true);
+  expect(first).not.toBe(linkMesh(b.root));
+  expect(first.geometry).toBe(linkMesh(b.root).geometry);
+  a.dispose();
+  const c = buildHangingChainProp(mats,{linkCount:10},stock);
+  expect(linkMesh(c.root)).toBe(first);
+  expect(first.count).toBe(10);
+  b.dispose();
+  c.dispose();
+  stock.dispose();
+  mats.dispose();
+});
+
+it("restores the XR target and hidden meshes even when a warmup draw fails", () => {
+  const previous = new THREE.WebGLRenderTarget();
+  const root = new THREE.Group();
+  root.visible = false;
+  const renderer = {
+    xr:{enabled:true}, getRenderTarget:()=>previous, getActiveCubeFace:()=>2, getActiveMipmapLevel:()=>1,
+    setRenderTarget:vi.fn(), render() {
+      expect(this.xr.enabled).toBe(false);
+      expect(root.visible).toBe(true);
+      expect(root.frustumCulled).toBe(false);
+      throw new Error("test failure");
+    }
+  };
+  const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer);
+  expect(() => upload.draw([root])).toThrow("test failure");
+  expect(renderer.xr.enabled).toBe(true);
+  expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(previous,2,1);
+  expect(root.visible).toBe(false);
+  expect(root.frustumCulled).toBe(true);
+  expect(root.parent).toBeNull();
+  upload.dispose();
+  previous.dispose();
+});

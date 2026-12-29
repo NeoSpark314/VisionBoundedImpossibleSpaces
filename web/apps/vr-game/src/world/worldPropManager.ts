@@ -1,4 +1,4 @@
-import { buildHook } from "../generators/props/dynamic/lanternHook.js";
+import { instance, PropTemplates } from "./propTemplates.js";
 import { PropHand, type LiveGrabbable } from "./propHand.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
 import { CoinSystem } from "./coinSystem.js";
@@ -13,7 +13,6 @@ import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandSt
 import { getPropGenerator } from "../generators/core/registry.js";
 import { WallInteractions } from "./wallInteractions.js";
 import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
-import { buildUrn } from "../generators/props/dynamic/clayVase.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -43,7 +42,16 @@ export class WorldPropManager {
   readonly pullStats = { launched: 0, caught: 0 };
   readonly feel = { haptics: 1, speed: 1 };
   private readonly wallInteractions = new WallInteractions();
-  readonly planner = new DungeonContentPlanner();
+  private readonly templates: PropTemplates;
+
+  *warmup(): Generator<THREE.Object3D[]> {
+    yield [this.coins.warmupRoot];
+    yield* this.templates.warmup();
+    yield* this.chains.warmup();
+    yield* this.effects.warmup();
+  }
+
+  private readonly planner = new DungeonContentPlanner();
 
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
@@ -113,8 +121,9 @@ export class WorldPropManager {
     };
     this.handList = [this.hands.right, this.hands.left];
     this.coins = new CoinSystem(this.root, mats, sound, this.space, physics);
-    this.chains = new ChainSystem(this.root, mats, sound, this.space);
-    this.effects = new BreakEffects(this.root, physics, mats);
+    this.chains = new ChainSystem(this.root, mats, sound, this.space, physics);
+    this.templates = new PropTemplates(mats);
+    this.effects = new BreakEffects(this.root, physics, mats, this.templates);
     this.mats = mats;
     this.sound = sound;
     this.root.name = "dungeon_props_root";
@@ -168,7 +177,8 @@ export class WorldPropManager {
   sync(
     director: DungeonDirector,
     activeNodeId: number,
-    getMountAnchors?: (nodeId: number) => readonly WallMountAnchor[]
+    getMountAnchors?: (nodeId: number) => readonly WallMountAnchor[],
+    getSuspension?: (nodeId:number) => ((x:number,z:number) => [number,number,number]) | undefined
   ): void {
     if (this.lastDirectorSeed !== director.worldSeed) {
       this.clear();
@@ -177,28 +187,28 @@ export class WorldPropManager {
 
     this.space.sync(director, activeNodeId);
     const vis = director.getVisibleWorld(activeNodeId);
-    const visibleNodeIds = new Set<number>();
+    // Return departing chain buffers before acquiring any for new cells.
+    const visibleNodeIds = new Set(vis.cells.map(c => c.virtualNodeId));
+    for (const nid of [...this.mountedNodes]) {
+      if (visibleNodeIds.has(nid)) continue;
+      this.unmountNodeProps(nid);
+      this.mountedNodes.delete(nid);
+    }
 
     for (const cell of vis.cells) {
       if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
       const nid = cell.virtualNodeId;
-      visibleNodeIds.add(nid);
       if (this.mountedNodes.has(nid)) continue;
 
       const plan = this.planner.getTilePlan(director, nid, cell.kind, cell.walls);
       const anchors = getMountAnchors ? getMountAnchors(nid) : [];
       const anchorProps =
         this.planner.planAnchorProps(director.worldSeed, nid, anchors);
-      this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps]);
+      this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps], getSuspension?.(nid));
       this.mountedNodes.add(nid);
     }
 
     this.chains.syncWalls();
-    for (const nid of [...this.mountedNodes]) {
-      if (visibleNodeIds.has(nid)) continue;
-      this.unmountNodeProps(nid);
-      this.mountedNodes.delete(nid);
-    }
   }
 
   /** Step coins, grabbing, throwing, shattering, hanging chains, and transient shards. */
@@ -218,6 +228,7 @@ export class WorldPropManager {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += stepDt;
 
+    for (const slot of this.handList) slot.guide.sparks.visible = false;
     if (pauseOpen) {
       this.focus.show([]);
       for (const slot of this.handList) this.cancelFlight(slot);
@@ -327,6 +338,7 @@ export class WorldPropManager {
                    driver?: HandSide, brake?: THREE.Vector3) {
     this.root.visible = true;
     for (const slot of this.handList) {
+      slot.guide.sparks.visible = false;
       const hand = slot.side === "left" ? input.leftHand : input.rightHand;
       const handle = owner === slot.side ? bail : driver === slot.side ? brake : undefined;
       if (hand?.pos && hand.source !== "desktop" && !handle)
@@ -373,9 +385,16 @@ export class WorldPropManager {
 
   dispose(): void {
     this.inspect(false);
-    for (const hand of this.handList) hand.visual.dispose();
+    for (const hand of this.handList) {
+      hand.guide.dispose();
+      hand.visual.dispose();
+    }
     this.unsubscribeContact();
     this.clear(true);
+    this.coins.dispose();
+    this.chains.dispose();
+    this.effects.dispose();
+    this.templates.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -386,7 +405,8 @@ export class WorldPropManager {
     director: DungeonDirector,
     nodeId: number,
     tile: readonly [number, number],
-    planned: readonly PlannedProp[]
+    planned: readonly PlannedProp[],
+    suspension?: (x:number,z:number) => [number,number,number]
   ): void {
     const tf = director.transform;
     const yaw = tf.rotationYaw ?? 0;
@@ -399,7 +419,8 @@ export class WorldPropManager {
     };
 
     for (const item of planned) {
-      const wp = toWorld(item.localPos);
+      const wp = toWorld(item.role === "chain" && suspension
+        ? suspension(item.localPos[0],item.localPos[2]) : item.localPos);
       if (item.role === "coin") {
         const normal = item.shelfYaw === undefined ? undefined :
           new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw + item.shelfYaw);
@@ -409,7 +430,7 @@ export class WorldPropManager {
       } else if (item.role === "chain") {
         this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else {
-        const built = item.role === 'hook' ? buildHook(this.mats,true) :
+        const built = item.role === 'hook' ? instance(this.templates.wallHook()) :
           getPropGenerator(item.propId).build(this.mats, undefined, item.variantSeed);
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
@@ -434,7 +455,7 @@ export class WorldPropManager {
     const behavior = getItemBehavior(propId);
     if (!behavior) return;
 
-    const built = urn ? buildUrn(this.mats, urn) : getPropGenerator(propId).build(this.mats, undefined, variantSeed);
+    const built = this.templates.spawn(propId,variantSeed,urn);
     const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     built.root.position.copy(worldPos);
     built.root.quaternion.copy(quat);
@@ -540,12 +561,14 @@ export class WorldPropManager {
       }
     }
 
-    const target = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
-    const direct = target && target.built.root.localToWorld(
-      target.grabLocalOffset.clone().negate()).distanceTo(handPos) <= DIRECT_GRAB_RADIUS;
+    const {target,direct,score} = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
     if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) return;
 
-    if (target && (hand.gripPressed || !hand.gripDown || slot.aimed === target.id)) {
+    if (!direct) slot.guide.show(hand,this.elapsed,ASSIST_GRAB_RANGE);
+    const eligible = target && (hand.gripPressed || !hand.gripDown || slot.aimed === target.id);
+    const cluster = direct && eligible ? [] :
+      this.coins.target(hand,haptics,slot.side,eligible ? score : Infinity);
+    if (target && eligible && !cluster.length) {
       this.showFocus(slot, [target], dt, haptics);
       if (hand.gripPressed) {
         this.highlights.delete(target.built.root);
@@ -563,7 +586,6 @@ export class WorldPropManager {
       }
       return;
     }
-    const cluster = this.coins.target(hand, haptics, slot.side);
     if (!hand.gripDown) this.showFocus(slot, cluster, dt, haptics);
   }
 
@@ -613,7 +635,7 @@ export class WorldPropManager {
   private findGrabbableForHand(slot: PropHand,
     handPos: THREE.Vector3,
     aimDir: THREE.Vector3 | null
-  ): LiveGrabbable | null {
+  ) {
     let bestDirect: LiveGrabbable | null = null;
     let bestDirectDist = DIRECT_GRAB_RADIUS;
     let bestAssist: LiveGrabbable | null = null;
@@ -645,7 +667,7 @@ export class WorldPropManager {
         }
       }
     }
-    return bestDirect ?? bestAssist;
+    return {target:bestDirect ?? bestAssist, direct:!!bestDirect, score:bestAssistScore};
   }
 
   private grabProp(slot: PropHand, prop: LiveGrabbable, haptics: PropHapticCallbacks, rotation?: THREE.Quaternion | null): void {

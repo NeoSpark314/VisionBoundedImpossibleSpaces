@@ -1,29 +1,24 @@
 import * as THREE from "three";
-import type { MaterialLibrary } from "./materialLibrary.js";
 
 export const shadowSizes = [0, 256, 512, 1024] as const;
 export const shadowNames = ["Performance", "Balanced", "Quality", "Ultra"] as const;
 export const strengths = [0.6, 0.78, 1] as const;
-export type QualityControl = "shadow" | "strength" | "depth" | "batch";
+export type QualityControl = "shadow" | "strength";
 
-/** Geometry controls are independent of shadow resolution for one-variable comparisons. */
 export class RenderQuality {
-  size: typeof shadowSizes[number] = 0;
-  strength: typeof strengths[number] = 0.78;
+  size: typeof shadowSizes[number];
+  strength: typeof strengths[number];
 
-  constructor(readonly mats: MaterialLibrary, params: URLSearchParams) {
-    this.size = shadowSizes.find(n => n === Number(params.get("shadow"))) ?? 0;
+  constructor(params: URLSearchParams) {
+    const requested = params.get("shadow");
+    this.size = shadowSizes.find(n => String(n) === requested) ?? 1024;
     this.strength = strengths.find(n => n === Number(params.get("strength"))) ?? 0.78;
-    mats.deepStone = params.get("depth") !== "0";
-    mats.batchStone = params.get("batch") !== "0";
   }
 
   cycle(key: QualityControl) {
     switch (key) {
       case "shadow": this.size = shadowSizes[(shadowSizes.indexOf(this.size) + 1) % shadowSizes.length]!; break;
       case "strength": this.strength = strengths[(strengths.indexOf(this.strength) + 1) % strengths.length]!; break;
-      case "depth": this.mats.deepStone = !this.mats.deepStone; break;
-      case "batch": this.mats.batchStone = !this.mats.batchStone; break;
     }
   }
 
@@ -31,8 +26,6 @@ export class RenderQuality {
     switch (key) {
       case "shadow": return shadowNames[shadowSizes.indexOf(this.size)] + (this.size ? " · " + this.size : " · Off");
       case "strength": return "Shadow " + Math.round(this.strength * 100) + "%";
-      case "depth": return this.mats.deepStone ? "Deep stone" : "Shallow stone";
-      case "batch": return this.mats.batchStone ? "Merged stone" : "Split draws";
     }
   }
 

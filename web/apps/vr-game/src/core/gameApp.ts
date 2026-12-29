@@ -96,7 +96,7 @@ export class GameApp {
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
     const mats = new MaterialLibrary(renderer, 1024);
-    const quality = new RenderQuality(mats, new URLSearchParams(location.search));
+    const quality = new RenderQuality(new URLSearchParams(location.search));
     const meter = new FrameMeter(renderer);
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const lighting = new LightingRig(scene, renderer);
@@ -178,7 +178,6 @@ export class GameApp {
         appRef.worldSeed = seed;
       },
       getDecoOverrides: (): DecorationOverrides => ({
-        tierOverride: debug.debugMode ? debug.tierOverride : "auto",
         showcaseKits: debug.debugMode && debug.showcaseKits,
       }),
       toggleDebugMode: () => appRef.toggleDebugMode(),

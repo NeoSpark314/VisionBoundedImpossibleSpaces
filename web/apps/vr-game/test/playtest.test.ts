@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { checkFloorPlan, d1, tileKey } from "@vision-spaces/engine";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
-import { loadDebugConfig, nextDepthTierOverride } from "../src/core/debugConfig.js";
+import { loadDebugConfig } from "../src/core/debugConfig.js";
 import {
   DESKTOP_ROOM_PRESETS,
   areBoundarySignaturesSameRoom,
@@ -26,13 +26,13 @@ import { applyBoxWorldUvs, toRomanNumeral } from "../src/generators/core/uvTools
 import { MAX_CORNER_SAFE_RECESS_SUM } from "../src/generators/core/types.js";
 import {
   computeNodeDecoration,
-  selectDepthTier,
   SHOWCASE_WALL_SEQUENCE,
 } from "../src/graphics/biomeGrammar.js";
 import { FOG_FAR_RATIO, FOG_NEAR_RATIO, LightingRig } from "../src/graphics/lighting.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { listWallKits } from "../src/generators/core/registry.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import * as tileBuilder from "../src/graphics/tileBuilder.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -59,26 +59,6 @@ function createMockSound() {
     playUiClick: vi.fn(),
     playElevatorDescent: vi.fn(),
   } as unknown as SoundEngine & { playLanternClank: ReturnType<typeof vi.fn> };
-}
-
-function createMockMaterials(): MaterialLibrary {
-  const mat = new THREE.MeshStandardMaterial();
-  return {
-    wallDamp: mat,
-    stoneBlock: mat,
-    stoneMortarBed: mat,
-    timberWood: mat,
-    ceilingStone: mat,
-    pitDarkStone: mat,
-    ironGrate: mat,
-    brass: mat,
-    collectibleMetal: mat,
-    lanternGlass: mat,
-    trimStone: mat,
-    getLorePlateMaterial: () => mat,
-    getRomanPlaqueMaterial: () => mat,
-    applyDungeonFog: vi.fn(),
-  } as unknown as MaterialLibrary;
 }
 
 describe("Impossible Descent — Automated Headless Playtest", () => {
@@ -202,7 +182,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     //    initial open -> slow breakaway with live passthrough above rising rim -> lantern-only -> reveal -> finish
     expect(computeElevatorTravelFraction(0.15)).toBeLessThan(0.03); // deliberate slow start
     const elev = new ElevatorRig();
-    elev.start(new THREE.Vector3(0, 0, 0), 0.5, 2.35, createMockMaterials());
+    elev.start(new THREE.Vector3(0, 0, 0), 0.5, 2.35, new MaterialLibrary(undefined,128));
     let sawInitialOpen = false;
     let sawSlowRimWithLivePassthrough = false;
     let sawLanternOnlyShaft = false;
@@ -499,7 +479,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(tileKey([0, 0])).toBe("0,0");
   });
 
-  it("enforces the r = 1 corner-safe recess envelope on all WallKitSpecs and coherent biome progression", () => {
+  it("enforces the r = 1 corner-safe recess envelope on all WallKitSpecs and seeded art variation", () => {
     ensureGeneratorsRegistered();
     for (const spec of listWallKits()) {
       expect(
@@ -512,10 +492,11 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       ).toBeLessThanOrEqual(0.07 + 1e-9);
     }
 
-    // Verify clean depth-based stone wear progression (far from +-3 transition windows)
-    expect(selectDepthTier(42, 2, 2)).toBe("upper");
-    expect(selectDepthTier(42, 32, 32)).toBe("damp");
-    expect(selectDepthTier(42, 65, 65)).toBe("deep");
+    // Route position does not change the art. Numbered milestones remain explicit.
+    const faces = {N:true,E:true,S:false,W:true};
+    const decorate = (id:number, step:number) => computeNodeDecoration(42,id,"corridor",step,faces);
+    expect(decorate(2,2)).toEqual(decorate(2,62));
+    expect(new Set(Array.from({length:80},(_,id)=>decorate(id,2).floorKit)).size).toBe(3);
 
     // Rigid rooms always receive vaulted ceilings
     const roomDeco = computeNodeDecoration(42, 10, "room", null, {
@@ -527,14 +508,12 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(roomDeco.ceilingKit).toBe("room_vault");
   });
 
-  it("supports DebugConfig URL params, depth tier override, kit showcase cycling, and jump helpers", () => {
-    const cfg = loadDebugConfig("?debug=1&skip=1&tier=damp&showcase=1&light=1");
+  it("supports DebugConfig URL params, kit showcase cycling, and jump helpers", () => {
+    const cfg = loadDebugConfig("?debug=1&skip=1&showcase=1&light=1");
     expect(cfg.debugMode).toBe(true);
     expect(cfg.skipElevator).toBe(true);
-    expect(cfg.tierOverride).toBe("damp");
     expect(cfg.showcaseKits).toBe(true);
     expect(cfg.inspectorLight).toBe(true);
-    expect(nextDepthTierOverride("damp")).toBe("deep");
 
     // Showcase mode visits every registered wall kit across consecutive corridor steps
     const seenKits = new Set<string>();
@@ -545,9 +524,8 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         "corridor",
         step,
         { N: true, E: false, S: true, W: false },
-        { tierOverride: "damp", showcaseKits: true }
+        { showcaseKits: true }
       );
-      expect(deco.depthTier).toBe("damp");
       seenKits.add(deco.wallKits.N);
     }
     expect(seenKits.size).toBe(SHOWCASE_WALL_SEQUENCE.length);
@@ -629,7 +607,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
 
     // 4. TileReconciler mount/unmount & clean disposal
     const physics = await PhysicsWorld.create();
-    const mats = createMockMaterials();
+    const mats = new MaterialLibrary(undefined,128);
 
     const reconciler = new TileReconciler(physics, mats);
     reconciler.sync(dir, dir.startNodeId);
@@ -645,13 +623,56 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(toRomanNumeral(1000)).toBe("M");
   });
 
+  it("prepares single tiles off-scene and reuses them on visits and backtracking", async () => {
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42);
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined,128);
+    const tiles = new TileReconciler(physics,mats);
+    const build = vi.spyOn(tileBuilder,"buildTileAssembly");
+    try {
+      tiles.queueNearby(dir,dir.startNodeId);
+      let frames = 0;
+      while (tiles.stepWarmup()) expect(build.mock.calls.length).toBe(++frames);
+      expect(build.mock.calls.length).toBe(Math.min(64,dir.session.getNodes().length));
+      expect(tiles.root.children).toHaveLength(0);
+      expect(physics.surfaces.size).toBe(0);
+      expect(tiles.mechanisms).toHaveLength(0);
+      const initial = build.mock.results[0]!.value.group as THREE.Group;
+      const dispose = vi.fn();
+      initial.traverse(o => {
+        if (o instanceof THREE.Mesh) o.geometry.addEventListener("dispose",dispose);
+      });
+      build.mockClear();
+      const route = dir.session.getTimeline().slice(0,8);
+      for (const id of [...route,...route.slice().reverse()]) {
+        tiles.sync(dir,id);
+        expect(tiles.root.children.length).toBe(dir.getVisibleWorld(id).cells.filter(c=>c.isFloor).length);
+        expect(physics.surfaces.size).toBeGreaterThan(0);
+      }
+      expect(build).not.toHaveBeenCalled();
+      expect(initial.parent).toBe(tiles.root);
+      expect(dispose).not.toHaveBeenCalled();
+      // Same seed on a fresh play space must never reuse the previous transform.
+      const next = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42);
+      tiles.queueNearby(next,next.startNodeId);
+      expect(initial.parent).toBeNull();
+      tiles.clear();
+      expect(dispose).toHaveBeenCalled();
+      expect(physics.surfaces.size).toBe(0);
+    } finally {
+      build.mockRestore();
+      tiles.clear();
+      mats.dispose();
+    }
+  });
+
   it("preserves mounted visible tiles untouched across forward/back steps and keeps convex 90-degree turn geometry strictly overlap-free", async () => {
     // 1. TileReconciler persistence: stepping back and forth along a streamed corridor must
     // NEVER rebuild/swap a tile (or toggle a concave niche) while it remains inside V_box!
     const fit = fitPlayAreaManualGrid(6, 6, 0.5);
     const dir = new DungeonDirector(fit, 42);
     const physics = await PhysicsWorld.create();
-    const mats = createMockMaterials();
+    const mats = new MaterialLibrary(undefined,128);
     const reconciler = new TileReconciler(physics, mats);
 
     const tl = dir.session.getTimeline();
@@ -690,14 +711,12 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
 
     // 2. Convex 90-degree turn geometry test:
     // On an L-turn A=(0,0) -> B=(0,1) -> C=(1,1) around solid corner tile W=(1,0):
-    // - All non-niche wall/floor/ceiling/trim geometry MUST stay strictly inside each tile's
-    //   own [-s/2, +s/2]^2 footprint (zero backing slabs poking into W -> mathematically zero
-    //   convex-corner end-cap z-fighting!).
+    // - Without interior backing the tile must respect the physical perimeter.
     // - Even when both A's East wall and C's South wall have `concave_niche`, their world-space
     //   recess cavities inside W must stay strictly separated with positive clearance!
     const s = dir.transform.tileSize;
     const halfS = s * 0.5;
-    // Non-recessed kits must stay strictly inside [-halfS, +halfS]^2 (zero outward protrusion into solid tile W)
+    // A one-cell mask leaves no space for quarry setbacks on any side.
     ensureGeneratorsRegistered();
     const nonRecessKits = listWallKits()
       .filter((k) => k.recessDepthRatio === 0)
@@ -706,6 +725,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     for (const kitId of nonRecessKits) {
       const built = buildTileAssembly(
         {
+          playArea: {width:1,height:1,blocked:[]},
           cell: {
             tile: [0, 0],
             isFloor: true,
@@ -719,7 +739,6 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
           backboneIndex: 5,
           doorwayArches: [],
           forcedDecoration: {
-            depthTier: "upper",
             cornerStyle: "stone_quoin",
             wallKits: { N: kitId, E: kitId, S: kitId, W: kitId },
             romanLabel: "V",
@@ -770,7 +789,6 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         backboneIndex: 6,
         doorwayArches: [],
         forcedDecoration: {
-          depthTier: "upper",
           cornerStyle: "stone_quoin",
           wallKits: { N: "brick_plain", E: "concave_niche", S: "brick_plain", W: "brick_plain" },
           romanLabel: null,
@@ -798,7 +816,6 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         backboneIndex: 8,
         doorwayArches: [],
         forcedDecoration: {
-          depthTier: "upper",
           cornerStyle: "stone_quoin",
           wallKits: { N: "brick_plain", E: "brick_plain", S: "concave_niche", W: "brick_plain" },
           romanLabel: null,
@@ -931,7 +948,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     // 2. Rotated Rapier wall collider stops the swinging lantern accurately at 37°
     const physics = await PhysicsWorld.create();
     const sound = createMockSound();
-    const mats = createMockMaterials();
+    const mats = new MaterialLibrary(undefined,128);
     const rotCell = {
       tile: [2, 2] as [number, number],
       isFloor: true,

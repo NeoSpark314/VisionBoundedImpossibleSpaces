@@ -34,7 +34,7 @@ This guide is the technical contract for humans and coding agents authoring proc
    - Use wall-line coordinates for courses. Build whole rocks and floor slabs before clipping with `GeometryBatcher.withClipWindows`. Carry UVs, colors and normals across the cut. Only apply local shape changes to stones wholly inside the tile.
 3. **Reuse Shared Materials (Zero Ad-Hoc Material Leaks)**:
    - For dungeon assets: draw from `MaterialLibrary` (`mats.stoneBlock`, `mats.stoneMortarBed`, `mats.trimStone`, `mats.timberWood`, `mats.ironGrate`, `mats.brass`, `mats.collectibleMetal`, `mats.firedClay`, `mats.glazedClay`, `mats.agedBone`, `mats.pitDarkStone`, `mats.ceilingStone`, `mats.lanternGlass`) so every mesh automatically obeys horizontal $r = 1$ lantern fog.
-   - Tile batches merge stone, mortar, trim and ceiling via a per-vertex layer index. Keep repeating albedo and normal/roughness array layers aligned. The split mode uses the same textures for comparison. Leave timber, metals and moving parts separate.
+   - Tile batches merge stone, mortar, trim and ceiling via a per-vertex layer index. Keep repeating albedo and normal/roughness array layers aligned. Pass the material library to the tile batcher so it writes the layer index as it emits each vertex. Leave timber, metals and moving parts separate.
    - For Lobby/un-fogged assets: share module-scoped materials with `fog: false` (or dispose any per-instance animated material inside `result.dispose()`).
 4. **Advisory VR Performance Guidelines** *(soft targets displayed in `preview.html`, not hard build failures)*:
 
@@ -74,6 +74,7 @@ These are asset review targets. Profile frame times in stereo on the target head
 3. **Prop Generators**:
    - Must return a valid `PropBuildResult<TSockets>` with non-empty `root`, finite `bounds`, accurate `stats`, `artStatus` (`"placeholder" | "polished"`), and safe `dispose()` (disposing only owned geometries via `disposeOwnedGeometries(root)`—never shared materials).
    - **Auto-scaling physics**: `WorldPropManager` reads `colliderHint` + `sockets.centerOfMass`, and `PendulumChainController` auto-measures rest link lengths from `sockets.links[i].position`—so art can freely iterate on scale and chunkiness without touching physics code.
+   - For grabbable items with seeded geometry, declare the integer seed period in `variantCount` on the generator. The default is one. The elevator prepares each variant registered in the item behavior list. Give each socket its own node under the model root so instances can remap it independently. Keep transforms mutable and shared geometry immutable.
    - Every key listed in `spec.requiredSockets` must be defined on `result.sockets`.
    - Must be **deterministic**: calling `spec.build(mats, params, seed)` twice with the same seed produces identical triangle counts.
 

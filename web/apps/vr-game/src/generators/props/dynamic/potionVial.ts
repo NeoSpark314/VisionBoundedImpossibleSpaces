@@ -88,7 +88,7 @@ export function buildPotionVialProp(
 }
 
 export const potionVialPropSpec: PropGeneratorSpec<PotionVialSockets> = {
-  id: "potion_vial",
+  id: "potion_vial", variantCount: potions.length,
   label: "Faceted Potion Vial",
   category: "dynamic",
   artStatus: "polished",

@@ -1,13 +1,11 @@
 import * as THREE from "three";
 import { DEFAULT_CEILING_HEIGHT, type GridTransform } from "../core/types.js";
-import type { DepthTier } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
 import { makeCell, makeDeco } from "./fixtures.js";
 
 export function buildDioramaTiles(
   panelIdx: number,
-  depthTier: DepthTier,
   tileSize: number,
   seed: number,
   mats: MaterialLibrary
@@ -33,7 +31,7 @@ export function buildDioramaTiles(
         backboneIndex: 10,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "W"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "loose_stone" },
           floorKit: "flagstone",
         }),
@@ -47,7 +45,7 @@ export function buildDioramaTiles(
         backboneIndex: 11,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "concave_niche" },
           floorKit: "flagstone",
         }),
@@ -61,7 +59,7 @@ export function buildDioramaTiles(
         backboneIndex: 12,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "buttress_wall" },
           floorKit: "flagstone",
         }),
@@ -75,7 +73,7 @@ export function buildDioramaTiles(
         backboneIndex: 13,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "drainage_vent" },
           floorKit: "flagstone",
         }),
@@ -95,7 +93,7 @@ export function buildDioramaTiles(
         backboneIndex: 19,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "W"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { E: "concave_niche" },
           floorKit: "flagstone",
         }),
@@ -109,7 +107,7 @@ export function buildDioramaTiles(
         backboneIndex: 20,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["N", "W"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           floorKit: "flagstone",
         }),
       },
@@ -122,7 +120,7 @@ export function buildDioramaTiles(
         backboneIndex: 21,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["N", "E"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { S: "buttress_wall" },
           floorKit: "cobble",
         }),
@@ -140,7 +138,7 @@ export function buildDioramaTiles(
         doorwayArches: ["N"],
         doorwayMarks: { N: "forward" },
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "timber_rafters",
@@ -155,7 +153,7 @@ export function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: ["S"],
         cutaway: { hideCeiling: true },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { W: "brick_cracked" },
           floorKit: "flagstone",
           ceilingKit: "room_vault",
@@ -170,7 +168,7 @@ export function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: true, hideWalls: ["S", "E"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           floorKit: "flagstone",
           ceilingKit: "room_vault",
         }),
@@ -184,7 +182,7 @@ export function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: false },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "concave_niche", W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "room_vault",
@@ -200,7 +198,7 @@ export function buildDioramaTiles(
         backboneIndex: null,
         doorwayArches: [],
         cutaway: { hideCeiling: false, hideWalls: ["E"] },
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "roman_plaque" },
           romanLabel: "XXV",
           floorKit: "flagstone",
@@ -218,7 +216,7 @@ export function buildDioramaTiles(
         virtualCoord: [0, 0],
         backboneIndex: 40,
         doorwayArches: [],
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "loose_stone", S: "buttress_wall", W: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "slab",
@@ -232,9 +230,9 @@ export function buildDioramaTiles(
         virtualCoord: [1, 0],
         backboneIndex: 41,
         doorwayArches: [],
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: {
-            N: depthTier === "damp" ? "irregular_stones" : "buttress_wall",
+            N: "buttress_wall",
             S: "drainage_vent",
           },
           floorKit: "flagstone",
@@ -249,7 +247,7 @@ export function buildDioramaTiles(
         virtualCoord: [2, 0],
         backboneIndex: 42,
         doorwayArches: [],
-        forcedDecoration: makeDeco(depthTier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: "concave_niche", E: "drainage_vent", S: "brick_plain" },
           floorKit: "flagstone",
           ceilingKit: "slab",

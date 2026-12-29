@@ -1,23 +1,20 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
-import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { RenderQuality, prepareCasters } from "../src/graphics/renderQuality.js";
 import { FrameMeter } from "../src/graphics/frameMeter.js";
 
 it("cycles independent controls and releases obsolete lantern maps", () => {
-  const mats = new MaterialLibrary(undefined, 128);
-  const quality = new RenderQuality(mats, new URLSearchParams("depth=0&shadow=256&strength=0.6"));
+  const quality = new RenderQuality(new URLSearchParams("shadow=256&strength=0.6"));
   const light = new THREE.PointLight(0xffcc88, 2, 2.8);
   quality.apply(light);
   expect(light.castShadow).toBe(true);
   expect(light.shadow.intensity).toBe(0.6);
   expect(light.shadow.mapSize.x).toBe(256);
-  expect(mats.deepStone).toBe(false);
-  expect(mats.batchStone).toBe(true);
-  quality.cycle("batch");
-  quality.cycle("depth");
-  expect(mats.deepStone).toBe(true);
-  expect(mats.batchStone).toBe(false);
+  new RenderQuality(new URLSearchParams()).apply(light);
+  expect(light.shadow.mapSize.x).toBe(1024);
+  new RenderQuality(new URLSearchParams("shadow=0")).apply(light);
+  expect(light.castShadow).toBe(false);
+  quality.apply(light);
   let disposed = 0;
   for (const size of [512, 1024, 0]) {
     const target = new THREE.WebGLRenderTarget();
@@ -34,7 +31,6 @@ it("cycles independent controls and releases obsolete lantern maps", () => {
   }
   expect(disposed).toBe(3);
   expect([light.intensity, light.distance]).toEqual([2, 2.8]);
-  mats.dispose();
 });
 
 it("casts opaque shells from either side and skips transparent detail", () => {

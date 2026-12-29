@@ -1,10 +1,7 @@
 import type { VisibleTileCell } from "@vision-spaces/engine";
-import type { Cardinal, CornerStyle, DepthTier } from "../generators/core/types.js";
+import type { Cardinal } from "../generators/core/types.js";
 import type { NodeDecoration } from "../graphics/biomeGrammar.js";
 
-function cornerStyleForTier(_tier: DepthTier): CornerStyle {
-  return "stone_quoin";
-}
 
 export function makeCell(
   gx: number,
@@ -26,15 +23,13 @@ export function makeCell(
 }
 
 export function makeDeco(
-  depthTier: DepthTier,
   partial: Partial<Omit<NodeDecoration, "wallKits">> & {
     wallKits?: Partial<Record<Cardinal, NodeDecoration["wallKits"][Cardinal]>>;
   }
 ): NodeDecoration {
-  const defaultKit = depthTier === "damp" ? "irregular_stones" : "brick_plain";
+  const defaultKit = "brick_plain";
   return {
-    depthTier,
-    cornerStyle: partial.cornerStyle ?? cornerStyleForTier(depthTier),
+    cornerStyle: partial.cornerStyle ?? "stone_quoin",
     wallKits: {
       N: partial.wallKits?.N ?? defaultKit,
       E: partial.wallKits?.E ?? defaultKit,

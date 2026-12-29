@@ -62,6 +62,7 @@ export class ElevatorRig {
   private readonly cageGroup = new THREE.Group();
   private readonly gateGroup = new THREE.Group();
   private readonly shaftGroup = new THREE.Group();
+  private docked = false;
   private readonly ridingPedestalGroup = new THREE.Group();
   private readonly skylightGlowMat: THREE.MeshBasicMaterial;
   private readonly skylightLight: THREE.PointLight;
@@ -114,9 +115,11 @@ export class ElevatorRig {
     ceilingHeight: number,
     mats: MaterialLibrary,
     rotationYaw = 0,
-    pedestal?: THREE.Group
+    pedestal?: THREE.Group,
+    docked = false
   ): void {
     this.clearAll();
+    this.docked = docked;
     this.ceilingHeight = ceilingHeight;
     // Account for +0.30 m vaulted start room ceiling so shaft bottom clears cleanly above it
     const vaultHeight = ceilingHeight + 0.42;
@@ -377,6 +380,7 @@ export class ElevatorRig {
     const easedU = computeElevatorTravelFraction(moveU);
     const shaftTopY = easedU * this.totalTravel;
     this.shaftGroup.position.y = shaftTopY;
+    if (this.docked) this.ridingPedestalGroup.position.y = shaftTopY;
 
     // 3. True Passthrough Floor-Pit Occlusion:
     // Keep AR passthrough 100% live (passthroughFade = 0) while the rising pit collar climbs

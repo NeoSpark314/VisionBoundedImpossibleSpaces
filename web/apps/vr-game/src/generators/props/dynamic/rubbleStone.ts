@@ -51,7 +51,7 @@ export function buildRubbleStoneProp(
 }
 
 export const rubbleStonePropSpec: PropGeneratorSpec<RubbleStoneSockets> = {
-  id: "rubble_stone",
+  id: "rubble_stone", variantCount: 20, // Combined periods 4 and 5.
   label: "Throwable Rubble Stone",
   category: "dynamic",
   artStatus: "placeholder",

@@ -14,7 +14,7 @@ import {
 import { wallWorldUOrigin } from "../core/uvTools.js";
 import {
   collectWallKeepOuts,
-  defaultReliefForTier,
+  wallRelief,
   emitSocketTrimBands,
   wallLineSeed,
 } from "./shared.js";
@@ -57,8 +57,7 @@ export const guildReliefWallKit: WallKitSpec = {
 
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, []);
     emitMasonryRelief(batcher, ctx.mats, {
-      style: defaultReliefForTier(ctx.depthTier),
-      depthTier: ctx.depthTier,
+      style: wallRelief(ctx),
       tileSize: s,
       yMin: PLINTH_HEIGHT,
       yMax: h - CORNICE_HEIGHT,

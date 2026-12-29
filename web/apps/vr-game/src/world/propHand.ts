@@ -1,3 +1,4 @@
+import { PickupGuide } from "./pickupGuide.js";
 import { HandVisual, type GripPose } from "../hands/handVisual.js";
 import { ContactFeedback } from "./contactFeedback.js";
 import { PhysicalPalm } from "../physics/physicalPalm.js";
@@ -12,6 +13,7 @@ import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.
 import type { ItemBehaviorSpec } from "./itemBehaviors.js";
 
 export class PropHand {
+  readonly guide: PickupGuide;
   readonly visual: HandVisual;
   readonly feedback: ContactFeedback;
   readonly palm: PhysicalPalm;
@@ -23,6 +25,7 @@ export class PropHand {
   heldPropId: string | null = null;
 
   constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
+    this.guide = new PickupGuide(root,mats,physics);
     this.visual = new HandVisual(side, root, mats, physics);
     this.grip = new PhysicalGrab(physics);
     this.palm = new PhysicalPalm(physics, side);
@@ -44,6 +47,7 @@ export class PropHand {
 
   clear() {
     this.aimed = "";
+    this.guide.sparks.visible = false;
     this.visual.hide();
     this.palm.clear();
     this.feedback.reset();

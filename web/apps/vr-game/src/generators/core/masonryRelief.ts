@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { BeveledStoneOptions, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
-import type { DepthTier, MasonryReliefStyle, WallKeepOutRect } from "./types.js";
+import type { MasonryReliefStyle, WallKeepOutRect } from "./types.js";
 
 function hashStone(a: number, b: number, seed: number): number {
   let h =
@@ -11,11 +11,6 @@ function hashStone(a: number, b: number, seed: number): number {
   h = Math.imul(h ^ (h >>> 15), 2246822519);
   h = Math.imul(h ^ (h >>> 13), 3266489917);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Unified weathered-crypt micro-grain stone material (wear & dampness driven via vertex colors). */
-export function stoneMaterialForTier(_tier: DepthTier, mats: MaterialLibrary): THREE.Material {
-  return mats.stoneBlock;
 }
 
 /**
@@ -102,20 +97,21 @@ function subtractKeepOuts(
  * Weathered quarry limestone tonal variation: natural spread of cool-slate, neutral taupe,
  * and warm sand stones, plus organic damp grime & subtle olive moss along the lower 45 cm.
  */
-function stoneTone(col: number, row: number, seed: number, tier: DepthTier, yCenter: number): RgbColor {
-  const baseShift = tier === "deep" ? 0.76 : tier === "damp" ? 0.72 : 0.94;
+function stoneTone(col: number, row: number, seed: number, yCenter: number): RgbColor {
+  const moisture = hashStone(col, row, seed + 76);
+  const baseShift = .95 - .2 * moisture;
   const luma = (0.69 + hashStone(col, row, seed + 3) * 0.43) * baseShift;
   const temp = (hashStone(col, row, seed + 11) - 0.5) * 0.17;
   let r = luma + temp * 0.8;
   let g = luma + temp * 0.2;
   let b = luma - temp * 0.85;
 
-  // Ground-contact dampness & subtle muted olive moss along lower courses (rises deeper down)
-  const dampReach = tier === "damp" ? 1.65 : tier === "deep" ? 1.12 : 0.44;
+  // Ground-contact dampness & subtle muted olive moss along lower courses
+  const dampReach = .44 + moisture * 1.21;
   if (yCenter < dampReach) {
     const t = 1 - yCenter / dampReach;
     const mossRoll = hashStone(col, row, seed + 29);
-    const grime = t * t * (tier === "damp" ? 0.56 : tier === "deep" ? 0.41 : 0.16);
+    const grime = t * t * (.16 + .4 * moisture);
     r *= 1 - grime * 0.85;
     g *= 1 - grime * (mossRoll > 0.42 ? 0.32 : 0.72);
     b *= 1 - grime * 0.9;
@@ -253,7 +249,6 @@ export function emitQuarryBacking(batch: GeometryBatcher, mat: THREE.Material, s
 export interface MasonryReliefInput {
   readonly deepStone?: boolean;
   readonly style: MasonryReliefStyle;
-  readonly depthTier: DepthTier;
   readonly tileSize: number;
   readonly yMin: number;
   readonly yMax: number;
@@ -265,7 +260,7 @@ export interface MasonryReliefInput {
 }
 
 /** Build in wall-line coordinates, then clip to independently streamed slices.
- * Only whole, unshared blocks may use the local wear and fracture overrides. */
+ * Only whole, unshared blocks may use the local fracture overrides. */
 export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary, input: MasonryReliefInput): void {
   const { tileSize, seed, worldU0, yMin, yMax, keepOuts } = input;
   const half = tileSize / 2, phase = worldU0 + half;
@@ -293,11 +288,10 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
       const x0 = joint(col) + 0.002, x1 = joint(col + 1) - 0.002;
       if (x1 < left - 0.019) continue;
       const whole = x0 > -half + 0.02 && x1 < half - 0.02;
-      const tier = whole ? input.depthTier : hashStone(col, row, seed + 76) < 0.4 ? "damp" : "upper";
       const rock: BeveledStoneOptions = {
         x0, x1, y0: y + 0.002, y1: next - 0.002, zBase: -half,
         depth: 0.013 + 0.009 * hashStone(col, row, seed + 71), bevel: 0.014,
-        uvPhaseX: phase, uvPhaseY: 0, tone: stoneTone(col, row, seed, tier, (y + next) / 2),
+        uvPhaseX: phase, uvPhaseY: 0, tone: stoneTone(col, row, seed, (y + next) / 2),
       };
       const fracture = whole && input.style === "cracked_bond" && hashStone(col, row, seed + 131) < 0.5;
       const emit = () => (fracture ? emitFracture : emitRock)(batch, mats.stoneBlock, rock, seed + row * 137 + col * 27);
@@ -320,7 +314,6 @@ export function emitFlagstoneFloor(
   mats: MaterialLibrary,
   tileSize: number,
   virtualCoord: readonly [number, number],
-  depthTier: DepthTier,
   variant: "flagstone" | "cobble" | "room",
   worldSeed: number
 ): void {
@@ -348,7 +341,7 @@ export function emitFlagstoneFloor(
     0.66
   );
 
-  const stoneMat = stoneMaterialForTier(depthTier, mats);
+  const stoneMat = mats.stoneBlock;
   // Use one pavement grid. Only subdivide complete cells for local cobbles.
   const seed = worldSeed * 43 + 3;
   const slabW = 0.326, slabD = 0.281, gap = 0.006, bevel = 0.0065, jitterScale = 0.04;

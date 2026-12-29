@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { DEFAULT_CEILING_HEIGHT } from "../core/types.js";
 import { getPropGenerator } from "../generators/core/registry.js";
-import type { DepthTier, WallKitId } from "../generators/core/types.js";
+import type { WallKitId } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
 import { makeCell, makeDeco } from "./fixtures.js";
@@ -15,7 +15,7 @@ export const shots = [
 
 /** A static photographic set, deliberately isolated from the live space session.
  * The tile and prop builders are the same ones used by the game. */
-export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: number, seed: number, mats: MaterialLibrary) {
+export function buildShowcase(shot: typeof shots[number], s: number, seed: number, mats: MaterialLibrary) {
   const { width, length, span, feature, id } = shot;
   const group = new THREE.Group();
   const dispose: (() => void)[] = [];
@@ -36,7 +36,7 @@ export function buildShowcase(shot: typeof shots[number], tier: DepthTier, s: nu
         cell: makeCell(x, y, node, "room", walls, 0), virtualCoord: [x, y], backboneIndex: node,
         doorwayArches: [],
         wallSpans: inSpan ? { N: { kitId: feature, length: span, index: x - start, spanSeed: seed, isRoomWall: true } } : {},
-        forcedDecoration: makeDeco(tier, {
+        forcedDecoration: makeDeco({
           wallKits: { N: north, W: west[y]!, E: east[y]! }, romanLabel: "VI",
           ceilingKit: sluice ? "timber_rafters" : "room_vault", roomCornerPillar: true,
           floorKit: sluice && x === 1 ? "iron_grate" : gallery ? "cobble" : "flagstone",

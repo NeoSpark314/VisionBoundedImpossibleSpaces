@@ -1,12 +1,13 @@
+import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { DoorwayMark } from "../generators/structures/doorwayArches.js";
-import { tileKey, type PlacedRoom, type VirtualNode } from "@vision-spaces/engine";
-import type { Cardinal, WallMechanism, WallMountAnchor, WallSlot } from "../generators/core/types.js";
+import { tileKey, type PlacedRoom, type VirtualNode, type VisibleTileCell } from "@vision-spaces/engine";
+import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import { buildTileAssembly } from "../graphics/tileBuilder.js";
+import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileColliders } from "../physics/tileColliders.js";
@@ -27,7 +28,9 @@ export function doorwayMark(
   if (doors[entering ? 0 : doors.length - 1] === door.id) return "forward";
 }
 
-interface MountedTile {
+interface PreparedTile {
+  readonly colliders: ReturnType<typeof buildTileColliders>;
+  readonly suspension: BuiltTileAssembly["suspension"];
   readonly mechanisms: WallMechanism[];
   readonly signature: string;
   readonly virtualNodeId: number;
@@ -45,136 +48,188 @@ interface MountedTile {
 export class TileReconciler {
   readonly mechanisms: WallMechanism[] = [];
   readonly root = new THREE.Group();
-  private readonly mounted = new Map<string, MountedTile>();
-  private readonly anchorsByNodeId = new Map<number, readonly WallMountAnchor[]>();
+  private readonly mounted = new Map<string, PreparedTile>();
   private readonly physics: PhysicsWorld;
   private readonly mats: MaterialLibrary;
   private spanPlanner: WallSpanPlanner | null = null;
-  private spanPlannerSeed: number | null = null;
+  private director?: DungeonDirector;
+  private readonly spare = new Map<string, PreparedTile>();
+  private static readonly capacity = 64;
+  private pending: number[] = [];
+  private overrides?: DecorationOverrides;
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary) {
+    ensureGeneratorsRegistered();
     this.physics = physics;
     this.mats = mats;
     this.root.name = "dungeon_tiles_root";
   }
 
-  /** Return live geometric mount anchors emitted by the wall kits mounted on `virtualNodeId`. */
-  getTileMountAnchors(virtualNodeId: number): readonly WallMountAnchor[] {
-    return this.anchorsByNodeId.get(virtualNodeId) ?? [];
+  private mountedNode(nodeId: number) {
+    for (const tile of this.mounted.values())
+      if (tile.virtualNodeId === nodeId) return tile;
   }
 
-  sync(
-    director: DungeonDirector,
-    activeNodeId: number,
-    overrides?: DecorationOverrides,
-    getWallSlots?: (nodeId: number) => Partial<Record<Cardinal, WallSlot>> | undefined
-  ): void {
-    if (this.spanPlanner === null || this.spanPlannerSeed !== director.worldSeed) {
-      this.spanPlanner = new WallSpanPlanner(director.worldSeed);
-      this.spanPlannerSeed = director.worldSeed;
+  getSuspension(nodeId: number) {
+    return this.mountedNode(nodeId)?.suspension;
+  }
+
+  /** Return live geometric mount anchors emitted by the wall kits mounted on `virtualNodeId`. */
+  getTileMountAnchors(virtualNodeId: number): readonly WallMountAnchor[] {
+    return this.mountedNode(virtualNodeId)?.mountAnchors ?? [];
+  }
+
+  /** Warm in graph order, including branches. Detached tiles own geometry
+   * and collider descriptions only. They never enter the live physics world. */
+  queueNearby(director: DungeonDirector, entry: number, overrides?: DecorationOverrides,
+              limit = TileReconciler.capacity) {
+    this.configure(director, overrides);
+    limit = Math.min(limit, TileReconciler.capacity);
+    const queue = [entry];
+    const seen = new Set(queue);
+    for (let i = 0; i < queue.length && queue.length < limit; i++) {
+      for (const id of director.session.getNeighbors(queue[i]!)) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        queue.push(id);
+        if (queue.length >= limit) break;
+      }
     }
-    const vis = director.getVisibleWorld(activeNodeId);
+    this.pending = queue;
+  }
+
+  /** At most one tile per frame. Resolve walls at consumption time because
+   * the frontier can expand after scheduling. */
+  stepWarmup(upload?: (group: THREE.Group) => void) {
+    const id = this.pending.shift();
+    if (id === undefined) return false;
+    const cell = this.director!.session.getVisibleWorld(id).cells.find(c => c.virtualNodeId === id);
+    if (cell) {
+      const tile = this.prepare(cell);
+      if (this.mounted.get(tileKey(cell.tile)) !== tile) {
+        this.retain(tile);
+        upload?.(tile.group);
+      }
+    }
+    return true;
+  }
+
+  private configure(director: DungeonDirector, overrides?: DecorationOverrides) {
+    if (director !== this.director) {
+      this.clear();
+      this.director = director;
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed);
+    }
+    this.overrides = overrides;
+  }
+
+  private retain(tile: PreparedTile) {
+    this.spare.set(tile.signature, tile);
+    if (this.spare.size > TileReconciler.capacity) {
+      const oldest = this.spare.values().next().value!;
+      this.spare.delete(oldest.signature);
+      disposeOwnedGeometries(oldest.group);
+    }
+  }
+
+  private prepare(cell: VisibleTileCell): PreparedTile {
+    const director = this.director!;
+    const overrides = this.overrides;
+    const ovTag = overrides?.showcaseKits ? 1 : 0;
+    const id = cell.virtualNodeId!;
     const nodes = director.session.getNodes();
     const rooms = director.session.getRooms();
-    const desiredKeys = new Set<string>();
-    const ovTag = `${this.mats.deepStone}:${this.mats.batchStone}:${overrides?.tierOverride ?? "auto"}:${overrides?.showcaseKits ? 1 : 0}`;
-
-    for (const cell of vis.cells) {
-      if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
-      const key = tileKey(cell.tile);
-      desiredKeys.add(key);
-
-      const node = nodes[cell.virtualNodeId]!;
-      // Identify open faces transitioning between corridor <-> room or corridor <-> spur
-      const doorwayArches: Cardinal[] = [];
-      const doorwayMarks: Partial<Record<Cardinal, DoorwayMark>> = {};
-      for (const nbrId of director.session.getNeighbors(cell.virtualNodeId)) {
-        const nbr = nodes[nbrId]!;
-        if (nbr.kind !== node.kind) {
-          const dx = nbr.tile[0] - node.tile[0];
-          const dy = nbr.tile[1] - node.tile[1];
-          const dir = dy === 1 ? "N" : dy === -1 ? "S" : dx === 1 ? "E" : "W";
-          doorwayArches.push(dir);
-          doorwayMarks[dir] = doorwayMark(node, nbr, rooms);
-        }
+    const node = nodes[id]!;
+    // Identify open faces transitioning between corridor <-> room or corridor <-> spur
+    const doorwayArches: Cardinal[] = [];
+    const doorwayMarks: Partial<Record<Cardinal, DoorwayMark>> = {};
+    for (const nbrId of director.session.getNeighbors(id)) {
+      const nbr = nodes[nbrId]!;
+      if (nbr.kind !== node.kind) {
+        const dx = nbr.tile[0] - node.tile[0];
+        const dy = nbr.tile[1] - node.tile[1];
+        const dir = dy === 1 ? "N" : dy === -1 ? "S" : dx === 1 ? "E" : "W";
+        doorwayArches.push(dir);
+        doorwayMarks[dir] = doorwayMark(node, nbr, rooms);
       }
-      doorwayArches.sort();
+    }
+    doorwayArches.sort();
 
-      const fixture = director.lab?.fixtures(node.virtualCoord);
-      const wallSpans = fixture ? fixture.spans : overrides?.showcaseKits
-        ? undefined
-        : this.spanPlanner.getTileSpans(director.session, cell.virtualNodeId, cell.walls);
-      const spanTag = wallSpans
-        ? (["N", "E", "S", "W"] as const)
-            .map((d) => {
-              const sp = wallSpans[d];
-              return sp ? `${d}:${sp.kitId}@${sp.index}/${sp.length}` : "";
-            })
-            .filter(Boolean)
-            .join(",")
-        : "";
+    const fixture = director.lab?.fixtures(node.virtualCoord);
+    const wallSpans = fixture ? fixture.spans : overrides?.showcaseKits
+      ? undefined
+      : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
+    const spanTag = wallSpans
+      ? (["N", "E", "S", "W"] as const)
+          .map((d) => {
+            const sp = wallSpans[d];
+            return sp ? `${d}:${sp.kitId}@${sp.index}/${sp.length}` : "";
+          })
+          .filter(Boolean)
+          .join(",")
+      : "";
 
-      const wallSlots = getWallSlots?.(cell.virtualNodeId);
-      const slotTag = wallSlots
-        ? (["N", "E", "S", "W"] as const)
-            .map((d) => (wallSlots[d] ? `${d}:${wallSlots[d]!.kind}` : ""))
-            .filter(Boolean)
-            .join(",")
-        : "";
-
-      const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
-      const sig = `${cell.virtualNodeId}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${slotTag}:${ovTag}`;
-      const existing = this.mounted.get(key);
-      if (existing && existing.signature === sig) continue;
-
-      if (existing) {
-        this.root.remove(existing.group);
-        disposeOwnedGeometries(existing.group);
-        this.physics.removeTileColliders(key);
-        this.anchorsByNodeId.delete(existing.virtualNodeId);
-      }
-
-      const mechanisms: WallMechanism[] = [];
-      const built = buildTileAssembly(
-        {
-          cell,
-          playArea: director.fit.mask,
-          liveShelves: true,
-          forcedDecoration: fixture?.decoration,
-          addMechanism: part => mechanisms.push(part),
-          virtualCoord: node.virtualCoord,
-          backboneIndex: node.backboneIndex,
-          doorwayArches,
-          doorwayMarks,
-          wallSlots,
-          wallSpans,
-        },
-        director.worldSeed,
-        director.transform,
-        this.mats,
-        overrides
-      );
-      prepareCasters(built.group);
-      this.root.add(built.group);
-      this.physics.setTileColliders(key, buildTileColliders(cell, director.transform, built.contacts));
-      this.mounted.set(key, {
-        mechanisms, signature: sig,
-        virtualNodeId: cell.virtualNodeId,
-        group: built.group,
-        mountAnchors: built.mountAnchors,
-      });
-      this.anchorsByNodeId.set(cell.virtualNodeId, built.mountAnchors);
+    const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
+    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${ovTag}`;
+    const current = this.mounted.get(tileKey(cell.tile));
+    if (current?.signature === sig) return current;
+    const cached = this.spare.get(sig);
+    if (cached) {
+      this.spare.delete(sig);
+      return cached;
     }
 
-    // Remove tiles that left V_box
-    for (const [key, entry] of [...this.mounted.entries()]) {
-      if (!desiredKeys.has(key)) {
-        this.root.remove(entry.group);
-        disposeOwnedGeometries(entry.group);
-        this.physics.removeTileColliders(key);
-        this.anchorsByNodeId.delete(entry.virtualNodeId);
-        this.mounted.delete(key);
-      }
+    const mechanisms: WallMechanism[] = [];
+    const built = buildTileAssembly(
+      {
+        cell,
+        playArea: director.fit.mask,
+        liveShelves: true,
+        forcedDecoration: fixture?.decoration,
+        addMechanism: part => mechanisms.push(part),
+        virtualCoord: node.virtualCoord,
+        backboneIndex: node.backboneIndex,
+        doorwayArches,
+        doorwayMarks,
+        wallSpans,
+      },
+      director.worldSeed,
+      director.transform,
+      this.mats,
+      overrides
+    );
+    prepareCasters(built.group);
+    return {
+      suspension: built.suspension, mechanisms, signature: sig, virtualNodeId: id,
+      group: built.group, mountAnchors: built.mountAnchors,
+      colliders: buildTileColliders(cell, director.transform, built.contacts),
+    };
+  }
+
+  private detach(key: string, tile: PreparedTile) {
+    this.root.remove(tile.group);
+    this.physics.removeTileColliders(key);
+    this.mounted.delete(key);
+    this.retain(tile);
+  }
+
+  sync(director: DungeonDirector, activeNodeId: number, overrides?: DecorationOverrides): void {
+    this.configure(director, overrides);
+    const desired = new Set<string>();
+    for (const cell of director.getVisibleWorld(activeNodeId).cells) {
+      if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
+      const key = tileKey(cell.tile);
+      desired.add(key);
+      const tile = this.prepare(cell);
+      const existing = this.mounted.get(key);
+      if (existing === tile) continue;
+      if (existing) this.detach(key, existing);
+      this.root.add(tile.group);
+      this.physics.setTileColliders(key, tile.colliders);
+      this.mounted.set(key, tile);
+    }
+    for (const [key, tile] of this.mounted) {
+      if (!desired.has(key)) this.detach(key, tile);
     }
     this.mechanisms.length = 0;
     for (const tile of this.mounted.values()) this.mechanisms.push(...tile.mechanisms);
@@ -188,9 +243,11 @@ export class TileReconciler {
       this.physics.removeTileColliders(key);
     }
     this.mounted.clear();
-    this.anchorsByNodeId.clear();
     this.spanPlanner?.clear();
     this.spanPlanner = null;
-    this.spanPlannerSeed = null;
+    this.pending = [];
+    this.director = undefined;
+    for (const tile of this.spare.values()) disposeOwnedGeometries(tile.group);
+    this.spare.clear();
   }
 }

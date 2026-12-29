@@ -7,7 +7,7 @@ import { wallProfile } from "./inspection.js";
 import { makeCell, makeDeco } from "./fixtures.js";
 import { buildShowcase, shots } from "./showcase.js";
 import { DEFAULT_CEILING_HEIGHT, DEFAULT_TILE_SIZE, MIN_TILE_SIZE, MAX_TILE_SIZE, type GridTransform } from "../core/types.js";
-import type { DepthTier, PropCategory } from "../generators/core/types.js";
+import type { PropCategory } from "../generators/core/types.js";
 import {
   GENERATOR_BUDGET_GUIDELINES,
   guidelineForPropCategory,
@@ -44,14 +44,6 @@ interface StudioPanel {
   triangles: number;
   advisoryText: string;
 }
-
-const DEPTH_TIERS: readonly DepthTier[] = ["upper", "damp", "deep"];
-
-const DEPTH_TIER_NAMES: Readonly<Record<DepthTier, string>> = {
-  upper: "Dry stone",
-  damp: "Moss & seepage",
-  deep: "Weathered",
-};
 
 function injectStyles(): void {
   const style = document.createElement("style");
@@ -174,9 +166,6 @@ function bootstrapStudio(): void {
   injectStyles();
 
   const params = new URLSearchParams(window.location.search);
-  let depthTier: DepthTier = DEPTH_TIERS.includes(params.get("tier") as DepthTier)
-    ? (params.get("tier") as DepthTier)
-    : "upper";
   let lightMode: LightMode = (["lantern", "fog", "studio", "normal"] as const).includes(
     params.get("light") as LightMode
   )
@@ -247,7 +236,7 @@ function bootstrapStudio(): void {
   document.body.appendChild(renderer.domElement);
 
   const mats = new MaterialLibrary(renderer, 1024);
-  const quality = new RenderQuality(mats, params);
+  const quality = new RenderQuality(params);
   const meter = new FrameMeter(renderer);
   mats.ensureFloorReady();
   const warmupInfo = mats.getWarmupStatus();
@@ -386,11 +375,6 @@ function bootstrapStudio(): void {
       <span id="lbl-page" style="color:#d9b87a;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;">1/1</span>
       <button id="btn-next-page" title="Next 4 catalog items">▶</button>
     </span>
-    <label id="wrap-wear">Wear
-      <select id="sel-tier">
-        ${DEPTH_TIERS.map((t) => `<option value="${t}" ${t === depthTier ? "selected" : ""}>${DEPTH_TIER_NAMES[t]}</option>`).join("")}
-      </select>
-    </label>
     <label>Light
       <select id="sel-light">
         <option value="lantern" ${lightMode === "lantern" ? "selected" : ""}>Lantern</option>
@@ -415,8 +399,6 @@ function bootstrapStudio(): void {
         ${strengths.map(n => `<option value="${n}" ${quality.strength === n ? "selected" : ""}>${Math.round(n*100)}%</option>`).join("")}
       </select>
     </label>
-    <button id="depth">${quality.label("depth")}</button>
-    <button id="batch">${quality.label("batch")}</button>
     <output id="meter" style="color:#a7d7bb;font:12px monospace;white-space:nowrap;min-width:315px">Sampling…</output>
     <button id="btn-wire" class="${wireframe ? "active" : ""}">Wire</button>
     <button id="btn-jitter" class="${jitter ? "active" : ""}" title="Micro-jitter camera to expose coplanar z-fighting">Jitter</button>
@@ -514,7 +496,6 @@ function bootstrapStudio(): void {
     const wrapCat = toolbar.querySelector<HTMLElement>("#wrap-cat");
     const wrapPager = toolbar.querySelector<HTMLElement>("#wrap-pager");
     const lblPage = toolbar.querySelector<HTMLElement>("#lbl-page");
-    toolbar.querySelector<HTMLElement>("#wrap-wear")!.style.display = studioMode === "props" ? "none" : "inline-flex";
     toolbar.querySelector<HTMLElement>("#prop-controls")!.style.display = "inline-flex";
     const pick = toolbar.querySelector<HTMLSelectElement>("#wall-pick")!;
     pick.hidden = studioMode !== "walls";
@@ -556,7 +537,7 @@ function bootstrapStudio(): void {
 
       if (studioMode === "full") {
         if (p.id !== 0) continue;
-        const set = buildShowcase(shot, depthTier, tileSize, catalogSeed, mats);
+        const set = buildShowcase(shot, tileSize, catalogSeed, mats);
         p.worldRoot.add(set.group);
         p.releaseProp = set.release;
         p.bulb.visible = false;
@@ -714,7 +695,7 @@ function bootstrapStudio(): void {
               backboneIndex: 5 + i,
               doorwayArches: [],
               cutaway: { hideCeiling: true },
-              forcedDecoration: makeDeco(join && i ? "damp" : depthTier, { wallKits: { N: join && i ? "brick_cracked" : spec.id }, romanLabel: "V" }),
+              forcedDecoration: makeDeco({ wallKits: { N: join && i ? "brick_cracked" : spec.id }, romanLabel: "V" }),
               wallSpans:
                 !join && spanLen >= 2
                   ? {
@@ -763,7 +744,7 @@ function bootstrapStudio(): void {
       } else {
         p.title = def.title;
         p.subtitle = def.subtitle;
-        const built = buildDioramaTiles(p.id, depthTier, tileSize, catalogSeed, mats);
+        const built = buildDioramaTiles(p.id, tileSize, catalogSeed, mats);
         p.worldRoot.add(built.group);
         p.drawCalls = built.drawCalls;
         p.triangles = built.triangles;
@@ -800,7 +781,7 @@ function bootstrapStudio(): void {
       badge.style.top = `${row * ph + 8}px`;
       badge.style.maxWidth = `${Math.max(120, Math.floor(pw - 16))}px`;
       const adv = p.advisoryText ? ` · ${p.advisoryText}` : "";
-      badge.innerHTML = `<strong>${p.title}${studioMode === "props" ? "" : ` · ${DEPTH_TIER_NAMES[depthTier]}`}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris${adv}</span>`;
+      badge.innerHTML = `<strong>${p.title}</strong><span>${p.subtitle} · ${p.drawCalls} draws · ${Math.round(p.triangles).toLocaleString()} tris${adv}</span>`;
       badge.addEventListener("click", () => {
         panelFilter = panelFilter === "all" ? (String(p.id) as PanelFilter) : "all";
         syncCatalogToolbar();
@@ -888,14 +869,6 @@ function bootstrapStudio(): void {
     panelFilter = "all";
     rebuildAllPanels();
   });
-  for (const key of ["depth", "batch"] as const) {
-    const button = toolbar.querySelector<HTMLButtonElement>("#" + key)!;
-    button.addEventListener("click", () => {
-      quality.cycle(key);
-      button.textContent = quality.label(key);
-      rebuildAllPanels();
-    });
-  }
   toolbar.querySelector("#quality")?.addEventListener("change", e => {
     quality.size = shadowSizes.find(n => n === Number((e.target as HTMLSelectElement).value)) ?? 0;
     if (lightMode === "normal" || lightMode === "studio") {
@@ -907,10 +880,6 @@ function bootstrapStudio(): void {
   toolbar.querySelector("#strength")?.addEventListener("change", e => {
     quality.strength = strengths.find(n => n === Number((e.target as HTMLSelectElement).value)) ?? 0.78;
     applyLightingToPanels();
-  });
-  toolbar.querySelector("#sel-tier")?.addEventListener("change", (e) => {
-    depthTier = (e.target as HTMLSelectElement).value as DepthTier;
-    rebuildAllPanels();
   });
   toolbar.querySelector("#sel-light")?.addEventListener("change", (e) => {
     lightMode = (e.target as HTMLSelectElement).value as LightMode;
@@ -958,8 +927,8 @@ function bootstrapStudio(): void {
   };
   toolbar.querySelector("#btn-export")?.addEventListener("click", () => {
     const filename = studioMode === "full"
-      ? `descent_${shot.id}_${depthTier}_${catalogSeed}_${lightMode}.png`
-      : `tile_studio_${depthTier}_${lightMode}.png`;
+      ? `descent_${shot.id}_${catalogSeed}_${lightMode}.png`
+      : `tile_studio_${lightMode}.png`;
     renderer.domElement.toBlob(blob => {
       if (!blob || capture.open) return;
       save.download = filename;

@@ -2,7 +2,6 @@ import { hewnOak } from "../core/hewnOak.js";
 import {
   emitMasonryRelief,
   emitWallBaseShell,
-  stoneMaterialForTier,
 } from "../core/masonryRelief.js";
 import type { WallKitSpec } from "../core/registry.js";
 import { CORNICE_HEIGHT, PLINTH_HEIGHT, type WallKeepOutRect } from "../core/types.js";
@@ -10,7 +9,7 @@ import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   clearSpan,
   collectWallKeepOuts,
-  defaultReliefForTier,
+  wallRelief,
   emitRecessedCavity,
   emitSocketTrimBands,
   wallLineSeed,
@@ -52,8 +51,7 @@ export const drainageVentKit: WallKitSpec = {
 
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0, cutouts);
     emitMasonryRelief(batcher, ctx.mats, {
-      style: defaultReliefForTier(ctx.depthTier),
-      depthTier: ctx.depthTier,
+      style: wallRelief(ctx),
       tileSize: s,
       yMin: PLINTH_HEIGHT,
       yMax: h - CORNICE_HEIGHT,
@@ -65,7 +63,7 @@ export const drainageVentKit: WallKitSpec = {
     });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
-    const stoneMat = stoneMaterialForTier(ctx.depthTier, ctx.mats);
+    const stoneMat = ctx.mats.stoneBlock;
     emitRecessedCavity(
       batcher,
       stoneMat,
@@ -173,7 +171,6 @@ export const timberBracedKit: WallKitSpec = {
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0);
     emitMasonryRelief(batcher, ctx.mats, {
       style: "cracked_bond",
-      depthTier: ctx.depthTier,
       tileSize: s,
       yMin: frameBot,
       yMax: frameTop,

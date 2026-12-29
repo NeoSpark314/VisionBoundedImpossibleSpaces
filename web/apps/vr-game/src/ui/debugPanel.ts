@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DEPTH_TIER_LABELS, type DebugConfig } from "../core/debugConfig.js";
+import { type DebugConfig } from "../core/debugConfig.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "./spatialPanel.js";
 
@@ -7,7 +7,6 @@ export interface LobbyDebugCallbacks {
   readonly onLab: (open: boolean) => void;
   readonly onInstantEnter: () => void;
   readonly onNewSeed: () => void;
-  readonly onCycleTier: () => void;
   readonly onToggleShowcase: () => void;
   readonly onResetSavedSpace: () => void;
   readonly onCloseDebug: () => void;
@@ -17,7 +16,6 @@ export interface LobbyDebugCallbacks {
 }
 
 export interface DungeonDebugCallbacks {
-  readonly onCycleTier: () => void;
   readonly onToggleShowcase: () => void;
   readonly onToggleInspectorLight: () => void;
   /** VR-safe frontier steering: links Final Chamber <= 5 walking steps ahead without moving the player! */
@@ -123,7 +121,6 @@ export class DebugPanel {
       },
       {
         items: [
-          { id: "dbg_tier", label: `Wear: ${DEPTH_TIER_LABELS[debug.tierOverride]}`, onClick: cb.onCycleTier },
           { id: "dbg_showcase", label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, onClick: cb.onToggleShowcase },
         ],
       },
@@ -186,14 +183,13 @@ export class DebugPanel {
       `${tf.width}×${tf.height} @ ${cm}cm · Seed ${director.worldSeed}`,
       note
         ? `! ${note}`
-        : `Wear: ${DEPTH_TIER_LABELS[debug.tierOverride]} · Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`,
+        : `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`,
     ];
 
     // Always-safe VR tools (never teleport the player!)
     const rows: PanelButtonRowSpec[] = [
       {
         items: [
-          { id: "dbg_tier", label: `Wear: ${DEPTH_TIER_LABELS[debug.tierOverride]}`, onClick: cb.onCycleTier },
           { id: "dbg_showcase", label: `Showcase: ${debug.showcaseKits ? "ON" : "OFF"}`, onClick: cb.onToggleShowcase },
         ],
       },

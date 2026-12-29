@@ -1,3 +1,5 @@
+import { Vector3, type Object3D } from "three";
+import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { liftLayout } from "./liftLayout.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
@@ -13,6 +15,25 @@ export class DescentController implements GamePhaseController {
   readonly phase = "descending" as const;
   private readonly services: GameServices;
   private hapticCooldown = 0;
+  private revealed = false;
+  private uploads?: GeometryWarmup;
+  private props?: Generator<Object3D[]>;
+
+  private stepProps() {
+    const batch = this.props?.next();
+    if (!batch || batch.done) {
+      this.props = undefined;
+      return false;
+    }
+    this.uploads!.draw(batch.value);
+    return true;
+  }
+
+  private finishWarmup() {
+    this.props = undefined;
+    this.uploads?.dispose();
+    this.uploads = undefined;
+  }
 
   constructor(services: GameServices) {
     this.services = services;
@@ -46,24 +67,36 @@ export class DescentController implements GamePhaseController {
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
     s.guard.reset(entry, director.transform.tileSize);
     s.mats.prepareFloor(1);
-    s.reconciler.sync(director, entry, s.getDecoOverrides());
+    this.revealed = false;
+    this.uploads = new GeometryWarmup(s.renderer);
+    this.props = s.worldProps.warmup();
 
     if (skipAnimation) {
       s.mats.ensureFloorReady();
+      // Direct lab entry has no loading animation.
+      while (this.stepProps()) { /* drain the catalogue before play */ }
+      this.finishWarmup();
       s.elevator.stop();
       s.finishDescent();
       return true;
     }
 
     s.reconciler.root.visible = false;
+    s.reconciler.queueNearby(director,entry,s.getDecoOverrides());
     const layout = liftLayout(director);
+    if (s.lobby.pedestal.docked) {
+      // The posts stay at the landing. Keep only the moving cage floor.
+      s.physics.setTileColliders("lift",[{center:elevPos.clone().setY(-.03),
+        halfExtents:new Vector3(layout.span/2,.05,layout.span/2),rotationYaw:director.transform.rotationYaw}]);
+    }
     s.elevator.start(
       layout.center,
       layout.span,
       director.transform.ceilingHeight,
       s.mats,
       director.transform.rotationYaw ?? 0,
-      s.lobby.pedestal.root
+      s.lobby.pedestal.root,
+      s.lobby.pedestal.docked
     );
     s.sound.playElevatorDescent(s.elevator.duration);
     return true;
@@ -75,12 +108,24 @@ export class DescentController implements GamePhaseController {
     const director = s.getDirector();
 
     // Pre-bake 1 GPU 1024x1024 floor material (or depth plaque) per frame during the ride
-    s.mats.stepFloorWarmup(1);
+    const texturesReady = s.mats.stepFloorWarmup(1);
     const res = s.elevator.update(dt);
     if (res.shaftEnclosed) s.lobby.root.visible = false;
-    if (res.revealDungeon) {
+    // One catalogue batch or one detached tile per frame. Start as soon
+    // as all material maps exist, before the enclosed part of the ride.
+    if (texturesReady && !this.revealed && !this.stepProps()) {
+      s.reconciler.stepWarmup(group => this.uploads!.draw([group]));
+    }
+    if (res.revealDungeon && !this.revealed) {
+      this.revealed = true;
+      this.finishWarmup();
+      s.reconciler.sync(director,s.guard.getActiveNodeId(),s.getDecoOverrides());
       s.physics.removeTileColliders('lift');
       s.mats.ensureFloorReady();
+      // Allocate the point-light map and render the first stone batches
+      // while the player is still inside the closed cage.
+      s.quality.apply(s.lantern.light);
+      s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
       s.reconciler.root.visible = true;
     }
     s.lighting.applyDescentBlend(
@@ -110,6 +155,10 @@ export class DescentController implements GamePhaseController {
   }
 
   exit(): void {
-    this.services.elevator.stop();
+    const s = this.services;
+    this.finishWarmup();
+    s.elevator.stop();
+    s.quality.apply(s.lantern.light, false);
+    s.renderer.shadowMap.enabled = false;
   }
 }

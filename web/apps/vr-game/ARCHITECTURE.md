@@ -8,10 +8,10 @@ Start with the row for your change. Paths are relative to [src](src/). Coordinat
 | --- | --- | --- |
 | Startup, phases and frame order | [core/gameApp.ts](src/core/gameApp.ts), `core/phaseController.ts` | The app wires services. Controllers in `scenes/` own lobby, descent and dungeon transitions. |
 | Desktop and headset input | [input/xrRuntime.ts](src/input/xrRuntime.ts), `input/{desktopInput,xrInput,jointHand}.ts` | Both produce `FrameInput` and `HandState` from [core/types.ts](src/core/types.ts). Device access stays in input. Keep palm pickup direction separate from UI aim and pinch separate from grip. |
-| Lift | `scenes/{liftLayout,elevatorPedestal,elevatorRig}.ts`, `generators/props/hero/{liftDeck,elevatorPedestal}.ts` | Read the placed start room. The scene drives the brake sockets and transfers the assembly to the cage. |
+| Lift | `scenes/{liftLayout,elevatorPedestal,elevatorRig}.ts`, `generators/props/hero/{liftDeck,elevatorPedestal}.ts` | Read the placed start room. The scene drives the brake sockets and transfers the assembly to the cage on wide decks. The compact lift leaves it on the landing. |
 | Room fit and alignment | `core/{playArea,playSpaceStorage}.ts`, `input/xrAnchorProvider.ts` | Share one `GridTransform`. Use `gridToWorld` and `rotateLocalXZ` for rotated rooms. |
 | Layout, visits and safety | [world/dungeonDirector.ts](src/world/dungeonDirector.ts), `world/progressionGuard.ts` | The public [engine](../../packages/engine/) computes valid layouts and visible cells. Key progress by virtual node ID. |
-| Dressing and placement | `graphics/{biomeGrammar,wallSpanPlanner}.ts`, [world/contentPlanner.ts](src/world/contentPlanner.ts) | Grammar selects kits. Plans name items and reserve slots. [interactionRoom.ts](src/world/interactionRoom.ts) supplies test fixtures. |
+| Dressing and placement | `graphics/{biomeGrammar,wallSpanPlanner}.ts`, [world/contentPlanner.ts](src/world/contentPlanner.ts) | Grammar selects kits. Plans name items and use geometric anchors. [interactionRoom.ts](src/world/interactionRoom.ts) supplies test fixtures. |
 | Tile and prop art | [generators](src/generators/), [graphics/tileBuilder.ts](src/graphics/tileBuilder.ts) | Register kits in their category. Emit geometry, sockets, anchors and collision data per the [generator guide](art/PROCEDURAL_GENERATOR_GUIDE.md). |
 | Materials, lantern shading and cost | `graphics/{materialLibrary,gpuTextureBaker,lighting,renderQuality,frameMeter}.ts` | Share materials and renderer settings with the studio. Warm textures before exploration. |
 | Preview | [preview/tileStudio.ts](src/preview/tileStudio.ts), `preview/{dioramas,showcase,fixtures,inspection}.ts` | Edit layouts independently of controls. Only studio code imports preview modules. |
@@ -20,14 +20,24 @@ Start with the row for your change. Paths are relative to [src](src/). Coordinat
 | Lantern ownership | [world/lanternCarry.ts](src/world/lanternCarry.ts), `physics/lanternRig.ts` | Reserve the pulling hand before prop input. Only a carried lamp advances the guard. The same carry service spans the lobby and ride. Hook saddles come from `world/chainSystem.ts` and mounted decor. A socket supports the bail through its existing physical drive. |
 | Physics and carrying | [physics/physicsWorld.ts](src/physics/physicsWorld.ts), `physics/{tileColliders,poseDrive,physicalGrab,physicalPalm,lanternRig}.ts` | Rapier owns transforms. Drives apply bounded impulses at 120 Hz. Keep tracked poses independent of contact. |
 | Pickups and loot | [world/worldPropManager.ts](src/world/worldPropManager.ts), `world/{contactSpace,itemBehaviors,coinSystem,breakEffects}.ts` | Manager arbitrates hand use and streams bodies. Spills use CCD bodies with the loot mask. CoinSystem suspends the body during assisted flight and owns cleanup. |
-| Chains and controls | `world/chainSystem.ts`, `physics/pendulumChain.ts`, [world/wallInteractions.ts](src/world/wallInteractions.ts) | Chain input and sound live separately from link solving. Wall state drives `generators/core/mechanismPose.ts`. |
+| Chains and controls | `world/chainSystem.ts`, `physics/pendulumChain.ts`, [world/wallInteractions.ts](src/world/wallInteractions.ts) | Ceiling kits provide suspension points to the tile reconciler. The hook curve drives both the link solver and the moving Rapier capsules. Chain input and sound live separately from link solving. Wall state drives `generators/core/mechanismPose.ts`. |
 | Sound, touch and menus | `audio/soundEngine.ts`, `world/{contactFeedback,interactionContracts}.ts`, `ui/`, `scenes/pauseMenu.ts` | The prop manager forwards the strongest requested pulse per hand each frame. Panels share `ui/spatialPanel.ts`. |
 
 ## Runtime rules
 
-1. The app samples input, resolves lantern ownership and steps physics before the dungeon controller runs the guard. On a visit change, [tileReconciler.ts](src/world/tileReconciler.ts) mounts visuals and colliders together, then the prop manager binds anchors. Its update reads simulated poses and sets targets for subsequent steps. Unmount releases owned bodies and geometry. Held items survive streaming. Never dispose shared materials.
+1. The app samples input, resolves lantern ownership and steps physics before the dungeon controller runs the guard. On a visit change, [tileReconciler.ts](src/world/tileReconciler.ts) mounts visuals and colliders together, then the prop manager binds anchors. Its update reads simulated poses and sets targets for subsequent steps. Unmount releases colliders and unheld bodies. Held items survive streaming. The prop manager owns the shared templates across visits. Only dispose them when the manager shuts down.
 2. Grid north maps to local -Z. Y is up, distances are metres and the minimum tile is 0.50 m. [Wall contacts](src/generators/core/contactGeometry.ts) use face-local X, floor-relative Y and positive Z toward the passage. Recesses need backing and a closed rear. The lantern stays sealed at the wall.
 3. Preserve radius-one visibility, lantern-only dungeon lighting and horizontal fog. Test the 0.90-tile cutoff, seam hysteresis and head fade together. Dungeon meshes need fog. Guides and UI use `fog: false`. Keep the opaque AR backdrop. Never move the tracked player to resolve a collision.
+
+## Geometry and GPU preparation
+
+The game uses a single seeded tileset. Local wall, floor and stone choices remain stable on backtracking. The route index supplies milestone numerals and the explicit debug showcase. Quarry blocks use the deep lining wherever the fit and wall openings permit it.
+
+Each tile owns its static batches. Stone, mortar, trim and ceiling share one draw per tile per pass. During descent, the game bakes textures, prepares the dynamic prop catalogue, then prepares up to 64 nearby tiles in graph order. Each frame processes one task. Only visible tiles register colliders and mechanisms. After a step the game checks the nearest 12 visits for missing geometry. Detached assemblies are retained in a 64-entry cache, keyed by virtual visit and wall layout. Eviction and room changes release their geometry.
+
+[PropTemplates](src/world/propTemplates.ts) owns reusable models and ceramic fragments. Shelf dimensions scale the jar, shards and collision hints. The metal band keeps its thickness. Chains share bracket and link geometry and lease separate instance buffers. Only live objects have physics bodies. Direct lab entry prepares the prop catalogue synchronously and skips tile lookahead during descent.
+
+[GeometryWarmup](src/graphics/geometryWarmup.ts) draws detached groups to a one-pixel target with XR temporarily disabled. Hidden mechanisms participate. The draw submits buffer and texture uploads without a blocking GPU fence. The first visible tile set and the lantern shadow map render inside the closing shaft. New frontier tiles, physics bodies, per-object transforms and shader variants can still cost frame time.
 
 ## Verify
 

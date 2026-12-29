@@ -59,7 +59,6 @@ class ChainRoot extends THREE.Group {
   constructor(private readonly pivots: THREE.Group[], private readonly mesh: THREE.InstancedMesh) {
     super();
     this.previous = pivots.map(() => new THREE.Matrix4());
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.add(...pivots, mesh);
   }
 
@@ -85,26 +84,10 @@ class ChainRoot extends THREE.Group {
   }
 }
 
-export function buildHangingChainProp(
-  mats: MaterialLibrary,
-  params?: ChainParams
-): PropBuildResult<HangingChainSockets> {
-  const requested = Math.trunc(params?.linkCount ?? 6);
-  const count = THREE.MathUtils.clamp(Number.isFinite(requested) ? requested : 6, 3, 10);
-  // Scale the stock, bend pitch and mount together to preserve contact.
-  const links = Array.from({ length: count }, (_, i) => {
-    const pivot = new THREE.Group();
-    pivot.name = `socket_link_${i}`;
-    pivot.position.y = -(0.087 + i * 0.068) * LINK_SCALE;
-    return pivot;
-  });
-  const mesh = new THREE.InstancedMesh(forgedLink(mats).scale(LINK_SCALE, LINK_SCALE, LINK_SCALE), mats.ironGrate, count);
-  const root = new ChainRoot(links, mesh);
-  root.name = "prop_hanging_chain";
-  const anchorTop = new THREE.Object3D();
-  anchorTop.name = "socket_anchorTop";
-  root.add(anchorTop);
-
+/** Link stock and ceiling bracket are independent of chain length.
+ * A live chain exclusively leases one transform buffer until unmount. */
+export function createChainStock(mats: MaterialLibrary) {
+  const geometry = forgedLink(mats).scale(LINK_SCALE, LINK_SCALE, LINK_SCALE);
   const mount = new GeometryBatcher();
   const iron = [0.98, 0.86, 0.76] as const;
   mount.addBufferGeometry(mats.ironGrate,
@@ -125,8 +108,62 @@ export function buildHangingChainProp(
   }
   const bracket = new THREE.Group();
   bracket.scale.setScalar(LINK_SCALE);
-  root.add(bracket);
   const mountStats = mount.flushToGroup(bracket);
+  const available: THREE.InstancedMesh[] = [];
+  const create = () => {
+    const mesh = new THREE.InstancedMesh(geometry, mats.ironGrate, 10);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    return mesh;
+  };
+  return {
+    bracket, mountStats,
+    warmup() {
+      // Up to one chain per cell in the 3 x 3 visible neighbourhood.
+      while (available.length < 9) available.push(create());
+      return [bracket, ...available];
+    },
+    acquire(count:number) {
+      const mesh = available.pop() ?? create();
+      mesh.count = count;
+      return mesh;
+    },
+    release(mesh:THREE.InstancedMesh) {
+      mesh.removeFromParent();
+      available.push(mesh);
+    },
+    dispose() {
+      for (const mesh of available) mesh.dispose();
+      available.length = 0;
+      geometry.dispose();
+      disposeOwnedGeometries(bracket);
+    },
+  };
+}
+
+export function buildHangingChainProp(
+  mats: MaterialLibrary,
+  params?: ChainParams,
+  shared?: ReturnType<typeof createChainStock>
+): PropBuildResult<HangingChainSockets> {
+  const requested = Math.trunc(params?.linkCount ?? 6);
+  const count = THREE.MathUtils.clamp(Number.isFinite(requested) ? requested : 6, 3, 10);
+  // Scale the stock, bend pitch and mount together to preserve contact.
+  const links = Array.from({ length: count }, (_, i) => {
+    const pivot = new THREE.Group();
+    pivot.name = `socket_link_${i}`;
+    pivot.position.y = -(0.087 + i * 0.068) * LINK_SCALE;
+    return pivot;
+  });
+  const stock = shared ?? createChainStock(mats);
+  const mesh = stock.acquire(count);
+  const root = new ChainRoot(links, mesh);
+  root.name = "prop_hanging_chain";
+  const anchorTop = new THREE.Object3D();
+  anchorTop.name = "socket_anchorTop";
+  root.add(anchorTop);
+
+  root.add(stock.bracket.clone());
+  const {mountStats} = stock;
   const tipSocket = new THREE.Object3D();
   tipSocket.name = "socket_tipSocket";
   tipSocket.position.y = -0.046 * LINK_SCALE;
@@ -140,8 +177,11 @@ export function buildHangingChainProp(
     colliderHint: { kind: "cylinder", center: [0, -totalLen / 2, 0], radius: 0.043 * LINK_SCALE, halfHeight: totalLen / 2 },
     stats: { drawCalls: mountStats.drawCalls + 1, triangles: mountStats.triangles + count * mesh.geometry.getIndex()!.count / 3 },
     dispose: () => {
-      mesh.dispose();
-      disposeOwnedGeometries(root);
+      stock.release(mesh);
+      if (!shared) {
+        stock.dispose();
+        disposeOwnedGeometries(tipSocket);
+      }
     },
   };
 }

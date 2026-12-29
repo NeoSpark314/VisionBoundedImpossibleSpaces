@@ -27,6 +27,6 @@ export function buildHook(mats: MaterialLibrary, wall = false) {
   saddle.name = "hook_saddle";
   saddle.position.set(0,-.122,.046);
   root.add(saddle);
-  return { root, sockets:{saddle}, stats, bounds:new THREE.Box3().setFromObject(root),
+  return { root, sockets:{saddle}, spine:curve.points, stats, bounds:new THREE.Box3().setFromObject(root),
     dispose: () => disposeOwnedGeometries(root) };
 }

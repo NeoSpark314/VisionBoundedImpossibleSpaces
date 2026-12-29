@@ -5,7 +5,6 @@ import {
   CORNICE_HEIGHT,
   PLINTH_HEIGHT,
   slotKeepOutRect,
-  type DepthTier,
   type MasonryReliefStyle,
   type WallKeepOutRect,
 } from "../core/types.js";
@@ -25,15 +24,8 @@ export function wallLineSeed(ctx: WallBuildContext): number {
   return ctx.worldSeed * 31 + lineCoord * 131 + dirSalt * 19;
 }
 
-export function defaultReliefForTier(tier: DepthTier): MasonryReliefStyle {
-  switch (tier) {
-    case "deep":
-      return "cracked_bond";
-    case "damp":
-      return "irregular_fieldstone";
-    default:
-      return "running_bond";
-  }
+export function wallRelief(ctx: WallBuildContext): MasonryReliefStyle {
+  return ctx.faceSeed % 3 === 0 ? "cracked_bond" : "running_bond";
 }
 
 /** Combine any gameplay-declared `ctx.slot` keep-out with kit-specific keep-out rectangles. */

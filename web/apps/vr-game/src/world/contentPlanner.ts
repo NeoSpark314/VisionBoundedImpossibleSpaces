@@ -1,5 +1,5 @@
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
-import type { Cardinal, WallMountAnchor, WallSlot } from "../generators/core/types.js";
+import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 
@@ -50,8 +50,6 @@ export type PlannedProp =
 
 export interface TileContentPlan {
   readonly nodeId: number;
-  /** Gameplay wall-slot reservations fed directly into `TileReconciler` -> `TileBuilder`. */
-  readonly wallSlots: Partial<Record<Cardinal, WallSlot>>;
   /** Deterministic floor/ceiling props for this tile (tile-local coordinates). */
   readonly props: readonly PlannedProp[];
 }
@@ -60,7 +58,7 @@ const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
 /**
  * Deterministic, frozen-per-node level content planner.
- * Decides wall-slot reservations (for levers, shutters, plaques) and prop/loot placements
+ * Decides prop and loot placements
  * independently of both art geometry details and physics simulation.
  */
 export class DungeonContentPlanner {
@@ -145,11 +143,10 @@ export class DungeonContentPlanner {
     const h = director.transform.ceilingHeight;
     const seed = director.worldSeed;
     const props: PlannedProp[] = [];
-    const wallSlots: Partial<Record<Cardinal, WallSlot>> = {};
 
     if (director.lab) {
       const coord = director.session.getNodes()[nodeId]!.virtualCoord;
-      return { nodeId, wallSlots, props: director.lab.props(coord, s, h) };
+      return { nodeId, props: director.lab.props(coord, s, h) };
     }
     const r0 = hashInt(seed, nodeId, 301);
     const r1 = hashInt(seed, nodeId, 302);
@@ -199,7 +196,7 @@ export class DungeonContentPlanner {
           localYaw: 0,
         }
       );
-      return { nodeId, wallSlots, props };
+      return { nodeId, props };
     }
 
     // 2. Dead-End Spurs — rewarding treasure pockets
@@ -232,7 +229,7 @@ export class DungeonContentPlanner {
           localYaw: 0,
         });
       }
-      return { nodeId, wallSlots, props };
+      return { nodeId, props };
     }
 
     // 3. Vaulted Chambers (`kind === "room"`)
@@ -280,7 +277,7 @@ export class DungeonContentPlanner {
           localYaw: 0,
         });
       }
-      return { nodeId, wallSlots, props };
+      return { nodeId, props };
     }
 
     // 4. Corridors — hanging chains, loose coin trails & corner clay vessels
@@ -315,6 +312,6 @@ export class DungeonContentPlanner {
       });
     }
 
-    return { nodeId, wallSlots, props };
+    return { nodeId, props };
   }
 }

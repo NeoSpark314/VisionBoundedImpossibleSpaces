@@ -129,6 +129,14 @@ export interface BatchBuildStats {
  * tiny while supporting rich real-3D beveled stonework with zero coplanar back-faces.
  */
 export class GeometryBatcher {
+  // Tile generators append directly to the final quarry bucket. This avoids
+  // copying four sets of vertex arrays and rebasing their indices at flush.
+  private readonly stoneLayer: number[] = [];
+  constructor(private readonly stone?: {
+    quarry: THREE.Material;
+    stoneLayers: readonly THREE.Material[];
+  }) {}
+
   private windows?: readonly ClipWindow[];
 
   withClipWindows(windows: readonly ClipWindow[], emit: () => void): void {
@@ -211,7 +219,8 @@ export class GeometryBatcher {
     const wny = ny;
     const wnz = -nx * tf.sinY + nz * tf.cosY;
 
-    const b = this.getBucket(mat);
+    const layer = this.stone?.stoneLayers.indexOf(mat) ?? -1;
+    const b = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
     const base = b.positions.length / 3;
     const pts = [p0, p1, p2, p3] as const;
     const uvs = [uv0, uv1, uv2, uv3] as const;
@@ -243,6 +252,7 @@ export class GeometryBatcher {
           }
           const start = b.positions.length / 3;
           for (const { p, uv, c } of poly) {
+            if (layer >= 0) this.stoneLayer.push(layer);
             b.positions.push(p[0] * tf.cosY + p[2] * tf.sinY + tf.tx, p[1] + tf.ty,
               -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz);
             b.normals.push(wnx, wny, wnz);
@@ -256,6 +266,7 @@ export class GeometryBatcher {
     }
     for (let i = 0; i < count; i++) {
       const p = pts[i]!;
+      if (layer >= 0) this.stoneLayer.push(layer);
       b.positions.push(
         p[0] * tf.cosY + p[2] * tf.sinY + tf.tx,
         p[1] + tf.ty,
@@ -863,7 +874,8 @@ export class GeometryBatcher {
     const colorAttr = geo.getAttribute("color") as THREE.BufferAttribute | undefined;
     const idxAttr = geo.getIndex();
 
-    const b = this.getBucket(mat);
+    const layer = this.stone?.stoneLayers.indexOf(mat) ?? -1;
+    const b = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
     const base = b.positions.length / 3;
     const tone = opts.tone ?? WHITE;
     const ao = opts.ao ?? 1.0;
@@ -889,6 +901,7 @@ export class GeometryBatcher {
       const ny = vNorm.y;
       const nz = -vNorm.x * t.sinY + vNorm.z * t.cosY;
 
+      if (layer >= 0) this.stoneLayer.push(layer);
       b.positions.push(wx, wy, wz);
       b.normals.push(nx, ny, nz);
       if (uvAttr) {
@@ -926,24 +939,7 @@ export class GeometryBatcher {
   /**
    * Build one merged THREE.Mesh per material bucket and attach them to `parent`.
    */
-  flushToGroup(parent: THREE.Group, stone?: {
-    quarry: THREE.Material; stoneLayers: readonly THREE.Material[];
-  }): BatchBuildStats {
-    const layers: number[] = [];
-    if (stone) {
-      const merged = this.getBucket(stone.quarry);
-      stone.stoneLayers.forEach((mat, layer) => {
-        const part = this.buckets.get(mat);
-        if (!part || !part.indices.length) return;
-        const offset = layers.length;
-        for (const index of part.indices) merged.indices.push(index + offset);
-        for (let i = 0; i < part.positions.length; i += 3) layers.push(layer);
-        for (const key of ["positions", "normals", "uvs", "colors"] as const) {
-          for (const v of part[key]) merged[key].push(v);
-        }
-        this.buckets.delete(mat);
-      });
-    }
+  flushToGroup(parent: THREE.Group): BatchBuildStats {
     let drawCalls = 0;
     let triangles = 0;
 
@@ -954,7 +950,7 @@ export class GeometryBatcher {
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.normals, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(b.uvs, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(b.colors, 3));
-      if (mat === stone?.quarry) geo.setAttribute("stoneLayer", new THREE.Uint8BufferAttribute(layers, 1));
+      if (mat === this.stone?.quarry) geo.setAttribute("stoneLayer", new THREE.Uint8BufferAttribute(this.stoneLayer, 1));
       geo.setIndex(b.indices);
       geo.computeBoundingSphere();
 

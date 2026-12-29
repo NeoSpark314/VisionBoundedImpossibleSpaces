@@ -140,15 +140,17 @@ function urnTone(jade: boolean) {
   return jade ? [0.073, 0.35, 0.31] as const : [0.58, 0.17, 0.066] as const;
 }
 
+export const urnBelly = (jade:boolean) => jade ? .42 : .63;
+
 function urnProfile(jade: boolean) {
-  const belly = jade ? .42 : .63;
+  const belly = urnBelly(jade);
   return [[0, 0], [0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
     [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
 }
 
 export function emitUrn(batch: GeometryBatcher, m: MaterialLibrary, x: number, y: number, z: number,
                         { height: h, radius, jade }: UrnShape) {
-  const belly = jade ? 0.42 : 0.63;
+  const belly = urnBelly(jade);
   const profile = urnProfile(jade);
   const segments = h > 0.2 ? 10 : 8;
   const jar = new THREE.LatheGeometry(profile.map(([r, t]) => new THREE.Vector2(radius * r, h * t)), segments);
@@ -178,13 +180,13 @@ export function buildClayVaseProp(mats: MaterialLibrary, seed = 0): PropBuildRes
   return pottery(mats, seed);
 }
 
-/** Generate on impact only. Each piece starts in the intact vessel's local frame. */
+/** Each piece starts in the intact vessel's local frame. */
 export function buildClayVaseShards(mats: MaterialLibrary, seed = 0, urn?: UrnShape): PropBuildResult<ClayVaseSockets>[] {
   return Array.from({ length: shardCount }, (_, index) => pottery(mats, seed, index, urn));
 }
 
 export const clayVasePropSpec: PropGeneratorSpec<ClayVaseSockets> = {
-  id: "clay_vase",
+  id: "clay_vase", variantCount: profiles.length,
   label: "Breakable Clay Vase / Amphora",
   category: "dynamic",
   artStatus: "polished",

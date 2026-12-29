@@ -1,18 +1,50 @@
+import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import { actuator, type PropHapticCallbacks } from "./interactionContracts.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
-import { getPropGenerator } from "../generators/core/registry.js";
+import { instance } from "./propTemplates.js";
 import type { PropBuildResult } from "../generators/core/types.js";
-import type { HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
+import { buildHangingChainProp, createChainStock, type HangingChainSockets } from "../generators/props/dynamic/hangingChain.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { PendulumChainController, type ChainBrushDisturber } from "../physics/pendulumChain.js";
 
 import type { ContactSpace } from "./contactSpace.js";
 import type { HandState, HandSide } from "../core/types.js";
 
+/** Follow the simulated tip with a hollow J, leaving the mouth open for the bail. */
+function physicalHook(physics:PhysicsWorld, hook:ReturnType<typeof buildHook>) {
+  const {world,rapier} = physics;
+  const p = new THREE.Vector3(), q = new THREE.Quaternion();
+  const pose = () => {
+    hook.root.getWorldPosition(p);
+    hook.root.getWorldQuaternion(q);
+  };
+  pose();
+  const body = world.createRigidBody(rapier.RigidBodyDesc.kinematicPositionBased()
+    .setTranslation(p.x,p.y,p.z).setRotation(q));
+  const up = new THREE.Vector3(0,1,0);
+  for (let i=1;i<hook.spine.length;i++) {
+    const a = hook.spine[i-1]!, b = hook.spine[i]!;
+    const mid = a.clone().lerp(b,.5);
+    world.createCollider(rapier.ColliderDesc.capsule(a.distanceTo(b)/2,.012)
+      .setTranslation(mid.x,mid.y,mid.z)
+      .setRotation(new THREE.Quaternion().setFromUnitVectors(up,b.clone().sub(a).normalize()))
+      .setCollisionGroups(groups.hook),body);
+  }
+  return {
+    update() {
+      pose();
+      body.setNextKinematicTranslation(p);
+      body.setNextKinematicRotation(q);
+    },
+    dispose() { physics.removeDynamicBody(body); }
+  };
+}
+
 interface LiveChain {
+  readonly hook?: ReturnType<typeof physicalHook>;
   readonly id: string;
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<HangingChainSockets>;
@@ -25,9 +57,23 @@ interface LiveChain {
 
 export class ChainSystem {
   private readonly chains = new Map<string, LiveChain>();
+  private stock?: ReturnType<typeof createChainStock>;
+  private hookTemplate?: ReturnType<typeof buildHook>;
+
+  *warmup() {
+    yield (this.stock ??= createChainStock(this.mats)).warmup();
+    yield [(this.hookTemplate ??= buildHook(this.mats)).root];
+  }
+
+  dispose() {
+    this.clear();
+    this.stock?.dispose();
+    this.hookTemplate?.dispose();
+  }
+
   private heldChainId: string | null = null;
   constructor(private root: THREE.Group, private mats: MaterialLibrary,
-              private sound: SoundEngine, private space: ContactSpace) {}
+              private sound: SoundEngine, private space: ContactSpace, private physics:PhysicsWorld) {}
 
   private owner: HandSide = 'right';
   heldBy(side: HandSide) { return this.heldChainId !== null && this.owner === side; }
@@ -51,6 +97,7 @@ export class ChainSystem {
   clear() {
     this.heldChainId = null;
     for (const ch of this.chains.values()) {
+      ch.hook?.dispose();
       this.root.remove(ch.built.root);
       ch.built.dispose();
     }
@@ -62,6 +109,7 @@ export class ChainSystem {
     for (const [id, ch] of [...this.chains.entries()]) {
       if (ch.ownerNodeId === nodeId) {
         if (this.heldChainId === id) this.heldChainId = null;
+        ch.hook?.dispose();
         this.root.remove(ch.built.root);
         ch.built.dispose();
         this.chains.delete(id);
@@ -77,22 +125,20 @@ export class ChainSystem {
     rotY: number, hooked = false
   ): void {
     if (this.chains.has(id)) return;
-    const built = getPropGenerator<HangingChainSockets, { linkCount?: number }>("hanging_chain").build(
-      this.mats,
-      { linkCount }
-    );
+    const built = buildHangingChainProp(this.mats,{linkCount},this.stock ??= createChainStock(this.mats));
     built.root.position.copy(anchorWorldPos);
     built.root.rotation.y = rotY;
     this.root.add(built.root);
-    const hook = hooked ? buildHook(this.mats) : undefined;
+    const hook = hooked ? instance(this.hookTemplate ??= buildHook(this.mats)) : undefined;
     if (hook) built.sockets.tipSocket.add(hook.root);
     prepareCasters(built.root);
     const controller = new PendulumChainController(
       built.root,
       built.sockets.links,
-      built.sockets.anchorTop
+      built.sockets.anchorTop,
+      hook?.spine.map(p => p.clone().add(built.sockets.tipSocket.position))
     );
-    this.chains.set(id, { id, ownerNodeId, built, controller, saddle:hook?.sockets.saddle, clankCooldown: 0, taut: false, brushing: false });
+    this.chains.set(id, { id, ownerNodeId, built, controller, hook:hook && physicalHook(this.physics,hook), saddle:hook?.sockets.saddle, clankCooldown: 0, taut: false, brushing: false });
   }
 
   release(velocity?: THREE.Vector3) {
@@ -137,6 +183,7 @@ export class ChainSystem {
     for (const ch of this.chains.values()) {
       if (ch.clankCooldown > 0) ch.clankCooldown = Math.max(0, ch.clankCooldown - dt);
       const res = ch.controller.update(dt, disturbers);
+      ch.hook?.update();
       const held = ch.id === this.heldChainId;
       const tug = held && res.tension > .045 && !ch.taut;
       ch.taut = held && res.tension > (ch.taut ? .015 : .045);

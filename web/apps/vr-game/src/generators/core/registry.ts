@@ -5,7 +5,6 @@ import type { GeometryBatcher } from "./geometryBatcher.js";
 import type {
   Cardinal,
   CeilingKitId,
-  DepthTier,
   FloorKitId,
   PropArtStatus,
   PropBuildResult,
@@ -23,7 +22,6 @@ export interface WallBuildContext {
   readonly deepStone?: boolean;
   readonly tileSize: number;
   readonly wallHeight: number;
-  readonly depthTier: DepthTier;
   readonly cardinal: Cardinal;
   readonly virtualCoord: Tile;
   readonly nodeId: number;
@@ -78,7 +76,6 @@ export interface WallKitSpec {
 export interface FloorBuildContext {
   readonly tileSize: number;
   readonly virtualCoord: Tile;
-  readonly depthTier: DepthTier;
   readonly kind: VirtualNodeKind;
   readonly worldSeed: number;
   readonly mats: MaterialLibrary;
@@ -95,7 +92,6 @@ export interface CeilingBuildContext {
   readonly ceilingHeight: number;
   readonly phaseX: number;
   readonly phaseZ: number;
-  readonly depthTier: DepthTier;
   readonly mats: MaterialLibrary;
 }
 
@@ -116,6 +112,8 @@ export interface PropGeneratorSpec<
   readonly artStatus?: PropArtStatus;
   /** Short 1-line sculpting brief shown to the art team in Generator Studio (`preview.html`). */
   readonly artBrief?: string;
+  /** Period of the integer variation seed for physically spawnable props. */
+  readonly variantCount?: number;
   /** Required named socket keys validated by automated generator contract tests. */
   readonly requiredSockets: readonly (keyof TSockets & string)[];
   readonly build: (mats: MaterialLibrary, params?: TParams, seed?: number) => PropBuildResult<TSockets>;

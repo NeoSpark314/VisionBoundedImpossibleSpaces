@@ -14,11 +14,6 @@ export interface WallMechanism {
 
 export type Cardinal = "N" | "E" | "S" | "W";
 
-/**
- * Unified weathered-stone crypt progression tiers (same cohesive quarry limestone visual language,
- * gradually shifting lower-wall dampness, moss height, cracking, and architectural wear with depth).
- */
-export type DepthTier = "upper" | "damp" | "deep";
 export type CornerStyle = "stone_quoin" | "timber_post";
 
 /** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */

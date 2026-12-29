@@ -1,7 +1,7 @@
 import { LabTools } from "../development/labTools.js";
 import type { LanternCarry } from "../world/lanternCarry.js";
 import * as THREE from "three";
-import { DEPTH_TIER_LABELS, nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
+import { saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
 import { slideDesktopPosition } from "../world/progressionGuard.js";
@@ -107,19 +107,11 @@ export class DungeonController implements GamePhaseController {
       s.debug,
       emulatorSupported,
       {
-        onCycleTier: () => {
-          s.sound.playUiClick();
-          s.debug.tierOverride = nextDepthTierOverride(s.debug.tierOverride);
-          saveDebugConfig(s.debug);
-          s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
-          this.debugNote = `Wear: ${DEPTH_TIER_LABELS[s.debug.tierOverride]}`;
-          this.refreshDebugDrawer();
-        },
         onToggleShowcase: () => {
           s.sound.playUiClick();
           s.debug.showcaseKits = !s.debug.showcaseKits;
           saveDebugConfig(s.debug);
-          s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
+          this.syncDungeonWorld(s.getDirector(), s.guard.getActiveNodeId());
           this.debugNote = `Showcase ${s.debug.showcaseKits ? "ON" : "OFF"}`;
           this.refreshDebugDrawer();
         },
@@ -139,7 +131,7 @@ export class DungeonController implements GamePhaseController {
           const res = s.getDirector().steerToFinalRoom();
           if (res) {
             // VR-safe: link Final Chamber ahead on the frontier so the player walks there physically!
-            s.reconciler.sync(s.getDirector(), s.guard.getActiveNodeId(), s.getDecoOverrides());
+            this.syncDungeonWorld(s.getDirector(), s.guard.getActiveNodeId());
             this.debugNote = `Final Chamber linked ${res.stepsTaken} step(s) ahead.`;
           } else {
             this.debugNote = "Final chamber already linked or unsupported.";
@@ -255,6 +247,9 @@ export class DungeonController implements GamePhaseController {
     );
     if (res.activeNodeChanged) {
       this.syncDungeonWorld(director, res.activeNodeId);
+      s.reconciler.queueNearby(director,res.activeNodeId,s.getDecoOverrides(),12);
+    } else if (!pauseOpen) {
+      s.reconciler.stepWarmup();
     }
 
     s.worldProps.update(
@@ -288,9 +283,9 @@ export class DungeonController implements GamePhaseController {
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
       if (s.debug.debugMode) {
-        const dbgTag = `${DEPTH_TIER_LABELS[s.debug.tierOverride]}${pauseOpen && s.debug.inspectorLight ? " [LIGHT]" : ""}`;
+        const dbgTag = pauseOpen && s.debug.inspectorLight ? " [LIGHT]" : "";
         s.desktopHud.setText(
-          `EMULATOR DEV · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()} · ${dbgTag} · RMB/F Grab & Force-Pull${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
+          `EMULATOR DEV · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${dbgTag} · RMB/F Grab & Force-Pull${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
@@ -346,19 +341,12 @@ export class DungeonController implements GamePhaseController {
     s.mats.setLanternFogPosition(s.lantern.getWorldPosition());
   }
 
-  /** Sync static tile visuals/colliders first (with planned WallSlots), then bind dynamic props to live WallMountAnchors. */
+  /** Sync static tile visuals/colliders first, then bind dynamic props to live WallMountAnchors. */
   private syncDungeonWorld(director: ReturnType<GameServices["getDirector"]>, activeNodeId: number): void {
     const s = this.services;
-    const nodes = director.session.getNodes();
-    s.reconciler.sync(director, activeNodeId, s.getDecoOverrides(), (nid) => {
-      const visCell = director
-        .getVisibleWorld(activeNodeId)
-        .cells.find((c) => c.virtualNodeId === nid);
-      const node = nodes[nid];
-      if (!visCell || !node) return undefined;
-      return s.worldProps.planner.getTilePlan(director, nid, node.kind, visCell.walls).wallSlots;
-    });
-    s.worldProps.sync(director, activeNodeId, (nid) => s.reconciler.getTileMountAnchors(nid));
+    s.reconciler.sync(director, activeNodeId, s.getDecoOverrides());
+    s.worldProps.sync(director, activeNodeId, (nid) => s.reconciler.getTileMountAnchors(nid),
+      nid => s.reconciler.getSuspension(nid));
   }
 
   private makePauseCallbacks(): PauseMenuCallbacks {
@@ -369,12 +357,8 @@ export class DungeonController implements GamePhaseController {
       onQuality: key => {
         s.sound.playUiClick();
         s.quality.cycle(key);
-        if (key === "shadow" || key === "strength") {
-          s.quality.apply(s.lantern.light);
-          s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
-        } else {
-          this.syncDungeonWorld(s.getDirector(), s.guard.getActiveNodeId());
-        }
+        s.quality.apply(s.lantern.light);
+        s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
         s.meter.reset();
         s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks());
       },

@@ -4,15 +4,18 @@ import type { PropColliderHint } from "../generators/core/types.js";
 
 import type { ContactMaterial } from "../generators/core/contactGeometry.js";
 
-const scenery = 1, prop = 2, lamp = 4, palm = 8, loot = 16;
+const scenery = 1, prop = 2, lamp = 4, palm = 8, loot = 16, hook = 32;
 export const groups = {
   scenery: (scenery << 16) | 0xffff,
   seal: (scenery << 16) | lamp,
   lantern: (lamp << 16) | 0xffff,
+  // The bail is a solid proxy for an open ring. The saddle owns its contact.
+  bail: (lamp << 16) | (0xffff ^ hook),
+  hook: (hook << 16) | (palm | prop | loot | lamp),
   prop: (prop << 16) | 0xffff,
-  palm: (palm << 16) | (scenery | prop | lamp | loot),
+  palm: (palm << 16) | (scenery | prop | lamp | loot | hook),
   // Coins share the vessel center at fracture. Siblings must not eject one another.
-  loot: (loot << 16) | (scenery | prop | lamp | palm),
+  loot: (loot << 16) | (scenery | prop | lamp | palm | hook),
   occupied: (palm << 16) | scenery,
 };
 

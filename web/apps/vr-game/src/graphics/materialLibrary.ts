@@ -114,7 +114,7 @@ function heightToNormalTexture(heights: Float32Array, size: number, strength: nu
  * Patch a Three.js Material so linear fog is evaluated in the horizontal XZ plane
  * around the physical lantern (`uLanternXZ`), rather than 3D camera Z-depth.
  */
-function applyHorizontalLanternFog<T extends THREE.Material>(
+export function applyHorizontalLanternFog<T extends THREE.Material>(
   mat: T,
   lanternXZUniform: { value: THREE.Vector2 }
 ): T {
@@ -200,9 +200,7 @@ interface FloorBakeTask {
  *    ahead of future elevator transitions between dungeon floors.
  */
 export class MaterialLibrary {
-  /** Standalone builders opt in. Game and studio select this at startup. */
-  deepStone = false;
-  batchStone = true;
+  /** Shared array material for all tile stone layers. */
   readonly quarry: THREE.MeshStandardMaterial;
   readonly stoneLayers: readonly THREE.MeshStandardMaterial[];
   readonly lanternXZUniform: { value: THREE.Vector2 } = { value: new THREE.Vector2(0, 0) };
@@ -477,7 +475,7 @@ export class MaterialLibrary {
     const seedShift = (floorIndex - 1) * 97;
 
     // Six floor materials share the same maps across all streamed tiles.
-    // Depth wear, dampness, and moss patina are driven smoothly via vertex colors on `stoneBlock`.
+    // Local dampness and moss patina are driven smoothly via vertex colors on `stoneBlock`.
     const specs: Array<{
       readonly label: string;
       readonly mat: THREE.MeshStandardMaterial;

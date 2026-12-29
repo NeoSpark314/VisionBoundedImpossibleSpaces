@@ -10,7 +10,7 @@ import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   clearSpan,
   collectWallKeepOuts,
-  defaultReliefForTier,
+  wallRelief,
   emitSocketTrimBands,
   wallLineSeed,
 } from "./shared.js";
@@ -27,7 +27,7 @@ function quarry(id: string, label: string, style: MasonryReliefStyle): WallKitSp
       if (deepStone) emitQuarryBacking(batch, mats.stoneMortarBed, s, h, worldU0);
       else emitWallBaseShell(batch, mats.stoneMortarBed, s, h, worldU0);
       emitMasonryRelief(batch, mats, {
-        style, deepStone, depthTier: ctx.depthTier, tileSize: s,
+        style, deepStone, tileSize: s,
         yMin: PLINTH_HEIGHT, yMax: h - CORNICE_HEIGHT, insetL: ctx.insetL, insetR: ctx.insetR,
         worldU0, seed: wallLineSeed(ctx), keepOuts,
       });
@@ -75,8 +75,7 @@ export const buttressWallKit: WallKitSpec = {
 
     emitWallBaseShell(batcher, ctx.mats.stoneMortarBed, s, h, worldU0);
     emitMasonryRelief(batcher, ctx.mats, {
-      style: defaultReliefForTier(ctx.depthTier),
-      depthTier: ctx.depthTier,
+      style: wallRelief(ctx),
       tileSize: s,
       yMin: PLINTH_HEIGHT,
       yMax: h - CORNICE_HEIGHT,

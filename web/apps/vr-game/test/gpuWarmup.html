@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dungeon GPU warmup test</title>
+<pre id="result">Preparing...</pre>
+<script type="module">
+import * as THREE from "three";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.ts";
+import { GeometryWarmup } from "../src/graphics/geometryWarmup.ts";
+import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.ts";
+import { PhysicsWorld } from "../src/physics/physicsWorld.ts";
+import { DungeonDirector } from "../src/world/dungeonDirector.ts";
+import { TileReconciler } from "../src/world/tileReconciler.ts";
+import { WorldPropManager } from "../src/world/worldPropManager.ts";
+
+// Development-only WebGL2 check. Count new buffer allocations separately
+// from writes to existing instance matrices during animation.
+async function check() {
+  const renderer = new THREE.WebGLRenderer();
+  const gl = renderer.getContext();
+  let buffers = 0;
+  const allocate = gl.bufferData.bind(gl);
+  gl.bufferData = (...args) => { buffers++; return allocate(...args); };
+  const errors = [];
+  renderer.debug.onShaderError = (ctx, program, vertex, fragment) => {
+    errors.push(ctx.getProgramInfoLog(program),ctx.getShaderInfoLog(vertex),ctx.getShaderInfoLog(fragment));
+  };
+  const physics = await PhysicsWorld.create();
+  const resolution = new URLSearchParams(location.search).has("full") ? 1024 : 128;
+  const mats = new MaterialLibrary(renderer,resolution);
+  mats.ensureFloorReady();
+  const tiles = new TileReconciler(physics,mats);
+  const props = new WorldPropManager(physics,mats,{});
+  const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1],.5),42);
+  const warm = new GeometryWarmup(renderer);
+  const prior = new THREE.WebGLRenderTarget(4,4);
+  renderer.xr.enabled = true;
+  renderer.setRenderTarget(prior);
+  const before = buffers;
+  let batches = 0, count = 0;
+  for (const roots of props.warmup()) {
+    warm.draw(roots);
+    batches++;
+  }
+  const propBuffers = buffers-before;
+  tiles.queueNearby(dir,dir.startNodeId);
+  while (tiles.stepWarmup(group => warm.draw([group]))) count++;
+  if (renderer.getRenderTarget() !== prior || !renderer.xr.enabled) throw Error("Renderer state changed");
+  renderer.setRenderTarget(null);
+  warm.dispose();
+  const tileBuffers = buffers-before-propBuffers;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0,.3,.5);
+  const light = new THREE.PointLight(0xffcc88,1,3);
+  light.position.y = 1;
+  light.castShadow = true;
+  light.shadow.mapSize.set(resolution,resolution);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  scene.add(tiles.root,props.root,light);
+  const camera = new THREE.OrthographicCamera(-10,10,10,-10,.01,40);
+  camera.position.z = 10;
+  // Hands and aiming aids belong to the persistent player rig.
+  for (const child of props.root.children) child.visible = false;
+  const route = dir.session.getTimeline().slice(0,16);
+  const start = buffers;
+  for (const id of [...route,...route.reverse()]) {
+    tiles.sync(dir,id);
+    props.sync(dir,id,n => tiles.getTileMountAnchors(n),n => tiles.getSuspension(n));
+    renderer.render(scene,camera);
+    if (!renderer.info.render.calls) throw Error("No draws");
+  }
+  const extra = buffers-start;
+  const error = gl.getError();
+  const report = {resolution,batches,count,visits:2*route.length,propBuffers,tileBuffers,extra,error,errors};
+  props.dispose();
+  tiles.clear();
+  mats.dispose();
+  prior.dispose();
+  renderer.dispose();
+  if (extra || error || errors.length || !propBuffers || !tileBuffers) throw Error(JSON.stringify(report));
+  return JSON.stringify(report);
+}
+const result = document.getElementById("result");
+check().then(text => result.textContent = "PASS " + text, e => result.textContent = "FAIL " + e.stack);
+</script>

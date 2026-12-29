@@ -35,13 +35,16 @@ export class PendulumChainController {
   private grabbedIndex: number | null = null;
   private readonly grabbedLocalTarget = new THREE.Vector3();
 
+  private readonly hookNormal = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
   private readonly tmpLocal = new THREE.Vector3();
   private readonly tmpPrevLocal = new THREE.Vector3();
   private readonly tmpDir = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
   private readonly invMatrix = new THREE.Matrix4();
 
-  constructor(root: THREE.Object3D, links: readonly THREE.Group[], anchorTop?: THREE.Object3D) {
+  constructor(root: THREE.Object3D, links: readonly THREE.Group[], anchorTop?: THREE.Object3D,
+              private readonly hook: readonly THREE.Vector3[] = []) {
     this.root = root;
     this.links = links;
     this.pos = links.map((l) => l.position.clone());
@@ -86,11 +89,27 @@ export class PendulumChainController {
   private contain(i: number, dt: number) {
     const p = this.pos[i]!, prev = this.prev[i]!;
     let hit = 0;
-    if (p.y < this.floor) {
-      hit = Math.max(0, prev.y - p.y) / dt;
-      prev.y = p.y = this.floor;
+    // Bound the rotated hook as well as the link. A round bound around
+    // the whole hook would push a vertical chain away from nearby walls.
+    let radius = .072, bottom = this.floor, top = -.073;
+    if (this.hook.length && i === this.pos.length-1) {
+      this.tmpDir.subVectors(p,this.pos[i-1]!).normalize();
+      this.tmpQuat.setFromUnitVectors(DOWN,this.tmpDir);
+      for (const point of this.hook) {
+        const v = this.offset.copy(point).applyQuaternion(this.tmpQuat);
+        radius = Math.max(radius,Math.hypot(v.x,v.z)+.014);
+        bottom = Math.max(bottom,this.floor-.073-v.y+.014);
+        top = Math.min(top,-v.y-.014);
+      }
     }
-    const radius = .072;
+    if (p.y > top) {
+      hit = Math.max(0,p.y-prev.y)/dt;
+      prev.y = p.y = top;
+    }
+    if (p.y < bottom) {
+      hit = Math.max(0, prev.y - p.y) / dt;
+      prev.y = p.y = bottom;
+    }
     for (const { center: c, normal: n, half } of this.planes) {
       const d0 = (prev.x - c.x) * n.x + (prev.z - c.z) * n.z;
       const d1 = (p.x - c.x) * n.x + (p.z - c.z) * n.z;
@@ -191,6 +210,34 @@ export class PendulumChainController {
       this.invMatrix.copy(this.root.matrixWorld).invert();
       for (const d of disturbers) {
         this.tmpLocal.copy(d.worldPos).applyMatrix4(this.invMatrix);
+        // Brush the same forged curve used by the Rapier capsules. Transfer
+        // the deepest contact once, even at a junction of two segments.
+        if (this.hook.length && this.grabbedIndex !== n-1) {
+          const tip = this.pos[n-1]!;
+          const q = this.links[n-1]!.quaternion;
+          this.tmpDir.subVectors(this.tmpLocal,tip).applyQuaternion(this.tmpQuat.copy(q).invert());
+          let nearest = Infinity;
+          for (let j=1;j<this.hook.length;j++) {
+            const a = this.hook[j-1]!, b = this.hook[j]!;
+            const v = this.offset.subVectors(b,a);
+            const t = THREE.MathUtils.clamp(this.tmpPrevLocal.subVectors(this.tmpDir,a).dot(v)/v.lengthSq(),0,1);
+            const distance = this.tmpPrevLocal.lerpVectors(a,b,t).distanceTo(this.tmpDir);
+            if (distance < nearest) {
+              nearest = distance;
+              this.hookNormal.subVectors(this.tmpPrevLocal,this.tmpDir);
+            }
+          }
+          const depth = d.radius+.012-nearest;
+          if (depth > 0) {
+            if (nearest < 1e-6) this.hookNormal.set(1,0,0);
+            tip.addScaledVector(this.hookNormal.normalize().applyQuaternion(q),depth*.65);
+            const speed = (d.worldVel?.length() ?? 0)+depth*.35/stepDt;
+            if (speed > maxContactSpeed) {
+              maxContactSpeed = speed;
+              touchedHand = d.handSide ?? null;
+            }
+          }
+        }
         const minDist = d.radius + 0.039;
         const minDistSq = minDist * minDist;
 

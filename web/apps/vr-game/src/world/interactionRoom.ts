@@ -55,7 +55,7 @@ export class InteractionRoom {
     if (!this.open && !x && this.height === 2) spans.W = { kitId: "urn_gallery", index: y, length: 2,
       spanSeed: 11, isRoomWall: true };
     const decoration: NodeDecoration = {
-      depthTier: "upper", floorKit: "flagstone", ceilingKit: "slab",
+      floorKit: "flagstone", ceilingKit: "slab",
       cornerStyle: "stone_quoin", romanLabel: null, roomCornerPillar: false,
       wallKits: this.open ? {
         N: x%2 ? "timber_braced" : "irregular_stones", W: "timber_braced",

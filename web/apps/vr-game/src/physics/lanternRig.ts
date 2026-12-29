@@ -108,7 +108,7 @@ export class LanternRig {
       .lockRotations();
     this.gripBody = physics.world.createRigidBody(gripDesc);
 
-    const gripColDesc = physics.rapier.ColliderDesc.ball(.028).setCollisionGroups(groups.lantern)
+    const gripColDesc = physics.rapier.ColliderDesc.ball(.028).setCollisionGroups(groups.bail)
       .setActiveEvents(physics.rapier.ActiveEvents.CONTACT_FORCE_EVENTS)
       .setMass(0.6)
       .setRestitution(0.1)

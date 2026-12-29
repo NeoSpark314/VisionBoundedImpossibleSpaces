@@ -1,7 +1,7 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.js";
-import { buildClayVaseShards } from "../generators/props/dynamic/clayVase.js";
+import type { PropTemplates } from "./propTemplates.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 
@@ -21,7 +21,8 @@ interface TransientVaporBurst {
 const MAX_ACTIVE_SHARDS = 25;
 
 export class BreakEffects {
-  constructor(private root: THREE.Group, private physics: PhysicsWorld, private mats: MaterialLibrary) {}
+  constructor(private root: THREE.Group, private physics: PhysicsWorld, private mats: MaterialLibrary,
+              private templates: PropTemplates) {}
   get count() { return this.shards.length; }
 
   private readonly shards: TransientShard[] = [];
@@ -37,7 +38,6 @@ export class BreakEffects {
 
     for (const b of this.bursts) {
       this.root.remove(b.mesh);
-      b.mesh.geometry.dispose();
     }
     this.bursts.length = 0;
 
@@ -50,7 +50,7 @@ export class BreakEffects {
     inheritVel: { readonly x: number; readonly y: number; readonly z: number },
     urn?: WallMountAnchor["urn"]
   ): void {
-    const shardProps = buildClayVaseShards(this.mats, variantSeed, urn);
+    const shardProps = this.templates.shards(variantSeed, urn);
     for (let i = 0; i < shardProps.length; i++) {
       while (this.shards.length >= MAX_ACTIVE_SHARDS) {
         const oldest = this.shards.shift()!;
@@ -92,13 +92,28 @@ export class BreakEffects {
     }
   }
 
-  spawnVaporBurst(variantSeed: number, worldPos: THREE.Vector3): void {
+  private readonly vapor = new Map<number, THREE.Mesh>();
+
+  *warmup() {
+    yield [0,1,2].map(seed => this.cloud(seed));
+  }
+
+  dispose() {
+    this.clear();
+    for (const mesh of this.vapor.values()) mesh.geometry.dispose();
+    this.vapor.clear();
+  }
+
+  private cloud(variantSeed: number) {
+    const key = Math.abs(variantSeed) % 3;
+    const template = this.vapor.get(key);
+    if (template) return template;
     const geo = new THREE.IcosahedronGeometry(0.06, 1);
     const colors = new Float32Array(geo.attributes.position!.count * 3);
     const tint =
-      Math.abs(variantSeed) % 3 === 1
+      key === 1
         ? [0.95, 0.65, 0.2]
-        : Math.abs(variantSeed) % 3 === 2
+        : key === 2
           ? [0.28, 0.58, 0.96]
           : [0.22, 0.85, 0.52];
     for (let i = 0; i < colors.length; i += 3) {
@@ -108,6 +123,12 @@ export class BreakEffects {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     const mesh = new THREE.Mesh(geo, this.mats.vialGlass);
+    this.vapor.set(key,mesh);
+    return mesh;
+  }
+
+  spawnVaporBurst(variantSeed: number, worldPos: THREE.Vector3): void {
+    const mesh = this.cloud(variantSeed).clone();
     mesh.position.copy(worldPos);
     this.root.add(mesh);
     this.bursts.push({ mesh, age: 0, maxAge: 0.6 });
@@ -135,7 +156,6 @@ export class BreakEffects {
       b.age += dt;
       if (b.age >= b.maxAge) {
         this.root.remove(b.mesh);
-        b.mesh.geometry.dispose();
         this.bursts.splice(i, 1);
       } else {
         const u = b.age / b.maxAge;

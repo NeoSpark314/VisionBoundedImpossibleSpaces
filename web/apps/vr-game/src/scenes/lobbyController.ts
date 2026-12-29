@@ -1,4 +1,4 @@
-import { nextDepthTierOverride, saveDebugConfig } from "../core/debugConfig.js";
+import { saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { Vector3 } from "three";
 import { gridToWorld, type FrameInput } from "../core/types.js";
@@ -224,12 +224,6 @@ export class LobbyController implements GamePhaseController {
           s.setWorldSeed(next);
           this.debugNotice = `Seed set to ${next}`;
           this.rebuild("", true);
-        },
-        onCycleTier: () => {
-          s.sound.playUiClick();
-          s.debug.tierOverride = nextDepthTierOverride(s.debug.tierOverride);
-          saveDebugConfig(s.debug);
-          this.refreshDebugDrawer();
         },
         onToggleShowcase: () => {
           s.sound.playUiClick();

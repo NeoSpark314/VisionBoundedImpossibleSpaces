@@ -11,7 +11,6 @@ export const flagstoneFloorKit: FloorKitSpec = {
       ctx.mats,
       ctx.tileSize,
       ctx.virtualCoord,
-      ctx.depthTier,
       variant,
       ctx.worldSeed
     );
@@ -28,7 +27,6 @@ export const cobbleFloorKit: FloorKitSpec = {
       ctx.mats,
       ctx.tileSize,
       ctx.virtualCoord,
-      ctx.depthTier,
       variant,
       ctx.worldSeed
     );

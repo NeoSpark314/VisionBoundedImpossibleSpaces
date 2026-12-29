@@ -13,9 +13,9 @@ On desktop, click to lock the mouse, use WASD and mouse look, hold F or right mo
 
 ### Lantern and hands
 
-Stand on the brass ring, take the lantern and keep holding it. Grip the wooden brake with the free hand and pull down about 21 cm. Early release returns the brake. The deck fills the placed 2 × 2 start chamber when available. Adjust Space hides the furniture. Direct lab entry bypasses the lift and leaves the lamp on the entry tile unless a grip is already held.
+Stand on the brass ring, take the lantern and keep holding it. Grip the wooden brake with the free hand and pull down about 21 cm. Early release returns the brake. On a 2 × 2 deck the posts sit across the diagonal, away from the ring. On a compact single-tile lift they stay on the adjoining landing as the cage descends. Try closing your hand just before reaching either end of the bar, then pulling down quickly. Adjust Space hides the furniture. Direct lab entry bypasses the lift and leaves the lamp on the entry tile unless a grip is already held.
 
-With native WebXR hands, close the middle, ring and little fingers to grip. Open them to release. Use right thumb and index pinch on menus. To pause, hold a left palm-up pinch for 0.7 seconds. For both controllers and tracked hands, turn the palm toward a distant object and look for the warm highlight before squeezing. The pickup ray stays invisible.
+With native WebXR hands, close the middle, ring and little fingers to grip. Open them to release. Use right thumb and index pinch on menus. To pause, hold a left palm-up pinch for 0.7 seconds. For both controllers and tracked hands, turn the palm toward a distant object and look for the warm highlight before squeezing. A short trail of gold sparks follows the free palm in the dungeon. Point down to check where the sparks land on the floor, then aim past a shelf to check that the stone blocks them. Try pulling alcove coins with your hand low and to one side. Both coins should clear the lip before turning toward you.
 
 To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Recover light** returns it to the active tile if it becomes unreachable.
 
@@ -23,7 +23,7 @@ Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a t
 
 ### Hanging and spill tests
 
-In the open lab, find the fixed bracket at the northwest wall and the hooked chain in the northeast corner. Release the lantern ring at the bottom of the J. The existing grip drive holds the bail while the lamp swings. Grasp and lift 4.5 cm to free it, or use a clear assisted pull. Check that the light stays put on a short regrip, follows a disturbed chain and drops when the hook unloads. Plain links cannot support it.
+In the open lab, find the fixed bracket at the northwest wall and the hooked chain in the northeast corner. Brush the bottom of the J with a free palm and a carried object. Check that the hook swings, its mounting plate sits flush under the ceiling and the first link stays clear of timber. Release the lantern ring at the bottom of the J. The existing grip drive holds the bail while the lamp swings. Grasp and lift 4.5 cm to free it, or use a clear assisted pull. Check that the light stays put on a short regrip, follows a disturbed chain and drops when the hook unloads. Plain links cannot support it.
 
 Break a pot against a corner and near a shelf edge. Spilled gold should bounce, tumble and settle. Coins from the same burst can overlap each other. Pull them past a jamb and interrupt the reach. Obstructed flights should cancel without awarding gold.
 

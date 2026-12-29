@@ -11,6 +11,10 @@ import { getPropGenerator } from "../src/generators/core/registry.js";
 import { PoseDrive, gripLimits } from "../src/physics/poseDrive.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { buildClayVaseShards } from "../src/generators/props/dynamic/clayVase.js";
+import { buildTileColliders } from "../src/physics/tileColliders.js";
+import { PickupGuide } from "../src/world/pickupGuide.js";
+import { ChainSystem } from "../src/world/chainSystem.js";
+import { groups } from "../src/physics/physicsWorld.js";
 import { CoinSystem } from "../src/world/coinSystem.js";
 import { ContactSpace, PickupFocus } from "../src/world/contactSpace.js";
 import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingChain.js";
@@ -146,6 +150,138 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       if (stand.update(dt,input,input.leftHand?.gripDown ? "left" : undefined,Infinity)) count++;
     }
     expect(count).toBe(1);
+    mats.dispose();
+  });
+
+  it("catches an already closed grip on the end of the bar and follows a fast stroke", () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const stand = new ElevatorPedestal();
+    stand.build(mats,true,.5,Math.PI/4,0,0);
+    stand.setArmed(true);
+    for (const {center} of stand.colliders())
+      expect(Math.max(Math.abs(center.x),Math.abs(center.z))).toBeGreaterThan(.34);
+    const pos = stand.grip().add(new THREE.Vector3(.13,0,.03));
+    const input = makeInput(new THREE.Vector3(), makeHand({pos,source:"joints",gripDown:true}));
+    stand.update(.01,input,"left",Infinity);
+    expect(stand.driver).toBe("right");
+    pos.y -= .23;
+    expect(stand.update(.03,input,"left",Infinity)).toBe(true);
+    mats.dispose();
+  });
+
+  it("pulls both coins out of a real stone niche toward a low, off-axis palm", async () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const physics = await PhysicsWorld.create();
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42);
+    const tf = {width:3,height:3,tileSize:.5,ceilingHeight:2.35};
+    const cell = makeCell(1,1,12,"corridor",{N:true,E:false,S:false,W:false});
+    const tile = buildTileAssembly({cell,virtualCoord:[1,1],backboneIndex:4,doorwayArches:[],
+      liveShelves:true,forcedDecoration:makeDeco({wallKits:{N:"concave_niche"}})},42,tf,mats);
+    physics.setTileColliders("niche",buildTileColliders(cell,tf,tile.contacts));
+    physics.step(.02);
+    const space = new ContactSpace();
+    const root = new THREE.Group();
+    const coins = new CoinSystem(root,mats,createMockSound(),space,physics);
+    const normal = new THREE.Vector3(0,0,1);
+    const p = new THREE.Vector3(...tile.mountAnchors.find(a=>!a.urn)!.localPos);
+    space.eye.set(0,1.6,0);
+    space.walls = [{center:new THREE.Vector3(0,0,-.25),normal,half:.25}];
+    for (const x of [-.022,.022])
+      coins.spawn("shelf"+x,dir.startNodeId,p.clone().setX(p.x+x),dir.getNodeState(dir.startNodeId),null,normal);
+    const pos = new THREE.Vector3(Math.sign(p.x)*.22,.72,.14);
+    const right = makeHand({pos,pullDir:p.clone().sub(pos).normalize(),gripDown:true});
+    const pulses = {pulseLeftHaptic:vi.fn(),pulseRightHaptic:vi.fn()};
+    const geometry = (root.children[0]!.children[0] as THREE.Mesh).geometry;
+    expect((root.children[1]!.children[0] as THREE.Mesh).geometry).toBe(geometry);
+    const disposed = vi.fn();
+    geometry.addEventListener("dispose",disposed);
+    // A better-aligned prop wins without starting a coin flight.
+    expect(coins.target(right,pulses,"right",.001)).toHaveLength(0);
+    expect(coins.target(right,pulses,"right",.05)).toHaveLength(2);
+    for (let i=0;i<50;i++) coins.update(1/72,{right},dir,pulses,1);
+    expect(coins.total).toBe(2);
+    expect(disposed).not.toHaveBeenCalled();
+    coins.dispose();
+    expect(disposed).toHaveBeenCalledTimes(1);
+    disposeOwnedGeometries(tile.group);
+    mats.dispose();
+  });
+
+  it("shows palm-axis sparks at a real floor and stops them at intervening stone", async () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const physics = await PhysicsWorld.create();
+    const guide = new PickupGuide(new THREE.Group(),mats,physics);
+    const hand = makeHand({source:"joints",pullDir:new THREE.Vector3(0,-1,0)});
+    const slab = (y:number) => ({center:new THREE.Vector3(0,y-.05,0),halfExtents:new THREE.Vector3(1,.05,1)});
+    physics.setTileColliders("floor",[slab(0)]);
+    physics.step(.02);
+    guide.show(hand,.1,1.65);
+    expect(guide.sparks.count).toBe(16);
+    physics.setTileColliders("shelf",[slab(.5)]);
+    physics.step(.02);
+    guide.show(hand,.1,1.65);
+    expect(guide.sparks.count).toBe(9);
+    guide.show({...hand,gripDown:true},.1,1.65);
+    expect(guide.sparks.visible).toBe(false);
+    guide.dispose();
+    mats.dispose();
+  });
+
+  it("seats the chain plate against the generated ceiling underside", () => {
+    const mats = new MaterialLibrary(undefined,128);
+    for (const ceilingKit of ["timber_rafters","room_vault","shaft","slab"] as const) {
+      const cell = makeCell(1,1,1,"corridor",{N:false,E:false,S:false,W:false});
+      const tile = buildTileAssembly({cell,virtualCoord:[1,1],backboneIndex:4,doorwayArches:[],
+        forcedDecoration:makeDeco({ceilingKit})},42,
+        {width:3,height:3,tileSize:.5,ceilingHeight:2.35},mats);
+      const [x,y,z] = tile.suspension!(.06,-.07);
+      tile.group.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster(new THREE.Vector3(x,1,z),new THREE.Vector3(0,1,0));
+      expect(ray.intersectObject(tile.group)[0]?.point.y).toBeCloseTo(y,4);
+      disposeOwnedGeometries(tile.group);
+    }
+    mats.dispose();
+  });
+
+  it("moves the physical hook with a saddle brush and removes it on unmount", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined,128);
+    const system = new ChainSystem(new THREE.Group(),mats,createMockSound(),new ContactSpace(),physics);
+    system.spawn("chain",1,new THREE.Vector3(0,2,0),6,.7,true);
+    physics.step(.02);
+    const saddle = [...system.hooks()][0]!;
+    const start = saddle.getWorldPosition(new THREE.Vector3());
+    const contact = (p:THREE.Vector3,mask:number) => physics.world.intersectionWithShape(
+      p,new THREE.Quaternion(),new physics.rapier.Ball(.008),undefined,mask);
+    expect(contact(start,groups.palm)).toBeTruthy();
+    expect(contact(start,groups.bail)).toBeFalsy();
+    const pulseRightHaptic = vi.fn();
+    system.update(.014,[{worldPos:start.clone().add(new THREE.Vector3(.024,0,0)),
+      radius:.055,handSide:"right"}],new THREE.Vector3(),new THREE.Vector3(0,0,-1),
+      {pulseLeftHaptic:vi.fn(),pulseRightHaptic});
+    physics.step(.02);
+    const moved = saddle.getWorldPosition(new THREE.Vector3());
+    expect(moved.distanceTo(start)).toBeGreaterThan(.005);
+    expect(contact(moved,groups.prop)).toBeTruthy();
+    system.unmount(1);
+    physics.step(.02);
+    expect(contact(moved,groups.palm)).toBeFalsy();
+    mats.dispose();
+  });
+
+  it("leaves a compact lift stand on the neighbouring landing as the cage descends", () => {
+    const mats = new MaterialLibrary(undefined,128);
+    const stand = new ElevatorPedestal();
+    stand.build(mats,false,.5,Math.PI/2,0,0);
+    expect(stand.docked).toBe(true);
+    expect(stand.rest().x).toBeCloseTo(.49);
+    expect(stand.grip().x).toBeGreaterThan(.30);
+    const rig = new ElevatorRig();
+    rig.start(new THREE.Vector3(),.5,2.35,mats,0,stand.root,stand.docked);
+    const before = stand.grip();
+    const ride = rig.update(rig.duration*.5);
+    expect(ride.shaftTopY).toBeGreaterThan(1);
+    expect(stand.grip().y-before.y).toBeCloseTo(ride.shaftTopY);
     mats.dispose();
   });
 
@@ -790,7 +926,6 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
           backboneIndex: 4,
           doorwayArches: [],
           forcedDecoration: {
-            depthTier: "upper",
             cornerStyle: "stone_quoin",
             wallKits: { N: "concave_niche", E: "brick_plain", S: "brick_plain", W: "brick_plain" },
             romanLabel: null,
@@ -847,7 +982,7 @@ describe("Recessed exploration mechanisms", () => {
         const built = buildTileAssembly({
           cell: makeCell(i, 0, nodeId, "corridor", { N: false, S: false, E: true, W: false }),
           virtualCoord: [i, 0], backboneIndex: i, doorwayArches: [],
-          forcedDecoration: makeDeco("upper", { wallKits: { E: kitId } }),
+          forcedDecoration: makeDeco({ wallKits: { E: kitId } }),
           wallSpans: span ? { E: { kitId, spanSeed: 2, length: 3, index: i, isRoomWall: false } } : {},
           addMechanism: part => parts.push(part),
         }, 42, { ...director.transform, rotationYaw: 0.67 }, mats);

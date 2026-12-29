@@ -31,35 +31,9 @@ import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
 
-function createMockMaterials(): MaterialLibrary {
-  const mat = new THREE.MeshStandardMaterial();
-  return {
-    wallDamp: mat,
-    stoneBlock: mat,
-    stoneMortarBed: mat,
-    timberWood: mat,
-    ceilingStone: mat,
-    pitDarkStone: mat,
-    ironGrate: mat,
-    brass: mat,
-    collectibleMetal: new THREE.MeshStandardMaterial({ vertexColors: true }),
-    firedClay: mat,
-    glazedClay: mat,
-    agedBone: mat,
-    beeswax: new THREE.MeshStandardMaterial({ vertexColors: true }),
-    vialInlay: new THREE.MeshStandardMaterial({ vertexColors: true }),
-    vialGlass: new THREE.MeshStandardMaterial({ vertexColors: true }),
-    lanternGlass: mat,
-    trimStone: mat,
-    getLorePlateMaterial: () => mat,
-    getRomanPlaqueMaterial: () => mat,
-    applyDungeonFog: vi.fn(),
-  } as unknown as MaterialLibrary;
-}
-
 describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   ensureGeneratorsRegistered();
-  const mats = createMockMaterials();
+  const mats = new MaterialLibrary(undefined,128);
 
   it("checks physical backing for every slice, including mask holes and reversed faces", () => {
     const mask = makeRectMask(5, 5, [[3, 3]]);
@@ -85,7 +59,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
           roomId: null, walls: { N: true, E: false, S: false, W: false } },
         virtualCoord: [-9, 8], backboneIndex: 3, doorwayArches: [], addMechanism,
         playArea: makeRectMask(3, 3, blocked ? [[1, 2]] : []),
-        forcedDecoration: { depthTier: "upper", cornerStyle: "stone_quoin", romanLabel: null,
+        forcedDecoration: { cornerStyle: "stone_quoin", romanLabel: null,
           wallKits: { N: "loose_stone", E: "brick_plain", S: "brick_plain", W: "brick_plain" },
           floorKit: "flagstone", ceilingKit: "slab", roomCornerPillar: false },
       }, 42, { width: 3, height: 3, tileSize: 0.5, ceilingHeight: 2.35 }, mats);
@@ -101,7 +75,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     const half = tileSize / 2;
     const edge = (left: boolean, floor: boolean) => {
       const batch = new GeometryBatcher(), group = new THREE.Group();
-      const ctx = { deepStone: left, tileSize, wallHeight: 2.35, depthTier: left ? "upper" as const : "damp" as const,
+      const ctx = { deepStone: left, tileSize, wallHeight: 2.35,
         cardinal: "N" as const, virtualCoord: [left ? -1 : 0, 2] as const, nodeId: left ? 12 : 13,
         worldSeed: 42, faceSeed: left ? 173 : 54, romanLabel: null, insetL: 0, insetR: 0,
         mats: Object.assign(Object.create(mats), { stoneBlock: stone }) };
@@ -133,7 +107,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     for (const id of ["brick_plain", "irregular_stones", "brick_cracked"]) {
       const group = new THREE.Group(), batch = new GeometryBatcher();
       getWallKit(id).emit({
-        mats, deepStone: true, tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
+        mats, deepStone: true, tileSize, wallHeight: 2.35, cardinal: "N",
         virtualCoord: [1, 2], nodeId: 7, worldSeed: 42, faceSeed: 71, romanLabel: null, insetL: 0, insetR: 0,
       }, batch, group);
       batch.flushToGroup(group);
@@ -191,7 +165,6 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
           {
             tileSize,
             wallHeight: 2.35,
-            depthTier: "upper",
             cardinal: "N",
             virtualCoord: [2, 2],
             nodeId: 42,
@@ -270,10 +243,10 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     for (const pit of [true, false]) {
       const group = new THREE.Group(), batch = new GeometryBatcher();
       if (pit) getFloorKit("iron_grate").emit({
-        tileSize, virtualCoord: [0, 0], depthTier: "upper", kind: "corridor", worldSeed: 42, mats,
+        tileSize, virtualCoord: [0, 0], kind: "corridor", worldSeed: 42, mats,
       }, batch);
       else getCeilingKit("shaft").emit({
-        tileSize, ceilingHeight: 2.35, phaseX: 0, phaseZ: 0, depthTier: "upper", mats,
+        tileSize, ceilingHeight: 2.35, phaseX: 0, phaseZ: 0, mats,
       }, batch);
       batch.flushToGroup(group);
       const halfOpening = tileSize * (pit ? 0.39 : 0.36);
@@ -305,7 +278,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       const g = new THREE.Group();
       const batcher = new GeometryBatcher();
       fk.emit(
-        { tileSize, virtualCoord: [1, 1], depthTier: "damp", kind: "corridor", worldSeed: 42, mats },
+        { tileSize, virtualCoord: [1, 1], kind: "corridor", worldSeed: 42, mats },
         batcher
       );
       const stats = batcher.flushToGroup(g);
@@ -322,7 +295,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       const g = new THREE.Group();
       const batcher = new GeometryBatcher();
       ck.emit(
-        { tileSize, ceilingHeight: 2.35, phaseX: 0.5, phaseZ: 0.5, depthTier: "upper", mats },
+        { tileSize, ceilingHeight: 2.35, phaseX: 0.5, phaseZ: 0.5, mats },
         batcher
       );
       const stats = batcher.flushToGroup(g);
@@ -400,7 +373,6 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
             {
               tileSize,
               wallHeight: 2.35,
-              depthTier: "upper",
               cardinal: "N",
               virtualCoord: [idx, 0],
               nodeId: 10 + idx,
@@ -504,7 +476,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
               const g = new THREE.Group();
               const batch = new GeometryBatcher();
               kit.emit({
-                mats: lib, tileSize, wallHeight: 2.35, depthTier: "deep", cardinal: "N",
+                mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
                 virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
                 romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
                 span: { length, index, spanSeed, isRoomWall: true },
@@ -559,7 +531,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
           const g = new THREE.Group();
           const batch = new GeometryBatcher();
           kit.emit({
-            mats: lib, tileSize, wallHeight: 2.35, depthTier: "deep", cardinal: "N",
+            mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
             virtualCoord: [index, 0], nodeId: index, worldSeed: 11, faceSeed: index,
             romanLabel: null, insetL: index === 0 ? 0.0812 : 0, insetR: index === length - 1 ? 0.0812 : 0,
             span: { length, index, spanSeed: 43, isRoomWall: true },
@@ -700,7 +672,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
           const g = new THREE.Group();
           const blocked = seed === -1;
           kit.emit({
-            mats: lib, tileSize, wallHeight: 2.35, cardinal: "N", depthTier: "deep",
+            mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
             faceSeed: seed, worldSeed: seed, virtualCoord: [1, 0], nodeId: 1,
             insetL: 0.0812, insetR: 0.0812, romanLabel: "VI",
             slot: blocked ? { kind: "interactable_mount", id: "lever", width: 0.16, height: 0.26, centerY: 1.4 } : undefined,
@@ -738,9 +710,9 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   it("merges four stone layers into one draw without changing the triangle count", () => {
     const lib = new MaterialLibrary(undefined, 128);
     const build = (merge: boolean) => {
-      const group = new THREE.Group(), batch = new GeometryBatcher();
+      const group = new THREE.Group(), batch = new GeometryBatcher(merge ? lib : undefined);
       lib.stoneLayers.forEach((mat, i) => batch.addFrontRect(mat, i, i + 1, 0, 1, 0, 0, 0, 1));
-      const stats = batch.flushToGroup(group, merge ? lib : undefined);
+      const stats = batch.flushToGroup(group);
       if (merge) {
         const mesh = group.children[0] as THREE.Mesh;
         expect(mesh.material).toBe(lib.quarry);
@@ -758,7 +730,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
 
   it.each(shots)("isolates the $name preview lights from its dungeon assets", shot => {
     const lib = new MaterialLibrary(undefined, 128);
-    const set = buildShowcase(shot, "upper", 0.5, 42, lib);
+    const set = buildShowcase(shot, 0.5, 42, lib);
     expect(set.rig.children.some(n => n instanceof THREE.Light)).toBe(true);
     set.rig.visible = false;
     let meshes = 0;
@@ -782,7 +754,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       for (const length of kit.supportedSpanLengths ?? [1]) {
         for (let index = 0; index < length; index++) {
           const g = new THREE.Group(), batch = new GeometryBatcher();
-          kit.emit({ mats: lib, tileSize, wallHeight: 2.35, depthTier: "upper", cardinal: "N",
+          kit.emit({ mats: lib, tileSize, wallHeight: 2.35, cardinal: "N",
             virtualCoord: [index, 0], nodeId: index, worldSeed: 42, faceSeed: 0,
             romanLabel: null, insetL: 0, insetR: 0,
             span: length > 1 ? { length, index, spanSeed: 42, isRoomWall: false } : undefined,

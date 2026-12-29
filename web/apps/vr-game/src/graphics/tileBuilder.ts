@@ -10,6 +10,7 @@ import {
   type WallMechanism,
   type WallSlot,
 } from "../generators/core/types.js";
+import { ceilingMount } from "../generators/ceilings/ceilingKits.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js";
 import { emitDoorwayArchLintel, type DoorwayMark } from "../generators/structures/doorwayArches.js";
@@ -22,6 +23,7 @@ import type { MaterialLibrary } from "./materialLibrary.js";
 import { hasInteriorBacking, type WallSpanAssignment } from "./wallSpanPlanner.js";
 
 export interface BuiltTileAssembly {
+  readonly suspension?: (x:number,z:number) => [number,number,number];
   readonly contacts?: import("../generators/core/contactGeometry.js").TileContacts;
   readonly group: THREE.Group;
   readonly stats: BatchBuildStats;
@@ -123,7 +125,7 @@ export function buildTileAssembly(
       ? tf.ceilingHeight + ROOM_VAULT_EXTRA_HEIGHT
       : tf.ceilingHeight;
 
-  const batcher = new GeometryBatcher();
+  const batcher = new GeometryBatcher(mats);
   const phaseX = virtualCoord[0] * s;
   const phaseZ = virtualCoord[1] * s;
 
@@ -132,7 +134,6 @@ export function buildTileAssembly(
     {
       tileSize: s,
       virtualCoord,
-      depthTier: deco.depthTier,
       kind: cell.kind,
       worldSeed,
       mats,
@@ -148,7 +149,6 @@ export function buildTileAssembly(
         ceilingHeight: h,
         phaseX,
         phaseZ,
-        depthTier: deco.depthTier,
         mats,
       },
       batcher
@@ -188,10 +188,9 @@ export function buildTileAssembly(
         {
           tileSize: s,
           wallHeight: h,
-          depthTier: deco.depthTier,
           cardinal: f.dir,
           contacts: contacts.faces[f.dir] = { boxes: [] },
-          deepStone: mats.deepStone && !excludeBay &&
+          deepStone: !excludeBay &&
             (!input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir)),
           virtualCoord,
           nodeId: cell.virtualNodeId!,
@@ -264,7 +263,8 @@ export function buildTileAssembly(
     draws++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position!.count) / 3;
   });
-  const shell = batcher.flushToGroup(group, mats.batchStone ? mats : undefined);
+  const shell = batcher.flushToGroup(group);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
-  return { group, stats, mountAnchors, contacts };
+  return { group, stats, mountAnchors, contacts,
+    suspension: (x,z) => ceilingMount(deco.ceilingKit,s,h,x,z) };
 }

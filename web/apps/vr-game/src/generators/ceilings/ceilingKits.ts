@@ -1,5 +1,21 @@
 import { registerCeilingKit, type CeilingKitSpec } from "../core/registry.js";
 
+const rafterDepth = .118;
+const ribDepth = .048;
+const shaftInner = (s:number) => s - 2*Math.max(.05,s*.14);
+const rafterOffset = (s:number) => s*.25;
+const barOffset = (s:number) => shaftInner(s)*.22;
+
+/** Resolve a planned suspension point against the kit actually built, in tile metres. */
+export function ceilingMount(kit:string, s:number, h:number, x:number, z:number): [number,number,number] {
+  switch (kit) {
+    case "timber_rafters": return [x,h-rafterDepth,Math.sign(z || 1)*rafterOffset(s)];
+    case "room_vault": return [x,h-ribDepth,0];
+    case "shaft": return [Math.sign(x || 1)*barOffset(s),h+.02,0];
+    default: return [x,h,z];
+  }
+}
+
 export const slabCeilingKit: CeilingKitSpec = {
   id: "slab",
   label: "Stone Slab Ceiling",
@@ -39,13 +55,13 @@ export const timberRaftersCeilingKit: CeilingKitSpec = {
       ctx.phaseZ + halfS,
       1.0
     );
-    for (const off of [-s * 0.25, s * 0.25]) {
+    for (const off of [-rafterOffset(s), rafterOffset(s)]) {
       batcher.addBox(ctx.mats.timberWood, {
         cx: 0,
-        cy: h - 0.059,
+        cy: h - rafterDepth/2,
         cz: off,
         sx: s,
-        sy: 0.118,
+        sy: rafterDepth,
         sz: 0.108,
         metersPerRepeat: 0.7,
         uvPhaseX: ctx.phaseX,
@@ -79,10 +95,10 @@ export const roomVaultCeilingKit: CeilingKitSpec = {
     );
     batcher.addBox(ctx.mats.trimStone, {
       cx: 0,
-      cy: h - 0.024,
+      cy: h - ribDepth/2,
       cz: 0,
       sx: s,
-      sy: 0.048,
+      sy: ribDepth,
       sz: 0.04,
       aoFront: 0.94,
       aoSide: 0.88,
@@ -113,8 +129,8 @@ export const shaftCeilingKit: CeilingKitSpec = {
     // The stone frame owns the first section of the opening on all four sides.
     const frameHeight = 0.06;
     const shaftH = 0.44;
-    const border = Math.max(0.05, s * 0.14);
-    const inner = s - 2 * border;
+    const inner = shaftInner(s);
+    const border = (s-inner)/2;
     const hIn = inner * 0.5;
 
     batcher.addBox(mats.ceilingStone, {
@@ -160,7 +176,7 @@ export const shaftCeilingKit: CeilingKitSpec = {
 
     batcher.addHorizontalRect(mats.pitDarkStone, -hIn, hIn, -hIn, hIn, h + shaftH, false, 0, 0, 1.0, 0.55);
 
-    for (const off of [-inner * 0.22, inner * 0.22]) {
+    for (const off of [-barOffset(s), barOffset(s)]) {
       batcher.addBox(mats.ironGrate, {
         cx: off,
         cy: h + 0.04,

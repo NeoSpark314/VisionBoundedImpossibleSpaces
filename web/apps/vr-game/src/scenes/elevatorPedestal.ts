@@ -16,13 +16,17 @@ export class ElevatorPedestal {
   private travel = 0;
   driver?: HandSide;
   private armed = false;
+  docked = false;
   private latched = false;
 
   build(mats: MaterialLibrary, wide: boolean, tile: number, yaw: number, x: number, z: number) {
     this.prop?.dispose();
     this.prop = buildElevatorPedestalProp(mats,{wide});
     this.root.clear().add(this.prop.root);
-    const distance = wide ? Math.min(.42,tile*.77) : Math.min(.31,tile*.32);
+    // A compact cage has no room for posts beside the player. Park them
+    // on the open neighbouring tile, beyond the closing gate.
+    this.docked = !wide;
+    const distance = wide ? Math.min(.54,tile*1.04) : Math.max(.49,tile*.44+.19);
     this.root.position.set(x+Math.sin(yaw)*distance,0,z-Math.cos(yaw)*distance);
     this.root.rotation.y = -yaw;
     this.driver = undefined;
@@ -58,13 +62,19 @@ export class ElevatorPedestal {
       if (!input.uiTriggerDown) this.driver = undefined;
       if (this.driver) this.travel += dt*.6;
     } else {
-      const distance = hand.pos.distanceTo(point);
-      if (hand.gripPressed && distance<.12) {
+      // Measure against the entire wooden bar, including its brass ends.
+      const offset = this.root.worldToLocal(hand.pos.clone()).sub(this.handle.position);
+      offset.x -= THREE.MathUtils.clamp(offset.x,-.085,.085);
+      if (!this.driver && hand.gripDown && offset.length()<.115) {
         this.driver = side;
-        this.startY = hand.pos.y;
+        this.startY = hand.pos.y + this.travel;
       }
-      if (!hand.gripDown || distance>.2) this.driver = undefined;
-      if (this.driver) this.travel = Math.max(0,this.startY-hand.pos.y);
+      // Test release against the new stroke, so a fast downward pull
+      // cannot outrun the previous frame's handle.
+      const stroke = this.startY-hand.pos.y;
+      if (!hand.gripDown || Math.hypot(offset.x,offset.z)>.19 || stroke < -.16 || stroke > .41)
+        this.driver = undefined;
+      if (this.driver) this.travel = Math.max(0,stroke);
     }
     if (!this.driver) this.travel = Math.max(0,this.travel-dt*.72);
     this.handle.position.y = 1.15-Math.min(.21,this.travel);

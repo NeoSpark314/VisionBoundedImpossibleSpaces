@@ -3,14 +3,12 @@ import type {
   Cardinal,
   CeilingKitId,
   CornerStyle,
-  DepthTier,
   FloorKitId,
   WallKitId,
 } from "../generators/core/types.js";
 import { hashInt, toRomanNumeral } from "../generators/core/uvTools.js";
 
 export interface NodeDecoration {
-  readonly depthTier: DepthTier;
   readonly cornerStyle: CornerStyle;
   /** Per-face wall kit assignment (deterministic & persistent on backtracking). */
   readonly wallKits: Readonly<Record<Cardinal, WallKitId>>;
@@ -21,7 +19,6 @@ export interface NodeDecoration {
 }
 
 export interface DecorationOverrides {
-  readonly tierOverride?: "auto" | DepthTier;
   readonly showcaseKits?: boolean;
 }
 
@@ -41,30 +38,13 @@ export const SHOWCASE_WALL_SEQUENCE: readonly WallKitId[] = [
   "roman_plaque",
 ];
 
-/**
- * Smooth spatial wear/dampness progression along virtual depth (`backboneIndex` / `virtualNodeId`),
- * with soft +-3-step transition zones so masonry ages organically as you descend deeper.
- */
-export function selectDepthTier(
-  worldSeed: number,
-  virtualNodeId: number,
-  backboneIndex: number | null
-): DepthTier {
-  const depth = backboneIndex ?? virtualNodeId;
-  const blend = (hashInt(worldSeed, virtualNodeId, 11) - 0.5) * 6;
-  const d = depth + blend;
-  if (d < 20) return "upper";
-  if (d < 45) return "damp";
-  return "deep";
-}
-
-function defaultWallForTier(tier: DepthTier, r: number): WallKitId {
+function wallKit(r: number): WallKitId {
   // One quarry and one construction vocabulary. Moisture changes the mix locally.
   if (r < 0.24) return "irregular_stones";
   if (r < 0.42) return "timber_braced";
   if (r < 0.55) return "buttress_wall";
   if (r < 0.66) return "brick_plain";
-  if (r < 0.78) return tier === "damp" ? "drainage_vent" : "brick_cracked";
+  if (r < 0.78) return "brick_cracked";
   if (r < 0.86) return "drainage_vent";
   if (r < 0.94) return "loose_stone";
   return r < .98 ? "fractured_cache" : "sliding_bolt";
@@ -83,10 +63,6 @@ export function computeNodeDecoration(
   walls: TileWalls,
   overrides?: DecorationOverrides
 ): NodeDecoration {
-  const depthTier =
-    overrides?.tierOverride && overrides.tierOverride !== "auto"
-      ? overrides.tierOverride
-      : selectDepthTier(worldSeed, virtualNodeId, backboneIndex);
   const closedFaces = CARDINALS.filter((f) => walls[f]);
   const rFloor = hashInt(worldSeed, virtualNodeId, 2);
   const rCeil = hashInt(worldSeed, virtualNodeId, 3);
@@ -110,7 +86,6 @@ export function computeNodeDecoration(
     const ceilingKit: CeilingKitId =
       step % 3 === 0 ? "shaft" : step % 3 === 1 ? "timber_rafters" : "slab";
     return {
-      depthTier,
       cornerStyle: "stone_quoin",
       wallKits,
       romanLabel: toRomanNumeral(Math.max(1, step)),
@@ -121,10 +96,10 @@ export function computeNodeDecoration(
   }
 
   const wallKits: Record<Cardinal, WallKitId> = {
-    N: defaultWallForTier(depthTier, hashInt(worldSeed, virtualNodeId, 21)),
-    E: defaultWallForTier(depthTier, hashInt(worldSeed, virtualNodeId, 22)),
-    S: defaultWallForTier(depthTier, hashInt(worldSeed, virtualNodeId, 23)),
-    W: defaultWallForTier(depthTier, hashInt(worldSeed, virtualNodeId, 24)),
+    N: wallKit(hashInt(worldSeed, virtualNodeId, 21)),
+    E: wallKit(hashInt(worldSeed, virtualNodeId, 22)),
+    S: wallKit(hashInt(worldSeed, virtualNodeId, 23)),
+    W: wallKit(hashInt(worldSeed, virtualNodeId, 24)),
   };
 
   let romanLabel: string | null = null;
@@ -154,9 +129,9 @@ export function computeNodeDecoration(
   }
 
   let floorKit: FloorKitId = "flagstone";
-  if (kind === "corridor" && rFloor < (depthTier === "damp" ? 0.24 : 0.14)) {
+  if (kind === "corridor" && rFloor < 0.18) {
     floorKit = "iron_grate";
-  } else if (depthTier === "damp" && kind !== "room" && rFloor < 0.6) {
+  } else if (kind !== "room" && rFloor < 0.42) {
     floorKit = "cobble";
   }
 
@@ -172,7 +147,6 @@ export function computeNodeDecoration(
   const roomCornerPillar = kind === "room" && closedFaces.length >= 2 && rFeature > 0.45;
 
   return {
-    depthTier,
     cornerStyle,
     wallKits,
     romanLabel,

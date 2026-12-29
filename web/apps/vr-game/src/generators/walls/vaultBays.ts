@@ -6,7 +6,7 @@ import { emitMasonryRelief, emitWallBaseShell } from "../core/masonryRelief.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
 import { CORNICE_HEIGHT, PLINTH_HEIGHT } from "../core/types.js";
 import { hashInt, wallWorldUOrigin } from "../core/uvTools.js";
-import { collectWallKeepOuts, defaultReliefForTier, emitSocketTrimBands, wallLineSeed } from "./shared.js";
+import { collectWallKeepOuts, wallRelief, emitSocketTrimBands, wallLineSeed } from "./shared.js";
 
 const bronze: RgbColor = [0.83, 0.43, 0.13];
 const limestone: RgbColor = [1, 0.94, 0.8];
@@ -31,7 +31,7 @@ export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: 
   const border = { minX: a, maxX: b, minY: bottom - 0.08, maxY: top + 0.08 };
   emitWallBaseShell(batch, m.stoneMortarBed, s, wallHeight, u, blocked ? [] : [opening]);
   emitMasonryRelief(batch, m, {
-    tileSize: s, depthTier: ctx.depthTier, style: defaultReliefForTier(ctx.depthTier),
+    tileSize: s, style: wallRelief(ctx),
     yMin: PLINTH_HEIGHT, yMax: wallHeight - CORNICE_HEIGHT, insetL: ctx.insetL, insetR: ctx.insetR,
     seed: wallLineSeed(ctx), worldU0: u, keepOuts: collectWallKeepOuts(ctx, blocked ? [] : [border]),
   });

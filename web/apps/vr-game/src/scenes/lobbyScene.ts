@@ -33,7 +33,7 @@ export interface LobbyCallbacks {
  * - Renders an etched brass-and-slate floor blueprint directly over the real passthrough floor
  * - Features an ornate Brass Lift Seal on start tile (0, 0) with directional chevron & 3D charge ring
  * - Hosts two clean 3D floor alignment handles (`PlaySpaceHandles`: Move + Rotate) in Adjust Mode
- * - Subtle bottom-right version stamp (`v0.2`) supports triple-tap to open the hidden Dev Drawer
+ * - Subtle bottom-right version stamp supports triple-tap to open the hidden Dev Drawer
  */
 export class LobbyScene {
   readonly root = new THREE.Group();
@@ -348,7 +348,7 @@ export class LobbyScene {
     this.elevatorBeacon.position.set(elx, 0.035, elz);
     this.elevatorBeacon.scale.set(scale, 1, scale);
 
-    // Park the lamp and brake within reach of the seal, toward the room center.
+    // Face the room interior, or the open neighbour on a single-tile lift.
     this.playSpaceGroup.add(this.pedestal.root);
     this.pedestal.build(mats,layout.wide,s,layout.wide ? layout.yaw : openLocalYaw,elx,elz);
     this.pedestal.root.visible = mode === "ready" && canDescend;
