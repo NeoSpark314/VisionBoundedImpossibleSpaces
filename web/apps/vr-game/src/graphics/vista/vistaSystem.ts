@@ -129,6 +129,7 @@ export class VistaSystem {
         depthTest: true,
         fog: false,
         stencilWrite: true,
+        stencilWriteMask: 0xff,
         stencilRef: ref,
         stencilFunc: THREE.AlwaysStencilFunc,
         stencilFail: THREE.KeepStencilOp,
@@ -141,7 +142,8 @@ export class VistaSystem {
       group.add(maskMesh);
 
       // 2. Depth-reset quad strictly inside stencil == ref (pushes depth to far plane so interior-wall
-      //    portals never get clipped by distant corridors behind the wall while foreground bars stay intact)
+      //    portals never get clipped by distant corridors behind the wall while foreground bars stay intact).
+      //    Three.js requires `stencilWrite: true` to enable gl.STENCIL_TEST; `stencilWriteMask: 0x00` keeps stencil read-only.
       const depthResetMat = new THREE.ShaderMaterial({
         vertexShader: /* glsl */ `
           void main() {
@@ -160,10 +162,14 @@ export class VistaSystem {
         depthTest: true,
         depthFunc: THREE.AlwaysDepth,
         fog: false,
-        stencilWrite: false,
+        stencilWrite: true,
+        stencilWriteMask: 0x00,
         stencilRef: ref,
         stencilFunc: THREE.EqualStencilFunc,
         stencilFuncMask: 0xff,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.KeepStencilOp,
       });
       const depthResetMesh = new THREE.Mesh(this.sharedQuad, depthResetMat);
       depthResetMesh.renderOrder = baseOrder + 1;

@@ -85,6 +85,25 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     // Every warmup object must be detached (parent === null) so GeometryWarmup.draw() never throws
     for (const obj of warmupBatches[0]!) expect(obj.parent).toBeNull();
 
+    // Verify Three.js stencil test activation: stencilWrite MUST be true with stencilWriteMask=0x00
+    // on depth-reset & diorama materials in portal mode (otherwise Three.js disables gl.STENCIL_TEST!).
+    const slot0 = vista.root.children[0]!;
+    const maskMat = (slot0.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+    const resetMat = (slot0.children[1] as THREE.Mesh).material as THREE.ShaderMaterial;
+    const dioramaMeshes = slot0.children[2]!.children as THREE.Mesh[];
+    expect(maskMat.stencilWrite).toBe(true);
+    expect(maskMat.stencilWriteMask).toBe(0xff);
+    expect(resetMat.stencilWrite).toBe(true);
+    expect(resetMat.stencilWriteMask).toBe(0x00);
+    expect(resetMat.stencilFunc).toBe(THREE.EqualStencilFunc);
+    for (const dm of dioramaMeshes) {
+      const m = dm.material as THREE.ShaderMaterial;
+      expect(m.stencilWrite).toBe(true);
+      expect(m.stencilWriteMask).toBe(0x00);
+      expect(m.stencilFunc).toBe(THREE.EqualStencilFunc);
+      expect(m.stencilRef).toBe(1);
+    }
+
     const portals = [
       makePortal("near_a", 0, 0),
       makePortal("near_b", 0.5, 0, "abyss"),

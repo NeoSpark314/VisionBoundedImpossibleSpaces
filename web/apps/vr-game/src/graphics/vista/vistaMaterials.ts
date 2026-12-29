@@ -333,13 +333,20 @@ export function createVistaMaterials(): VistaMaterialSet {
       for (const m of all) {
         if (ref === null) {
           m.stencilWrite = false;
+          m.stencilWriteMask = 0xff;
           m.stencilFunc = THREE.AlwaysStencilFunc;
           m.stencilRef = 0;
         } else {
-          m.stencilWrite = false;
+          // Three.js enables gl.STENCIL_TEST iff `stencilWrite === true`.
+          // Setting `stencilWriteMask = 0x00` + Keep ops tests stencil without modifying it.
+          m.stencilWrite = true;
+          m.stencilWriteMask = 0x00;
           m.stencilFunc = THREE.EqualStencilFunc;
           m.stencilRef = ref;
           m.stencilFuncMask = 0xff;
+          m.stencilFail = THREE.KeepStencilOp;
+          m.stencilZFail = THREE.KeepStencilOp;
+          m.stencilZPass = THREE.KeepStencilOp;
         }
       }
     },
