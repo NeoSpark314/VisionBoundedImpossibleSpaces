@@ -100,17 +100,13 @@ export class ElevatorRig {
     this.deck = buildLiftDeck(mats, s, height);
     this.shaftGroup.visible = true;
 
-    // A continuous stone lining, oak courses, proud stone curb, and a single brass lip.
-    // Butt-joint N/S (even sides) and E/W (odd sides) cleanly so zero corner faces or top rims are coplanar.
+    // Continuous dark masonry shaft walls starting cleanly at y = 0 directly beneath the
+    // raised upper-landing curb (`buildLiftCurb` on `lobby.piers`) so zero seams pop on launch.
+    // Butt-joint N/S (even sides) and E/W (odd sides) cleanly so zero corner faces are coplanar.
     const innerHalf = s / 2 + 0.006;
-    const curbTop = 0.004;
-    const curbH = 0.096;
-    const curbBottom = curbTop - curbH; // -0.092 m
-    const curbThick = 0.085;
     const wallThick = 0.06;
-    const wallH = SHAFT_TOTAL_HEIGHT + curbBottom;
-    const wallCy = (curbBottom - SHAFT_TOTAL_HEIGHT) * 0.5;
-    const lipThick = 0.005;
+    const wallH = SHAFT_TOTAL_HEIGHT;
+    const wallCy = -wallH * 0.5;
     const beamThick = 0.014;
     const batch = new GeometryBatcher();
     for (let side = 0; side < 4; side++) {
@@ -120,16 +116,6 @@ export class ElevatorRig {
           cx: 0, cy: wallCy, cz: -innerHalf - wallThick * 0.5,
           sx: capCorners ? 2 * (innerHalf + wallThick) : 2 * innerHalf,
           sy: wallH, sz: wallThick, uvPhaseX: side * 0.37,
-        });
-        batch.addBox(mats.trimStone, {
-          cx: 0, cy: curbTop - curbH * 0.5, cz: -innerHalf - curbThick * 0.5,
-          sx: capCorners ? 2 * (innerHalf + curbThick) : 2 * innerHalf,
-          sy: curbH, sz: curbThick,
-        });
-        batch.addBox(mats.brass, {
-          cx: 0, cy: -0.012, cz: -innerHalf + lipThick * 0.5,
-          sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - lipThick),
-          sy: 0.02, sz: lipThick,
         });
         for (let i = 1; i < RING_COUNT; i += 2) {
           batch.addBox(mats.timberWood, {

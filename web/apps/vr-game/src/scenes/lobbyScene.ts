@@ -1,4 +1,5 @@
 import { buildTabletPier } from "../generators/props/hero/liftPier.js";
+import { buildLiftCurb } from "../generators/props/hero/liftDeck.js";
 import { TabletInscription } from "../ui/tabletInscription.js";
 import { ExpeditionTotals } from "../core/expeditionTotals.js";
 import * as THREE from "three";
@@ -293,6 +294,9 @@ export class LobbyScene {
     this.pedestal.build(mats, brake);
     this.piers.visible = this.pedestal.root.visible = mode === "ready" && canDescend;
     if (this.piers.visible) {
+      const curb = buildLiftCurb(mats, layout.span);
+      curb.position.copy(layout.local);
+      this.piers.add(curb);
       const plinth = buildTabletPier(mats);
       plinth.root.position.set(tablet.x,0,tablet.z);
       plinth.root.rotation.y = tablet.yaw;

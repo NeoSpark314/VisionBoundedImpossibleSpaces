@@ -46,3 +46,45 @@ export function buildLiftDeck(mats: MaterialLibrary, span: number, height: numbe
   batch.flushToGroup(root);
   return root;
 }
+
+/**
+ * Heavy raised limestone pit collar & antique-brass inner lip framing the lobby lift deck.
+ * Mounted on the upper landing (`lobby.piers`) so the stone frame is solid and visible from
+ * the start, then rises seamlessly in one piece with the masonry shaft on descent.
+ */
+export function buildLiftCurb(mats: MaterialLibrary, span: number) {
+  const root = new THREE.Group();
+  root.name = "lift_stone_curb";
+  const batch = new GeometryBatcher();
+  const innerHalf = span / 2 + 0.006;
+  const curbH = 0.052;
+  const curbThick = 0.085;
+  const lipH = 0.022;
+  const lipThick = 0.006;
+
+  // Butt-joint N/S (even sides) and E/W (odd sides) cleanly so zero corner faces are coplanar.
+  for (let side = 0; side < 4; side++) {
+    const capCorners = side % 2 === 0;
+    batch.withTransform((side * Math.PI) / 2, 0, 0, 0, () => {
+      batch.addBox(mats.trimStone, {
+        cx: 0,
+        cy: curbH * 0.5,
+        cz: -innerHalf - curbThick * 0.5,
+        sx: capCorners ? 2 * (innerHalf + curbThick) : 2 * innerHalf,
+        sy: curbH,
+        sz: curbThick,
+        uvPhaseX: side * 0.37,
+      });
+      batch.addBox(mats.brass, {
+        cx: 0,
+        cy: lipH * 0.5,
+        cz: -innerHalf + lipThick * 0.5,
+        sx: capCorners ? 2 * innerHalf : 2 * (innerHalf - lipThick),
+        sy: lipH,
+        sz: lipThick,
+      });
+    });
+  }
+  batch.flushToGroup(root);
+  return root;
+}
