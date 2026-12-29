@@ -90,7 +90,7 @@ export class WorldPropManager {
   resetMechanisms() { this.wallInteractions.reset(); }
 
   spawnLabItem(item: string, director: DungeonDirector, nodeId: number) {
-    if (!director.lab || !getItemBehavior(item)) return false;
+    if (!director.fixture || !getItemBehavior(item)) return false;
     const tf = director.transform;
     const center = gridToWorld(director.session.getNodes()[nodeId]!.tile, tf);
     const { rapier, world } = this.physics;

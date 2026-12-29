@@ -40,13 +40,19 @@ export class DungeonController implements GamePhaseController {
 
   driveLantern(dt: number, input: FrameInput) {
     const s = this.services;
-    if (s.getDirector().lab) this.lab.sample(dt,input);
+    if (s.getDirector().fixture || this.lab.isRecording) this.lab.sampleInput(dt, input);
     const before = this.carry.hanging;
     this.carry.update(dt, input, side => s.worldProps.busy(side), (side,value) => this.pulse(side,value),
       s.worldProps.hooks());
     if (before !== this.carry.hanging) {
       s.sound.playChainClank(.55, 0, false, "hook", s.lantern.getGripPosition());
+      this.lab.noteLanternHook(this.carry.hanging);
     }
+  }
+
+  addBookmark(): void {
+    if (!this.active || this.isPauseOpen()) return;
+    this.lab.bookmark();
   }
 
   enter(): void {
@@ -101,7 +107,7 @@ export class DungeonController implements GamePhaseController {
     s.debugPanel.setVisible(showDebug);
     if (!showDebug) return;
 
-    const emulatorSupported = runtime.supportsEmulatorTesting() && !s.getDirector().lab;
+    const emulatorSupported = runtime.supportsEmulatorTesting() && !s.getDirector().fixture;
     s.debugPanel.dockBeside(s.pauseMenu.panel.mesh, 0.64);
     s.debugPanel.refreshDungeon(
       s.getDirector(),
@@ -128,7 +134,7 @@ export class DungeonController implements GamePhaseController {
           this.refreshDebugDrawer();
         },
         onSteerFinal: () => {
-          if (s.getDirector().lab) return;
+          if (s.getDirector().fixture) return;
           s.sound.playUiClick();
           const res = s.getDirector().steerToFinalRoom();
           if (res) {
@@ -271,6 +277,10 @@ export class DungeonController implements GamePhaseController {
       this.carry.reserved, this.carry.owner ? s.lantern.getGripPosition() : undefined
     );
 
+    if (!pauseOpen) {
+      this.lab.sampleTelemetry(res);
+    }
+
     if (runtime.isEmulator) {
       if (s.debug.debugMode) {
         s.minimap.render(director, res.activeNodeId, res.lanternOffPath, res.headOutOfBounds);
@@ -285,10 +295,11 @@ export class DungeonController implements GamePhaseController {
       const coins = s.worldProps.getTotalCoins();
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
 
-      if (s.debug.debugMode) {
+      if (s.debug.debugMode || this.lab.isRecording) {
         const dbgTag = pauseOpen && s.debug.inspectorLight ? " [LIGHT]" : "";
+        const recTag = this.lab.isRecording ? ` · ${this.lab.recordingStatus}` : "";
         s.desktopHud.setText(
-          `EMULATOR DEV · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${dbgTag} · RMB/F Grab & Force-Pull${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
+          `${s.debug.debugMode ? "EMULATOR DEV" : director.mode.toUpperCase()} · Node #${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${dbgTag}${recTag} · RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
@@ -380,7 +391,14 @@ export class DungeonController implements GamePhaseController {
         this.carry.recover(gridToWorld(node.tile, dir.transform));
         this.togglePause(false);
       },
-      lab: s.getDirector().lab ? {
+      recordRow: (s.getDirector().fixture || s.debug.debugMode || this.lab.isRecording)
+        ? this.lab.recordRow(
+            () => s.pauseMenu.refresh(s.getDirector(), this.makePauseCallbacks()),
+            () => this.togglePause(false)
+          )
+        : undefined,
+      recordStatus: this.lab.recordingStatus,
+      lab: s.getDirector().fixture ? {
         status: this.lab.status,
         rows: this.lab.rows(
           () => s.pauseMenu.refresh(s.getDirector(),this.makePauseCallbacks()),
@@ -389,7 +407,7 @@ export class DungeonController implements GamePhaseController {
             const director = s.getDirector();
             const progress = new Map(director.wallProgress);
             s.worldProps.clear();
-            director.resetLab();
+            director.resetFixture();
             for (const [key,value] of progress) director.wallProgress.set(key,value);
             this.syncDungeonWorld(director,s.guard.getActiveNodeId());
             this.togglePause(false);
@@ -397,10 +415,11 @@ export class DungeonController implements GamePhaseController {
       } : undefined,
       onResetLab: () => {
         const director = s.getDirector();
-        if (!director.lab) return;
+        if (!director.fixture) return;
         s.worldProps.clear();
         s.reconciler.clear();
-        director.resetLab();
+        director.resetFixture();
+        s.guard.reset(director.startNodeId, director.transform.tileSize);
         this.syncDungeonWorld(director, s.guard.getActiveNodeId());
         this.togglePause(false);
       },

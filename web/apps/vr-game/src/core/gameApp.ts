@@ -230,11 +230,18 @@ export class GameApp {
           this.dungeonCtrl.togglePause(true);
         }
       },
-      () => this.toggleDebugMode()
+      () => this.toggleDebugMode(),
+      () => {
+        if (this.phase === "dungeon") this.dungeonCtrl.addBookmark();
+      }
     );
 
     this.xrInput.setPauseCallback(() => {
       if (this.phase === "dungeon") this.dungeonCtrl.togglePause();
+    });
+
+    this.xrInput.setBookmarkCallback(() => {
+      if (this.phase === "dungeon") this.dungeonCtrl.addBookmark();
     });
 
     this.xrInput.setRecenterCallback(() => {
@@ -291,8 +298,8 @@ export class GameApp {
     s.desktopHud.setVisible(true);
     this.enterLobby();
 
-    // URL convenience `?debug=1&skip=1` in Desktop Emulator Mode only
-    if (((s.debug.debugMode && s.debug.skipElevator) || (this.director.lab && new URLSearchParams(location.search).get("skip") === "1")) && this.activeRuntime.emulatorWarpTo) {
+    // URL convenience `?debug=1&skip=1`, `?lab=1&skip=1`, `?course=1&skip=1` in Desktop Emulator Mode only
+    if (((s.debug.debugMode && s.debug.skipElevator) || (this.director.fixture && new URLSearchParams(location.search).get("skip") === "1")) && this.activeRuntime.emulatorWarpTo) {
       const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
       const nodes = this.director.session.getNodes();
       const firstNbr = this.director.session.getNeighbors(this.director.startNodeId)[0];
@@ -349,11 +356,16 @@ export class GameApp {
       Math.max(0.46, this.director.transform.tileSize * 0.78);
 
     let entry = this.director.startNodeId;
-    if (skipAnimation && this.director.lab) {
+    if (skipAnimation && this.director.fixture) {
       const tile = worldToTile(headPos, this.director.transform)?.tile;
-      entry = this.director.session.getNodes().findIndex(n => n.tile[0] === tile?.[0] && n.tile[1] === tile?.[1]);
-      if (entry < 0) {
-        this.lobbyCtrl.rebuild("Stand inside the lab footprint and try again.",true);
+      if (this.director.lab) {
+        entry = this.director.session.getNodes().findIndex(n => n.tile[0] === tile?.[0] && n.tile[1] === tile?.[1]);
+        if (entry < 0) {
+          this.lobbyCtrl.rebuild("Stand inside the lab footprint and try again.", true);
+          return;
+        }
+      } else if (!onSeal) {
+        this.lobbyCtrl.rebuild("Stand on the Test Course start tile (Brass Seal) to begin.", true);
         return;
       }
     } else if (!onSeal) {

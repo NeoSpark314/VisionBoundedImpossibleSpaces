@@ -136,9 +136,9 @@ export class DungeonContentPlanner {
     const seed = director.worldSeed;
     const props: PlannedProp[] = [];
 
-    if (director.lab) {
-      const coord = director.session.getNodes()[nodeId]!.virtualCoord;
-      return { nodeId, props: director.lab.props(coord, s, h) };
+    if (director.fixture) {
+      const node = director.session.getNodes()[nodeId]!;
+      return { nodeId, props: director.fixture.props(node, s, h) };
     }
     const r0 = hashInt(seed, nodeId, 301);
     const r1 = hashInt(seed, nodeId, 302);

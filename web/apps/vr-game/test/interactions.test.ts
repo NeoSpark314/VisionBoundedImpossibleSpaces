@@ -135,7 +135,11 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const mats = new MaterialLibrary(undefined,128);
     const stand = new ElevatorPedestal();
     stand.build(mats,true,.5,0,0,0);
-    const clip = new InputRecording({open:true,width:5,height:5,tileSize:.5,tile:[2,2]},stand.grip(),0);
+    const clip = new InputRecording(
+      { mode: "lab", seed: 42, width: 3, height: 2, tileSize: .5, origin: [1, 1], startNodeId: 0, tile: [1, 1] },
+      stand.grip(),
+      0
+    );
     const pos = stand.grip();
     const left = makeHand({source:"controller",gripDown:true});
     for (let i=0;i<24;i++) {
@@ -395,7 +399,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
   });
 
   it("keeps the active visit fixed until a moving lantern is carried", () => {
-    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5),42,"open");
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42, "lab");
     const guard = new ProgressionGuard();
     guard.reset(dir.startNodeId,.5);
     const id = dir.session.getNeighbors(dir.startNodeId)[0]!;
@@ -404,11 +408,22 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(guard.update(dir,p,p,.016,p,true).activeNodeId).toBe(id);
   });
 
-  it("uses the entire unobstructed grid in the open lab", () => {
-    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5);
-    const director = new DungeonDirector(fit, 42, "open");
-    expect(director.lab?.open).toBe(true);
-    expect(director.session.getNodes()).toHaveLength(fit.mask.width * fit.mask.height);
+  it("fits the consolidated lab inside a 4x4 play area with backing margins", () => {
+    const fit4 = {
+      label: "4x4",
+      source: "manual_grid" as const,
+      mask: { width: 4, height: 4, blocked: [] },
+      tileSize: 0.5,
+      originOffsetX: 0,
+      originOffsetZ: 0,
+      rotationYaw: 0,
+      polygonMeters: [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const,
+    };
+    const director = new DungeonDirector(fit4, 42, "lab");
+    expect(director.mode).toBe("lab");
+    expect(director.lab?.width).toBe(2);
+    expect(director.lab?.height).toBe(2);
+    expect(director.session.getNodes()).toHaveLength(4);
     expect(director.getVisibleWorld(director.startNodeId).cells.length).toBeLessThanOrEqual(9);
   });
 

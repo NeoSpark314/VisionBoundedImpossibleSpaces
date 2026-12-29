@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Tile, WalkableMask } from "@vision-spaces/engine";
 
 export type GamePhase = "lobby" | "descending" | "dungeon" | "final_chamber";
+export type DungeonMode = "dungeon" | "lab" | "course";
 
 export interface GridTransform {
   readonly width: number;
@@ -149,6 +150,8 @@ export interface HandState {
 /** Unified per-frame input snapshot produced identically by WebXR and Desktop input drivers. */
 export interface FrameInput {
   readonly headPos: THREE.Vector3;
+  /** Optional head orientation for faithful POV replay (populated by WebXR and Desktop inputs). */
+  readonly headQuat?: THREE.Quaternion;
   readonly lanternTargetPos: THREE.Vector3;
   /** Live world-space VR hand/controller positions for direct physical touch/push interactables (null if untracked/emulated). */
   readonly leftHandPos: THREE.Vector3 | null;

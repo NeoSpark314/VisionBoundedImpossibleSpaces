@@ -5,8 +5,9 @@ import {
   type Tile,
   type VisibleWorld,
 } from "@vision-spaces/engine";
-import { InteractionRoom } from "./interactionRoom.js";
-import { DEFAULT_CEILING_HEIGHT, type GridTransform, type PlayAreaFit } from "../core/types.js";
+import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
+import { TestCourse } from "./testCourse.js";
+import { DEFAULT_CEILING_HEIGHT, type DungeonMode, type GridTransform, type PlayAreaFit } from "../core/types.js";
 
 /** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
 export interface NodeGameplayState {
@@ -44,9 +45,12 @@ export class DungeonDirector {
   private visCacheKey = "";
   private visCacheVal: VisibleWorld | null = null;
 
+  readonly mode: DungeonMode;
   readonly lab?: InteractionRoom;
+  readonly course?: TestCourse;
+  readonly fixture?: AuthoredFixture;
 
-  constructor(fit: PlayAreaFit, seed = 42, lab: boolean | 'open' = false) {
+  constructor(fit: PlayAreaFit, seed = 42, requestedMode: DungeonMode | boolean = "dungeon") {
     this.fit = fit;
     this.worldSeed = seed;
     this.transform = {
@@ -79,14 +83,33 @@ export class DungeonDirector {
             seed,
           });
 
-    this.lab = lab === 'open' ? InteractionRoom.openFloor(fit.mask) : lab ? InteractionRoom.fit(fit.mask) : undefined;
-    if (this.lab) {
-      this.session.loadFixedRoom(this.lab.origin, this.lab, this.lab.start);
-      this.startNodeId = this.session.getTimeline()[0]!;
-      this.startTile = this.lab.start;
-      this.markVisited(this.startNodeId);
-      return;
+    const targetMode: DungeonMode =
+      requestedMode === true ? "lab" : requestedMode === false ? "dungeon" : requestedMode;
+
+    if (targetMode === "lab") {
+      this.lab = InteractionRoom.fit(fit.mask);
+      if (this.lab) {
+        this.fixture = this.lab;
+        this.mode = "lab";
+        this.session.loadFixedRoom(this.lab.origin, this.lab, this.lab.start);
+        this.startNodeId = this.session.getTimeline()[0]!;
+        this.startTile = this.lab.start;
+        this.markVisited(this.startNodeId);
+        return;
+      }
+    } else if (targetMode === "course") {
+      this.course = TestCourse.fit(fit.mask);
+      if (this.course) {
+        this.fixture = this.course;
+        this.mode = "course";
+        this.session.loadFixedWalk(this.course.walk);
+        this.startNodeId = this.session.getTimeline()[0]!;
+        this.startTile = this.course.start;
+        this.markVisited(this.startNodeId);
+        return;
+      }
     }
+    this.mode = "dungeon";
 
     // Prefer starting inside a 1-exit 2x2 start chamber anchored at grid origin (0, 0)
     const has22 = this.session.capabilities.supportedRoomSizes.some(
@@ -116,11 +139,15 @@ export class DungeonDirector {
     this.markVisited(this.startNodeId);
   }
 
-  resetLab() {
-    if (!this.lab) return;
+  resetFixture(): void {
+    if (!this.fixture) return;
     this.wallProgress.clear();
     this.nodeStates.clear();
     this.markVisited(this.startNodeId);
+  }
+
+  resetLab(): void {
+    this.resetFixture();
   }
 
   get capabilities(): PlayAreaCapabilities {
@@ -179,6 +206,7 @@ export class DungeonDirector {
    * so exploration feels genuinely infinite with zero hitches.
    */
   ensureFrontierAhead(activeNodeId: number): void {
+    if (this.fixture) return;
     const nodes = this.session.getNodes();
     const cur = nodes[activeNodeId];
     if (!cur || cur.backboneIndex === null) return;

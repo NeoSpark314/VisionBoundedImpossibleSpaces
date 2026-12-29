@@ -16,6 +16,13 @@ export class FrameMeter {
   private triangles = 0;
   private skip = 5;
   text = "Sampling…";
+  lastFrameMs = 0;
+  lastDraws = 0;
+  lastTris = 0;
+  avgMs = 0;
+  p95Ms = 0;
+  lastGpuMs?: number;
+  windowSeq = 0;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     this.gl = renderer.getContext() as WebGL2RenderingContext;
@@ -27,6 +34,12 @@ export class FrameMeter {
     this.skip = 5;
     this.text = "Sampling…";
     this.gpuMs = undefined;
+    this.lastFrameMs = 0;
+    this.lastDraws = 0;
+    this.lastTris = 0;
+    this.avgMs = 0;
+    this.p95Ms = 0;
+    this.lastGpuMs = undefined;
     if (this.query) this.gl.deleteQuery(this.query);
     this.query = null;
   }
@@ -63,17 +76,25 @@ export class FrameMeter {
       this.frames = this.calls = this.triangles = 0;
       return;
     }
-    this.intervals.push(now-this.previous);
+    const frameMs = now - this.previous;
+    this.lastFrameMs = frameMs;
+    this.lastDraws = this.renderer.info.render.calls;
+    this.lastTris = this.renderer.info.render.triangles;
+    this.intervals.push(frameMs);
     this.previous = now;
     this.frames++;
-    this.calls += this.renderer.info.render.calls;
-    this.triangles += this.renderer.info.render.triangles;
+    this.calls += this.lastDraws;
+    this.triangles += this.lastTris;
     const elapsed = now - this.start;
     if (elapsed < 750) return;
     const ms = elapsed / this.frames;
     this.intervals.sort((a,b) => a-b);
     const p95 = this.intervals[Math.ceil(this.frames*.95)-1]!;
     this.intervals.length = 0;
+    this.avgMs = ms;
+    this.p95Ms = p95;
+    this.lastGpuMs = this.gpuMs;
+    this.windowSeq++;
     const gpu = this.gpuMs === undefined ? "" : ` · GPU ${this.gpuMs.toFixed(1)} ms`;
     this.text = `${Math.round(1000 / ms)} fps · ${ms.toFixed(1)} ms · p95 ${p95.toFixed(1)}${gpu} · ${Math.round(this.calls / this.frames)} draws · ${(this.triangles / this.frames / 1000).toFixed(1)}k tris`;
     this.frames = this.calls = this.triangles = 0;

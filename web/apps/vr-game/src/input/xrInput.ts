@@ -172,9 +172,11 @@ export class XrInput {
   private pendingSelect = false;
   private pendingRelease = false;
   private lastMenuPressed = false;
+  private lastBookmarkPressed = false;
   private isArPassthrough = false;
   private onTogglePause: (() => void) | null = null;
   private onRecenter: (() => void) | null = null;
+  private onBookmark: (() => void) | null = null;
 
   constructor(renderer: THREE.WebGLRenderer, rigParent: THREE.Object3D) {
     this.renderer = renderer;
@@ -284,6 +286,10 @@ export class XrInput {
     this.onRecenter = cb;
   }
 
+  setBookmarkCallback(cb: () => void): void {
+    this.onBookmark = cb;
+  }
+
   /** Return current XR head world position and flattened forward vector. */
   getHeadPose(): { pos: THREE.Vector3; forwardXZ: THREE.Vector3 } {
     const xrCam = this.renderer.xr.getCamera();
@@ -348,6 +354,7 @@ export class XrInput {
     this.leftInputSource = this.rightInputSource = null;
     this.menuHold = 0;
     this.lastMenuPressed = false;
+    this.lastBookmarkPressed = false;
     this.leftTracker.reset();
     this.rightTracker.reset();
     this.triggerDown = false;
@@ -397,7 +404,9 @@ export class XrInput {
   update(camera: THREE.Camera, showPointer: boolean, dt = 1 / 72): XrFrameInput {
     const xrCam = this.renderer.xr.getCamera();
     const headPos = new THREE.Vector3();
+    const headQuat = new THREE.Quaternion();
     xrCam.getWorldPosition(headPos);
+    xrCam.getWorldQuaternion(headQuat);
 
     // Check secondary button (B/Y or menu) on left controller to toggle pause SpatialPanel
     const gp = this.leftInputSource?.gamepad;
@@ -406,6 +415,13 @@ export class XrInput {
       this.onTogglePause?.();
     }
     this.lastMenuPressed = menuDown;
+
+    // Left thumbstick click (xr-standard buttons[3]) drops a recording bookmark without interrupting grip/trigger
+    const bookmarkDown = Boolean(gp?.buttons?.[3]?.pressed);
+    if (bookmarkDown && !this.lastBookmarkPressed) {
+      this.onBookmark?.();
+    }
+    this.lastBookmarkPressed = bookmarkDown;
 
     // Right controller thumbstick axes (standard WebXR xr-standard mapping: axes[2], axes[3])
     const rgp = this.rightInputSource?.gamepad;
@@ -459,6 +475,7 @@ export class XrInput {
 
     return {
       headPos,
+      headQuat,
       lanternTargetPos,
       leftHandPos,
       rightHandPos,

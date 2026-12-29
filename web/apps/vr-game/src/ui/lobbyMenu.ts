@@ -1,4 +1,4 @@
-import { GAME_VERSION, MAX_TILE_SIZE, MIN_TILE_SIZE, type GridTransform } from "../core/types.js";
+import { GAME_VERSION, MAX_TILE_SIZE, MIN_TILE_SIZE, type DungeonMode, type GridTransform } from "../core/types.js";
 import { layoutButtonRows, type SpatialPanel, type PanelButtonRowSpec } from "./spatialPanel.js";
 import type { MultiTapTrigger } from "./theme.js";
 
@@ -15,7 +15,7 @@ export interface LobbyCallbacks {
 }
 
 export function renderLobbyMenu(
-  panel: SpatialPanel, versionTap: MultiTapTrigger, tf: GridTransform, lab: boolean,
+  panel: SpatialPanel, versionTap: MultiTapTrigger, tf: GridTransform, dungeonMode: DungeonMode,
   mode: LobbyMode, canDescend: boolean, onElevatorTile: boolean, cb: LobbyCallbacks, statusNotice: string
 ) {
   const s = tf.tileSize;
@@ -51,7 +51,7 @@ export function renderLobbyMenu(
     });
 
     panel.setContent({
-      title: lab ? "INTERACTION TEST ROOM" : "IMPOSSIBLE DESCENT",
+      title: dungeonMode === "lab" ? "INTERACTION LAB" : dungeonMode === "course" ? "4×4 TEST COURSE" : "IMPOSSIBLE DESCENT",
       centerHeader: true,
       statusBadge: !canDescend
         ? { text: "Play Space Too Small  ·  Adjust to Begin", tone: "warn" }

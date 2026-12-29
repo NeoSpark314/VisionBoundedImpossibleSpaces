@@ -157,7 +157,7 @@ export class TileReconciler {
     }
     doorwayArches.sort();
 
-    const fixture = director.lab?.fixtures(node.virtualCoord);
+    const fixture = director.fixture?.fixtures(node);
     const wallSpans = fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);

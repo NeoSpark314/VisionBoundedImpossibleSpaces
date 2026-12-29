@@ -14,6 +14,8 @@ export interface PauseMenuCallbacks {
   readonly feel: { haptics: number; speed: number };
   readonly onTune: (key: "haptics" | "speed") => void;
   readonly onRecover: () => void;
+  readonly recordRow?: PanelButtonRowSpec;
+  readonly recordStatus?: string;
   readonly lab?: { status: string; rows: PanelButtonRowSpec[] };
   readonly onResetLab: () => void;
   readonly onResume: () => void;
@@ -86,20 +88,23 @@ export class PauseMenu {
       },
       {
         height: 1.0,
-        items: [...(director.lab ? [{ id: "reset_lab", label: "Reset Room", onClick: cb.onResetLab }] : []),
+        items: [...(director.fixture ? [{ id: "reset_lab", label: director.mode === "course" ? "Reset Course" : "Reset Room", onClick: cb.onResetLab }] : []),
           { id: "return_lobby", label: "Return to Lobby", variant: "subtle", onClick: cb.onReturnLobby }],
       },
     ];
 
-    if (director.lab) rows.splice(2, 0, {
+    if (director.fixture) rows.splice(2, 0, {
       height: 1, items: [
         { id: "haptics", label: "Haptics " + Math.round(cb.feel.haptics * 100) + "%", onClick: () => cb.onTune("haptics") },
         { id: "speed", label: "Pull " + cb.feel.speed + "×", onClick: () => cb.onTune("speed") },
       ],
     });
+    if (cb.recordRow && !this.tools) {
+      rows.splice(1, 0, cb.recordRow);
+    }
     if (cb.lab) {
       if (this.tools) rows.splice(0,rows.length,...cb.lab.rows);
-      rows.splice(this.tools ? rows.length : 3, 0, {
+      rows.splice(this.tools ? rows.length : Math.min(rows.length, 4), 0, {
         height: 1, items: [{ id: "tools", label: this.tools ? "Back" : "Lab tools", onClick: () => {
           this.tools = !this.tools;
           this.refresh(director,cb);
@@ -113,14 +118,32 @@ export class PauseMenu {
       gapY: 0.016,
     });
 
+    const title =
+      director.mode === "lab"
+        ? "INTERACTION LAB"
+        : director.mode === "course"
+          ? "4×4 TEST COURSE"
+          : "PAUSED";
+    const statusLine =
+      this.tools && cb.lab
+        ? cb.lab.status
+        : cb.recordStatus
+          ? cb.recordStatus
+          : cb.stats === "Sampling…"
+            ? "Resume to measure gameplay"
+            : cb.stats;
     this.panel.setContent({
-      title: director.lab ? "TEST ROOM" : "PAUSED",
+      title,
       centerHeader: true,
       statusBadge: {
-        text: director.lab ? `Prop catches  ${cb.pullStats.caught} / ${cb.pullStats.launched} pulls` : `${visited} Tiles Explored  ·  ${roomLabel}`,
+        text: director.mode === "lab"
+          ? `Prop catches  ${cb.pullStats.caught} / ${cb.pullStats.launched} pulls`
+          : director.mode === "course"
+            ? `Course Node #${visited} / ${director.session.getNodes().length}`
+            : `${visited} Tiles Explored  ·  ${roomLabel}`,
         tone: "neutral",
       },
-      lines: [this.tools && cb.lab ? cb.lab.status : cb.stats === "Sampling…" ? "Resume to measure gameplay" : cb.stats],
+      lines: [statusLine],
       buttons,
       versionStamp: GAME_VERSION,
       onVersionStampTap: () => {

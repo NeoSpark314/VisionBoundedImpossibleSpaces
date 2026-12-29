@@ -38,6 +38,7 @@ export class DesktopInput {
   private onToggleInspectorLight: (() => void) | null = null;
   private onToggleDebug: (() => void) | null = null;
   private onPointerLockExit: (() => void) | null = null;
+  private onBookmark: (() => void) | null = null;
 
   constructor(camera: THREE.PerspectiveCamera, domElement: HTMLElement) {
     this.camera = camera;
@@ -61,6 +62,9 @@ export class DesktopInput {
       if (e.code === "F2" || e.code === "Backquote") {
         e.preventDefault();
         this.onToggleDebug?.();
+      }
+      if (e.code === "KeyB" && !e.repeat) {
+        this.onBookmark?.();
       }
     });
 
@@ -125,13 +129,15 @@ export class DesktopInput {
     onToggleMinimap: () => void,
     onToggleInspectorLight?: () => void,
     onPointerLockExit?: () => void,
-    onToggleDebug?: () => void
+    onToggleDebug?: () => void,
+    onBookmark?: () => void
   ): void {
     this.onTogglePause = onTogglePause;
     this.onToggleMinimap = onToggleMinimap;
     this.onToggleInspectorLight = onToggleInspectorLight ?? null;
     this.onPointerLockExit = onPointerLockExit ?? null;
     this.onToggleDebug = onToggleDebug ?? null;
+    this.onBookmark = onBookmark ?? null;
   }
 
   /** Scale lateral lantern offset to tileSize so walking centered never scrapes narrow corridor walls. */
@@ -312,6 +318,7 @@ export class DesktopInput {
     this.previousLeft = this.carryLeft;
     return {
       headPos,
+      headQuat: camQuat.clone(),
       lanternTargetPos,
       leftHandPos: null,
       rightHandPos: null,

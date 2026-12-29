@@ -1,7 +1,7 @@
 import { saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { Vector3 } from "three";
-import { gridToWorld, type FrameInput } from "../core/types.js";
+import { gridToWorld, type DungeonMode, type FrameInput } from "../core/types.js";
 import { PointerInteractionRouter } from "../input/interactionRouter.js";
 import { DungeonDirector } from "../world/dungeonDirector.js";
 import type { LobbyCallbacks, LobbyMode } from "./lobbyScene.js";
@@ -27,7 +27,7 @@ export class LobbyController implements GamePhaseController {
   private needsMenuAlign = false;
   private lastOnElevatorTile = false;
   private statusNotice = "";
-  private lab: boolean | "open" = false;
+  private requestedMode: DungeonMode = "dungeon";
   private debugNotice = "";
   private thumbstickDirty = false;
   private thumbstickIdleTimer = 0;
@@ -35,8 +35,11 @@ export class LobbyController implements GamePhaseController {
 
   constructor(services: GameServices) {
     this.services = services;
-    const lab = new URLSearchParams(location.search).get("lab");
-    this.lab = lab === "open" ? "open" : lab === "1";
+    const params = new URLSearchParams(location.search);
+    const modeParam = params.get("mode");
+    if (modeParam === "course" || params.get("course") === "1") this.requestedMode = "course";
+    else if (modeParam === "lab" || params.get("lab") === "1") this.requestedMode = "lab";
+    else this.requestedMode = "dungeon";
 
     // The pointer router owns calibration handles. The brake reads physical grip input.
     // (PointerInteractionRouter only hits visible objects, so Ready & Adjust never collide)
@@ -97,7 +100,11 @@ export class LobbyController implements GamePhaseController {
     const runtime = s.getRuntime();
     this.statusNotice = notice;
     let fit = s.playSpace.buildCurrentFit();
-    let director = new DungeonDirector(fit, this.lab ? 42 : s.getWorldSeed(), this.lab);
+    let director = new DungeonDirector(
+      fit,
+      this.requestedMode === "dungeon" ? s.getWorldSeed() : 42,
+      this.requestedMode
+    );
 
     if (
       fit.source === "xr_boundary" &&
@@ -105,13 +112,20 @@ export class LobbyController implements GamePhaseController {
       !s.playSpace.getState().isManual
     ) {
       fit = s.playSpace.fallbackToPlayableManualGrid(5, 5);
-      director = new DungeonDirector(fit, this.lab ? 42 : s.getWorldSeed(), this.lab);
+      director = new DungeonDirector(
+        fit,
+        this.requestedMode === "dungeon" ? s.getWorldSeed() : 42,
+        this.requestedMode
+      );
       this.statusNotice = "Using default 5×5 space — open Adjust Play Space to align to your room.";
     }
 
-    if (this.lab && !director.lab) {
-      this.statusNotice = "Test room needs clear 5×3 or 4×4 tiles. Dungeon selected.";
-      this.lab = false;
+    if (this.requestedMode !== "dungeon" && !director.fixture) {
+      this.statusNotice =
+        this.requestedMode === "course"
+          ? "Test Course needs a clear 4×4 area. Dungeon selected."
+          : "Lab needs a clear 4×4 or 5×3 area. Dungeon selected.";
+      this.requestedMode = "dungeon";
     }
     s.setDirector(director);
     s.lantern.setTileSize(fit.tileSize);
@@ -190,15 +204,25 @@ export class LobbyController implements GamePhaseController {
       this.lastOnElevatorTile,
       simRoomLabel,
       {
-        onLab: open => {
-          this.lab = open ? "open" : true;
+        onEnterMode: (targetMode) => {
+          s.sound.playUiClick();
+          this.requestedMode = targetMode;
           this.rebuild("", true);
           const dir = s.getDirector();
-          this.lab = false;
-          if (!dir.lab) return;
+          this.requestedMode = "dungeon";
+          if (!dir.fixture) return;
           const pos = gridToWorld(dir.startTile, dir.transform);
-          const yaw = dir.transform.rotationYaw ?? 0;
-          runtime.emulatorWarpTo?.(pos.x,pos.z,pos.x-Math.sin(yaw),pos.z-Math.cos(yaw));
+          if (dir.course) {
+            const nextNbr = dir.session.getNeighbors(dir.startNodeId)[0];
+            const nextPos = nextNbr !== undefined
+              ? gridToWorld(dir.session.getNodes()[nextNbr]!.tile, dir.transform)
+              : null;
+            if (nextPos) runtime.emulatorWarpTo?.(pos.x, pos.z, nextPos.x, nextPos.z);
+            else runtime.emulatorWarpTo?.(pos.x, pos.z);
+          } else {
+            const yaw = dir.transform.rotationYaw ?? 0;
+            runtime.emulatorWarpTo?.(pos.x, pos.z, pos.x - Math.sin(yaw), pos.z - Math.cos(yaw));
+          }
           s.beginDescent(true);
         },
         onInstantEnter: () => {
@@ -372,7 +396,7 @@ export class LobbyController implements GamePhaseController {
     })) {
       s.sound.playPedestalPress();
       pulseSide(brake.driver === "left" ? "left" : "right", 0.65, 45);
-      s.beginDescent(!!director.lab);
+      s.beginDescent(!!director.fixture);
       return;
     }
 
@@ -400,7 +424,7 @@ export class LobbyController implements GamePhaseController {
   }
 
   exit(): void {
-    this.lab = false;
+    this.requestedMode = "dungeon";
     this.active = false;
     this.router.cancelDrag();
     this.services.lobby.menuPanel.clearHover();

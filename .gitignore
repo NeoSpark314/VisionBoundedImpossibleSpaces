@@ -22,3 +22,4 @@ lean/.lake/
 # Web (Vite workspaces)
 node_modules/
 web/dist/
+web/apps/vr-game/recordings/
