@@ -25,9 +25,14 @@ Taper broken stone back into the mortar near a tile edge. Keep chipped roots in 
 
 Occasionally a barred perimeter window, abyssal floor grate, cliff overlook balcony, or open-air lift breaks the cramped stone passages and reveals the colossal flooded Piranesi/Escher limestone cistern beneath the floor.
 
+![Barred quarry window into the Sunken Quarry Cistern](concepts/vista_window.png)
+![Abyssal floor grate over the flooded cistern shaft](concepts/vista_abyss_grate.png)
+![Cliff overlook balcony and mid-dungeon open-air vista lift](concepts/vista_balcony_lift.png)
+
 - **Warm foreground vs. cool abyss**: Keep the near 25 cm stone jambs, forged-iron bars, and oak rails lit solely by the warm amber lantern (`~2700 K`), framing a cool misty slate-blue chasm (`~6800 K`) lit analytically by indirect overhead sinkhole light—zero extra real-time lights and zero neon/sci-fi glow.
-- **Three depth layers**: Pair near-field stereo anchors (`2–6 m` flanking buttresses and hanging hoist chains) with mid-distance crossing arched aqueducts / Escher stair flights (`12–35 m`), vertical waterfall ribbons, and far stratified cavern mist + tiny distant amber surveyor-lantern dots (`35–75 m`) for instant scale.
-- **Pop-free horizon**: Every vista portal smoothly fades (`uPortalVisibility`) to pure black on Chebyshev distance $d_\infty \in [0.85s, 1.38s]$ from its host tile center—strictly before the tile unmounts from $V_\square$—and preserves `alpha = 1.0` so AR passthrough never leaks.
+- **Living cliff rock & Piranesi masonry**: Fuse rough stratified craggy cliff ledges and jagged rock overhangs with stacked blind arches, broken arched aqueducts, crooked Escher staircases, cantilevered oak hoists, and hanging rusty chains so the cistern feels carved straight out of living quarry bedrock.
+- **Three depth layers**: Pair near-field stereo anchors (`2–6 m` flanking buttresses, wet ledges, and hanging hoist chains) with mid-distance crossing arched aqueducts / Escher stair flights (`12–35 m`), frothy backlit waterfalls with splash mist and overhead sinkhole light shafts, and far stratified cavern cliffs + soft warm amber glow pools tucked inside recessed gallery alcoves (`35–75 m`) for instant scale.
+- **Pop-free horizon**: Every vista portal smoothly fades (`uPortalVisibility`) to pure black on Chebyshev distance $d_\infty \in [1.25s, 1.44s]$ from its host tile center—strictly before the tile unmounts from $V_\square$—and preserves `alpha = 1.0` so AR passthrough never leaks.
 
 ## Show how things move
 
