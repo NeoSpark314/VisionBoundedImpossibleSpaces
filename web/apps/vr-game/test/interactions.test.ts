@@ -1861,34 +1861,37 @@ describe("Recessed exploration mechanisms", () => {
     expect(saddle).toBeTruthy();
     const head = gridToWorld(director.startTile, director.transform, 1.6);
     const hookPos = saddle.getWorldPosition(new THREE.Vector3());
-    mats.setLanternFogPosition(hookPos);
+    // Keep the lantern within fog range of the hook without parking its brush collider inside the hook.
+    const lanternPos = hookPos.clone().add(new THREE.Vector3(-0.22, 0.1, 0));
+    mats.setLanternFogPosition(lanternPos);
 
     // 1. Hover open-handed right next to the chain hook for several frames -> must NOT poison gripCommitted!
     for (let i = 0; i < 6; i++) {
       physics.step(1 / 60);
       manager.update(1 / 60, makeInput(head, makeHand({ pos: hookPos, gripDown: false })),
-        hookPos, director, haptics, false, id);
+        lanternPos, director, haptics, false, id);
     }
 
     // 2. Squeeze grip directly on the J-hook saddle -> grabs cleanly and pulls the chain sideways!
+    const liveHookPos = saddle.getWorldPosition(new THREE.Vector3());
     physics.step(1 / 60);
-    manager.update(1 / 60, makeInput(head, makeHand({ pos: hookPos, gripDown: true, gripPressed: true })),
-      hookPos, director, haptics, false, id);
+    manager.update(1 / 60, makeInput(head, makeHand({ pos: liveHookPos, gripDown: true, gripPressed: true })),
+      lanternPos, director, haptics, false, id);
     expect(manager.busy("right")).toBe(true);
 
-    const pulledPos = hookPos.clone().add(new THREE.Vector3(-0.18, 0.04, 0));
+    const pulledPos = liveHookPos.clone().add(new THREE.Vector3(-0.18, 0.04, 0));
     for (let i = 0; i < 20; i++) {
       physics.step(1 / 60);
       manager.update(1 / 60, makeInput(head, makeHand({ pos: pulledPos, gripDown: true })),
-        pulledPos, director, haptics, false, id);
+        lanternPos, director, haptics, false, id);
     }
     const movedHook = saddle.getWorldPosition(new THREE.Vector3());
-    expect(movedHook.x).toBeLessThan(hookPos.x - 0.08);
+    expect(movedHook.x).toBeLessThan(liveHookPos.x - 0.08);
 
     // 3. Releasing drops the chain cleanly.
     physics.step(1 / 60);
     manager.update(1 / 60, makeInput(head, makeHand({ pos: pulledPos, gripDown: false, gripReleased: true })),
-      pulledPos, director, haptics, false, id);
+      lanternPos, director, haptics, false, id);
     expect(manager.busy("right")).toBe(false);
 
     tiles.clear();

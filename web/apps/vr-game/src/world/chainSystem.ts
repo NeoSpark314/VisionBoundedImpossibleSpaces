@@ -109,6 +109,7 @@ export class ChainSystem {
 
   clear() {
     this.heldChainId = null;
+    this.grabbedHook = false;
     for (const ch of this.chains.values()) {
       ch.hook?.dispose();
       this.root.remove(ch.built.root);
@@ -121,7 +122,10 @@ export class ChainSystem {
   unmount(nodeId: number) {
     for (const [id, ch] of [...this.chains.entries()]) {
       if (ch.ownerNodeId === nodeId) {
-        if (this.heldChainId === id) this.heldChainId = null;
+        if (this.heldChainId === id) {
+          this.heldChainId = null;
+          this.grabbedHook = false;
+        }
         ch.hook?.dispose();
         this.root.remove(ch.built.root);
         ch.built.dispose();
