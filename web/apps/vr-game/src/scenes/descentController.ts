@@ -99,7 +99,6 @@ export class DescentController implements GamePhaseController {
       s.lobby.piers
     );
     s.sound.playElevatorDescent(s.elevator.duration);
-    void s.renderer.compileAsync(s.vista.root, s.camera, s.scene);
     return true;
   }
 
@@ -151,8 +150,6 @@ export class DescentController implements GamePhaseController {
       s.mats.setLanternFogPosition(rest);
       // Render the first shadowed frames behind the opaque veil.
       s.lighting.applyDungeonMode(director.transform.tileSize);
-      s.vista.setOpenMode(false);
-      s.sound.setVistaProximity(0, null);
       s.quality.apply(s.lantern.light);
       s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
       s.reconciler.root.visible = true;
@@ -166,21 +163,6 @@ export class DescentController implements GamePhaseController {
       }
     } else {
       s.lighting.applyDescentBlend(runtime.isPassthrough(), res.skylightFactor, res.passthroughFade);
-      if (res.vistaVisibility > 0.005) {
-        const layout = liftLayout(director);
-        s.vista.setOpenMode(
-          true,
-          layout.center,
-          (director.transform.rotationYaw ?? 0) + 0.35,
-          res.vistaVisibility,
-          res.vistaYOffset
-        );
-        s.vista.update(dt, [], s.mats.lanternXZUniform.value, director.transform.tileSize);
-        s.sound.setVistaProximity(res.vistaVisibility, null);
-      } else {
-        s.vista.setOpenMode(false);
-        s.sound.setVistaProximity(0, null);
-      }
     }
 
     // Subtle periodic mechanical winch haptic rumble during descent
@@ -205,8 +187,6 @@ export class DescentController implements GamePhaseController {
     const s = this.services;
     this.finishWarmup();
     s.elevator.stop();
-    s.vista.setOpenMode(false);
-    s.sound.setVistaProximity(0, null);
     s.quality.apply(s.lantern.light, false);
     s.renderer.shadowMap.enabled = false;
   }

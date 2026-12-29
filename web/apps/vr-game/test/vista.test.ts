@@ -16,7 +16,6 @@ import {
   type WorldVistaPortal,
 } from "../src/graphics/vista/vistaSystem.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
-import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
 
@@ -257,36 +256,6 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(built.contacts?.faces.N?.opening).toBeUndefined();
     expect(built.contacts?.faces.E?.opening).toBeUndefined();
     disposeOwnedGeometries(built.group);
-    mats.dispose();
-  });
-
-  it("opens the 360-degree Sunken Cistern vista mid-descent during the Open-Air Vista Lift ride", () => {
-    const mats = new MaterialLibrary(undefined, 128);
-    const rig = new ElevatorRig();
-    rig.prepare(0.5, DEFAULT_CEILING_HEIGHT, mats);
-    rig.start(new THREE.Vector3(0, 0, 0), 0);
-
-    let peakVista = 0;
-    let sawScroll = false;
-    let prevOffset: number | null = null;
-    for (let i = 0; i < 200; i++) {
-      const r = rig.update(0.05, true);
-      if (r.shaftTopY < 1.8) {
-        // Keep living-room passthrough unobstructed before breaking into the chasm
-        expect(r.vistaVisibility).toBe(0);
-      }
-      if (r.vistaVisibility > 0.9) {
-        peakVista = Math.max(peakVista, r.vistaVisibility);
-        if (prevOffset !== null && r.vistaYOffset > prevOffset + 0.01) sawScroll = true;
-        prevOffset = r.vistaYOffset;
-      }
-      if (r.revealDungeon) {
-        expect(r.vistaVisibility).toBe(0);
-      }
-      if (r.finished) break;
-    }
-    expect(peakVista).toBeGreaterThan(0.95);
-    expect(sawScroll).toBe(true);
     mats.dispose();
   });
 });
