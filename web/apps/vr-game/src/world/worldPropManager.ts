@@ -41,7 +41,7 @@ export class WorldPropManager {
   readonly root = new THREE.Group();
   readonly pullStats = { launched: 0, caught: 0 };
   readonly feel = { haptics: 1, speed: 1 };
-  private readonly wallInteractions = new WallInteractions();
+  private readonly wallInteractions: WallInteractions;
   private readonly templates: PropTemplates;
 
   *warmup(): Generator<THREE.Object3D[]> {
@@ -117,6 +117,7 @@ export class WorldPropManager {
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group) {
     this.physics = physics;
+    this.wallInteractions = new WallInteractions(physics);
     this.hands = {
       left: new PropHand("left", this.root, physics, mats, sound, architecture),
       right: new PropHand("right", this.root, physics, mats, sound, architecture),
@@ -284,7 +285,7 @@ export class WorldPropManager {
       this.sound, actuator(haptics, wallSide),
       (id, nodeId, pos, part) => {
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
-        this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key);
+        this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key, part.openThreshold);
       },
       (part, item, distance) => {
         const id = part.key + ":extracted";
@@ -292,6 +293,17 @@ export class WorldPropManager {
           part.root.localToWorld(new THREE.Vector3(0, 0, distance)), 0, director.getNodeState(part.nodeId));
         const stone = this.items.byId.get(id);
         if (stone) this.grabProp(wallHand, stone, haptics, available[wallSide]?.quat);
+      },
+      (part, frag) => {
+        const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
+        this.effects.detachMesh(
+          frag.node,
+          frag.material ?? "stone",
+          frag.massKg ?? 0.55,
+          normal,
+          this.sound,
+          actuator(haptics, wallSide)
+        );
       }, wallSide, obstacles
     );
     this.coins.syncBodiesAndPockets(director);

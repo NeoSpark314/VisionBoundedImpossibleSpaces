@@ -32,15 +32,15 @@ export function buildSecretBrickProp(mats: MaterialLibrary): PropBuildResult<Sec
   root.add(plungerGroup);
   // A knuckle-wide notch under the lower edge gives the player a purchase.
   const stats = stonePlug(mats, [
-    [-0.097, -0.052], [-0.077, -0.079], [-0.061, -0.079], [-0.042, -0.047],
-    [0.038, -0.043], [0.061, -0.079], [0.086, -0.076], [0.097, -0.051],
-    [0.094, 0.06], [0.066, 0.079], [-0.081, 0.076], [-0.097, 0.047],
+    [-0.086, -0.052], [-0.068, -0.079], [-0.054, -0.079], [-0.037, -0.047],
+    [0.034, -0.043], [0.054, -0.079], [0.076, -0.076], [0.086, -0.051],
+    [0.084, 0.06], [0.059, 0.079], [-0.072, 0.076], [-0.086, 0.047],
   ], plungerGroup, 0.011);
   const centerOfMass = new THREE.Object3D();
   centerOfMass.position.z = -0.01;
   plungerGroup.add(centerOfMass);
   return { root, sockets: { plungerGroup, centerOfMass }, stats, bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "box", center: [0, 0, -0.01], halfExtents: [0.109, 0.091, 0.036] },
+    colliderHint: { kind: "box", center: [0, 0, -0.01], halfExtents: [0.098, 0.091, 0.036] },
     dispose: () => disposeOwnedGeometries(root) };
 }
 

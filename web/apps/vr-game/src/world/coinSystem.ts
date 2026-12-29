@@ -12,6 +12,8 @@ import type { ContactSpace } from "./contactSpace.js";
 interface LiveCoin {
   shelfNormal?: THREE.Vector3;
   pocket?: string;
+  openThreshold?: number;
+  locked: boolean;
   readonly id: string;
   readonly ownerNodeId: number;
   readonly built: {root: THREE.Group};
@@ -110,7 +112,12 @@ export class CoinSystem {
             coin.shelfNormal.dot(mesh.position)-coin.shelfNormal.dot(coin.spillOrigin) > .12)
           coin.shelfNormal = undefined;
       }
-      if (coin.pocket) coin.built.root.visible = !!coin.pull || director.wallProgress.get(coin.pocket) === 1;
+      if (coin.pocket) {
+        const progress = director.wallProgress.get(coin.pocket) ?? 0;
+        coin.locked = progress < (coin.openThreshold ?? 0.35);
+      } else {
+        coin.locked = false;
+      }
     }
   }
 
@@ -119,7 +126,7 @@ export class CoinSystem {
     ownerNodeId: number,
     worldPos: THREE.Vector3,
     state: { collectedIds: Record<string, boolean> },
-    popVel: THREE.Vector3 | null = null, shelfNormal?: THREE.Vector3, pocket?: string
+    popVel: THREE.Vector3 | null = null, shelfNormal?: THREE.Vector3, pocket?: string, openThreshold?: number
   ): void {
     if (state.collectedIds[id] || this.coins.has(id)) return;
     const built = {root:this.template.root.clone()};
@@ -137,7 +144,8 @@ export class CoinSystem {
     }
     this.coins.set(id, {
       id,
-      ownerNodeId, shelfNormal, pocket,
+      ownerNodeId, shelfNormal, pocket, openThreshold,
+      locked: !!pocket,
       built,
       body, spillOrigin:body ? worldPos.clone() : undefined,
       spinPhase: Math.random() * Math.PI * 2,
@@ -148,7 +156,7 @@ export class CoinSystem {
 
   private canTakeCoin(coin: LiveCoin, hand: THREE.Vector3) {
     const p = coin.built.root.position;
-    return coin.built.root.visible && this.space.visible(coin.ownerNodeId, p) &&
+    return !coin.locked && coin.built.root.visible && this.space.visible(coin.ownerNodeId, p) &&
       this.space.canReach(p, coin.shelfNormal, hand);
   }
 
@@ -222,7 +230,7 @@ export class CoinSystem {
       // delayed coin from another visit. Return it to its original shelf.
       if (coin.pull && (!handPos || !this.space.canReach(coin.pull.startPos, coin.shelfNormal, handPos) ||
           !this.space.visible(coin.ownerNodeId, coin.built.root.position) ||
-          (coin.pocket && director.wallProgress.get(coin.pocket) !== 1))) {
+          coin.locked)) {
         this.cancel(coin);
         continue;
       }
@@ -245,11 +253,12 @@ export class CoinSystem {
           inv * inv * coin.pull.exit.z + 2 * inv * ease * coin.pull.arcMid.z + ease * ease * handPos.z
         );
         // A clear line to the hand does not imply a clear curved flight.
+        // EXCLUDE_DYNAMIC checks both fixed masonry and kinematic closures (gates, bolts, plugs).
         const { world,rapier } = this.physics;
         const from = coin.built.root.position;
         const hit = world.castShape({x:from.x,y:from.y+.004,z:from.z},this.rotation,
           this.travel.subVectors(next,from),this.sweep,0,1,false,
-          rapier.QueryFilterFlags.ONLY_FIXED,groups.loot);
+          rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,groups.loot);
         if (hit) {
           this.cancel(coin);
           continue;

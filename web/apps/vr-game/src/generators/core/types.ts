@@ -2,6 +2,24 @@ import type * as THREE from "three";
 import type { Tile } from "@vision-spaces/engine";
 import type { BatchBuildStats } from "./geometryBatcher.js";
 
+export interface MechanismClosure {
+  /** Moving visual node whose animated transform drives a kinematic Rapier collider. */
+  readonly node: THREE.Object3D;
+  /** Optional local bounds in `node`'s frame (auto-computed from geometry if omitted). */
+  readonly box?: THREE.Box3;
+  readonly material?: import("./contactGeometry.js").ContactMaterial;
+  /** Mechanism progress at or above which this closure is cleared/disabled. */
+  readonly openAt?: number;
+}
+
+export interface MechanismFragment {
+  /** Wall-mounted piece hidden at `progress >= threshold` and spawned as a physical body in live play. */
+  readonly node: THREE.Object3D;
+  readonly threshold: number;
+  readonly material?: import("./contactGeometry.js").ContactMaterial;
+  readonly massKg?: number;
+}
+
 export interface WallMechanism {
   readonly kind: import("../../mechanisms/registry.js").MechanismKind;
   readonly grip?: THREE.Object3D;
@@ -12,6 +30,12 @@ export interface WallMechanism {
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];
+  /** Minimum mechanism progress in `[0, 1]` before shelf rewards can be extracted (defaults to 0.35). */
+  readonly openThreshold?: number;
+  /** Animated solid barriers automatically mirrored as kinematic colliders by the runtime. */
+  readonly closures?: readonly MechanismClosure[];
+  /** Breakable pieces that detach into real falling rigidbodies when progress crosses their threshold. */
+  readonly fragments?: readonly MechanismFragment[];
   readonly nodeId: number;
   /** Shared by all slices of one winch, independent of physical tile reuse. */
   readonly key: string;

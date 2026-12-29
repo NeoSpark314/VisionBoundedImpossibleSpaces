@@ -1,9 +1,11 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import type { ContactMaterial } from "../generators/core/contactGeometry.js";
 import type { PropBuildResult, WallMountAnchor } from "../generators/core/types.js";
+import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { PropTemplates } from "./propTemplates.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
-import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { ItemBreakEffect } from "../generators/props/items.js";
@@ -115,6 +117,103 @@ export class BreakEffects {
       );
       this.shards.push({ built: sh, body, age: 0, maxAge: 8.5 });
     }
+  }
+
+  /**
+   * Detach a wall-mounted breakable mesh into a live falling Rapier rigidbody.
+   * Clones the piece's own geometry so it survives tile streaming/eviction cleanly.
+   */
+  detachMesh(
+    source: THREE.Object3D,
+    material: ContactMaterial,
+    massKg: number,
+    outwardNormal: THREE.Vector3,
+    sound: SoundEngine,
+    pulse: Pulse
+  ): void {
+    while (this.shards.length >= MAX_ACTIVE_SHARDS) {
+      const oldest = this.shards.shift()!;
+      this.root.remove(oldest.built.root);
+      this.physics.removeDynamicBody(oldest.body);
+      oldest.built.dispose();
+    }
+
+    source.updateMatrixWorld(true);
+    const worldPos = source.getWorldPosition(new THREE.Vector3());
+    const worldQuat = source.getWorldQuaternion(new THREE.Quaternion());
+    const worldScale = source.getWorldScale(new THREE.Vector3());
+
+    const clone = source.clone(true);
+    clone.visible = true;
+    clone.position.set(0, 0, 0);
+    clone.quaternion.identity();
+    clone.scale.copy(worldScale);
+    clone.traverse(obj => {
+      if (obj instanceof THREE.Mesh) obj.geometry = obj.geometry.clone();
+    });
+    clone.updateMatrixWorld(true);
+
+    const localBounds = new THREE.Box3().setFromObject(clone);
+    const center = localBounds.isEmpty()
+      ? new THREE.Vector3()
+      : localBounds.getCenter(new THREE.Vector3());
+    const half = localBounds.isEmpty()
+      ? new THREE.Vector3(0.04, 0.04, 0.025)
+      : localBounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+
+    const wrapper = new THREE.Group();
+    wrapper.name = "detached_" + (source.name || "fragment");
+    wrapper.position.copy(worldPos);
+    wrapper.quaternion.copy(worldQuat);
+    wrapper.add(clone);
+    this.root.add(wrapper);
+
+    const hint = {
+      kind: "box" as const,
+      center: [center.x, center.y, center.z] as const,
+      halfExtents: [Math.max(0.012, half.x), Math.max(0.012, half.y), Math.max(0.012, half.z)] as const,
+    };
+    const { body } = this.physics.createDynamicPropBody(hint, worldPos, worldQuat, {
+      mass: Math.max(0.08, massKg),
+      restitution: material === "stone" ? 0.14 : 0.22,
+      friction: material === "stone" ? 0.78 : 0.68,
+      ccd: true,
+      collisionGroups: groups.prop,
+    });
+
+    const normal = outwardNormal.clone().normalize();
+    const tangent = new THREE.Vector3(-normal.z, 0, normal.x);
+    const lateral = (Math.random() - 0.5) * 0.9;
+    const kick = 0.65 + Math.random() * 0.5;
+    body.setLinvel(
+      {
+        x: normal.x * kick + tangent.x * lateral,
+        y: 0.35 + Math.random() * 0.45,
+        z: normal.z * kick + tangent.z * lateral,
+      },
+      true
+    );
+    body.setAngvel(
+      {
+        x: (Math.random() - 0.5) * 8,
+        y: (Math.random() - 0.5) * 8,
+        z: (Math.random() - 0.5) * 8,
+      },
+      true
+    );
+
+    sound.playContact(material, 0.72);
+    pulse(0.32, 22);
+
+    const built: PropBuildResult<Record<string, unknown>> = {
+      root: wrapper,
+      sockets: {},
+      bounds: localBounds,
+      colliderHint: hint,
+      stats: { drawCalls: 1, triangles: 0 },
+      dispose: () => disposeOwnedGeometries(wrapper),
+    };
+    this.shards.push({ built, body, age: 0, maxAge: 9.0 });
   }
 
   private readonly vapor = new Map<number, THREE.Mesh>();

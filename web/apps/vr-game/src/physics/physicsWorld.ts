@@ -44,6 +44,11 @@ export interface DynamicPropBodyHandle {
   readonly collider: RAPIER.Collider;
 }
 
+export interface KinematicBoxHandle {
+  readonly body: RAPIER.RigidBody;
+  readonly collider: RAPIER.Collider;
+}
+
 export type ContactCallback = (handleA: number, handleB: number, forceMagnitude: number) => void;
 
 /**
@@ -155,6 +160,51 @@ export class PhysicsWorld {
     if (this.isBodyAlive(body)) {
       this.world.removeRigidBody(body);
     }
+  }
+
+  /** Create a kinematic scenery box for animated wall closures (gates, bolts, stone plugs). */
+  createKinematicBox(
+    halfExtents: THREE.Vector3,
+    pos: THREE.Vector3,
+    quat: THREE.Quaternion,
+    material: ContactMaterial = "stone"
+  ): KinematicBoxHandle {
+    const rbDesc = this.rapier.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(pos.x, pos.y, pos.z)
+      .setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w });
+    const body = this.world.createRigidBody(rbDesc);
+    const colDesc = this.rapier.ColliderDesc.cuboid(
+      Math.max(0.004, halfExtents.x),
+      Math.max(0.004, halfExtents.y),
+      Math.max(0.004, halfExtents.z)
+    )
+      .setCollisionGroups(groups.scenery)
+      .setRestitution(0.2)
+      .setFriction(0.65)
+      .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
+    const collider = this.world.createCollider(colDesc, body);
+    this.surfaces.set(collider.handle, material);
+    return { body, collider };
+  }
+
+  /** Sync an animated closure box's world pose and enabled state. */
+  syncKinematicBox(
+    handle: KinematicBoxHandle,
+    pos: THREE.Vector3,
+    quat: THREE.Quaternion,
+    enabled: boolean
+  ): void {
+    if (!this.isBodyAlive(handle.body)) return;
+    handle.body.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+    handle.body.setRotation({ x: quat.x, y: quat.y, z: quat.z, w: quat.w }, true);
+    if (handle.collider.isEnabled() !== enabled) {
+      handle.collider.setEnabled(enabled);
+    }
+  }
+
+  removeKinematicBox(handle: KinematicBoxHandle): void {
+    this.surfaces.delete(handle.collider.handle);
+    this.removeDynamicBody(handle.body);
   }
 
   /** Register static colliders associated with a physical tile key (replacing any previous set). */

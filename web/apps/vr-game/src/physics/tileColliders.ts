@@ -8,6 +8,45 @@ import type { TileContacts, ContactBox } from "../generators/core/contactGeometr
 
 const directions: Cardinal[] = ["N", "E", "S", "W"];
 
+export interface TileAlcoveVolume {
+  readonly nodeId: number;
+  readonly center: THREE.Vector3;
+  readonly halfExtents: THREE.Vector3;
+  readonly rotationYaw: number;
+}
+
+/** World-space recessed alcove volumes for a tile, used by ProgressionGuard so resting a lantern in a wall niche stays valid. */
+export function buildTileAlcoves(
+  cell: VisibleTileCell,
+  tf: GridTransform,
+  contacts?: TileContacts
+): TileAlcoveVolume[] {
+  if (!cell.isFloor || cell.virtualNodeId === null || !contacts) return [];
+  const result: TileAlcoveVolume[] = [];
+  const half = tf.tileSize / 2;
+  const yaw = tf.rotationYaw ?? 0;
+  const center = gridToWorld(cell.tile, tf, 0);
+
+  directions.forEach((dir, i) => {
+    if (!cell.walls[dir]) return;
+    const opening = contacts.faces[dir]?.opening;
+    if (!opening) return;
+    const angle = yaw - i * Math.PI / 2;
+    const { left, right, bottom, top, depth } = opening;
+    const z0 = -depth;
+    const z1 = 0.04;
+    if (right <= left || top <= bottom || z1 <= z0) return;
+    const offset = rotateLocalXZ((left + right) / 2, (z0 + z1) / 2 - half, angle);
+    result.push({
+      nodeId: cell.virtualNodeId!,
+      center: new THREE.Vector3(center.x + offset.x, (bottom + top) / 2, center.z + offset.z),
+      halfExtents: new THREE.Vector3((right - left) / 2, (top - bottom) / 2, (z1 - z0) / 2),
+      rotationYaw: angle,
+    });
+  });
+  return result;
+}
+
 /** Convert the same wall-local intervals used by the generators into fixed bodies. */
 export function buildTileColliders(cell: VisibleTileCell, tf: GridTransform, contacts?: TileContacts): BoxColliderSpec[] {
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) return [];
@@ -35,13 +74,11 @@ export function buildTileColliders(cell: VisibleTileCell, tf: GridTransform, con
     }
     const opening = face?.opening;
     if (opening) {
-      // The lantern must never enter a bay, even when props can.
-      add({ x0: -half, x1: half, y0: 0, y1: h, z0: -WALL_THICKNESS, z1: 0, material: "stone" }, true);
-      const { left, right, bottom, top, depth } = opening;
+      const { left, right, bottom, top, depth, sillOut } = opening;
       const slab = { z0: -depth-WALL_THICKNESS, z1: front, material: "stone" } as const;
       add({ ...slab, x0: -half, x1: left, y0: 0, y1: h });
       add({ ...slab, x0: right, x1: half, y0: 0, y1: h });
-      add({ ...slab, x0: left, x1: right, y0: 0, y1: bottom });
+      add({ ...slab, x0: left, x1: right, y0: 0, y1: bottom, z1: Math.max(front, sillOut ?? 0) });
       add({ ...slab, x0: left, x1: right, y0: top, y1: h });
       add({ ...slab, x0: left, x1: right, y0: bottom, y1: top, z1: -depth });
     } else {

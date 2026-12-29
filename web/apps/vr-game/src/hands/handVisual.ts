@@ -52,9 +52,15 @@ export class HandVisual {
     }
     const closure = grip ? THREE.MathUtils.clamp(1.13-grip.radius*10,.28,1) : hand.gripDown ? .93 : .15;
     for (let i=0;i<5;i++) {
-      let curl = hand.curls?.[i] ?? (i===1 && hand.triggerDown ? .85 : closure);
+      let curl = hand.curls?.[i] ?? (
+        grip ? closure
+        : i === 1 ? (hand.triggerDown ? .85 : hand.gripDown ? 0 : .15)
+        : i === 0 ? (hand.gripDown ? .45 : .15)
+        : closure
+      );
       if (grip && grip.kind === "block") curl *= .76;
-      if (!grip && i && curl < .8) {
+      const pointing = i === 1 && !grip && curl <= .1;
+      if (!grip && i && curl < .8 && !pointing) {
         const start = this.axis.set(0,(52-i*21)*.001,-.027).applyQuaternion(mesh.quaternion).add(mesh.position);
         const travel = this.ray.set(0,0,-.091).applyQuaternion(mesh.quaternion);
         const hit = this.physics.world.castShape(start,mesh.quaternion,travel,this.probe,0,1,true,

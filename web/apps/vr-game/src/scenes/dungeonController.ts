@@ -243,7 +243,8 @@ export class DungeonController implements GamePhaseController {
       lanternPos,
       dt,
       this.carry.owner === "left" ? input.leftHandPos : this.carry.owner === "right" ? input.rightHandPos : null,
-      !!this.carry.owner && !pauseOpen
+      !!this.carry.owner && !pauseOpen,
+      s.reconciler.alcoves
     );
     if (res.activeNodeChanged) {
       this.syncDungeonWorld(director, res.activeNodeId);

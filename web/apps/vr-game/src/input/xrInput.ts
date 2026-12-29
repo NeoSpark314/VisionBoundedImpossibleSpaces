@@ -77,8 +77,12 @@ class HandTracker {
     this.prevPos = pos.clone();
 
     const gp = src?.gamepad;
-    const analogGrip = (gp?.buttons?.[1]?.value ?? 0) > 0.55 || Boolean(gp?.buttons?.[1]?.pressed);
-    const analogTrig = (gp?.buttons?.[0]?.value ?? 0) > 0.55 || Boolean(gp?.buttons?.[0]?.pressed);
+    const trigBtn = gp?.buttons?.[0];
+    const gripBtn = gp?.buttons?.[1];
+    const gripVal = Math.max(this.squeezeEventDown ? 1 : 0, gripBtn?.value ?? 0, gripBtn?.pressed ? 1 : 0);
+    const trigVal = Math.max(this.triggerEventDown ? 1 : 0, trigBtn?.value ?? 0, trigBtn?.pressed ? 1 : 0);
+    const analogGrip = gripVal > 0.55 || Boolean(gripBtn?.pressed);
+    const analogTrig = trigVal > 0.55 || Boolean(trigBtn?.pressed);
     const gripDown = this.squeezeEventDown || analogGrip;
     const triggerDown = this.triggerEventDown || analogTrig;
 
@@ -89,11 +93,41 @@ class HandTracker {
     this.prevGripDown = gripDown;
     this.prevTriggerDown = triggerDown;
 
+    // Independent per-finger controller curls (xr-standard: buttons[0]=trigger, [1]=grip, [3..5]=thumb).
+    // Lifting off the trigger or squeezing grip without trigger extends the index finger to point.
+    const trigTouched = Boolean(trigBtn?.touched || trigVal > 0.05);
+    const thumbTouched = Boolean(
+      gp?.buttons?.[3]?.touched || gp?.buttons?.[3]?.pressed ||
+      gp?.buttons?.[4]?.touched || gp?.buttons?.[4]?.pressed ||
+      gp?.buttons?.[5]?.touched || gp?.buttons?.[5]?.pressed
+    );
+    const thumbPressed = Boolean(gp?.buttons?.[3]?.pressed || gp?.buttons?.[4]?.pressed || gp?.buttons?.[5]?.pressed);
+    const thumbCurl = thumbPressed ? 0.85 : thumbTouched ? 0.62 : gripVal > 0.25 ? 0.48 * gripVal : 0.14;
+    const indexCurl = trigVal > 0.05
+      ? 0.24 + 0.7 * trigVal
+      : trigBtn
+        ? (trigTouched ? 0.22 : 0)
+        : (gripVal > 0.25 ? 0 : 0.14);
+    const fistCurl = 0.14 + 0.8 * gripVal;
+    const curls: readonly [number, number, number, number, number] = [
+      thumbCurl,
+      indexCurl,
+      fistCurl,
+      fistCurl,
+      fistCurl,
+    ];
+    // When pointing with an extended index finger, expose the glove fingertip for direct wall touch/tracing.
+    const indexTip = indexCurl <= 0.1
+      ? new THREE.Vector3(0, 0.031, -0.107).applyQuaternion(quat).add(pos)
+      : undefined;
+
     return {
       pos,
       quat,
       aimDir,
       source: 'controller',
+      curls,
+      indexTip,
       pullDir: palmNormal(src.handedness === 'left' ? 'left' : 'right', quat),
       linearVel: this.vel.clone(),
       gripDown,

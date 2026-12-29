@@ -1,8 +1,8 @@
-import { bindPose } from "../core/mechanismPose.js";
+import { bindFragment, bindPose } from "../core/mechanismPose.js";
 import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import * as THREE from "three";
-import type { WallMechanism } from "../core/types.js";
+import type { MechanismClosure, MechanismFragment, WallMechanism } from "../core/types.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
 import { buildGoldCoinProp } from "../props/collectibles/goldCoin.js";
 import { buildPortcullisGateProp } from "../props/interactive/portcullisGate.js";
@@ -11,7 +11,7 @@ import { buildWallLeverProp } from "../props/interactive/wallLever.js";
 import { woodCrankSpec } from "../props/interactive/woodCrank.js";
 import { buildBay, recess } from "./vaultBays.js";
 
-/** Use the same socket for studio and live rewards. Only live pickups need bodies or IDs. */
+/** Use the same socket for studio and live rewards. Coins sit visibly in the pocket even before opening. */
 function mountPocket(ctx: WallBuildContext, part: WallMechanism) {
   if (ctx.addMechanism) {
     ctx.addMechanism(part);
@@ -20,10 +20,8 @@ function mountPocket(ctx: WallBuildContext, part: WallMechanism) {
   if (!part.shelf) return;
   const treasure = new THREE.Group();
   treasure.name = "preview_loot";
-  treasure.visible = false;
-  bindPose(treasure, t => { treasure.visible = t === 1; });
   treasure.position.set(...part.shelf);
-  for (const dx of [-0.048, 0, 0.048]) {
+  for (const dx of [-0.044, 0, 0.044]) {
     const coin = buildGoldCoinProp(ctx.mats);
     coin.root.position.x = dx;
     treasure.add(coin.root);
@@ -39,39 +37,52 @@ function cache(fractured: boolean): WallKitSpec {
     artStatus: "polished", ...recess,
     emit(ctx, batch, host) {
       const y = 1.21 + Math.sin(ctx.faceSeed) * 0.065;
-      const halfHeight = fractured ? 0.15 : 0.096;
+      const halfHeight = fractured ? 0.16 : 0.096;
       const bay = buildBay(ctx, batch, y - halfHeight, y + halfHeight);
       if (!bay) return;
-      const { m, face, bottom, depth, r, block } = bay;
-      // Preserve hand scale on wider tiles with stone cheeks.
+      const { m, face, bottom, depth, r, solid } = bay;
+      // Preserve hand scale on wider tiles with physical stone cheeks.
+      const innerR = Math.min(r, 0.092);
       for (const sign of [-1, 1]) {
-        const a = sign * 0.114, b = sign * r;
-        block(m.trimStone, Math.min(a,b), Math.max(a,b), bottom, y + halfHeight, -depth, 0.014);
+        const a = sign * innerR, b = sign * r;
+        if (Math.abs(b - a) > 0.002) {
+          solid(m.trimStone, Math.min(a, b), Math.max(a, b), bottom, y + halfHeight, -depth, 0.014);
+        }
       }
       const plug = new THREE.Group();
       plug.position.set(0, y, face);
       host.add(plug);
+      const closures: MechanismClosure[] = [];
+      const fragments: MechanismFragment[] = [];
       if (fractured) {
         const pieces = [
-          [[-101,138], [8,138], [-22,61], [4,21], [-101,-14]],
-          [[23,138], [101,138], [101,-66], [20,19], [-8,63]],
-          [[-101,-29], [8,7], [-28,-138], [-101,-138]],
-          [[20,-1], [101,-82], [101,-138], [-13,-138]],
+          [[-89,144], [7,144], [-19,64], [4,22], [-89,-15]],
+          [[20,144], [89,144], [89,-68], [18,20], [-7,66]],
+          [[-89,-30], [7,7], [-25,-144], [-89,-144]],
+          [[18,-1], [89,-84], [89,-144], [-11,-144]],
         ];
         pieces.forEach((outline, i) => {
           const shard = new THREE.Group();
           shard.name = "cache_shard_" + i;
-          bindPose(shard, t => { shard.visible = t < (i + 1) / 5; });
+          const threshold = (i + 1) / 5;
+          fragments.push(bindFragment(shard, threshold, "stone", 0.55));
+          closures.push({ node: shard, material: "stone", openAt: threshold });
           shard.position.z = i * 0.003;
           stonePlug(m, outline.map(([x, v]) => [x! / 1000, v! / 1000]), shard, 0.004);
           plug.add(shard);
         });
       } else {
-        plug.add(buildSecretBrickProp(m).root);
+        const brick = buildSecretBrickProp(m);
+        plug.add(brick.root);
+        closures.push({ node: brick.sockets.plungerGroup, material: "stone", openAt: 1 });
       }
       mountPocket(ctx, {
-        touch: new THREE.Box3(new THREE.Vector3(-.116,-.15,-.09), new THREE.Vector3(.116,.15,.09)),
-        root: plug, kind: fractured ? "fracture" : "pull", shelf: [0, -halfHeight, -0.059],
+        touch: new THREE.Box3(new THREE.Vector3(-.116,-.16,-.09), new THREE.Vector3(.116,.16,.09)),
+        root: plug, kind: fractured ? "fracture" : "pull",
+        shelf: [0, -halfHeight + 0.004, -Math.max(0.072, depth * 0.58)],
+        openThreshold: fractured ? 0.85 : 0.95,
+        closures,
+        fragments: fragments.length ? fragments : undefined,
         nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + (fractured ? ":fracture" : ":pull"),
       });
     },
@@ -83,7 +94,7 @@ export const slidingBoltKit: WallKitSpec = {
   emit(ctx, batch, host) {
     const bay = buildBay(ctx, batch, 1.03, 1.38);
     if (!bay) return;
-    const { m, face, block } = bay;
+    const { m, face, depth, l, r, solid } = bay;
     const root = new THREE.Group(), slide = new THREE.Group();
     root.position.set(0, 1.125, face);
     slide.name = "socket_bolt";
@@ -94,18 +105,30 @@ export const slidingBoltKit: WallKitSpec = {
     grip.position.z = .023;
     slide.add(grip);
     host.add(root);
-    for (const x of [-.099, .099]) {
-      block(m.ironGrate, x - .014, x + .014, 1.03, 1.38, -.095, .016);
+    const trackW = 0.018;
+    const trackOuter = Math.min(r, 0.112);
+    const trackInner = trackOuter - trackW;
+    for (const sign of [-1, 1]) {
+      const a = sign * trackInner, b = sign * trackOuter;
+      solid(m.ironGrate, Math.min(a, b), Math.max(a, b), 1.03, 1.38, -Math.min(depth, 0.11), .016);
+      if (r > trackOuter + 0.002) {
+        const c = sign * r;
+        solid(m.trimStone, Math.min(b, c), Math.max(b, c), 1.03, 1.38, -depth, 0.014);
+      }
     }
+    const boltW = Math.max(0.12, trackInner * 2 - 0.004);
     const moving = new GeometryBatcher();
-    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: -.027, sx: .166, sy: .18, sz: .062 });
-    moving.addBox(m.ironGrate, { cx: 0, cy: 0, cz: .009, sx: .148, sy: .057, sz: .018 });
-    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: .115, sy: .043, sz: .024 });
+    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: -.027, sx: boltW, sy: .18, sz: .062 });
+    moving.addBox(m.ironGrate, { cx: 0, cy: 0, cz: .009, sx: boltW - 0.016, sy: .057, sz: .018 });
+    hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: boltW - 0.044, sy: .043, sz: .024 });
     moving.flushToGroup(slide);
+    void l;
     mountPocket(ctx, { root, nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":bolt",
       clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.064,.06)),
       allowDrivingHand: true,
-      shelf: [0, -.093, -.078], kind: "bolt", grip });
+      closures: [{ node: slide, material: "wood" }],
+      openThreshold: 0.35,
+      shelf: [0, -.091, -Math.max(0.088, depth * 0.68)], kind: "bolt", grip });
   },
 };
 
@@ -119,34 +142,50 @@ export const winchGateKit: WallKitSpec = {
   emit(ctx, batch, host) {
     const bay = buildBay(ctx, batch, 0.82, 1.68);
     if (!bay) return;
-    const { m, face, l, r, block, depth, rand } = bay;
+    const { m, face, l, r, block, solid, depth, rand } = bay;
     const x = (l + r) / 2, w = r - l;
     const index = ctx.span?.index ?? 0, length = ctx.span?.length ?? 1;
     const gate = index === length - 1;
-    for (const cy of [.85, 1.64]) ctx.contacts?.boxes.push({ x0: l, x1: r, y0: cy-.03, y1: cy+.03,
-      z0: 0, z1: .024, material: "wood" });
+    // Keep the gate pocket deep while seating the winch controls at ergonomic reach.
+    const backClear = gate ? Math.max(0.099, depth - 0.016) : 0.099;
     const count = Math.ceil(w / 0.14);
     for (let i = 0; i < count; i++) {
       hewnOak(batch, m.timberWood, {
-        cx: l + (i + 0.5) * w / count, cy: 1.25, cz: face - (depth + 0.099) / 2,
-        sx: w / count - 0.002, sy: 0.86, sz: depth - 0.099, omitBack: true,
+        cx: l + (i + 0.5) * w / count, cy: 1.25, cz: face - (depth + backClear) / 2,
+        sx: w / count - 0.002, sy: 0.86, sz: depth - backClear, omitBack: true,
         tone: [0.74 + rand(41 + i) * 0.34, 0.85, 0.89],
       });
     }
-    for (const y of [0.85, 1.64]) hewnOak(batch, m.timberWood, {
-      cx: x, cy: y, cz: face - 0.037, sx: w, sy: 0.06, sz: 0.122,
-    });
+    if (ctx.contacts?.opening) {
+      ctx.contacts.opening = {
+        ...ctx.contacts.opening,
+        bottom: 0.88,
+        top: 1.61,
+        depth: backClear,
+        sillOut: 0.024,
+      };
+    }
+    for (const cy of [0.85, 1.64]) {
+      hewnOak(batch, m.timberWood, {
+        cx: x, cy, cz: face - (backClear - 0.024) / 2, sx: w, sy: 0.06, sz: backClear + 0.024,
+      });
+      ctx.contacts?.boxes.push({ x0: l, x1: r, y0: cy - .03, y1: cy + .03,
+        z0: -backClear, z1: .024, material: "wood" });
+    }
     const key = "winch:" + ctx.span?.spanSeed + ":" + ctx.cardinal;
     if (gate) {
-      block(m.ironGrate, l, r, 1.318, 1.61, -0.006, 0.012, [0.61, 0.55, 0.48]);
+      solid(m.ironGrate, l, r, 1.318, 1.61, -0.006, 0.012, [0.61, 0.55, 0.48]);
       const bars = buildPortcullisGateProp(m, { width: w - 0.06, height: 0.47 });
       bars.root.position.set(x, 0.883, face - 0.031);
       host.add(bars.root);
       mountPocket(ctx, {
         clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.25,.06)),
-        root: bars.root, nodeId: ctx.nodeId, key, kind: "gate", shelf: [0, -0.003, -0.04],
+        closures: [{ node: bars.sockets.gateLeaf, material: "iron" }],
+        openThreshold: 0.35,
+        root: bars.root, nodeId: ctx.nodeId, key, kind: "gate",
+        shelf: [0, 0.002, -Math.max(0.056, backClear - 0.06)],
       });
-      for (const edge of [l, r-0.033]) block(m.ironGrate, edge, edge+0.033, 0.88, 1.61, -0.098, 0.01);
+      for (const edge of [l, r - 0.033]) solid(m.ironGrate, edge, edge + 0.033, 0.88, 1.61, -backClear, 0.01);
     } else {
       const lever = index === 1 || (length === 2 && rand(13) < 0.5);
       if (!lever) block(m.ironGrate, x - 0.061, x + 0.061, 1.15, 1.31, -0.1, -0.088);

@@ -1125,4 +1125,108 @@ describe("Recessed exploration mechanisms", () => {
     manager.dispose();
     mats.dispose();
   });
+
+  it("shows pocket coins before opening, blocks pulls while shut, extracts through real colliders when partway open, and spawns falling fracture shards", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+
+    tiles.sync(director, id);
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    const tick = (hand: HandState, active = id) => {
+      physics.step(1 / 60);
+      manager.update(1 / 60, makeInput(head, hand), head, director, haptics, false, active, tiles.mechanisms);
+    };
+
+    // Mount frame: all pocket coins exist visibly before any mechanism is opened.
+    tick(makeHand({ pos: head }));
+    const gatePart = tiles.mechanisms.find(p => p.kind === "gate")!;
+    const fracPart = tiles.mechanisms.find(p => p.kind === "fracture")!;
+    const gateShelf = gatePart.root.localToWorld(new THREE.Vector3(...gatePart.shelf!));
+    const gateNormal = new THREE.Vector3(0, 0, 1).transformDirection(gatePart.root.matrixWorld);
+    mats.setLanternFogPosition(gateShelf);
+
+    // 1. Portcullis closed (t = 0): coins are visible, but force-pull cannot take them through the bars.
+    const pullPos = gateShelf.clone().addScaledVector(gateNormal, 0.36);
+    const pullDir = gateShelf.clone().sub(pullPos).normalize();
+    for (let i = 0; i < 20; i++) tick(makeHand({ pos: pullPos, pullDir, gripDown: true }));
+    expect(manager.getTotalCoins()).toBe(0);
+
+    // 2. Portcullis held partway open (t = 0.5): kinematic bars lift and all 3 coins pull out cleanly through real tile colliders.
+    for (let i = 0; i < 45; i++) {
+      director.wallProgress.set(gatePart.key, 0.5);
+      tick(makeHand({ pos: pullPos, pullDir, gripDown: true }));
+    }
+    expect(manager.getTotalCoins()).toBe(3);
+
+    // 3. Fractured cache: punching spawns real falling Rapier rigidbody shards (2 per hit = 4 total) and unlocks its coins.
+    const fracCenter = fracPart.root.getWorldPosition(new THREE.Vector3());
+    const fracNormal = new THREE.Vector3(0, 0, 1).transformDirection(fracPart.root.matrixWorld);
+    const fracShelf = fracPart.root.localToWorld(new THREE.Vector3(...fracPart.shelf!));
+    mats.setLanternFogPosition(fracCenter);
+    const punchPos = fracCenter.clone().addScaledVector(fracNormal, 0.04);
+    const punchVel = fracNormal.clone().multiplyScalar(-1.2);
+    expect(manager.getActiveCounts().shards).toBe(0);
+    tick(makeHand({ pos: punchPos, linearVel: punchVel, triggerPressed: true }), fracPart.nodeId);
+    expect(director.wallProgress.get(fracPart.key)).toBe(0.5);
+    expect(manager.getActiveCounts().shards).toBe(2);
+    const shardObj = manager.root.children.find(c => c.name.startsWith("detached_cache_shard_"))!;
+    const yStart = shardObj.position.y;
+    for (let i = 0; i < 20; i++) tick(makeHand({ pos: head }), fracPart.nodeId);
+    expect(shardObj.position.y).not.toBeCloseTo(yStart, 2);
+
+    // Second hit detaches the remaining 2 shards and frees the 3 coins behind them.
+    tick(makeHand({ pos: punchPos, linearVel: punchVel, triggerPressed: true }), fracPart.nodeId);
+    expect(director.wallProgress.get(fracPart.key)).toBe(1);
+    expect(manager.getActiveCounts().shards).toBe(4);
+    const fracPullPos = fracShelf.clone().addScaledVector(fracNormal, 0.36);
+    const fracPullDir = fracShelf.clone().sub(fracPullPos).normalize();
+    for (let i = 0; i < 45; i++) tick(makeHand({ pos: fracPullPos, pullDir: fracPullDir, gripDown: true }), fracPart.nodeId);
+    expect(manager.getTotalCoins()).toBe(6);
+
+    tiles.clear();
+    manager.dispose();
+    mats.dispose();
+  });
+
+  it("lets the player rest the lantern inside a deep wall alcove without triggering off-path warnings", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42, true);
+    const id = director.startNodeId;
+    const tiles = new TileReconciler(physics, mats);
+    tiles.sync(director, id);
+    const guard = new ProgressionGuard();
+    guard.reset(id, director.transform.tileSize);
+    const lamp = new LanternRig(physics, createMockSound(), mats.brass, mats.lanternGlass, director.transform.tileSize);
+
+    // Place the lantern inside a mounted alcove shelf volume on the lab room perimeter.
+    const alcove = tiles.alcoves.find(a => a.halfExtents.y >= 0.14)!;
+    expect(alcove).toBeDefined();
+    const restPos = alcove.center.clone();
+    restPos.y = alcove.center.y - alcove.halfExtents.y + 0.115;
+    lamp.teleport(restPos);
+    lamp.free(0);
+    for (let i = 0; i < 60; i++) {
+      physics.step(1 / 60);
+      lamp.syncVisual();
+    }
+    const head = gridToWorld(director.startTile, director.transform, 1.6);
+    const res = guard.update(director, head, lamp.getWorldPosition(), 1 / 60, null, false, tiles.alcoves);
+    expect(res.activeNodeId).toBe(id);
+    expect(res.lanternOffPath).toBe(false);
+    expect(res.returnMarkerActive).toBe(false);
+    expect(lamp.getWorldPosition().y).toBeGreaterThan(alcove.center.y - alcove.halfExtents.y);
+
+    tiles.clear();
+    mats.dispose();
+  });
 });

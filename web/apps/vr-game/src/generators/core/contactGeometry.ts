@@ -6,8 +6,13 @@ export interface ContactBox {
   x0: number; x1: number; y0: number; y1: number; z0: number; z1: number;
   material: ContactMaterial;
 }
+export interface WallOpening {
+  left: number; right: number; bottom: number; top: number; depth: number;
+  /** Optional forward sill ledge (+Z metres) flush with `bottom`. */
+  sillOut?: number;
+}
 export interface WallContacts {
-  opening?: { left: number; right: number; bottom: number; top: number; depth: number };
+  opening?: WallOpening;
   boxes: ContactBox[];
 }
 export interface TileContacts {

@@ -10,7 +10,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
-import { buildTileColliders } from "../physics/tileColliders.js";
+import { buildTileAlcoves, buildTileColliders, type TileAlcoveVolume } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 
 /** Room interiors have no reliable backbone index. The engine records room
@@ -30,6 +30,7 @@ export function doorwayMark(
 
 interface PreparedTile {
   readonly colliders: ReturnType<typeof buildTileColliders>;
+  readonly alcoves: readonly TileAlcoveVolume[];
   readonly suspension: BuiltTileAssembly["suspension"];
   readonly mechanisms: WallMechanism[];
   readonly signature: string;
@@ -47,6 +48,7 @@ interface PreparedTile {
  */
 export class TileReconciler {
   readonly mechanisms: WallMechanism[] = [];
+  readonly alcoves: TileAlcoveVolume[] = [];
   readonly root = new THREE.Group();
   private readonly mounted = new Map<string, PreparedTile>();
   private readonly physics: PhysicsWorld;
@@ -203,6 +205,7 @@ export class TileReconciler {
       suspension: built.suspension, mechanisms, signature: sig, virtualNodeId: id,
       group: built.group, mountAnchors: built.mountAnchors,
       colliders: buildTileColliders(cell, director.transform, built.contacts),
+      alcoves: buildTileAlcoves(cell, director.transform, built.contacts),
     };
   }
 
@@ -232,11 +235,16 @@ export class TileReconciler {
       if (!desired.has(key)) this.detach(key, tile);
     }
     this.mechanisms.length = 0;
-    for (const tile of this.mounted.values()) this.mechanisms.push(...tile.mechanisms);
+    this.alcoves.length = 0;
+    for (const tile of this.mounted.values()) {
+      this.mechanisms.push(...tile.mechanisms);
+      this.alcoves.push(...tile.alcoves);
+    }
   }
 
   clear(): void {
     this.mechanisms.length = 0;
+    this.alcoves.length = 0;
     for (const [key, entry] of this.mounted.entries()) {
       this.root.remove(entry.group);
       disposeOwnedGeometries(entry.group);

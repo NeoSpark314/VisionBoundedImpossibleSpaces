@@ -19,7 +19,7 @@ export const drainageVentKit: WallKitSpec = {
   id: "drainage_vent",
   artStatus: "polished",
   label: "Drainage Grate & Air Vent",
-  recessHalfWidthRatio: 0.21,
+  recessHalfWidthRatio: 0.19,
   recessDepthRatio: 0.16,
   maxChestProtrusionRatio: 0.065,
   emit: (ctx, batcher) => {

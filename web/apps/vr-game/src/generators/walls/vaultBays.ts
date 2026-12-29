@@ -10,12 +10,26 @@ import { collectWallKeepOuts, wallRelief, emitSocketTrimBands, wallLineSeed } fr
 
 const bronze: RgbColor = [0.83, 0.43, 0.13];
 const limestone: RgbColor = [1, 0.94, 0.8];
-export const recess = { recessHalfWidthRatio: 0.23, recessDepthRatio: 0.21, maxChestProtrusionRatio: 0.07 };
-const shelfRecess = { ...recess, recessHalfWidthRatio: 0.22, recessDepthRatio: 0.23 };
+export const recess = { recessHalfWidthRatio: 0.19, recessDepthRatio: 0.27, maxChestProtrusionRatio: 0.07 };
+const shelfRecess = recess;
 type Point = readonly [number, number];
 
-/** Local slice of a single opening. Depth offsets are relative to the mortar plane. */
-export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: number, top: number, vaulted = false, dimensions = recess) {
+function inferContactMaterial(mat: THREE.Material, m: WallBuildContext["mats"]): import("../core/contactGeometry.js").ContactMaterial {
+  if (mat === m.timberWood) return "wood";
+  if (mat === m.ironGrate || mat === m.brass || mat === m.collectibleMetal) return "iron";
+  return "stone";
+}
+
+/** Local slice of a single opening. Automatically registers its physical cavity unless `sealed` is true. */
+export function buildBay(
+  ctx: WallBuildContext,
+  batch: GeometryBatcher,
+  bottom: number,
+  top: number,
+  vaulted = false,
+  dimensions = recess,
+  sealed = false
+) {
   const { tileSize: s, wallHeight, mats: m, span } = ctx;
   const half = s / 2, face = -half, depth = s * dimensions.recessDepthRatio;
   const index = span?.index ?? 0, length = span?.length ?? 1;
@@ -62,12 +76,22 @@ export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: 
       aoBase: 0.44, aoFace: z1 < 0 ? 0.73 : 0.98,
     });
   }
+  function solid(mat: THREE.Material, x0: number, x1: number, y0: number, y1: number,
+                 z0: number, z1: number, tone: RgbColor = limestone, bevel = 0.005) {
+    block(mat, x0, x1, y0, y1, z0, z1, tone, bevel);
+    if (x1 > x0 && y1 > y0 && z1 > z0) {
+      ctx.contacts?.boxes.push({ x0, x1, y0, y1, z0, z1, material: inferContactMaterial(mat, m) });
+    }
+  }
   batch.addFrontRect(m.stoneBlock, l, r, bottom, top, face - depth, u + half, 0, 1, 0.42, 0.3);
   reveal([l, bottom], [r, bottom]);
   const spring = vaulted ? 1.48 : top;
   if (!vaulted) reveal([r, top], [l, top]);
   if (first) reveal([l, spring], [l, bottom]);
   if (last) reveal([r, bottom], [r, spring]);
+  if (ctx.contacts && !sealed) {
+    ctx.contacts.opening = { left: l, right: r, bottom, top: spring, depth, sillOut: 0.03 };
+  }
   for (const [x0, x1] of [[a, l], [r, b]] as const) {
     if (x1 <= x0) continue;
     const courses = Math.max(1, Math.round((spring - bottom) / 0.21));
@@ -88,7 +112,7 @@ export function buildBay(ctx: WallBuildContext, batch: GeometryBatcher, bottom: 
       batch.addBufferGeometry(m.collectibleMetal, boss.translate(x, top - 0.028, face), { tone: bronze });
     }
   }
-  return { ctx, m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, reveal, u: u + half };
+  return { ctx, m, batch, face, l, r, depth, bottom, top, spring, frame, first, focus, rand, block, solid, reveal, u: u + half };
 }
 
 type Bay = NonNullable<ReturnType<typeof buildBay>>;
@@ -130,8 +154,8 @@ function vault({ m, batch, face, l, r, spring, top, frame, first, rand, reveal, 
 }
 
 // Sealed funerary vessels. The foot, belly, collar and lid share a single profile.
-function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: number, jade: boolean) {
-  const radius = Math.min(depth * 0.435, height * 0.32);
+function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: number, jade: boolean, maxRadius = Infinity) {
+  const radius = Math.min(depth * 0.41, height * 0.32, maxRadius);
   const z = face - depth * 0.48;
   const shape = { height, jade, radius };
   if (ctx.liveShelves && ctx.addMountAnchor) {
@@ -144,11 +168,8 @@ function urn({ ctx, batch, m, face, depth }: Bay, x: number, y: number, height: 
 export const clearanceSlotKit: WallKitSpec = {
   id: "clearance_slot", label: "Block clearance gauge", ...shelfRecess, recessHalfWidthRatio: .13,
   emit(ctx, batch) {
-    const bay = buildBay(ctx, batch, .95, 1.09, false,
+    buildBay(ctx, batch, .95, 1.09, false,
       { ...shelfRecess, recessHalfWidthRatio: .065 / ctx.tileSize });
-    if (!bay || !ctx.contacts) return;
-    const { l: left, r: right, bottom, top, depth } = bay;
-    ctx.contacts.opening = { left, right, bottom, top, depth };
   },
 };
 
@@ -157,27 +178,23 @@ export const concaveNicheKit: WallKitSpec = {
   emit(ctx, batch) {
     const bay = buildBay(ctx, batch, 0.965, 1.65, true, shelfRecess);
     if (!bay) return;
-    const { l, r, m, block, rand, depth, face } = bay;
+    const { l, r, m, block, solid, rand, depth, face } = bay;
     vault({ ...bay, first: true, r: 0 });
     vault({ ...bay, first: false, l: 0 });
     const side = rand(12) < 0.5 ? -1 : 1;
     const shelf = 1.135 + rand(13) * 0.083;
-    if (ctx.contacts) {
-      ctx.contacts.opening = { left: l, right: r, bottom: .965, top: bay.spring, depth };
-      ctx.contacts.boxes.push({ x0: l, x1: r, y0: shelf - .033, y1: shelf, z0: -depth, z1: .006, material: "stone" });
-    }
-    block(m.trimStone, l + 0.003, r - 0.003, shelf - 0.033, shelf, -depth + 0.003, 0.006);
+    solid(m.trimStone, l + 0.003, r - 0.003, shelf - 0.033, shelf, -depth + 0.003, 0.022);
     for (const x of [l + 0.023, r - 0.023]) {
       block(m.trimStone, x - 0.014, x + 0.014, shelf - 0.084, shelf - 0.027, -depth + 0.002, -0.02);
     }
-    urn(bay, -side * r * 0.42, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55);
+    urn(bay, -side * r * 0.5, shelf, 0.155 + rand(14) * 0.086, rand(15) < 0.55, r * 0.43);
     // Publish the exact open half of the procedural stone shelf so gameplay props snap flush
     ctx.addMountAnchor?.({
       kind: "alcove_shelf",
       faceX: side * r * 0.48,
       faceY: shelf + 0.002,
-      faceZ: face - Math.min(0.055, depth * 0.45),
-      width: r * 0.89,
+      faceZ: face - Math.min(0.06, depth * 0.45),
+      width: r * 1.02,
       depth,
     });
     // Fold the shutter back against the jamb, clear of the extraction path.
@@ -208,23 +225,23 @@ export const grandArchAlcoveKit: WallKitSpec = {
     const bay = buildBay(ctx, batch, 0.79, 1.86, true);
     if (!bay) return;
     vault(bay);
-    const { m, face, depth, l, r, first, block, focus, rand } = bay;
+    const { m, face, depth, l, r, first, block, solid, focus, rand } = bay;
     const a = first ? l + 0.026 : l, b = first ? r : r - 0.026;
-    if (ctx.contacts) ctx.contacts.opening = { left: l, right: r, bottom: 1.106, top: bay.spring, depth };
+    if (ctx.contacts?.opening) ctx.contacts.opening = { ...ctx.contacts.opening, bottom: 1.106, sillOut: 0.022 };
     block(m.stoneBlock, a, b, 0.79, 1.065, -depth, -0.024);
-    block(m.trimStone, a, b, 1.047, 1.106, -depth, -0.009, limestone, 0.012);
+    solid(m.trimStone, a, b, 1.047, 1.106, -depth, 0.022, limestone, 0.012);
     const x = (a + b) / 2 + (rand(31) - 0.5) * Math.max(0, b - a - 0.29);
     block(m.collectibleMetal, x - 0.021, x + 0.021, 0.81, 1.097, -0.026, -0.005, bronze);
     if (focus) {
-      urn(bay, a + (b - a) * 0.25, 1.106, 0.212, true);
-      urn(bay, a + (b - a) * 0.75, 1.106, 0.139, false);
+      urn(bay, a + (b - a) * 0.25, 1.106, 0.212, true, (b - a) * 0.22);
+      urn(bay, a + (b - a) * 0.75, 1.106, 0.139, false, (b - a) * 0.22);
     } else {
       // Off-centre solar seal in the vault, anchored to the rear stone.
       ctx.addMountAnchor?.({
         kind: "alcove_shelf",
         faceX: (a + b) * 0.5,
         faceY: 1.108,
-        faceZ: face - Math.min(0.055, depth * 0.48),
+        faceZ: face - Math.min(0.06, depth * 0.48),
         width: Math.max(0.12, (b - a) * 0.7),
         depth,
       });
@@ -262,28 +279,24 @@ export const urnGalleryKit: WallKitSpec = {
   emit(ctx, batch) {
     const bay = buildBay(ctx, batch, 0.81, 1.78);
     if (!bay) return;
-    const { m, depth, l, r, focus, block, rand } = bay;
+    const { m, depth, l, r, focus, block, solid, rand } = bay;
     const w = r - l;
-    if (ctx.contacts) {
-      ctx.contacts.opening = { left: l, right: r, bottom: bay.bottom, top: bay.top, depth };
-      ctx.contacts.boxes.push({ x0: l, x1: l + .03, y0: bay.bottom, y1: bay.top, z0: -depth, z1: .01, material: "wood" });
-    }
     // Stagger shelves at the timber uprights. One tall void interrupts the rhythm.
-    block(m.timberWood, l, l + 0.03, 0.81, 1.78, -depth, 0.01);
+    solid(m.timberWood, l, l + 0.03, 0.81, 1.78, -depth, 0.01);
     const rows = focus ? [0.81, 1.19 + rand(9) * 0.16] : [0.81, 1.11 + rand(8) * 0.08, 1.45 + rand(9) * 0.06];
     for (const [i, y] of rows.entries()) {
       if (i) {
-        ctx.contacts?.boxes.push({ x0: l, x1: r, y0: y - .039, y1: y, z0: -depth, z1: .014, material: "wood" });
-        block(m.timberWood, l, r, y - 0.039, y, -depth, 0.014);
-        block(m.collectibleMetal, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.021, bronze);
+        solid(m.timberWood, l, r, y - 0.039, y, -depth, 0.022);
+        block(m.collectibleMetal, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.024, bronze);
       }
-      const n = focus && i === 1 ? 1 : Math.min(3, Math.floor((w - 0.035) / depth));
+      const n = focus && i === 1 ? 1 : Math.min(3, Math.floor((w - 0.035) / Math.max(depth, 0.11)));
       for (let j = 0; j < n; j++) {
         const k = i * 10 + j;
         if (j > 0 && rand(k + 20) < 0.32) continue;
         const x = l + 0.033 + (j + 0.5) * (w - 0.036) / n;
         const clearance = (rows[i+1] ?? bay.top) - y - .055;
-        urn(bay, x, y, Math.min(clearance, n === 1 ? .303 : .119 + rand(k + 40) * .123), rand(k + 60) > .64);
+        const slotHalf = (w - 0.036) / (2 * Math.max(1, n)) - 0.006;
+        urn(bay, x, y, Math.min(clearance, n === 1 ? .303 : .119 + rand(k + 40) * .123), rand(k + 60) > .64, slotHalf);
       }
     }
   },
@@ -293,7 +306,7 @@ export const sluiceKit: WallKitSpec = {
   id: "sluice_works", label: "Sealed Sluice Works", artStatus: "polished",
   supportedSpanLengths: [2, 3], ...recess,
   emit(ctx, batch) {
-    const bay = buildBay(ctx, batch, 0.61, 1.77);
+    const bay = buildBay(ctx, batch, 0.61, 1.77, false, recess, true);
     if (!bay) return;
     const { m, face, depth, l, r, focus, block, rand } = bay;
     const w = r - l, n = Math.round(w / 0.095);

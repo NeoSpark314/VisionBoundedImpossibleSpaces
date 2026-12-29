@@ -50,7 +50,19 @@ export class ContactSpace {
   readonly eye = new THREE.Vector3();
 
   lip(point: THREE.Vector3, normal?: THREE.Vector3) {
-    return normal ? point.clone().addScaledVector(normal, .16) : point;
+    if (!normal) return point;
+    let dist = .16;
+    for (const w of this.walls) {
+      if (w.normal.dot(normal) < .9) continue;
+      const behind = w.normal.dot(w.center) - w.normal.dot(point);
+      if (behind <= 0 || behind > .6) continue;
+      const dx = point.x - w.center.x;
+      const dz = point.z - w.center.z;
+      if (Math.abs(dx * w.normal.z - dz * w.normal.x) <= w.half + .05) {
+        dist = Math.max(dist, behind + .08);
+      }
+    }
+    return point.clone().addScaledVector(normal, dist);
   }
 
   canReach(p: THREE.Vector3, normal: THREE.Vector3 | undefined, hand: THREE.Vector3) {

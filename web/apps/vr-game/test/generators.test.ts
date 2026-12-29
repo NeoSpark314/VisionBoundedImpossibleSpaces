@@ -886,4 +886,35 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     mesh.geometry.dispose();
     mat.dispose();
   });
+
+  it("ensures every non-sealed recessed wall kit automatically emits a physical opening and interactive shelves declare closures", () => {
+    const sealedDecorative = new Set(["sluice_works", "drainage_vent"]);
+    for (const kit of listWallKits()) {
+      if (kit.recessDepthRatio <= 0 || sealedDecorative.has(kit.id)) continue;
+      const spanLen = kit.supportedSpanLengths?.length ? Math.max(...kit.supportedSpanLengths) : 1;
+      for (let index = 0; index < spanLen; index++) {
+        const g = new THREE.Group();
+        const batch = new GeometryBatcher();
+        const contacts: import("../src/generators/core/contactGeometry.js").WallContacts = { boxes: [] };
+        const mechanisms: import("../src/generators/core/types.js").WallMechanism[] = [];
+        kit.emit({
+          mats, tileSize: 0.5, wallHeight: 2.35, cardinal: "N",
+          virtualCoord: [index, 0], nodeId: 10 + index, worldSeed: 42, faceSeed: 42 + index,
+          romanLabel: null, insetL: 0, insetR: 0,
+          contacts,
+          addMechanism: part => mechanisms.push(part),
+          span: spanLen > 1 ? { index, length: spanLen, spanSeed: 42, isRoomWall: true } : undefined,
+        }, batch, g);
+        batch.flushToGroup(g);
+        expect(contacts.opening, `Recessed WallKit ${kit.id} slice ${index} must emit contacts.opening`).toBeDefined();
+        expect(contacts.opening!.depth, `WallKit ${kit.id} opening depth`).toBeGreaterThan(0.08);
+        for (const mech of mechanisms) {
+          if (mech.shelf) {
+            expect(mech.closures?.length ?? 0, `WallKit ${kit.id} shelf mechanism must declare physical closures`).toBeGreaterThan(0);
+          }
+        }
+        disposeOwnedGeometries(g);
+      }
+    }
+  });
 });

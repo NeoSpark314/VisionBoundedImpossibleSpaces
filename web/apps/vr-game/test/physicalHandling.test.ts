@@ -51,7 +51,7 @@ describe("physical handling", () => {
   });
 });
 
-it.each([false, true])("closes a rotated shelf at the physical back or lantern seal (lamp=%s)", async lamp => {
+it.each([false, true])("allows both props and the lantern into a rotated alcove and stops at its physical back (lamp=%s)", async lamp => {
   const physics = await PhysicsWorld.create();
   const cell = { tile: [0,0], isFloor: true, virtualNodeId: 1, kind: "room", isBlocked: false, roomId: null, walls: { E: true, W: false, N: false, S: false } } satisfies VisibleTileCell;
   const boxes = buildTileColliders(cell, { width: 1, height: 1, tileSize: .5, ceilingHeight: 2, rotationYaw: Math.PI/2 },
@@ -64,7 +64,7 @@ it.each([false, true])("closes a rotated shelf at the physical back or lantern s
   drive.position.z = -.55;
   physics.beforeStep(dt => drive.step(dt));
   for (let i=0; i<60; i++) physics.step(1/60);
-  expect(body.worldCom().z).toBeCloseTo(lamp ? -.19 : -.37, 2);
+  expect(body.worldCom().z).toBeCloseTo(-.37, 2);
 });
 
 it("loses grip under sustained strain and releases without changing simulated velocity", async () => {

@@ -1,8 +1,19 @@
 import * as THREE from "three";
 import { tileEq, tileKey, type Tile, type VisibleTileCell } from "@vision-spaces/engine";
-import { gridToWorld, gridBasisXZ, worldToContinuousGrid, worldToTile, type GridTransform } from "../core/types.js";
+import { gridToWorld, gridBasisXZ, worldToContinuousGrid, worldToLocalXZ, worldToTile, type GridTransform } from "../core/types.js";
+import type { TileAlcoveVolume } from "../physics/tileColliders.js";
 import { THEME } from "../ui/theme.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
+
+function insideAlcove(pos: THREE.Vector3, alcoves: readonly TileAlcoveVolume[], validNodes: ReadonlySet<number>, pad = 0.035): boolean {
+  for (const a of alcoves) {
+    if (!validNodes.has(a.nodeId)) continue;
+    if (Math.abs(pos.y - a.center.y) > a.halfExtents.y + pad) continue;
+    const { lx, lz } = worldToLocalXZ(pos.x, pos.z, a.center.x, a.center.z, a.rotationYaw);
+    if (Math.abs(lx) <= a.halfExtents.x + pad && Math.abs(lz) <= a.halfExtents.z + pad) return true;
+  }
+  return false;
+}
 
 export interface GuardUpdateResult {
   readonly activeNodeChanged: boolean;
@@ -202,7 +213,8 @@ export class ProgressionGuard {
     lanternWorldPos: THREE.Vector3,
     dt: number,
     lanternHandWorldPos?: THREE.Vector3 | null,
-    carried = true
+    carried = true,
+    alcoves: readonly TileAlcoveVolume[] = []
   ): GuardUpdateResult {
     const tf = director.transform;
     const nodes = director.session.getNodes();
@@ -365,12 +377,19 @@ export class ProgressionGuard {
       }
     }
     const validFloor = reachableFloorMap.size > 0 ? reachableFloorMap : floorMap;
+    const validNodeIds = new Set<number>();
+    for (const c of validFloor.values()) {
+      if (c.virtualNodeId !== null) validNodeIds.add(c.virtualNodeId);
+    }
 
-    // --- 3. Fixed-Anchor Lantern Return Marker (never triggered on casual wall leans!) ---
+    // --- 3. Fixed-Anchor Lantern Return Marker (never triggered on casual wall leans or resting in valid alcoves!) ---
     const headOutsideDist = distanceOutsideValidFloor(headWorldPos, tf, validFloor);
-    const lanternOutsideDist = distanceOutsideValidFloor(lanternWorldPos, tf, validFloor);
+    const lanternInAlcove = alcoves.length > 0 && insideAlcove(lanternWorldPos, alcoves, validNodeIds);
+    if (lanternInAlcove) lanternOffPath = false;
+    const lanternOutsideDist = lanternInAlcove ? 0 : distanceOutsideValidFloor(lanternWorldPos, tf, validFloor);
     const handPos = lanternHandWorldPos ?? lanternWorldPos;
-    const handOutsideDist = distanceOutsideValidFloor(handPos, tf, validFloor);
+    const handInAlcove = alcoves.length > 0 && insideAlcove(handPos, alcoves, validNodeIds, 0.08);
+    const handOutsideDist = handInAlcove ? 0 : distanceOutsideValidFloor(handPos, tf, validFloor);
 
     // Track the most recent valid tile while cleanly inside open walkable floor so we can latch
     // the exact center of that tile the moment the player genuinely exits the play area.

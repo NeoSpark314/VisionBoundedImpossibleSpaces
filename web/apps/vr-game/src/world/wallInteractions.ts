@@ -2,8 +2,9 @@ import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { FrameInput, HandSide } from "../core/types.js";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
-import type { WallMechanism } from "../generators/core/types.js";
+import type { MechanismClosure, MechanismFragment, WallMechanism } from "../generators/core/types.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
+import type { KinematicBoxHandle, PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { Pulse } from "./interactionContracts.js";
 
@@ -15,19 +16,49 @@ interface Hold {
   gesture: Gesture;
 }
 
+interface LiveClosure {
+  readonly closure: MechanismClosure;
+  readonly localCenter: THREE.Vector3;
+  readonly handle: KinematicBoxHandle;
+}
+
 type Reward = (id: string, node: number, pos: THREE.Vector3, part: WallMechanism) => void;
+type Detach = (part: WallMechanism, fragment: MechanismFragment) => void;
+
+function computeLocalBounds(node: THREE.Object3D): THREE.Box3 {
+  node.updateMatrixWorld(true);
+  const inv = node.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const rel = new THREE.Matrix4();
+  const tmp = new THREE.Box3();
+  node.traverse(obj => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.geometry.computeBoundingBox();
+    if (!obj.geometry.boundingBox) return;
+    rel.multiplyMatrices(inv, obj.matrixWorld);
+    tmp.copy(obj.geometry.boundingBox).applyMatrix4(rel);
+    box.union(tmp);
+  });
+  return box;
+}
 
 /** Store only numbers across streaming. Object references expire with the visual tile. */
 export class WallInteractions {
   owner?: HandSide;
   private hold?: Hold;
   private readonly returns = new Map<string, Motion>();
+  private readonly closures = new Map<WallMechanism, LiveClosure[]>();
+  private readonly mountedParts = new Set<WallMechanism>();
   private afterClick = 0;
   private impactDelay = 0;
   private poses = new WeakMap<WallMechanism, number>();
   private readonly point = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
+  private readonly worldCenter = new THREE.Vector3();
+  private readonly worldQuat = new THREE.Quaternion();
+
+  constructor(private readonly physics: PhysicsWorld) {}
 
   gripPoint(side: HandSide) {
     if (!this.hold || this.owner !== side) return;
@@ -44,11 +75,72 @@ export class WallInteractions {
     this.owner = undefined;
     this.hold = undefined;
   }
-  reset() { this.poses = new WeakMap(); this.cancel(); this.returns.clear(); this.afterClick = this.impactDelay = 0; }
+
+  reset() {
+    this.poses = new WeakMap();
+    this.mountedParts.clear();
+    for (const list of this.closures.values()) {
+      for (const entry of list) this.physics.removeKinematicBox(entry.handle);
+    }
+    this.closures.clear();
+    this.cancel();
+    this.returns.clear();
+    this.afterClick = this.impactDelay = 0;
+  }
+
+  private syncPartClosures(part: WallMechanism, t: number): void {
+    if (!part.closures?.length) return;
+    let list = this.closures.get(part);
+    if (!list) {
+      list = [];
+      part.root.updateMatrixWorld(true);
+      for (const closure of part.closures) {
+        const bounds = closure.box ?? computeLocalBounds(closure.node);
+        if (bounds.isEmpty()) continue;
+        const localCenter = bounds.getCenter(new THREE.Vector3());
+        const halfExtents = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+        this.worldCenter.copy(localCenter).applyMatrix4(closure.node.matrixWorld);
+        closure.node.getWorldQuaternion(this.worldQuat);
+        const handle = this.physics.createKinematicBox(
+          halfExtents,
+          this.worldCenter,
+          this.worldQuat,
+          closure.material ?? "stone"
+        );
+        list.push({ closure, localCenter, handle });
+      }
+      this.closures.set(part, list);
+    }
+    part.root.updateMatrixWorld(true);
+    for (const entry of list) {
+      const { closure, localCenter, handle } = entry;
+      this.worldCenter.copy(localCenter).applyMatrix4(closure.node.matrixWorld);
+      closure.node.getWorldQuaternion(this.worldQuat);
+      const enabled = closure.node.visible && (closure.openAt === undefined || t < closure.openAt);
+      this.physics.syncKinematicBox(handle, this.worldCenter, this.worldQuat, enabled);
+    }
+  }
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: Pulse, reward: Reward, extract: (part: WallMechanism, item: string, distance: number) => void, side: HandSide, obstacles: THREE.Vector3[]): boolean {
+         sound: SoundEngine, haptics: Pulse, reward: Reward,
+         extract: (part: WallMechanism, item: string, distance: number) => void,
+         detach: Detach, side: HandSide, obstacles: THREE.Vector3[]): boolean {
+    // Prune kinematic closures and mount state for unmounted tiles so cached remounts restore cleanly.
+    if (this.mountedParts.size > 0 || this.closures.size > 0) {
+      const mounted = new Set(parts);
+      for (const part of [...this.mountedParts]) {
+        if (mounted.has(part)) continue;
+        this.mountedParts.delete(part);
+        this.poses.delete(part);
+      }
+      for (const [part, list] of this.closures) {
+        if (mounted.has(part)) continue;
+        for (const entry of list) this.physics.removeKinematicBox(entry.handle);
+        this.closures.delete(part);
+      }
+    }
+
     const hand = side === "left" ? input.leftHand : input.rightHand;
     const mouse = side === "right" && input.rightHandPos === null;
     const progress = director.wallProgress;
@@ -129,16 +221,34 @@ export class WallInteractions {
     for (const part of parts) {
       const { key, root, nodeId } = part;
       const t = progress.get(key) ?? 0;
-      if (this.poses.get(part) === t) continue;
+      const prev = this.poses.get(part);
+      // Spawn shelf coins as soon as the mechanism mounts so they are visible inside the alcove.
+      if (!this.mountedParts.has(part)) {
+        this.mountedParts.add(part);
+        if (part.shelf) {
+          root.updateMatrixWorld(true);
+          const [x, y, z] = part.shelf;
+          for (let i = 0; i < 3; i++) {
+            const local = new THREE.Vector3(x + (i - 1) * 0.044, y, z);
+            reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part);
+          }
+        }
+      }
+      if (prev === t) continue;
+      // Detach physical falling pieces only on live forward transitions (not remounts).
+      if (prev !== undefined && t > prev && part.fragments) {
+        root.updateMatrixWorld(true);
+        for (const frag of part.fragments) {
+          if (prev < frag.threshold && t >= frag.threshold) {
+            detach(part, frag);
+          }
+        }
+      }
       this.poses.set(part, t);
       poseMechanisms(root, t);
-      if (!part.shelf || t < 1) continue;
-      const state = director.getNodeState(nodeId);
-      state.openedIds[key] = true;
-      const [x, y, z] = part.shelf;
-      for (let i = 0; i < 3; i++) {
-        const local = new THREE.Vector3(x + (i - 1) * 0.048, y, z);
-        reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part);
+      this.syncPartClosures(part, t);
+      if (part.shelf && t >= 1) {
+        director.getNodeState(nodeId).openedIds[key] = true;
       }
     }
     this.owner = this.hold ? side : undefined;

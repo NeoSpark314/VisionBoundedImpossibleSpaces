@@ -74,3 +74,45 @@ it("routes a WebXR pinch only to UI and switches back to physical controllers cl
   xr.onSessionEnded();
   expect(read().rightHand?.pos).toBeNull();
 });
+
+it("points the index finger independently on controllers via grip and capacitive trigger touch", () => {
+  const rays = [new Group(), new Group()];
+  const camera = new PerspectiveCamera();
+  const spaces = [sampleHand(), sampleHand()];
+  const renderer = { xr: {
+    getController: (i: number) => rays[i], getControllerGrip: () => new Group(),
+    getHand: (i: number) => spaces[i], getCamera: () => camera,
+  } } as unknown as WebGLRenderer;
+  const xr = new XrInput(renderer, new Group());
+  const right = rays[1]!;
+  const buttons = [
+    { pressed: false, touched: false, value: 0 }, // trigger (index)
+    { pressed: false, touched: false, value: 0 }, // grip (middle/ring/pinky)
+    { pressed: false, touched: false, value: 0 },
+    { pressed: false, touched: false, value: 0 }, // thumbstick
+  ];
+  right.dispatchEvent({ type: "connected", data: { handedness: "right", gamepad: { buttons, axes: [0, 0, 0, 0] } } } as never);
+  const read = () => xr.update(camera, false, .016).rightHand!;
+
+  // Squeezing grip while index finger is off the trigger produces a clean point + fingertip position.
+  buttons[1]!.value = 1;
+  buttons[1]!.pressed = true;
+  let hand = read();
+  expect(hand.curls?.[1]).toBe(0);
+  expect(hand.curls?.[2]).toBeGreaterThan(0.9);
+  expect(hand.curls?.[4]).toBeGreaterThan(0.9);
+  expect(hand.indexTip).toBeDefined();
+  expect(hand.indexTip!.z).toBeLessThan(hand.pos!.z - 0.09);
+
+  // Resting index finger lightly on the trigger relaxes the point; squeezing trigger curls it into a fist.
+  buttons[0]!.touched = true;
+  hand = read();
+  expect(hand.curls?.[1]).toBeCloseTo(0.22);
+  expect(hand.indexTip).toBeUndefined();
+
+  buttons[0]!.value = 1;
+  buttons[0]!.pressed = true;
+  hand = read();
+  expect(hand.curls?.[1]).toBeGreaterThan(0.9);
+  expect(hand.indexTip).toBeUndefined();
+});
