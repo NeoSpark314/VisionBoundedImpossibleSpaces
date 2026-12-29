@@ -254,7 +254,7 @@ export class EmbedWalkPreview {
   private prevPos = new THREE.Vector3();
   private baseYaw = 0;
   private lookYaw = 0;
-  private lookPitch = -0.05;
+  private lookPitch = -0.08;
   private hoverYaw = 0;
   private hoverPitch = 0;
   private dragging = false;
@@ -307,8 +307,9 @@ export class EmbedWalkPreview {
     this.renderer.domElement.style.height = "100%";
     container.appendChild(this.renderer.domElement);
 
-    // Portrait-friendly FOV so narrow 50cm corridors show floor, walls, alcoves, and ceiling
-    this.camera = new THREE.PerspectiveCamera(68, 3 / 4, 0.04, 24);
+    // Portrait aspect (~0.76) needs a wider vertical FOV (~86 deg -> ~71 deg horizontal)
+    // so narrow 50cm corridors show both walls, floor flagstones, alcoves, and ceiling together.
+    this.camera = new THREE.PerspectiveCamera(86, 3 / 4, 0.04, 24);
     this.scene.add(this.tilesRoot);
 
     this.mats = new MaterialLibrary(this.renderer, 512);
@@ -323,6 +324,7 @@ export class EmbedWalkPreview {
     lanternProp.sockets.flameOrigin.add(this.lanternLight);
     // Hang lantern below pivot so sway rotates naturally around the top bail ring
     lanternProp.root.position.y = -0.145;
+    lanternProp.root.scale.setScalar(0.88);
     this.lanternPivot.add(lanternProp.root);
     this.lanternGroup.add(this.lanternPivot);
     this.scene.add(this.lanternGroup);
@@ -367,7 +369,7 @@ export class EmbedWalkPreview {
       this.baseYaw = this.computeLookAheadYaw(firstId, 0);
     }
     this.lookYaw = 0;
-    this.lookPitch = -0.05;
+    this.lookPitch = -0.08;
     this.syncVisibleTiles(this.activeNodeId);
     this.emitPose(true);
   }
@@ -776,7 +778,7 @@ export class EmbedWalkPreview {
     if (!this.dragging && this.playing) {
       const recenter = 1 - Math.exp(-3.4 * dt);
       this.lookYaw += (0 - this.lookYaw) * recenter;
-      this.lookPitch += (-0.05 - this.lookPitch) * recenter;
+      this.lookPitch += (-0.08 - this.lookPitch) * recenter;
     }
 
     const totalYaw = this.baseYaw + this.lookYaw + (this.dragging ? 0 : this.hoverYaw);
@@ -815,7 +817,7 @@ export class EmbedWalkPreview {
 
     this.lanternGroup.position.set(
       this.currentPos.x + holdFwdX * this.currentHoldFwd + holdLeftX * holdLeft,
-      1.37 + lanternBob,
+      1.34 + lanternBob,
       this.currentPos.z + holdFwdZ * this.currentHoldFwd + holdLeftZ * holdLeft
     );
 
