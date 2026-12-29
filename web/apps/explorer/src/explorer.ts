@@ -6,13 +6,11 @@ import {
   type RoomSize,
   type Tile,
 } from "@vision-spaces/engine";
-import { EmbedPreviewHost } from "./embedBridge.js";
 import {
   renderGodViewSvg,
   renderPlayerViewSvg,
   renderVirtualMapSvg,
   renderWindingSparklineSvg,
-  updateSvgViewCones,
 } from "./renderSvg.js";
 
 export interface ExplorerState {
@@ -27,7 +25,6 @@ export interface ExplorerState {
   startRoomSize: "none" | "2x2" | "3x3";
   showOverlap: boolean;
   editObstacles: boolean;
-  show3dPreview: boolean;
 }
 
 function parseRoomSize(s: "2x2" | "3x3"): RoomSize {
@@ -50,7 +47,6 @@ export function mountExplorer(
     startRoomSize: "2x2",
     showOverlap: true,
     editObstacles: false,
-    show3dPreview: false,
   };
 
   let session: SpaceSession = buildFromPresetOrCustom();
@@ -60,10 +56,6 @@ export function mountExplorer(
   let onBackbone = true;
   let timer: number | null = null;
   let statusMsg = "Click adjacent blue dots in Player View or use Arrow/WASD keys to walk & backtrack.";
-  let embed3d: EmbedPreviewHost | null = null;
-  let lastSyncedGraphVersion = -1;
-  let viewAngleDeg: number | null = null;
-  const PLAY_STEP_MS = 560;
 
   function buildFromPresetOrCustom(): SpaceSession {
     if (state.presetId !== "custom") {
@@ -104,14 +96,11 @@ export function mountExplorer(
     <div class="explorer-shell">
       <div class="explorer-main">
         <div class="explorer-header">
-          <div style="display:flex; align-items:baseline; gap:12px; flex-wrap:wrap;">
-            <h1>2D Interactive Explorer</h1>
-            <span class="explorer-sub" id="exp-preset-desc"></span>
-          </div>
-          <button class="btn btn-sm btn-subtle" id="btn-toggle-3d">Show 3D View</button>
+          <h1>2D Interactive Explorer</h1>
+          <span class="explorer-sub" id="exp-preset-desc"></span>
         </div>
 
-        <div class="canvas-grid" id="exp-canvas-grid">
+        <div class="canvas-grid">
           <div class="svg-panel">
             <div class="svg-panel-title">
               <span>1. Player View <span class="mono">V<sub>□</sub>(v<sub>t</sub>)</span></span>
@@ -134,14 +123,6 @@ export function mountExplorer(
               <span class="svg-panel-hint">Click tile to inspect</span>
             </div>
             <div class="svg-stage" id="panel-virtual"></div>
-          </div>
-
-          <div class="svg-panel panel-3d-wrap" id="panel-3d-wrap" hidden>
-            <div class="svg-panel-title">
-              <span>4. First-Person 3D</span>
-              <span class="svg-panel-hint">Drag to look</span>
-            </div>
-            <div class="embed-3d-stage" id="panel-3d"></div>
           </div>
         </div>
 
@@ -262,10 +243,6 @@ export function mountExplorer(
             <input type="checkbox" id="chk-obstacles" />
             Edit obstacles (click tiles in Physical Room)
           </label>
-          <label class="ctrl-check">
-            <input type="checkbox" id="chk-3d" />
-            Show First-Person 3D View (WebGL)
-          </label>
         </div>
 
         <div class="ctrl-group">
@@ -289,13 +266,9 @@ export function mountExplorer(
   `;
 
   // Grab DOM refs
-  const canvasGrid = container.querySelector<HTMLElement>("#exp-canvas-grid")!;
   const panelPlayer = container.querySelector<HTMLElement>("#panel-player")!;
   const panelGod = container.querySelector<HTMLElement>("#panel-god")!;
   const panelVirtual = container.querySelector<HTMLElement>("#panel-virtual")!;
-  const panel3dWrap = container.querySelector<HTMLElement>("#panel-3d-wrap")!;
-  const panel3dStage = container.querySelector<HTMLElement>("#panel-3d")!;
-  const btnToggle3d = container.querySelector<HTMLButtonElement>("#btn-toggle-3d")!;
   const sliderEl = container.querySelector<HTMLInputElement>("#timeline-slider")!;
   const stepReadout = container.querySelector<HTMLElement>("#step-readout")!;
   const btnPlay = container.querySelector<HTMLButtonElement>("#btn-play")!;
@@ -318,51 +291,14 @@ export function mountExplorer(
   const selStartRoom = container.querySelector<HTMLSelectElement>("#sel-start-room")!;
   const chkOverlap = container.querySelector<HTMLInputElement>("#chk-overlap")!;
   const chkObstacles = container.querySelector<HTMLInputElement>("#chk-obstacles")!;
-  const chk3d = container.querySelector<HTMLInputElement>("#chk-3d")!;
 
   selPreset.value = state.presetId;
-
-  function set3dEnabled(enabled: boolean): void {
-    state.show3dPreview = enabled;
-    chk3d.checked = enabled;
-    btnToggle3d.textContent = enabled ? "Hide 3D View" : "Show 3D View";
-    btnToggle3d.className = `btn btn-sm ${enabled ? "btn-primary" : "btn-subtle"}`;
-    panel3dWrap.hidden = !enabled;
-    canvasGrid.classList.toggle("with-3d", enabled);
-    if (enabled && !embed3d) {
-      embed3d = new EmbedPreviewHost(panel3dStage, {
-        onCameraPose: (angleDeg) => {
-          viewAngleDeg = angleDeg;
-          updateSvgViewCones(canvasGrid, angleDeg);
-        },
-      });
-      lastSyncedGraphVersion = -1;
-      sync3d();
-    } else if (!enabled && embed3d) {
-      embed3d.dispose();
-      embed3d = null;
-      viewAngleDeg = null;
-      lastSyncedGraphVersion = -1;
-    }
-    renderAll();
-  }
-
-  function sync3d(forceReload = false): void {
-    if (!embed3d || session.getNodes().length === 0) return;
-    const ver = session.getGraphVersion();
-    if (forceReload || ver !== lastSyncedGraphVersion) {
-      embed3d.syncSession(session, state.seed);
-      lastSyncedGraphVersion = ver;
-    }
-    embed3d.syncStep(activeNodeId, timelineIdx, timer !== null, PLAY_STEP_MS);
-  }
 
   function stopAuto(): void {
     if (timer !== null) {
       window.clearInterval(timer);
       timer = null;
       btnPlay.textContent = "Play";
-      sync3d();
     }
   }
 
@@ -387,7 +323,6 @@ export function mountExplorer(
     activeNodeId = session.getTimeline()[0] ?? 0;
     prevActiveNodeId = null;
     onBackbone = true;
-    lastSyncedGraphVersion = -1;
     if (msg) statusMsg = msg;
     syncControls();
     renderAll();
@@ -466,21 +401,14 @@ export function mountExplorer(
       ? "Click any tile to toggle obstacle"
       : "God view + flips";
 
-    panelPlayer.innerHTML = renderPlayerViewSvg(
-      session,
-      activeNodeId,
-      "epv",
-      state.show3dPreview ? viewAngleDeg : null
-    );
+    panelPlayer.innerHTML = renderPlayerViewSvg(session, activeNodeId, "epv");
     panelGod.innerHTML = renderGodViewSvg(session, activeNodeId, timelineIdx, {
       showOverlap: state.showOverlap,
       editObstacles: state.editObstacles,
       svgIdPrefix: "egv",
       compareNodeId: onBackbone ? undefined : prevActiveNodeId,
-      viewAngleDeg: state.show3dPreview ? viewAngleDeg : null,
     });
     panelVirtual.innerHTML = renderVirtualMapSvg(session, activeNodeId);
-    sync3d();
 
     // Wire click-to-walk on adjacent tiles in Player View
     panelPlayer.querySelectorAll<SVGElement>("[data-walk-node]").forEach((el) => {
@@ -652,9 +580,6 @@ export function mountExplorer(
     renderAll();
   });
 
-  chk3d.addEventListener("change", () => set3dEnabled(chk3d.checked));
-  btnToggle3d.addEventListener("click", () => set3dEnabled(!state.show3dPreview));
-
   // Playback
   container.querySelector("#btn-prev")?.addEventListener("click", () => {
     stopAuto();
@@ -689,8 +614,7 @@ export function mountExplorer(
       activeNodeId = tl[timelineIdx] ?? 0;
       onBackbone = true;
       renderAll();
-    }, PLAY_STEP_MS);
-    sync3d();
+    }, 450);
   });
 
   sliderEl.addEventListener("input", () => {
@@ -809,7 +733,6 @@ export function mountExplorer(
 
   return () => {
     stopAuto();
-    embed3d?.dispose();
     window.removeEventListener("keydown", onKeyDown);
   };
 }

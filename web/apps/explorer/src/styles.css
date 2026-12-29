@@ -553,18 +553,6 @@ a:hover {
   gap: 14px;
 }
 
-.canvas-grid.with-3d {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 216px;
-}
-
-.panel-3d-wrap[hidden] {
-  display: none !important;
-}
-
-.panel-3d-wrap .embed-3d-stage {
-  min-height: 250px;
-}
-
 .svg-panel {
   border: 1px solid var(--rule);
   padding: 12px 12px 10px;
@@ -804,17 +792,6 @@ a:hover {
   flex-wrap: wrap;
 }
 
-@media (max-width: 1140px) {
-  .canvas-grid.with-3d {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .canvas-grid.with-3d .panel-3d-wrap .embed-3d-stage {
-    aspect-ratio: 3 / 4;
-    max-width: 260px;
-    margin: 0 auto;
-  }
-}
-
 @media (max-width: 1020px) {
   .explorer-shell {
     grid-template-columns: 1fr;
@@ -851,8 +828,7 @@ a:hover {
 @media (max-width: 680px) {
   .teaser-grids,
   .companion-grid,
-  .canvas-grid,
-  .canvas-grid.with-3d {
+  .canvas-grid {
     grid-template-columns: 1fr;
   }
   .paper-item {
