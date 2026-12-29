@@ -274,7 +274,9 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
     expect(report.visitedNodes.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(report.finalNodeId).toBe(4);
     expect(report.offPathFrames).toBe(0);
-    expect(report.blackoutFrames).toBeGreaterThan(0);
+    // Head stays >= 12 cm from walls throughout and only leans briefly into unoccluded open corridor
+    // darkness while stretching the lantern ahead, so comfort blackout remains 0.
+    expect(report.blackoutFrames).toBe(0);
     expect(report.brokenProps).toBeGreaterThanOrEqual(1);
     expect(report.mechanismProgress["4:W:fracture"] ?? 0).toBeGreaterThanOrEqual(0.5);
     expect(report.coins).toBeGreaterThanOrEqual(10);

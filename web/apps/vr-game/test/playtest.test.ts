@@ -592,9 +592,11 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       Math.hypot(headAtA.x - bWorld.x, headAtA.z - bWorld.z)
     );
 
-    // 3b. Thrown lantern out of sight around a 90-degree corner triggers the guide ONLY while occluded
-    let bend: [number, number, number] | null = null;
-    for (let i = 0; i + 2 < tl.length; i++) {
+    // 3b. Thrown lantern out of sight around a 90-degree L-turn triggers the guide ONLY while occluded
+    // Find a 4-tile L-turn `ba -> bb -> bc -> bd` continuing straight past the corner
+    // (`bd - bc === bc - bb`, not an open-sightline S-bend) so `ba` unmounts and `bc`'s closed wall occludes `bd`.
+    let lTurn: [number, number, number, number] | null = null;
+    for (let i = 0; i + 2 < tl.length && !lTurn; i++) {
       const a = tl[i]!;
       const b = tl[i + 1]!;
       const c = tl[i + 2]!;
@@ -607,46 +609,39 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         nodes[a]!.roomId === null &&
         nodes[b]!.roomId === null &&
         nodes[c]!.roomId === null;
-      if (is90Deg && Math.abs(ta[0] - tb[0]) + Math.abs(ta[1] - tb[1]) === 1) {
-        bend = [a, b, c];
-        break;
-      }
+      if (!is90Deg || Math.abs(ta[0] - tb[0]) + Math.abs(ta[1] - tb[1]) !== 1) continue;
+      const dx = tc[0] - tb[0];
+      const dy = tc[1] - tb[1];
+      const d = dir.session
+        .getNeighbors(c)
+        .find((nid) => {
+          const td = nodes[nid]!.tile;
+          return td[0] - tc[0] === dx && td[1] - tc[1] === dy;
+        });
+      if (d !== undefined) lTurn = [a, b, c, d];
     }
-    expect(bend).not.toBeNull();
-    const [baId, bbId, bcId] = bend!;
-    // Find a 4th tile `bd` past `bc` along the bend so `ba` unmounts and `bc`'s closed wall occludes the lantern
-    const bdId = dir.session
-      .getNeighbors(bcId)
-      .find(
-        (nid) =>
-          nid !== bbId &&
-          Math.max(
-            Math.abs(nodes[nid]!.tile[0] - nodes[baId]!.tile[0]),
-            Math.abs(nodes[nid]!.tile[1] - nodes[baId]!.tile[1])
-          ) >= 2
-      );
-    if (bdId !== undefined) {
-      guard.reset(baId, dir.transform.tileSize);
-      const headCorner = gridToWorld(nodes[baId]!.tile, dir.transform, 1.62);
-      // Simulate lantern flying ba -> bb -> bc -> bd while uncarried
-      for (const nid of [bbId, bcId, bdId]) {
-        const lp = gridToWorld(nodes[nid]!.tile, dir.transform, 0.35);
-        guard.update(dir, headCorner, lp, 1 / 60, null, false);
-      }
-      expect(guard.getActiveNodeId()).toBe(bdId);
-      const lpFinal = gridToWorld(nodes[bdId]!.tile, dir.transform, 0.15);
-      const hiddenRes = guard.update(dir, headCorner, lpFinal, 1 / 60, null, false);
-      expect(hiddenRes.headOutOfBounds).toBe(false);
-      expect(hiddenRes.returnMarkerActive).toBe(true);
-      const anchor = guard.getFixedReturnAnchor()!;
-      const expectedAnchor = gridToWorld(nodes[bdId]!.tile, dir.transform, 0);
-      expect(anchor.x).toBeCloseTo(expectedAnchor.x, 4);
-      expect(anchor.z).toBeCloseTo(expectedAnchor.z, 4);
-      // Once player walks into the corner tile `bb` (valid floor), the guide clears cleanly
-      const headAtBb = gridToWorld(nodes[bbId]!.tile, dir.transform, 1.62);
-      const backInSight = guard.update(dir, headAtBb, lpFinal, 1 / 60, null, false);
-      expect(backInSight.returnMarkerActive).toBe(false);
+    expect(lTurn).not.toBeNull();
+    const [baId, bbId, bcId, bdId] = lTurn!;
+    guard.reset(baId, dir.transform.tileSize);
+    const headCorner = gridToWorld(nodes[baId]!.tile, dir.transform, 1.62);
+    // Simulate lantern flying ba -> bb -> bc -> bd while uncarried
+    for (const nid of [bbId, bcId, bdId]) {
+      const lp = gridToWorld(nodes[nid]!.tile, dir.transform, 0.35);
+      guard.update(dir, headCorner, lp, 1 / 60, null, false);
     }
+    expect(guard.getActiveNodeId()).toBe(bdId);
+    const lpFinal = gridToWorld(nodes[bdId]!.tile, dir.transform, 0.15);
+    const hiddenRes = guard.update(dir, headCorner, lpFinal, 1 / 60, null, false);
+    expect(hiddenRes.headOutOfBounds).toBe(false);
+    expect(hiddenRes.returnMarkerActive).toBe(true);
+    const anchor = guard.getFixedReturnAnchor()!;
+    const expectedAnchor = gridToWorld(nodes[bdId]!.tile, dir.transform, 0);
+    expect(anchor.x).toBeCloseTo(expectedAnchor.x, 4);
+    expect(anchor.z).toBeCloseTo(expectedAnchor.z, 4);
+    // Once player walks into the corner tile `bb` (valid floor), the guide clears cleanly
+    const headAtBb = gridToWorld(nodes[bbId]!.tile, dir.transform, 1.62);
+    const backInSight = guard.update(dir, headAtBb, lpFinal, 1 / 60, null, false);
+    expect(backInSight.returnMarkerActive).toBe(false);
 
     // 4. TileReconciler mount/unmount & clean disposal
     const physics = await PhysicsWorld.create();
