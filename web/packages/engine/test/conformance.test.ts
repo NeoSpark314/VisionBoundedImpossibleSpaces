@@ -302,3 +302,35 @@ it("keeps a fixed room inside its mask and uses radius-one visibility", () => {
   expect(() => session.loadFixedRoom([1, 1], size, [4, 1])).toThrow(RangeError);
   expect(session.getNodes()).toHaveLength(6);
 });
+
+
+it("anchors Floor 2 start chambers onto the exact physical footprint and player tile of Floor 1 final chambers", () => {
+  for (const [w, h] of [[4, 5], [5, 5], [6, 6]] as const) {
+    const mask = makeRectMask(w, h);
+    const floor1 = new SpaceSession({ playArea: mask, maxWinding: 4, straightness: 0.2, revisitAvoidance: 18, seed: 42 });
+    expect(floor1.startInRoom({ width: 2, height: 2 }, true)).toBe(true);
+    floor1.advanceFrontier(20);
+    const fin = floor1.steerToFinalRoom({ width: 2, height: 2 });
+    expect(fin).not.toBeNull();
+    const finalRoom = fin!.room;
+    const finalNodes = floor1.getNodes();
+    const playerTile = finalNodes[finalRoom.nodeIds[2]!]!.tile;
+    const prevDoorTile = finalNodes[finalRoom.doorNodeIds[0]!]!.tile;
+
+    const floor2 = new SpaceSession({ playArea: mask, maxWinding: 4, straightness: 0.2, revisitAvoidance: 18, seed: 1039 });
+    expect(
+      floor2.startInRoom({ width: 2, height: 2 }, false, {
+        origin: finalRoom.origin,
+        startTile: playerTile,
+        avoidDoorTile: prevDoorTile,
+      })
+    ).toBe(true);
+    floor2.advanceFrontier(18);
+    const startRoom = floor2.getRooms()[0]!;
+    expect(startRoom.origin).toEqual(finalRoom.origin);
+    const startNode = floor2.getNodes()[floor2.getTimeline()[0]!]!;
+    expect(startNode.tile).toEqual(playerTile);
+    expect(checkFloorPlan(floor2.toFloorPlanGraph(), "box").valid).toBe(true);
+    expect(checkFloorPlan(floor2.toFloorPlanGraph(), "occ").valid).toBe(true);
+  }
+});

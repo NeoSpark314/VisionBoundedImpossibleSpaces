@@ -111,6 +111,15 @@ export interface PlayAreaCapabilities {
   readonly finalRoomMaxSteer: Readonly<Record<string, number | null>>;
 }
 
+export interface StartAnchor {
+  /** Exact physical grid origin of the start chamber (or exact 1x1 lift tile on corridor-only grids). */
+  readonly origin: Tile;
+  /** Exact physical tile the player is already standing on (preserved with zero VR teleportation). */
+  readonly startTile?: Tile;
+  /** Previous floor's doorway or corridor neighbor tile to avoid so the new floor opens a fresh heading when possible. */
+  readonly avoidDoorTile?: Tile;
+}
+
 export interface SessionConfig {
   readonly playArea: WalkableMask;
   /** Maximum |W(t)| in quarter-turns (e.g., 4 = +-360 deg). Null disables cap. */

@@ -22,6 +22,7 @@ import type {
   RoomSize,
   SessionConfig,
   SessionTelemetry,
+  StartAnchor,
   Tile,
   TileKey,
   TileWalls,
@@ -220,13 +221,13 @@ export class SpaceSession {
     }
   }
 
-  /** Initialize a fresh corridor run (optionally starting inside a 1-exit rigid room). */
-  startCorridor(startRoom?: RoomSize, preferOrigin = false): boolean {
+  /** Initialize a fresh corridor run (optionally starting inside a 1-exit rigid room or anchored to an exact tile). */
+  startCorridor(startRoom?: RoomSize, preferOrigin = false, anchor?: StartAnchor): boolean {
     this.resetGraph();
     if (this.domScc.length === 0) return false;
 
     if (startRoom) {
-      const ok = this.startInRoom(startRoom, preferOrigin);
+      const ok = this.startInRoom(startRoom, preferOrigin, anchor);
       if (ok) return true;
     }
 
@@ -238,7 +239,22 @@ export class SpaceSession {
         if (this.bwPolicy.prodStates[i]![1] === 0) zeroStates.push(i);
       }
       let pool = zeroStates.length > 0 ? zeroStates : Array.from({ length: this.bwPolicy.prodStates.length }, (_, i) => i);
-      if (preferOrigin) {
+      if (anchor) {
+        const anchored = pool.filter((pi) => {
+          const u = this.graph.states[this.bwPolicy!.prodStates[pi]![0]]![0];
+          return tileEq(u, anchor.origin);
+        });
+        if (anchored.length > 0) {
+          pool = anchored;
+          if (anchor.avoidDoorTile) {
+            const fresh = pool.filter((pi) => {
+              const v = this.graph.states[this.bwPolicy!.prodStates[pi]![0]]![1];
+              return !tileEq(v, anchor.avoidDoorTile!);
+            });
+            if (fresh.length > 0) pool = fresh;
+          }
+        }
+      } else if (preferOrigin) {
         let minOriginDist = Infinity;
         for (const pi of pool) {
           const u = this.graph.states[this.bwPolicy.prodStates[pi]![0]]![0];
@@ -256,7 +272,16 @@ export class SpaceSession {
       this.currentWinding = this.bwPolicy.prodStates[chosenProd]![1];
     } else {
       let pool = this.domScc;
-      if (preferOrigin) {
+      if (anchor) {
+        const anchored = pool.filter((si) => tileEq(this.graph.states[si]![0], anchor.origin));
+        if (anchored.length > 0) {
+          pool = anchored;
+          if (anchor.avoidDoorTile) {
+            const fresh = pool.filter((si) => !tileEq(this.graph.states[si]![1], anchor.avoidDoorTile!));
+            if (fresh.length > 0) pool = fresh;
+          }
+        }
+      } else if (preferOrigin) {
         let minOriginDist = Infinity;
         for (const si of pool) {
           const u = this.graph.states[si]![0];
@@ -289,8 +314,12 @@ export class SpaceSession {
     return true;
   }
 
-  /** Start the session inside a valid 1-exit rigid start room. */
-  startInRoom(size: RoomSize = { width: 2, height: 2 }, preferOrigin = false): boolean {
+  /** Start the session inside a valid 1-exit rigid start room (optionally anchored to a fixed physical footprint). */
+  startInRoom(
+    size: RoomSize = { width: 2, height: 2 },
+    preferOrigin = false,
+    anchor?: StartAnchor
+  ): boolean {
     this.resetGraph();
     const ra = this.getRoomAnalysis(size.width, size.height, false);
     if (ra.oneExitStarts.length === 0) return false;
@@ -316,7 +345,22 @@ export class SpaceSession {
       this.bwPolicy ? prodByBase.has(d.stateIdx) : domSet.has(d.stateIdx)
     );
     let pool = candidates.length > 0 ? candidates : ra.oneExitStarts;
-    if (preferOrigin) {
+    if (anchor) {
+      const exactOrigin = pool.filter((d) => tileEq(d.origin, anchor.origin));
+      const allOrigin =
+        exactOrigin.length > 0
+          ? exactOrigin
+          : ra.oneExitStarts.filter((d) => tileEq(d.origin, anchor.origin));
+      if (allOrigin.length === 0) return false;
+      pool = allOrigin;
+      if (anchor.avoidDoorTile) {
+        const freshDoor = pool.filter((d) => {
+          const [door, c1] = this.graph.states[d.stateIdx]!;
+          return !tileEq(door, anchor.avoidDoorTile!) && !tileEq(c1, anchor.avoidDoorTile!);
+        });
+        if (freshDoor.length > 0) pool = freshDoor;
+      }
+    } else if (preferOrigin) {
       // Anchor start chamber at grid origin (0, 0) (or closest walkable corner if blocked)
       let minOriginDist = Infinity;
       for (const d of pool) {
@@ -354,12 +398,16 @@ export class SpaceSession {
     }
 
     const doorNodeId = rNodeByTile.get(tileKey(door))!;
+    // Preserve exact physical player tile when anchored (mid-dungeon floor transitions -> zero VR teleport!)
+    const anchoredStartNode = anchor?.startTile ? rNodeByTile.get(tileKey(anchor.startTile)) : undefined;
     // When anchored to origin, start directly on the room's origin corner tile (e.g. (0, 0))
     const originNodeId = rNodeByTile.get(tileKey(chosen.origin));
     const startTileNode =
-      preferOrigin && originNodeId !== undefined && originNodeId !== doorNodeId && d1(chosen.origin, door) === 1
-        ? originNodeId
-        : (nodeIds.find((id) => id !== doorNodeId && d1(this.nodes[id]!.tile, door) === 1) ?? doorNodeId);
+      anchoredStartNode !== undefined
+        ? anchoredStartNode
+        : preferOrigin && originNodeId !== undefined && originNodeId !== doorNodeId && d1(chosen.origin, door) === 1
+          ? originNodeId
+          : (nodeIds.find((id) => id !== doorNodeId && d1(this.nodes[id]!.tile, door) === 1) ?? doorNodeId);
     const c1Vc: Tile = [c1[0] - door[0], c1[1] - door[1]];
     const c2Vc: Tile = [c2[0] - door[0], c2[1] - door[1]];
     const c1Id = this.addNode(c1, c1Vc, "corridor", null, 1);
