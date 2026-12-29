@@ -21,7 +21,7 @@ With native WebXR hands, close the middle, ring and little fingers to grip. Open
 
 To swap hands, squeeze the receiving grip at the ring. Release to drop or place it. Aim at the ring and hold grip to pull it back across a clear path within 1.65 m. **Pause > Retrieve lantern** returns it to the active tile if it becomes unreachable.
 
-Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. Optical poses freeze for up to 100 ms on occlusion. The carried lantern also tolerates 100 ms without a pose. A loose lamp must never advance the active tile. Each hand can carry one item. Try swapping a vase while holding the other grip. Chains and wall controls each allow a single active grasp.
+Test a slow placement, a sideways drop, a direct handoff, a blocked pull and a tracking interruption. Optical poses freeze for up to 100 ms on occlusion. The carried lantern also tolerates 100 ms without a pose. A loose lamp must never advance the active tile. Any grabbable prop supports both single-hand and unified dual-hand holding: grab a held prop with your free hand to hold/steer with both hands, then release the first hand for a seamless zero-drop hand-over (grabbing the exact same palm spot on a tiny light prop swaps hands immediately). Chains and wall controls each allow a single active grasp, and any grip squeeze committed to a prop, mechanism, chain, or lantern never morphs into coin force-collecting until the hand opens.
 
 ### Hanging and spill tests
 
@@ -43,7 +43,7 @@ The full fixture uses a 3 × 2 tile room inside a clear 5 × 4 grid (falling bac
 | --- | --- | --- |
 | Ahead | Crank on the left, lever in the middle, grille on the right | Turn half a revolution and release. Finish a turn, collect the coins, then reverse and reopen. |
 | Left wall | Shelves of glazed urns | Aim between two vessels. Cancel a pull, catch another, shake it and throw it. |
-| Front right | Wall lantern hook + forged chain near corner | Hang the lantern on the wall hook or chain J-hook; brush, grip, twist, swing and release the chain. |
+| Front right | Wall lantern hook + forged chain near corner + `7.4 kg` heavy quarry stone below | Hang the lantern on the wall hook or chain J-hook; try dragging the heavy stone with one hand, then lifting and steering it with both hands (and handing it off cleanly). |
 | Right wall | Shuttered niche, `trace_gauge` and 13 × 14 cm clearance slot | Guide the little block through the opening; place the lantern or a prop inside a deep alcove. |
 | Floor on left | Iron-bound blocks weighing 180 g, 550 g and 1.35 kg | Lift each quickly. Stack them largest first, push the top one off, then release a block against the wall. |
 | Behind | Loose block, fractured cache and oak bolt | Compare a gentle knock with a breaking strike (watch physical stone shards detach and fall). Slide the bolt up and back. |
@@ -85,7 +85,7 @@ In **Lab**, **Test Course**, or **Dungeon** (with dev mode active), choose **Pau
 
 - `InteractionRoom` and `TestCourse` implement `AuthoredFixture` using the fitted mask. `TileReconciler` mounts ordinary wall kits and the director stores shared mechanism progress. Animated barriers (`closures`) emit kinematic Rapier boxes and breakable pieces (`fragments`) detach into falling rigidbodies automatically.
 - `WorldPropManager` coordinates independent world subsystems (`CoinSystem`, `LiveItems`, `ChainSystem`, `BreakEffects`, `WallInteractions`, `PropHand`). New gameplay mechanics should follow this pattern as focused modules rather than growing `WorldPropManager` monolithically.
-- `PhysicalGrab` follows a center-of-mass target at 120 Hz. Sustained separation above 30 cm for 120 ms breaks grip; tracking loss drops immediately. `BreakEffects` and `CoinSystem` use deterministic PRNGs for reproducible headless replay.
+- `PhysicalGrab` drives single-hand holds (`49 N`, `2.8 N·m`, with off-center anchor support on heavy items) and unified dual-hand holds (`holdDual`/`followDual`: `2.2×` force, `2.5×` torque, two-hand span steering) at 120 Hz. Sustained single-hand separation above 30 cm for 120 ms breaks grip; dual-grip tolerates heavy-object inertia up to 45 cm / 350 ms and releases the secondary hand if stretched far apart. `BreakEffects` and `CoinSystem` (1-draw-call `InstancedMesh` batches with static resting stacks/leaners and top-down pull peeling) use deterministic PRNGs for reproducible headless replay.
 - `PhysicalPalm` pushes when empty and waits for separation after release. Each free hand has a separate palm. The lantern hand follows the physical bail.
 - `PendulumChainController` uses constrained link centers, decoupled 1D torsional twist, and nearby wall planes. Thrown props disturb links and can dislodge shelf vessels near the mouth.
 - Run `python build.py check web` at the repository root to verify repo checks, typecheck, `engine` + `vr-game` tests (including `architecture.test.ts` and Quest 3 replay), and production builds.

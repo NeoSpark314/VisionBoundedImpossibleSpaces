@@ -22,6 +22,12 @@ Create a generator with finite variants, a collider hint, local bounds and socke
 
 [LiveItems](src/world/liveItems.ts) owns rigid bodies and per-instance models. [PropTemplates](src/world/propTemplates.ts) owns shared geometry. For a new debris type, prepare reusable parts there and handle the effect in [BreakEffects](src/world/breakEffects.ts). Choose an existing effect when possible. Use the content planner or a fixture for placement.
 
+### Dual-grip, heavy items, and grip commitment
+
+- **Unified 1/2-hand carrying & automatic hand-over**: Every grabbable prop supports single-hand and two-hand holds via [PhysicalGrab](src/physics/physicalGrab.ts) (`hold` / `holdDual`). Grabbing a held object with your free hand enters dual-grip (`2.2×` lifting force, `2.5×` torque, two-hand span orientation steering, and per-hand surface glove anchoring); releasing either hand transitions seamlessly to a 1-hand hold with zero drop. Direct surface grabs and hand-over test distance against the prop's actual collider bounds.
+- **Mass-driven heavy items**: Objects heavier than one hand's `49 N` lift limit (`massKg * 9.81 > singleHandForce`, such as the `7.4 kg` `heavy_stone` counterweight) automatically drag across the floor under one hand, disallow remote single-hand force-pulling, and lift cleanly once grasped with both hands (encouraging players to hang their lantern on a hook).
+- **Per-hand `gripCommitted` invariant**: Once a grip squeeze engages a prop, mechanism, chain, or lantern, `PropHand.gripCommitted` stays `true` until the player opens that hand (`!gripDown`). A committed squeeze never falls back to coin force-collecting on slip, break, or throw.
+
 ## Add a new world subsystem
 
 Keep [WorldPropManager](src/world/worldPropManager.ts) as a thin coordinator: build new mechanics as self-contained modules under `src/world/` (like `CoinSystem`, `ChainSystem`, `BreakEffects`, `WallInteractions`) or `src/mechanisms/` so parallel feature work stays conflict-free and [architecture.test.ts](test/architecture.test.ts) remains clean. Watch Quest 3 draw calls (batch/instance repeating meshes and avoid shadow casting on tiny transient debris) and keep simulation PRNGs deterministic so headless recordings replay reliably.

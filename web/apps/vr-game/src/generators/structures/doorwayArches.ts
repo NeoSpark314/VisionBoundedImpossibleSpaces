@@ -1,6 +1,4 @@
-import * as THREE from "three";
 import type { PlacedRoom, VirtualNode } from "@vision-spaces/engine";
-import { emitCompass } from "../core/guildMarks.js";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
 import type { CornerStyle } from "../core/types.js";
@@ -70,29 +68,8 @@ export function emitDoorwayArchLintel(
     aoBack: 0.72,
   });
 
-  if (mark) {
-    // All geometry remains on the approach tile. The floor surface can rise
-    // 2.2 mm above the collider, so seat the band just above that high point.
-    const z = -s / 2 + 0.066;
-    batcher.addBox(mark === "forward" ? mats.collectibleMetal : mats.ironGrate, {
-      cx: 0, cy: 0.001, cz: z, sx: s * 0.5, sy: 0.004, sz: 0.032,
-      tone: [0.53, 0.3, 0.09], aoFront: 0.95,
-    });
-    if (mark === "forward") {
-      // +X becomes +Y on the keystone and -Z on the floor, toward the opening.
-      const upright = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
-      const lintel = upright.clone().scale(new THREE.Vector3(0.00072, 0.001, 0.0006));
-      lintel.setPosition(0, clearanceY + keyH * 0.45, zInset + depth / 2 + 0.007);
-      emitCompass(batcher, mats, lintel);
-      // Support the full medallion over slots in the iron grate floor.
-      batcher.addBox(mats.trimStone, {
-        cx: 0, cy: -0.001, cz: z, sx: 0.082, sy: 0.009, sz: 0.116,
-      });
-      const floor = new THREE.Matrix4().makeRotationX(-Math.PI / 2).multiply(upright);
-      floor.scale(new THREE.Vector3(0.00076, 0.001, 0.00024)).setPosition(0, 0, z);
-      emitCompass(batcher, mats, floor);
-    }
-  }
+  // Retired brass/bronze doorway chevrons for now; keep the `mark` topology hook for future wayfinding art.
+  void mark;
 
   const corbelH = 0.11;
   const corbelW = 0.052;
