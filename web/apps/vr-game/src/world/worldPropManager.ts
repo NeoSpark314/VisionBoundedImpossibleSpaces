@@ -93,13 +93,16 @@ export class WorldPropManager {
     const center = gridToWorld(director.session.getNodes()[nodeId]!.tile, tf);
     const { rapier, world } = this.physics;
     world.updateSceneQueries();
-    const volume = new rapier.Cuboid(.09,.16,.09);
+    const bounds = this.templates.placementBounds(item, this.labSerial + 1);
+    const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    const volume = new rapier.Cuboid(half.x + .005, half.y + .005, half.z + .005);
+    const offset = bounds.getCenter(new THREE.Vector3());
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), tf.rotationYaw ?? 0);
     for (const z of [0,.12,-.12]) for (const x of [0,-.12,.12]) {
-      const p = new THREE.Vector3(x,.175,z).applyQuaternion(q).add(center);
+      const p = new THREE.Vector3(x,half.y + .016,z).applyQuaternion(q).add(center);
       if (world.intersectionWithShape(p,q,volume)) continue;
       const id = "lab_spawn_" + ++this.labSerial;
-      this.items.spawn(id,item,this.labSerial,nodeId,p.setY(.016),tf.rotationYaw ?? 0,director.getNodeState(nodeId));
+      this.items.spawn(id,item,this.labSerial,nodeId,p.sub(offset.applyQuaternion(q)),tf.rotationYaw ?? 0,director.getNodeState(nodeId));
       return true;
     }
     return false;
@@ -283,10 +286,10 @@ export class WorldPropManager {
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
         this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key);
       },
-      part => {
-        const id = part.key + ":stone";
-        this.items.spawn(id, "secret_brick", 0, part.nodeId,
-          part.root.localToWorld(new THREE.Vector3(0, 0, 0.12)), 0, director.getNodeState(part.nodeId));
+      (part, item, distance) => {
+        const id = part.key + ":extracted";
+        this.items.spawn(id, item, 0, part.nodeId,
+          part.root.localToWorld(new THREE.Vector3(0, 0, distance)), 0, director.getNodeState(part.nodeId));
         const stone = this.items.byId.get(id);
         if (stone) this.grabProp(wallHand, stone, haptics, available[wallSide]?.quat);
       }, wallSide, obstacles

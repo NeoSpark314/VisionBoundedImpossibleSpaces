@@ -18,7 +18,7 @@ export interface Contact {
   sound: Cues;
   pulse(strength: number, ms: number): void;
   afterClick(): void;
-  extract(): void;
+  extract(item: string, distance: number): void;
 }
 
 export interface Gesture {
@@ -29,6 +29,7 @@ export interface Gesture {
 export interface Motion { grace: number; speed: number }
 
 export interface Mechanism {
+  readonly requiresGrip?: boolean;
   readonly hollow?: boolean;
   readonly fingertip?: boolean;
   readonly cooldown?: number;

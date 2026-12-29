@@ -55,6 +55,20 @@ export class PropTemplates {
     return this.model(id + ":" + variant, () => spec.build(this.mats, undefined, variant));
   }
 
+  /** Include both rendered overhang and collision padding when finding free floor space. */
+  placementBounds(id: string, seed: number) {
+    const { bounds, colliderHint: hint } = this.item(id, seed);
+    const box = bounds.clone();
+    if (hint) {
+      const center = new THREE.Vector3(...hint.center);
+      const half = hint.kind === "box" ? new THREE.Vector3(...hint.halfExtents) :
+        new THREE.Vector3(hint.radius, hint.kind === "sphere" ? hint.radius : hint.halfHeight, hint.radius);
+      box.expandByPoint(center.clone().sub(half));
+      box.expandByPoint(center.add(half));
+    }
+    return box;
+  }
+
   private jar(shape: UrnShape) {
     const tall = shape.height > referenceHeight;
     return this.model("urn:" + shape.jade + ":" + tall, () => buildUrn(this.mats,reference(shape.jade,tall)));

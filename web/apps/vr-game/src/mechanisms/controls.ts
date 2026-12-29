@@ -33,7 +33,7 @@ function drag(start: Contact, move: (c: Contact) => number, surface: "iron" | "s
           pulse(.21, 12);
         }
       }
-      if (pull && next === 1) c.extract();
+      if (pull && next === 1) c.extract("secret_brick", .12);
       return next;
     },
   };
@@ -66,18 +66,20 @@ function swung(start: Contact, arc: number, rim = false): Gesture {
 }
 
 export const crank: Mechanism = {
+  requiresGrip: true,
   idle: spring(),
   begin(c) {
-    if (c.gripPressed && Math.abs(Math.hypot(c.point.x, c.point.y) - .122) <= .069)
+    if (Math.abs(Math.hypot(c.point.x, c.point.y) - .122) <= .069)
       return swung(c, -2 * Math.PI, true);
   },
 };
 
 export const lever: Mechanism = {
+  requiresGrip: true,
   idle: spring(),
   begin(c) {
     const a = Math.PI / 2 - .72 + c.progress * 1.44;
-    if (c.gripPressed && Math.hypot(c.point.x - .136*Math.cos(a), c.point.y - .136*Math.sin(a)) <= .09)
+    if (Math.hypot(c.point.x - .136*Math.cos(a), c.point.y - .136*Math.sin(a)) <= .09)
       return swung(c, 1.44);
   },
 };
@@ -87,20 +89,22 @@ export const gate: Mechanism = {
 };
 
 export const bolt: Mechanism = {
+  requiresGrip: true,
   idle: spring(true),
   begin(c) {
     const offset = c.point.y - .155 * c.progress;
-    if (c.gripPressed && Math.abs(c.point.x) <= .086 && Math.abs(offset) <= .067)
+    if (Math.abs(c.point.x) <= .086 && Math.abs(offset) <= .067)
       return drag(c, frame => (frame.point.y - offset) / .155, "scrape");
   },
 };
 
 export const pull: Mechanism = {
+  requiresGrip: true,
   hollow: true,
   idle: (old, dt) => Math.max(0, old - dt * 3),
   begin(c) {
     const {x,y,z} = c.point;
-    if (!c.gripPressed || c.progress === 1 || Math.abs(x) > .115 || Math.abs(y) > .1 || z > .11) return;
+    if (c.progress === 1 || Math.abs(x) > .115 || Math.abs(y) > .1 || z > .11) return;
     return drag(c, frame => {
       const t = frame.desktop ? frame.progress + frame.dt * 1.8 : (frame.point.z - z) / .12;
       return t >= .95 ? 1 : t;

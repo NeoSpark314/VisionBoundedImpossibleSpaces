@@ -23,6 +23,8 @@ function tablet(base: WallKitSpec, id: string, label: string): WallKitSpec {
       const root = new THREE.Group();
       root.position.set(0, cy, face+.022);
       host.add(root);
+      const metal = new GeometryBatcher();
+      const segments = 32;
       const strokes = tracePath.length - 1;
       for (let i=0; i<=strokes; i++) {
         const [x,y] = tracePath[i]!;
@@ -35,20 +37,23 @@ function tablet(base: WallKitSpec, id: string, label: string): WallKitSpec {
         const length = Math.hypot(bx-x,by-y);
         batch.addBufferGeometry(m.pitDarkStone, new THREE.BoxGeometry(length,.022,.003)
           .translate(length/2,0,0).rotateZ(angle).translate(x,cy+y,face+.019));
-        const strip = new THREE.Group();
-        strip.position.set(x,y,.005);
-        strip.rotation.z = angle;
-        const metal = new GeometryBatcher();
-        metal.addBox(m.collectibleMetal, {cx:length/2,cy:0,cz:0,sx:length,sy:.009,sz:.003});
-        metal.flushToGroup(strip);
-        strip.visible = false;
-        bindPose(strip, t => {
-          const fraction = THREE.MathUtils.clamp(t*strokes-i,0,1);
-          strip.visible = fraction > 0;
-          strip.scale.x = Math.max(.001,fraction);
-        });
-        root.add(strip);
+        // Emit in tracing order. Each quad is a six-index step of a single draw.
+        const nx = -(by-y)/length * .0045, ny = (bx-x)/length * .0045;
+        const edge = (j: number, sign: number): [number, number, number] =>
+          [x+(bx-x)*j/segments+nx*sign, y+(by-y)*j/segments+ny*sign, .005];
+        for (let j=0; j<segments; j++) {
+          metal.addQuad(m.collectibleMetal, edge(j,-1), edge(j+1,-1), edge(j+1,1), edge(j,1),
+            [0,0], [1,0], [1,1], [0,1]);
+        }
       }
+      metal.flushToGroup(root);
+      const strip = root.children[0] as THREE.Mesh;
+      strip.visible = false;
+      bindPose(strip, t => {
+        strip.visible = t > 0;
+        // A hidden strip keeps its full range for offscreen warmup.
+        strip.geometry.setDrawRange(0, 6 * Math.ceil((t || 1)*strokes*segments));
+      });
       ctx.addMechanism?.({
         root, kind: "trace", nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":trace",
         touch: new THREE.Box3(new THREE.Vector3(-.122,-.114,-.022),new THREE.Vector3(.122,.114,.037)),

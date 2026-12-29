@@ -19,6 +19,8 @@ function boundaryError(source: string, specifier: string) {
   if (layer === "world" && /^world\/worldPropManager(\.|$)/.test(target))
     return "World systems cannot import their coordinator";
 
+  if (layer === "mechanisms" && !["three", "audio", "mechanisms"].includes(dependency))
+    return "Gestures receive local contacts and feedback through their API";
   const art = ["generators", "graphics", "preview"].includes(layer);
   if (art && ["physics", "input", "@dimforge"].includes(dependency))
     return "Use geometry, hints and sockets for art";

@@ -35,6 +35,10 @@ it("reuses every warmed item variant with independent transforms and sockets", (
     for (let seed=0; seed<count; seed++) {
       const first = library.spawn(propId,seed);
       expect(first.colliderHint).toBeDefined();
+      const bounds = library.placementBounds(propId, seed);
+      expect(bounds.containsBox(first.bounds)).toBe(true);
+      expect(bounds.isEmpty()).toBe(false);
+      if (propId === "secret_brick") expect(bounds.min.y).toBeLessThanOrEqual(-.091);
       const second = library.spawn(propId,seed+count);
       for (const [i,mesh] of meshes(first.root).entries()) {
         expect(warmed.has(mesh.geometry)).toBe(true);

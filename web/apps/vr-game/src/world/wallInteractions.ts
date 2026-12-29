@@ -26,6 +26,7 @@ export class WallInteractions {
   private impactDelay = 0;
   private poses = new WeakMap<WallMechanism, number>();
   private readonly point = new THREE.Vector3();
+  private readonly normal = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
 
   gripPoint(side: HandSide) {
@@ -43,7 +44,7 @@ export class WallInteractions {
 
   update(dt: number, parts: readonly WallMechanism[], director: DungeonDirector,
          active: number | undefined, input: FrameInput, fog: THREE.Vector2, enabled: boolean,
-         sound: SoundEngine, haptics: Pulse, reward: Reward, extract: (part: WallMechanism) => void, side: HandSide, obstacles: THREE.Vector3[]): boolean {
+         sound: SoundEngine, haptics: Pulse, reward: Reward, extract: (part: WallMechanism, item: string, distance: number) => void, side: HandSide, obstacles: THREE.Vector3[]): boolean {
     const hand = side === "left" ? input.leftHand : input.rightHand;
     const mouse = side === "right" && input.rightHandPos === null;
     const progress = director.wallProgress;
@@ -65,6 +66,7 @@ export class WallInteractions {
     for (const part of parts) {
       const behavior = mechanisms[part.kind];
       if (!enabled || !hand?.pos || !behavior.begin || (this.hold && this.hold.part !== part)) continue;
+      if (behavior.requiresGrip && !(this.hold ? hand.gripDown : hand.gripPressed)) continue;
       if (behavior.cooldown && this.impactDelay) continue;
       const { root, key } = part;
       const old = progress.get(key) ?? 0;
@@ -82,13 +84,13 @@ export class WallInteractions {
       } else if (p.z < -0.045 || p.z > (this.hold ? 0.29 : 0.17)) continue;
 
       if (this.hold && Math.hypot(p.x, p.y) > 0.26) continue;
-      const normal = new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);
+      const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const contact: Contact = {
         point: p, progress: old, dt, desktop: mouse, blocked: blocked.has(key),
         triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
         gripDown: hand.gripDown, gripPressed: hand.gripPressed,
         normalSpeed: hand.linearVel.dot(normal), sound, pulse: haptics,
-        afterClick: () => { this.afterClick = .062; }, extract: () => extract(part),
+        afterClick: () => { this.afterClick = .062; }, extract: (item, distance) => extract(part, item, distance),
       };
       const action = this.hold?.gesture ?? behavior.begin(contact);
       if (action === undefined) continue;
