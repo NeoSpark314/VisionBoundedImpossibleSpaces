@@ -210,41 +210,42 @@ export const quarryWindowKit: WallKitSpec = {
       );
     }
 
-    // Heavy hammered forged-iron vertical bars + 2 riveted horizontal cross-ties seated deep in the reveals
-    const barZ = face - depth * 0.54;
+    // Heavy hammered forged-iron security grille seated flush on the INSIDE of the window opening
+    // so hands, lanterns, and thrown props collide right against the visible iron bars (zero invisible gap!)
+    // and trigger metallic `iron` contact acoustics via `ctx.contacts`.
+    const barZ = face + 0.004;
     const barThick = 0.016;
-    const innerSpanW = br - bl;
-    const barCount = Math.max(2, Math.min(4, Math.round(innerSpanW / 0.095)));
+    const barCount = Math.max(2, Math.min(4, Math.round(winW / 0.095)));
     for (let i = 1; i <= barCount; i++) {
-      const bx = bl + (innerSpanW * i) / (barCount + 1);
+      const bx = l + (winW * i) / (barCount + 1);
       batch.addBox(m.ironGrate, {
         cx: bx,
-        cy: (bb + bt) * 0.5,
+        cy: (bottom + top) * 0.5,
         cz: barZ,
         sx: barThick,
-        sy: bt - bb + 0.016,
+        sy: winH + 0.012,
         sz: barThick,
         tone: ironBar,
       });
     }
     for (const frac of [0.30, 0.72]) {
-      const ty = bb + (bt - bb) * frac;
+      const ty = bottom + winH * frac;
       batch.addBox(m.ironGrate, {
         cx: 0,
         cy: ty,
-        cz: barZ - 0.004,
-        sx: innerSpanW + 0.02,
+        cz: barZ - 0.003,
+        sx: winW + 0.016,
         sy: 0.020,
         sz: 0.014,
         tone: ironBar,
       });
-      // Rivet collars where crossbars lock around vertical bars
+      // Rivet collars where crossbars lock around vertical bars (strictly proud for zero coplanar faces)
       for (let i = 1; i <= barCount; i++) {
-        const bx = bl + (innerSpanW * i) / (barCount + 1);
+        const bx = l + (winW * i) / (barCount + 1);
         batch.addBox(m.ironGrate, {
           cx: bx,
           cy: ty,
-          cz: barZ + 0.002,
+          cz: barZ + 0.003,
           sx: 0.024,
           sy: 0.026,
           sz: 0.020,
@@ -252,6 +253,17 @@ export const quarryWindowKit: WallKitSpec = {
         });
       }
     }
+
+    // Physical `iron` contact surface right on the inside grille (proud of the z1=0.012 stone backing)
+    ctx.contacts?.boxes.push({
+      x0: l,
+      x1: r,
+      y0: bottom,
+      y1: top,
+      z0: -0.004,
+      z1: 0.019,
+      material: "iron",
+    });
 
     // Emit stencil portal quad tucked cleanly at the back of the splayed embrasure (behind the iron bars)
     ctx.addVistaPortal?.({

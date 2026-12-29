@@ -184,8 +184,11 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(winPortal.width).toBeGreaterThan(0.15);
     expect(winPortal.height).toBeGreaterThan(0.5);
     expect(abyssPortal.localPos[1]).toBeLessThan(-0.2);
-    // Security bars seal the perimeter wall physically (no open alcove reach past the play boundary)
+    // Security bars sit flush on the inside face and emit an `iron` contact surface (zero invisible gap!)
     expect(built.contacts?.faces.N?.opening).toBeUndefined();
+    const ironGrille = built.contacts?.faces.N?.boxes.find((b) => b.material === "iron");
+    expect(ironGrille).toBeDefined();
+    expect(ironGrille!.z1).toBeGreaterThanOrEqual(0.016);
     disposeOwnedGeometries(built.group);
     mats.dispose();
   });
@@ -281,6 +284,8 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(door!.closures?.length).toBe(1);
     expect(built.contacts?.faces.N?.opening).toBeUndefined();
     expect(built.contacts?.faces.E?.opening).toBeUndefined();
+    expect(built.contacts?.faces.N?.boxes.some((b) => b.material === "iron")).toBe(true);
+    expect(built.contacts?.faces.E?.boxes.some((b) => b.material === "iron")).toBe(true);
     disposeOwnedGeometries(built.group);
     mats.dispose();
   });

@@ -173,6 +173,28 @@ export const cliffParapetKit: WallKitSpec = {
       });
     }
 
+    // Physical acoustic contact surfaces: forged-iron handrail + limestone coping ledge
+    ctx.contacts?.boxes.push(
+      {
+        x0: openL,
+        x1: openR,
+        y0: parapetTop,
+        y1: railY + 0.012,
+        z0: 0.004,
+        z1: 0.032,
+        material: "iron",
+      },
+      {
+        x0: openL,
+        x1: openR,
+        y0: parapetTop - 0.064,
+        y1: parapetTop,
+        z0: 0,
+        z1: 0.032,
+        material: "stone",
+      }
+    );
+
     // Emit panoramic upper stencil aperture (gated by the solid balcony doorway shutter!)
     ctx.addVistaPortal?.({
       kind: "balcony",
