@@ -7,6 +7,7 @@ import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { computeFaceVistaSafe } from "../src/graphics/wallSpanPlanner.js";
 import { buildSunkenCisternGeometries } from "../src/graphics/vista/sunkenCisternDiorama.js";
 import {
   computePortalVisibility,
@@ -56,15 +57,15 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
   it("enforces pop-free V_box Chebyshev portal fade strictly before d_inf = 2 unmount", () => {
     const s = 0.5;
     const center = new THREE.Vector2(0, 0);
-    // 100% visible inside own tile and close neighbor approach
+    // 100% full brightness inside own tile and immediately around a 90-degree turn (<= 1.25s)
     expect(computePortalVisibility(new THREE.Vector2(0, 0), center, s)).toBe(1);
-    expect(computePortalVisibility(new THREE.Vector2(0.4, 0.2), center, s)).toBe(1);
-    // Smooth mid-range fade between 0.85s and 1.38s
-    const mid = computePortalVisibility(new THREE.Vector2(0.56, 0), center, s);
+    expect(computePortalVisibility(new THREE.Vector2(s * 1.25, 0.2), center, s)).toBe(1);
+    // Late safety ramp between 1.25s and 1.44s (hidden behind corner/embrasure)
+    const mid = computePortalVisibility(new THREE.Vector2(s * 1.35, 0), center, s);
     expect(mid).toBeGreaterThan(0.1);
     expect(mid).toBeLessThan(0.9);
-    // Strictly 0.0 at 1.38s — well before d_inf=2 tile unmount at >= 1.47s
-    expect(computePortalVisibility(new THREE.Vector2(s * 1.38, 0), center, s)).toBe(0);
+    // Strictly 0.0 at 1.44s — before d_inf=2 tile unmount at >= 1.47s
+    expect(computePortalVisibility(new THREE.Vector2(s * 1.44, 0), center, s)).toBe(0);
     expect(computePortalVisibility(new THREE.Vector2(0, s * 1.47), center, s)).toBe(0);
   });
 
@@ -196,10 +197,21 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       polygonMeters: [[-1, 1], [1, 1], [1, -1], [-1, -1]] as [number, number][],
     };
     const courseDir = new DungeonDirector(fit4x4, 42, "course");
-    reconciler.sync(courseDir, 2);
+    // Side-wall outer-perimeter window on node 1 (S) & node 4 (E) — never at a straight hallway end!
+    reconciler.sync(courseDir, 1);
+    expect(reconciler.vistaPortals.some((p) => p.kind === "window" && p.isOuterPerimeter)).toBe(true);
+    reconciler.sync(courseDir, 4);
     expect(reconciler.vistaPortals.some((p) => p.kind === "window" && p.isOuterPerimeter)).toBe(true);
     reconciler.sync(courseDir, 8);
     expect(reconciler.vistaPortals.some((p) => p.kind === "abyss")).toBe(true);
+
+    // Verify sightline-safe rule on TestCourse geometry:
+    // - Node 2 E caps straight 3-tile South hall (0 -> 1 -> 2) -> vistaSafe MUST be false!
+    // - Node 1 S and Node 4 E are side walls (closed opposite face) -> vistaSafe MUST be true!
+    expect(computeFaceVistaSafe(courseDir.session, 2, "E")).toBe(false);
+    expect(computeFaceVistaSafe(courseDir.session, 5, "N")).toBe(false);
+    expect(computeFaceVistaSafe(courseDir.session, 1, "S")).toBe(true);
+    expect(computeFaceVistaSafe(courseDir.session, 4, "E")).toBe(true);
 
     reconciler.clear();
     mats.dispose();

@@ -181,7 +181,8 @@ export class TileReconciler {
           .map((d) => {
             const c = topology.clearance[d];
             const e = topology.straightEdges[d];
-            return c ? `${d}:${c[0]}${e?.[0] ? "L" : ""}${e?.[1] ? "R" : ""}` : "";
+            const v = topology.vistaSafe[d];
+            return c ? `${d}:${c[0]}${e?.[0] ? "L" : ""}${e?.[1] ? "R" : ""}${v ? "V" : ""}` : "";
           })
           .filter(Boolean)
           .join(",")
@@ -212,6 +213,7 @@ export class TileReconciler {
         wallSpans,
         backingClearance: topology?.clearance,
         straightEdges: topology?.straightEdges,
+        vistaSafe: topology?.vistaSafe,
       },
       director.worldSeed,
       director.transform,

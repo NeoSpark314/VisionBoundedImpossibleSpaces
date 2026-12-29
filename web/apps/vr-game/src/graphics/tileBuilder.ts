@@ -66,6 +66,8 @@ export interface TileBuildInput {
   readonly backingClearance?: Partial<Record<Cardinal, WallBackingClearance>>;
   /** Optional `[straightL, straightR]` flags per closed face for continuous deep-mortar seams. */
   readonly straightEdges?: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
+  /** Optional sightline-safe vista flags per closed face (true iff occluded from all `d_inf >= 2` tiles). */
+  readonly vistaSafe?: Partial<Record<Cardinal, boolean>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
   readonly cutaway?: TileCutawayOptions;
   /** Explicit room or fixture palette. */
@@ -140,10 +142,10 @@ export function buildTileAssembly(
 
   const outerFaces: Partial<Record<Cardinal, boolean>> | undefined = input.playArea
     ? {
-        N: cell.walls.N && !hasInteriorBacking(input.playArea, cell.tile, "N"),
-        E: cell.walls.E && !hasInteriorBacking(input.playArea, cell.tile, "E"),
-        S: cell.walls.S && !hasInteriorBacking(input.playArea, cell.tile, "S"),
-        W: cell.walls.W && !hasInteriorBacking(input.playArea, cell.tile, "W"),
+        N: cell.walls.N && !hasInteriorBacking(input.playArea, cell.tile, "N") && (input.vistaSafe?.N ?? true),
+        E: cell.walls.E && !hasInteriorBacking(input.playArea, cell.tile, "E") && (input.vistaSafe?.E ?? true),
+        S: cell.walls.S && !hasInteriorBacking(input.playArea, cell.tile, "S") && (input.vistaSafe?.S ?? true),
+        W: cell.walls.W && !hasInteriorBacking(input.playArea, cell.tile, "W") && (input.vistaSafe?.W ?? true),
       }
     : undefined;
 

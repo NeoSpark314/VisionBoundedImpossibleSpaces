@@ -27,9 +27,11 @@ const MOTIFS: readonly VistaMotif[] = ["aqueduct", "cistern_shaft", "stair_chasm
 
 /**
  * Exact V_box-aligned Chebyshev horizon fade for vista portals:
- * - 100% visible anywhere inside the portal's own tile and near neighbors (`dInf <= 0.85 * tileSize`).
- * - Smoothly fades to 0.0 pure black by `1.38 * tileSize` — strictly BEFORE the host tile can
- *   unmount at `dInf >= 1.47 * tileSize` (zero popping guarantee).
+ * - Because sightline-safe vistas only spawn after a 90° turn or behind a deep ~42° embrasure baffle,
+ *   they stay at 100% realistic brightness across the entire visible neighborhood (`dInf <= 1.25 * tileSize`)
+ *   with zero artificial fade-in when rounding a corner.
+ * - A late safety ramp (`1.25 * tileSize -> 1.44 * tileSize`, occluded by the turn/jamb) guarantees
+ *   0.0 strictly before the host tile unmounts at `dInf >= 1.47 * tileSize`.
  */
 export function computePortalVisibility(
   lanternXZ: THREE.Vector2,
@@ -40,8 +42,8 @@ export function computePortalVisibility(
     Math.abs(lanternXZ.x - tileCenterXZ.x),
     Math.abs(lanternXZ.y - tileCenterXZ.y)
   );
-  const near = tileSize * 0.85;
-  const far = tileSize * 1.38;
+  const near = tileSize * 1.25;
+  const far = tileSize * 1.44;
   if (dInf <= near) return 1;
   if (dInf >= far) return 0;
   const t = (dInf - near) / Math.max(1e-4, far - near);

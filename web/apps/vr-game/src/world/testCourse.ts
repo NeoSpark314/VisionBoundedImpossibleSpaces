@@ -90,12 +90,17 @@ export class TestCourse implements AuthoredFixture {
       W: "irregular_stones",
     };
 
-    if (id === 1) wallKits.N = "concave_niche";
-    if (id === 2) wallKits.E = "quarry_window";
+    if (id === 1) {
+      wallKits.N = "concave_niche";
+      wallKits.S = "quarry_window";
+    }
     if (id === 3) wallKits.W = "loose_stone";
-    if (id === 4) wallKits.W = "fractured_cache";
-    if (id === 5) wallKits.N = "quarry_window";
+    if (id === 4) {
+      wallKits.W = "fractured_cache";
+      wallKits.E = "quarry_window";
+    }
     if (id === 6) {
+      wallKits.N = "quarry_window";
       spans.S = { kitId: "winch_gate", index: 0, length: 2, spanSeed: 106, isRoomWall: false };
     }
     if (id === 7) {

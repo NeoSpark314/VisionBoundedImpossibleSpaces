@@ -142,6 +142,68 @@ export function computeWallBackingClearance(
 export interface TileFaceTopology {
   readonly clearance: Partial<Record<Cardinal, WallBackingClearance>>;
   readonly straightEdges: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
+  /**
+   * True when no tile at `d_inf >= 2` has a straight-hallway sightline into `(nodeId, dir)`:
+   * either the opposite face is closed (side-wall / baffled embrasure) or the neighbor opposite
+   * `dir` has a closed wall continuing away (player must round a 90° turn to face this wall).
+   */
+  readonly vistaSafe: Partial<Record<Cardinal, boolean>>;
+}
+
+const OPPOSITE_DIR: Readonly<Record<Cardinal, Cardinal>> = {
+  N: "S",
+  S: "N",
+  E: "W",
+  W: "E",
+};
+
+const DIR_STEP: Readonly<Record<Cardinal, readonly [number, number]>> = {
+  N: [0, 1],
+  S: [0, -1],
+  E: [1, 0],
+  W: [-1, 0],
+};
+
+/**
+ * Sightline-safe vista placement rule:
+ * Returns true iff `(nodeId, dir)` never sits at the end of a straight 2+ tile hallway
+ * (so the illuminated vista is always geometrically occluded from every `d_inf >= 2` tile
+ * by a 90° turn or the deep embrasure baffle, requiring zero artificial fade-in).
+ */
+export function computeFaceVistaSafe(
+  session: WallSpanSessionView,
+  nodeId: number,
+  dir: Cardinal
+): boolean {
+  const nodes = session.getNodes();
+  const node = nodes[nodeId];
+  if (!node || !hasClosedWall(session, nodes, nodeId, dir)) return false;
+  const timelineLen = session.getTimeline().length;
+
+  // For a dead-end spur (e.g. wide open Cliff Overlook Balcony), require the spur to branch
+  // at 90° off its parent corridor (parent closed straight behind the doorway) so NO face of
+  // the spur is ever visible down a 2+ tile straight hallway.
+  if (node.kind === "spur") {
+    const nbrs = session.getNeighbors(nodeId);
+    if (nbrs.length !== 1) return false;
+    const parentId = nbrs[0]!;
+    const parent = nodes[parentId];
+    if (!parent || !isNodeTopologyFrozen(parent, timelineLen)) return false;
+    const dx = parent.tile[0] - node.tile[0];
+    const dy = parent.tile[1] - node.tile[1];
+    const entryDir: Cardinal = dy === 1 ? "N" : dy === -1 ? "S" : dx === 1 ? "E" : "W";
+    return hasClosedWall(session, nodes, parentId, entryDir);
+  }
+
+  const opp = OPPOSITE_DIR[dir];
+  const [odx, ody] = DIR_STEP[opp];
+  const backId = findStepNeighbor(session, nodes, nodeId, odx, ody);
+  // Closed opposite wall: side-wall window baffled by its ~42° deep splayed limestone embrasure
+  if (backId === null) return true;
+  const backNode = nodes[backId];
+  if (!backNode || !isNodeTopologyFrozen(backNode, timelineLen)) return false;
+  // Open opposite face: require a 90° turn at `backId` (closed wall continuing in `opp`)
+  return hasClosedWall(session, nodes, backId, opp);
 }
 
 /**
@@ -161,7 +223,12 @@ export class WallSpanPlanner {
   private readonly frozen = new Map<string, WallSpanAssignment | null>();
   private readonly frozenTopology = new Map<
     string,
-    { readonly clearance: WallBackingClearance; readonly straightL: boolean; readonly straightR: boolean }
+    {
+      readonly clearance: WallBackingClearance;
+      readonly straightL: boolean;
+      readonly straightR: boolean;
+      readonly vistaSafe: boolean;
+    }
   >();
 
   constructor(worldSeed: number) {
@@ -186,21 +253,23 @@ export class WallSpanPlanner {
   ): TileFaceTopology {
     const nodes = session.getNodes();
     const node = nodes[nodeId];
-    if (!node) return { clearance: {}, straightEdges: {} };
+    if (!node) return { clearance: {}, straightEdges: {}, vistaSafe: {} };
 
     const clearance: Partial<Record<Cardinal, WallBackingClearance>> = {};
     const straightEdges: Partial<Record<Cardinal, readonly [boolean, boolean]>> = {};
+    const vistaSafe: Partial<Record<Cardinal, boolean>> = {};
 
     for (const dir of CARDINALS) {
       if (!walls[dir]) continue;
       const key = faceKey(nodeId, dir);
       let topo = this.frozenTopology.get(key);
       if (!topo) {
-        topo = computeWallBackingClearance(session, nodeId, dir);
+        const base = computeWallBackingClearance(session, nodeId, dir);
+        let effClearance = base.clearance;
         const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
         // If part of a multi-tile span, ensure every slice in the span shares the most restrictive clearance
         const sp = spans?.[dir];
-        if (sp && sp.length >= 2 && topo.clearance === "exclusive") {
+        if (sp && sp.length >= 2 && effClearance === "exclusive") {
           let allExclusive = true;
           let cur = nodeId;
           for (let step = 0; step < sp.index && allExclusive; step++) {
@@ -221,31 +290,33 @@ export class WallSpanPlanner {
             cur = next;
           }
           if (!allExclusive) {
-            topo = { ...topo, clearance: "corner_shared" };
+            effClearance = "corner_shared";
           }
         }
         // Keep continuous deep-stone seams strictly symmetric: only skip edge tapering when BOTH
         // sides of the straight seam are exclusive (guaranteeing both faces emit deepStone).
         let straightL = false;
         let straightR = false;
-        if (topo.clearance === "exclusive") {
-          if (topo.straightL) {
+        if (effClearance === "exclusive") {
+          if (base.straightL) {
             const leftId = findStepNeighbor(session, nodes, nodeId, -rx, -ry);
             straightL = leftId !== null && computeWallBackingClearance(session, leftId, dir).clearance === "exclusive";
           }
-          if (topo.straightR) {
+          if (base.straightR) {
             const rightId = findStepNeighbor(session, nodes, nodeId, rx, ry);
             straightR = rightId !== null && computeWallBackingClearance(session, rightId, dir).clearance === "exclusive";
           }
         }
-        topo = { clearance: topo.clearance, straightL, straightR };
+        const safe = computeFaceVistaSafe(session, nodeId, dir);
+        topo = { clearance: effClearance, straightL, straightR, vistaSafe: safe };
         this.frozenTopology.set(key, topo);
       }
       clearance[dir] = topo.clearance;
       straightEdges[dir] = [topo.straightL, topo.straightR];
+      vistaSafe[dir] = topo.vistaSafe;
     }
 
-    return { clearance, straightEdges };
+    return { clearance, straightEdges, vistaSafe };
   }
 
   /**

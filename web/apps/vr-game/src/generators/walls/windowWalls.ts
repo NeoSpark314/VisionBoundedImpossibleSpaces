@@ -39,8 +39,10 @@ export const quarryWindowKit: WallKitSpec = {
     const isOuter = Boolean(ctx.isOuterPerimeter);
     const useDeep = isOuter || ctx.backingClearance === "exclusive";
     const maxSafeHalfW = Math.max(0.18, (half - Math.max(ctx.insetL, ctx.insetR) - 0.045) / s);
-    const halfW = s * Math.min(useDeep ? 0.28 : 0.19, maxSafeHalfW);
-    const depth = s * (isOuter ? 0.44 : useDeep ? Math.min(0.38, MAX_EXCLUSIVE_RECESS_DEPTH) : 0.24);
+    // On outer perimeter faces, a 0.25s half-width + 0.56s deep splayed embrasure creates a natural
+    // ~42° stone baffle so oblique sightlines from d_inf = 2 are 100% occluded by the stone jambs!
+    const halfW = s * Math.min(isOuter ? 0.25 : useDeep ? 0.28 : 0.19, maxSafeHalfW);
+    const depth = s * (isOuter ? 0.56 : useDeep ? Math.min(0.38, MAX_EXCLUSIVE_RECESS_DEPTH) : 0.24);
 
     // Eye-to-chest window framing so standing players naturally gaze out across the abyss
     const bottom = Math.min(1.02, h * 0.44);
