@@ -1247,7 +1247,7 @@ describe("Recessed exploration mechanisms", () => {
     mats.dispose();
   });
 
-  it("rotates the held lantern smoothly with wrist yaw and compliant tilt without breaking pendulum physics", async () => {
+  it("hangs straight vertical with a hinged bail ring at natural wrist tilt, rotates with wrist yaw, and tips only past the hinge stop", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined, 128);
     const lamp = new LanternRig(physics, createMockSound(), mats.brass, mats.lanternGlass, 0.5);
@@ -1255,8 +1255,11 @@ describe("Recessed exploration mechanisms", () => {
     const head = new THREE.Vector3(0, 1.6, 0.25);
     const handPos = new THREE.Vector3(0, 1.15, 0);
 
-    // Grab with an already-rotated controller -> lantern must NOT snap horizontally on grab.
-    const startQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7);
+    // Grab with a naturally tilted (~40 deg) & rotated controller:
+    // lantern must NOT snap horizontally and must stay straight vertical while the separate bail ring tilts into the fist.
+    const naturalTilt = new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.7));
     const tick = (quat: THREE.Quaternion, gripDown = true, gripPressed = false) => {
       const right = makeHand({ source: "controller", pos: handPos, quat, gripDown, gripPressed });
       carry.update(1 / 72, makeInput(head, right), () => false, () => {});
@@ -1264,26 +1267,43 @@ describe("Recessed exploration mechanisms", () => {
       lamp.syncVisual();
     };
     lamp.teleport(new THREE.Vector3(0, 1.0, 0));
-    tick(startQuat, true, true);
+    tick(naturalTilt, true, true);
     const fwd = () => new THREE.Vector3(0, 0, -1).applyQuaternion(lamp.group.quaternion);
     const yaw = () => Math.atan2(-fwd().x, -fwd().z);
     const initialYaw = yaw();
 
-    // Rotate wrist +90 degrees around Y over 45 frames -> lantern follows smoothly.
+    for (let i = 0; i < 45; i++) tick(naturalTilt);
+    // Body hangs completely vertical despite ~40 deg natural controller tilt!
+    expect(lamp.getTiltRadians()).toBeLessThan(0.06);
+    const bailPivot = lamp.group.getObjectByName("socket_bail_pivot")!;
+    expect(bailPivot.quaternion.angleTo(new THREE.Quaternion())).toBeGreaterThan(0.5);
+
+    // Rotate wrist +90 degrees around Y while keeping natural tilt -> lantern yaw follows smoothly & stays vertical.
     for (let i = 1; i <= 60; i++) {
-      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + (Math.PI / 2) * Math.min(1, i / 25));
+      const q = new THREE.Quaternion()
+        .setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + (Math.PI / 2) * Math.min(1, i / 25))
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.7));
       tick(q);
     }
     expect(yaw() - initialYaw).toBeGreaterThan(1.2);
-    expect(lamp.getTiltRadians()).toBeLessThan(0.15);
+    expect(lamp.getTiltRadians()).toBeLessThan(0.1);
 
-    // Tilt wrist sideways -> lantern complies gently while remaining bounded against gravity.
-    const tilted = new THREE.Quaternion()
+    // Swing hand laterally -> free gravity pendulum dangles noticeably!
+    let peakSwing = 0;
+    for (let i = 0; i < 24; i++) {
+      handPos.x += 0.015;
+      tick(naturalTilt);
+      peakSwing = Math.max(peakSwing, lamp.getTiltRadians());
+    }
+    expect(peakSwing).toBeGreaterThan(0.15);
+
+    // Deliberately crank wrist far past the ~55 deg hinge stop (85 deg sideways) -> cap stop gently tips lantern.
+    const extremeTilt = new THREE.Quaternion()
       .setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7 + Math.PI / 2)
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.0));
-    for (let i = 0; i < 60; i++) tick(tilted);
-    expect(lamp.getTiltRadians()).toBeGreaterThan(0.25);
-    expect(lamp.getTiltRadians()).toBeLessThan(1.1);
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 1.48));
+    for (let i = 0; i < 70; i++) tick(extremeTilt);
+    expect(lamp.getTiltRadians()).toBeGreaterThan(0.15);
+    expect(lamp.getTiltRadians()).toBeLessThan(0.95);
 
     mats.dispose();
   });

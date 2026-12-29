@@ -33,6 +33,7 @@ export class LanternRig {
   private readonly gripBody: RAPIER.RigidBody;
   private readonly body: RAPIER.RigidBody;
   private readonly flameMesh: THREE.Mesh;
+  private readonly bailPivot: THREE.Object3D;
   private readonly handGhostRing: THREE.Mesh;
   private readonly handLagLine: THREE.Line;
   private readonly handLagMat: THREE.LineBasicMaterial;
@@ -46,6 +47,9 @@ export class LanternRig {
   private readonly tempAxis = new THREE.Vector3();
   private readonly prevHandQuat = new THREE.Quaternion();
   private readonly deltaQuat = new THREE.Quaternion();
+  private readonly handUpWorld = new THREE.Vector3(0, 1, 0);
+  private readonly bailTargetQuat = new THREE.Quaternion();
+  private readonly identityQuat = new THREE.Quaternion();
   private readonly desiredUp = new THREE.Vector3(0, 1, 0);
   private readonly worldUp = new THREE.Vector3(0, 1, 0);
   private readonly prevLinVel = new THREE.Vector3();
@@ -54,8 +58,10 @@ export class LanternRig {
   private baseIntensity: number;
   private hasWristPose = false;
   private wristActive = false;
+  private wristPastStop = false;
   private wristOwnerTag = "";
   private targetYaw = 0;
+  private lastStepDt = 1 / 72;
   private readonly sound: SoundEngine;
   private onImpactHaptic: ((strength: number) => void) | null = null;
   private timeAcc = 0;
@@ -74,6 +80,7 @@ export class LanternRig {
     const prop = buildLanternProp({} as MaterialLibrary, { brassMat, glassMat });
     this.group.add(prop.root);
     this.flameMesh = prop.sockets.flameMesh;
+    this.bailPivot = prop.sockets.bailPivot;
 
     // Warm point light attached cleanly at `sockets.flameOrigin`
     this.baseIntensity = 2.3 + initialTileSize * 1.1;
@@ -218,11 +225,14 @@ export class LanternRig {
     this.group.position.copy(lanternCenterPos);
     this.group.quaternion.identity();
     this.flameMesh.quaternion.identity();
+    this.bailPivot.quaternion.identity();
     this.handLagGroup.visible = false;
     this.hasWristPose = false;
     this.wristActive = false;
+    this.wristPastStop = false;
     this.wristOwnerTag = "";
     this.targetYaw = 0;
+    this.handUpWorld.set(0, 1, 0);
     this.desiredUp.set(0, 1, 0);
     this.prevLinVel.set(0, 0, 0);
     this.flameTilt.set(0, 0, 0);
@@ -283,7 +293,9 @@ export class LanternRig {
     if (!held) {
       this.hasWristPose = false;
       this.wristActive = false;
+      this.wristPastStop = false;
       this.wristOwnerTag = "";
+      this.handUpWorld.set(0, 1, 0);
     }
     this.gripCollider.setMass(held ? .6 : .045);
     this.gripBody.setGravityScale(held ? 0 : 1, true);
@@ -303,7 +315,9 @@ export class LanternRig {
     if (!handQuat) {
       this.hasWristPose = false;
       this.wristActive = false;
+      this.wristPastStop = false;
       this.wristOwnerTag = "";
+      this.handUpWorld.set(0, 1, 0);
       return;
     }
     this.wristActive = true;
@@ -328,19 +342,26 @@ export class LanternRig {
       this.prevHandQuat.copy(handQuat);
     }
 
-    // Softly blend hand up-vector with world +Y (capped at 55 deg) so tilting the wrist leans the lantern.
-    this.tempUp.set(0, 1, 0).applyQuaternion(handQuat).normalize();
-    const tiltAngle = Math.acos(Math.max(-1, Math.min(1, this.tempUp.y)));
-    if (tiltAngle > 0.04) {
-      const clampedTilt = Math.min(0.95, tiltAngle * 0.72);
-      this.tempAxis.crossVectors(this.worldUp, this.tempUp);
+    // Separate hinged bail behavior:
+    // - For normal carrying tilts (0..55 deg), the bail pivots freely in the eyelet and ZERO tilt
+    //   torque is applied to the lantern body so it hangs straight vertical and dangles freely.
+    // - Only if the player deliberately cranks their wrist past the ~55 deg hinge stop does the
+    //   bail contact the cap and gently tip the lantern body.
+    this.handUpWorld.set(0, 1, 0).applyQuaternion(handQuat).normalize();
+    const tiltAngle = Math.acos(Math.max(-1, Math.min(1, this.handUpWorld.y)));
+    const HINGE_STOP_RAD = 0.96; // ~55 deg free bail play before contacting cap
+    if (tiltAngle > HINGE_STOP_RAD) {
+      this.wristPastStop = true;
+      const excessTilt = Math.min(0.62, (tiltAngle - HINGE_STOP_RAD) * 0.9);
+      this.tempAxis.crossVectors(this.worldUp, this.handUpWorld);
       if (this.tempAxis.lengthSq() > 1e-6) {
         this.tempAxis.normalize();
-        this.desiredUp.copy(this.worldUp).applyAxisAngle(this.tempAxis, clampedTilt);
+        this.desiredUp.copy(this.worldUp).applyAxisAngle(this.tempAxis, excessTilt);
       } else {
         this.desiredUp.copy(this.worldUp);
       }
     } else {
+      this.wristPastStop = false;
       this.desiredUp.copy(this.worldUp);
     }
   }
@@ -352,28 +373,31 @@ export class LanternRig {
     const av = this.body.angvel();
 
     // 1. Yaw PD drive around world +Y (critically damped for I_y ~ 0.0015 kg·m^2 at 120 Hz).
+    //    Acts purely around vertical +Y so pendulum pitch/roll swing remains completely unencumbered.
     const curYaw = this.currentBodyYaw();
     const yawErr = Math.atan2(Math.sin(this.targetYaw - curYaw), Math.cos(this.targetYaw - curYaw));
     const maxYawTorque = 0.35;
     const tauY = Math.max(-maxYawTorque, Math.min(maxYawTorque, yawErr * 0.46 - av.y * 0.044));
 
-    // 2. Compliant tilt spring toward wrist tilt (bounded so gravity pendulum & wall bumps still win).
-    this.tempUp.set(0, 1, 0).applyQuaternion(this.tempQuat);
-    this.tempAxis.crossVectors(this.tempUp, this.desiredUp);
-    const sinTilt = this.tempAxis.length();
+    // 2. Mechanical eyelet hinge stop: zero tilt torque in the normal 0..55 deg carry zone!
     let tauX = 0;
     let tauZ = 0;
-    if (sinTilt > 1e-5) {
-      const tiltErr = Math.asin(Math.min(1, sinTilt));
-      const scale = (tiltErr * 1.35) / sinTilt;
-      tauX = this.tempAxis.x * scale - av.x * 0.12;
-      tauZ = this.tempAxis.z * scale - av.z * 0.12;
-      const horizMag = Math.hypot(tauX, tauZ);
-      const maxTiltTorque = 0.95;
-      if (horizMag > maxTiltTorque) {
-        const s = maxTiltTorque / horizMag;
-        tauX *= s;
-        tauZ *= s;
+    if (this.wristPastStop) {
+      this.tempUp.set(0, 1, 0).applyQuaternion(this.tempQuat);
+      this.tempAxis.crossVectors(this.tempUp, this.desiredUp);
+      const sinTilt = this.tempAxis.length();
+      if (sinTilt > 1e-5) {
+        const tiltErr = Math.asin(Math.min(1, sinTilt));
+        const scale = (tiltErr * 1.15) / sinTilt;
+        tauX = this.tempAxis.x * scale - av.x * 0.06;
+        tauZ = this.tempAxis.z * scale - av.z * 0.06;
+        const horizMag = Math.hypot(tauX, tauZ);
+        const maxTiltTorque = 0.65;
+        if (horizMag > maxTiltTorque) {
+          const s = maxTiltTorque / horizMag;
+          tauX *= s;
+          tauZ *= s;
+        }
       }
     }
 
@@ -389,6 +413,7 @@ export class LanternRig {
   }
 
   private flicker(dt: number) {
+    this.lastStepDt = Math.max(0.004, Math.min(0.05, dt));
     this.impactCooldown -= dt;
     // Organic multi-harmonic candlelight flicker (subtle when calm, livelier when swinging)
     this.timeAcc += dt;
@@ -440,6 +465,29 @@ export class LanternRig {
       this.flameMesh.quaternion.copy(this.tempQuat).multiply(this.flameQuat);
     } else {
       this.flameMesh.quaternion.copy(this.tempQuat);
+    }
+
+    // Pivot the hinged brass bail ring in the eyelet to follow the player's tilted fist
+    // (clamped cleanly at ~52 deg so it clears the brass cap) while the lantern body hangs vertical.
+    const bailBlend = 1 - Math.exp(-20 * this.lastStepDt);
+    if (this.held && this.wristActive) {
+      this.tempUp.copy(this.handUpWorld).applyQuaternion(this.tempQuat).normalize();
+      const angle = Math.acos(Math.max(-1, Math.min(1, this.tempUp.y)));
+      if (angle > 1e-4) {
+        const clamped = Math.min(0.92, angle);
+        this.tempAxis.crossVectors(this.worldUp, this.tempUp);
+        if (this.tempAxis.lengthSq() > 1e-6) {
+          this.tempAxis.normalize();
+          this.bailTargetQuat.setFromAxisAngle(this.tempAxis, clamped);
+        } else {
+          this.bailTargetQuat.identity();
+        }
+      } else {
+        this.bailTargetQuat.identity();
+      }
+      this.bailPivot.quaternion.slerp(this.bailTargetQuat, bailBlend);
+    } else {
+      this.bailPivot.quaternion.slerp(this.identityQuat, bailBlend);
     }
 
     const lag = this.getHandLagDistance();

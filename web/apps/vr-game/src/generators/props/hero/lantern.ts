@@ -12,6 +12,7 @@ export interface LanternPropSockets extends Record<string, unknown> {
   readonly flameOrigin: THREE.Object3D;
   readonly flameMesh: THREE.Mesh;
   readonly gripPivot: THREE.Object3D;
+  readonly bailPivot: THREE.Object3D;
 }
 
 export interface LanternPropParams {
@@ -50,11 +51,11 @@ export function buildLanternProp(
     ao: 0.96,
   });
 
-  // Top bail handle ring
-  m.makeTranslation(0, LANTERN_PIVOT_Y - 0.008, 0);
-  batcher.addBufferGeometry(brassMat, new THREE.TorusGeometry(0.042, 0.009, 8, 16), {
+  // Small fixed brass eyelet atop the chimney cap where the hinged bail ring pivots
+  m.makeTranslation(0, 0.119, 0);
+  batcher.addBufferGeometry(brassMat, new THREE.TorusGeometry(0.013, 0.0042, 6, 12), {
     matrix: m,
-    ao: 1.0,
+    ao: 0.98,
   });
 
   // Four vertical brass cage struts
@@ -89,14 +90,29 @@ export function buildLanternProp(
   gripPivot.position.set(0, LANTERN_PIVOT_Y, 0);
   root.add(gripPivot);
 
+  // Separate hinged top bail ring pivoting cleanly at the eyelet collar so the
+  // player's tilted fist seats naturally on the ring while the lantern hangs straight down.
+  const bailPivot = new THREE.Object3D();
+  bailPivot.name = "socket_bail_pivot";
+  bailPivot.position.set(0, 0.119, 0);
+  const bailGeo = new THREE.TorusGeometry(0.036, 0.0085, 8, 16);
+  const bailMesh = new THREE.Mesh(bailGeo, brassMat);
+  bailMesh.name = "lantern_bail_ring";
+  bailMesh.position.set(0, 0.028, 0);
+  bailPivot.add(bailMesh);
+  root.add(bailPivot);
+
   const flameTris = flameGeo.index
     ? flameGeo.index.count / 3
     : (flameGeo.getAttribute("position")?.count ?? 0) / 3;
+  const bailTris = bailGeo.index
+    ? bailGeo.index.count / 3
+    : (bailGeo.getAttribute("position")?.count ?? 0) / 3;
 
   const bounds = new THREE.Box3().setFromObject(root);
   return {
     root,
-    sockets: { flameOrigin, flameMesh, gripPivot },
+    sockets: { flameOrigin, flameMesh, gripPivot, bailPivot },
     bounds,
     colliderHint: {
       kind: "cylinder",
@@ -105,8 +121,8 @@ export function buildLanternProp(
       halfHeight: 0.092,
     },
     stats: {
-      drawCalls: batchStats.drawCalls + 1,
-      triangles: batchStats.triangles + flameTris,
+      drawCalls: batchStats.drawCalls + 2,
+      triangles: batchStats.triangles + flameTris + bailTris,
     },
     dispose: () => {
       disposeOwnedGeometries(root);
@@ -120,6 +136,6 @@ export const lanternPropSpec: PropGeneratorSpec<LanternPropSockets, LanternPropP
   label: "Medieval Brass Lantern",
   category: "hero",
   artStatus: "polished",
-  requiredSockets: ["flameOrigin", "flameMesh", "gripPivot"],
+  requiredSockets: ["flameOrigin", "flameMesh", "gripPivot", "bailPivot"],
   build: (mats, params) => buildLanternProp(mats, params),
 };
