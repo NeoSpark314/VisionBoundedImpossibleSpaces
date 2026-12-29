@@ -35,8 +35,8 @@ function tablet(base: WallKitSpec, id: string, label: string): WallKitSpec {
         const [bx,by] = tracePath[i+1]!;
         const angle = Math.atan2(by-y,bx-x);
         const length = Math.hypot(bx-x,by-y);
-        batch.addBufferGeometry(m.pitDarkStone, new THREE.BoxGeometry(length,.022,.003)
-          .translate(length/2,0,0).rotateZ(angle).translate(x,cy+y,face+.019));
+        batch.addBufferGeometry(m.pitDarkStone, new THREE.BoxGeometry(length,.022,.0026)
+          .translate(length/2,0,0).rotateZ(angle).translate(x,cy+y,face+.0193+(i%2)*.0007));
         // Emit in tracing order. Each quad is a six-index step of a single draw.
         const nx = -(by-y)/length * .0045, ny = (bx-x)/length * .0045;
         const edge = (j: number, sign: number): [number, number, number] =>

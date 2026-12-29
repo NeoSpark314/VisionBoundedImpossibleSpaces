@@ -28,8 +28,11 @@ import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { WallSpanPlanner, computeWallBackingClearance, hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
 import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
+import { buildLiftCurb } from "../src/generators/props/hero/liftDeck.js";
+import { ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { wallProfile } from "../src/preview/inspection.js";
 import { buildShowcase, shots } from "../src/preview/showcase.js";
+import { findCoplanarOverlaps } from "./coplanarCheck.js";
 
 describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   ensureGeneratorsRegistered();
@@ -996,5 +999,138 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
     expect(excl.opening.right - excl.opening.left).toBeGreaterThan((shared.opening.right - shared.opening.left) * 1.35);
     expect(excl.box.min.x).toBeGreaterThanOrEqual(-0.25 - 1e-5);
     expect(excl.box.max.x).toBeLessThanOrEqual(0.25 + 1e-5);
+  });
+
+  it("catches visible coplanar Z-fighting across all wall, floor, and ceiling kits plus lift curb/shaft", () => {
+    const tileSize = 0.5;
+    const halfS = tileSize * 0.5;
+
+    // 1. Every registered WallKit must have zero exact visible coplanar face overlaps
+    //    (ignore outward-facing solid masonry backfaces and flush tile-seam side caps).
+    for (const kit of listWallKits()) {
+      const spanLen = kit.supportedSpanLengths?.length ? kit.supportedSpanLengths[0]! : 1;
+      for (let index = 0; index < spanLen; index++) {
+        const g = new THREE.Group();
+        const batch = new GeometryBatcher();
+        kit.emit(
+          {
+            mats,
+            tileSize,
+            wallHeight: 2.2,
+            cardinal: "N",
+            virtualCoord: [index, 1],
+            nodeId: 5 + index,
+            worldSeed: 42,
+            faceSeed: 42 + index,
+            romanLabel: "XV",
+            insetL: 0,
+            insetR: 0,
+            span:
+              spanLen > 1
+                ? { index, length: spanLen, spanSeed: 42, isRoomWall: true }
+                : undefined,
+          },
+          batch,
+          g
+        );
+        batch.flushToGroup(g);
+        const res = findCoplanarOverlaps(g, {
+          distTol: 0.00015,
+          minArea: 2e-4,
+          ignoreTri: (t) =>
+            t.nz < -0.9 || (Math.abs(t.nx) > 0.9 && Math.abs(Math.abs(t.cx) - halfS) < 0.005),
+        });
+        expect(
+          res.hitCount,
+          `WallKit ${kit.id} (slice ${index}) has visible coplanar Z-fighting: ${JSON.stringify(res.worst)}`
+        ).toBe(0);
+        disposeOwnedGeometries(g);
+      }
+    }
+
+    // 2. Strict sub-millimeter clearance check on roman_plaque (tablet + multi-row tally marks)
+    for (const romanLabel of ["V", "XV", "XXX"]) {
+      const g = new THREE.Group();
+      const batch = new GeometryBatcher();
+      getWallKit("roman_plaque").emit(
+        {
+          mats,
+          tileSize,
+          wallHeight: 2.2,
+          cardinal: "N",
+          virtualCoord: [1, 1],
+          nodeId: 15,
+          worldSeed: 42,
+          faceSeed: 42,
+          romanLabel,
+          insetL: 0,
+          insetR: 0,
+        },
+        batch,
+        g
+      );
+      batch.flushToGroup(g);
+      const res = findCoplanarOverlaps(g, {
+        distTol: 0.0015,
+        minArea: 2.5e-5,
+        ignoreTri: (t) => t.nz < -0.9,
+      });
+      expect(
+        res.hitCount,
+        `roman_plaque (${romanLabel}) has near-coplanar Z-fighting: ${JSON.stringify(res.worst)}`
+      ).toBe(0);
+      disposeOwnedGeometries(g);
+    }
+
+    // 3. Every registered FloorKit and CeilingKit must have zero visible coplanar overlaps
+    for (const kit of listFloorKits()) {
+      const g = new THREE.Group();
+      const batch = new GeometryBatcher();
+      kit.emit({ mats, tileSize, virtualCoord: [1, 1], kind: "corridor", worldSeed: 42 }, batch);
+      batch.flushToGroup(g);
+      const res = findCoplanarOverlaps(g, {
+        distTol: 0.00015,
+        minArea: 2e-4,
+        ignoreTri: (t) => t.ny < -0.9,
+      });
+      expect(
+        res.hitCount,
+        `FloorKit ${kit.id} has visible coplanar Z-fighting: ${JSON.stringify(res.worst)}`
+      ).toBe(0);
+      disposeOwnedGeometries(g);
+    }
+
+    for (const kit of listCeilingKits()) {
+      const g = new THREE.Group();
+      const batch = new GeometryBatcher();
+      kit.emit({ mats, tileSize, ceilingHeight: 2.2, phaseX: 0, phaseZ: 0 }, batch);
+      batch.flushToGroup(g);
+      const res = findCoplanarOverlaps(g, {
+        distTol: 0.00015,
+        minArea: 2e-4,
+        ignoreTri: (t) => t.ny > 0.9,
+      });
+      expect(
+        res.hitCount,
+        `CeilingKit ${kit.id} has visible coplanar Z-fighting: ${JSON.stringify(res.worst)}`
+      ).toBe(0);
+      disposeOwnedGeometries(g);
+    }
+
+    // 4. Lift deck + raised stone curb + elevator shaft must have zero sub-millimeter Z-fighting
+    const rig = new ElevatorRig();
+    const span = 0.5;
+    rig.prepare(span, 2.2, mats);
+    const curb = buildLiftCurb(mats, span);
+    const upperLanding = new THREE.Group();
+    upperLanding.add(curb);
+    rig.start(new THREE.Vector3(), 0, upperLanding);
+    const rigRes = findCoplanarOverlaps(rig.root, { distTol: 0.0015, minArea: 2.5e-5 });
+    expect(
+      rigRes.hitCount,
+      `ElevatorRig + lift curb has coplanar Z-fighting: ${JSON.stringify(rigRes.worst)}`
+    ).toBe(0);
+    rig.stop();
+    disposeOwnedGeometries(upperLanding);
   });
 });

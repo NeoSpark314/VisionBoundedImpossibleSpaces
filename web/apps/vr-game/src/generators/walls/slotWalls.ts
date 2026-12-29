@@ -67,30 +67,30 @@ export const romanPlaqueKit: WallKitSpec = {
     const hh = slabH * 0.5;
     const backSeat = deep ? Math.max(0, Math.min(QUARRY_SETBACK, s * 0.5 - (hw + 0.016) - 0.02)) : 0;
 
-    // Rough-hewn dressed limestone survey stone embedded into the deep masonry
+    // Rough-hewn dressed limestone survey stone embedded into the deep masonry (front at zFace + 0.014)
     batcher.addBeveledStone(ctx.mats.trimStone, {
       x0: -hw - 0.012, x1: hw + 0.012, y0: slabY - hh - 0.012, y1: slabY + hh + 0.012,
-      zBase: zFace - backSeat, depth: 0.02 + backSeat, bevel: 0.01,
+      zBase: zFace - backSeat, depth: 0.014 + backSeat, bevel: 0.008,
       uvPhaseX: worldU0 + s * 0.5, uvPhaseY: slabY,
       tone: [0.84, 0.81, 0.75], aoBase: 0.38, aoFace: 0.88,
     });
 
-    // Recessed chiseled tablet panel face
+    // Raised chiseled tablet panel face strictly proud of the outer stone (zFace + 0.014 .. + 0.021)
     const padX = 0.018;
     const padY = 0.018;
     batcher.addBeveledStone(ctx.mats.stoneBlock, {
       x0: -hw + padX, x1: hw - padX, y0: slabY - hh + padY, y1: slabY + hh - padY,
-      zBase: zFace + 0.012, depth: 0.008, bevel: 0.004,
+      zBase: zFace + 0.014, depth: 0.007, bevel: 0.004,
       uvPhaseX: worldU0 + s * 0.5, uvPhaseY: slabY,
       tone: [0.66, 0.65, 0.62], aoBase: 0.42, aoFace: 0.72,
     });
 
-    // Dark forged iron stone cramps pinning the survey stone into the surrounding boulders
+    // Dark forged iron stone cramps pinning the outer survey stone rim (clear of the inner tablet)
     for (const sx of [-1, 1]) {
       const cy = slabY + (sx < 0 ? 0.025 : -0.025);
       batcher.addBox(ctx.mats.ironGrate, {
-        cx: sx * (hw + 0.002), cy, cz: zFace + 0.022,
-        sx: 0.032, sy: 0.014, sz: 0.008, omitBack: true,
+        cx: sx * (hw + 0.004), cy, cz: zFace + 0.0185,
+        sx: 0.026, sy: 0.014, sz: 0.007, omitBack: true,
         tone: [0.86, 0.82, 0.78],
       });
     }
@@ -114,22 +114,22 @@ export const romanPlaqueKit: WallKitSpec = {
       const gcx = (col - (colsInThisRow - 1) * 0.5) * cellW;
       const gcy = slabY + ((rows - 1) * 0.5 - row) * cellH;
 
-      // 4 deeply chiseled vertical tally strokes
+      // 4 carved vertical tally strokes strictly proud of the tablet (front at zFace + 0.0255)
       for (let k = 0; k < 4; k++) {
         const kx = gcx + ((k - 1.5) / 3) * groupW;
         const tilt = (deterministicRand(ctx.faceSeed, 30 + g * 8 + k) - 0.5) * 0.09;
         const hVar = markH * (0.9 + deterministicRand(ctx.faceSeed, 90 + g * 8 + k) * 0.16);
         batcher.addBox(ctx.mats.pitDarkStone, {
-          cx: kx, cy: gcy, cz: zFace + 0.0215,
-          sx: 0.0055, sy: hVar, sz: 0.005, rotZ: tilt, omitBack: true,
+          cx: kx, cy: gcy, cz: zFace + 0.0235,
+          sx: 0.0055, sy: hVar, sz: 0.004, rotZ: tilt, omitBack: true,
         });
       }
-      // Diagonal 5th-count slash across the 4 strokes
+      // Diagonal 5th-count slash strictly in front of the vertical strokes (+3.8 mm clearance, zero Z-fighting)
       const diagLen = Math.hypot(groupW * 1.18, markH * 0.78);
       const diagAng = -Math.atan2(groupW * 1.18, markH * 0.78);
       batcher.addBox(ctx.mats.pitDarkStone, {
-        cx: gcx, cy: gcy, cz: zFace + 0.0225,
-        sx: 0.0058, sy: diagLen, sz: 0.005, rotZ: diagAng, omitBack: true,
+        cx: gcx, cy: gcy, cz: zFace + 0.0278,
+        sx: 0.0058, sy: diagLen, sz: 0.003, rotZ: diagAng, omitBack: true,
       });
     }
   },

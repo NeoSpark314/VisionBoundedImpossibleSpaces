@@ -316,7 +316,7 @@ export const urnGalleryKit: WallKitSpec = {
     const rows = focus ? [0.81, 1.19 + rand(9) * 0.16] : [0.81, 1.11 + rand(8) * 0.08, 1.45 + rand(9) * 0.06];
     for (const [i, y] of rows.entries()) {
       if (i) {
-        solid(m.timberWood, l, r, y - 0.039, y, -depth, 0.022);
+        solid(m.timberWood, l + 0.03, r, y - 0.039, y, -depth, 0.022);
         block(m.ironGrate, l, l + 0.057, y - 0.051, y - 0.008, 0.009, 0.024, ironHighlight);
       }
       const n = focus && i === 1 ? 1 : Math.min(3, Math.floor((w - 0.035) / Math.max(depth, 0.11)));

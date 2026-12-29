@@ -279,8 +279,9 @@ export const roomVaultCeilingKit: CeilingKitSpec = {
       // Parabolic arch profile rising from ySpring at outer edge (t=0) to yCrown at center (t=1)
       const yArch = ySpring + rise * (1 - (1 - tm) * (1 - tm));
       const r0 = halfS * (1 - t0);
-      const r1 = halfS * (1 - t1);
-      const segLen = r0 - r1 + (k > 0 ? 0.004 : 0);
+      // Stop the innermost rib segment at ribW/2 inside the central keystone so crossing ribs never overlap coplanarly.
+      const r1 = k === segs - 1 ? Math.min(r0 - 0.01, ribW * 0.5) : halfS * (1 - t1);
+      const segLen = r0 - r1 + (k > 0 && k < segs - 1 ? 0.004 : 0);
       const rMid = r0 - segLen * 0.5;
       const shade = 0.74 + tm * 0.2;
       const tone: RgbColor = [shade * 1.02, shade * 0.98, shade * 0.9];
