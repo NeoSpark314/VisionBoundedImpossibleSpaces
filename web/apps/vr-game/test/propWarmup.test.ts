@@ -123,17 +123,26 @@ it("restores the XR target and hidden meshes even when a warmup draw fails", () 
   const root = new THREE.Group();
   root.visible = false;
   const renderer = {
+    shadowMap: { enabled: false },
     xr:{enabled:true}, getRenderTarget:()=>previous, getActiveCubeFace:()=>2, getActiveMipmapLevel:()=>1,
-    setRenderTarget:vi.fn(), render() {
+    outputColorSpace: THREE.SRGBColorSpace,
+    setRenderTarget:vi.fn(), render(scene: THREE.Scene) {
+      expect(this.shadowMap.enabled).toBe(true);
+      expect(scene.children.some(o => o instanceof THREE.HemisphereLight)).toBe(true);
+      expect(scene.children.some(o => o instanceof THREE.PointLight && o.castShadow)).toBe(true);
       expect(this.xr.enabled).toBe(false);
       expect(root.visible).toBe(true);
       expect(root.frustumCulled).toBe(false);
       throw new Error("test failure");
     }
   };
-  const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer);
+  const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer, true);
   expect(() => upload.draw([root])).toThrow("test failure");
   expect(renderer.xr.enabled).toBe(true);
+  expect(renderer.shadowMap.enabled).toBe(false);
+  expect(renderer.setRenderTarget.mock.calls[0]![0]).toMatchObject({
+    isXRRenderTarget: true, texture: { colorSpace: THREE.SRGBColorSpace },
+  });
   expect(renderer.setRenderTarget).toHaveBeenLastCalledWith(previous,2,1);
   expect(root.visible).toBe(false);
   expect(root.frustumCulled).toBe(true);
@@ -147,6 +156,7 @@ it("yields only detached objects from WorldPropManager.warmup() and draws every 
   const mats = new MaterialLibrary(undefined, 128);
   const manager = new WorldPropManager(physics, mats, new SoundEngine());
   const renderer = {
+    shadowMap: { enabled: false },
     xr: { enabled: false },
     getRenderTarget: () => null,
     getActiveCubeFace: () => 0,
@@ -155,11 +165,23 @@ it("yields only detached objects from WorldPropManager.warmup() and draws every 
     render: vi.fn(),
   };
   const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer);
+  const probes: THREE.InstancedMesh[] = [];
   let batches = 0;
   for (const batch of manager.warmup()) {
-    for (const obj of batch) expect(obj.parent).toBeNull();
+    for (const obj of batch) {
+      expect(obj.parent).toBeNull();
+      if (obj instanceof THREE.InstancedMesh) probes.push(obj);
+    }
     expect(() => upload.draw(batch)).not.toThrow();
     batches++;
+  }
+  expect(probes.some(p => p.material === mats.ironGrate && p.castShadow)).toBe(true);
+  for (const name of ["impact_dust_motes", "potion_splash_drops", "potion_splat_decals"]) {
+    const live = manager.root.getObjectByName(name) as THREE.InstancedMesh;
+    const probe = probes.find(p => p.geometry === live.geometry);
+    expect(probe).not.toBe(live);
+    expect(probe?.instanceMatrix).toBe(live.instanceMatrix);
+    expect(probe?.instanceColor).toBe(live.instanceColor);
   }
   expect(batches).toBeGreaterThan(5);
   expect(renderer.render).toHaveBeenCalledTimes(batches);

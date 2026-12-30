@@ -31,7 +31,9 @@ async function check() {
   const tiles = new TileReconciler(physics,mats);
   const props = new WorldPropManager(physics,mats,{});
   const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1],.5),42);
-  const warm = new GeometryWarmup(renderer);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const warm = new GeometryWarmup(renderer, true);
   const prior = new THREE.WebGLRenderTarget(4,4);
   renderer.xr.enabled = true;
   renderer.setRenderTarget(prior);
@@ -44,7 +46,7 @@ async function check() {
   const propBuffers = buffers-before;
   tiles.queueNearby(dir,dir.startNodeId);
   while (tiles.stepWarmup(group => warm.draw([group]))) count++;
-  if (renderer.getRenderTarget() !== prior || !renderer.xr.enabled) throw Error("Renderer state changed");
+  if (renderer.getRenderTarget() !== prior || !renderer.xr.enabled || renderer.shadowMap.enabled) throw Error("Renderer state changed");
   renderer.setRenderTarget(null);
   warm.dispose();
   const tileBuffers = buffers-before-propBuffers;

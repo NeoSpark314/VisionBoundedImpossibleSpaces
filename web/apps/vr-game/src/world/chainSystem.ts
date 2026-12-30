@@ -67,7 +67,10 @@ export class ChainSystem {
   private hookTemplate?: ReturnType<typeof buildHook>;
 
   *warmup() {
-    yield (this.stock ??= createChainStock(this.mats)).warmup();
+    const stock = (this.stock ??= createChainStock(this.mats)).warmup();
+    // Match spawn() so the instanced point-shadow shader is ready at first mount.
+    for (const root of stock) prepareCasters(root);
+    yield stock;
     yield [(this.hookTemplate ??= buildHook(this.mats)).root];
   }
 

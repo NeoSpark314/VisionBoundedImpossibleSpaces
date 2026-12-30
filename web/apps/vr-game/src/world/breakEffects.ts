@@ -57,6 +57,15 @@ const MAX_SPLASH_DROPS = 32;
 const MAX_ACTIVE_SPLATS = 24;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
+// A detached probe can upload the actual instance buffers without changing
+// visibility, count or parentage of an active effect.
+function effectProbe<G extends THREE.BufferGeometry>(mesh: THREE.InstancedMesh<G, THREE.MeshStandardMaterial>) {
+  const probe = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
+  probe.instanceMatrix = mesh.instanceMatrix;
+  probe.instanceColor = mesh.instanceColor;
+  return probe;
+}
+
 export class BreakEffects {
   private readonly dustMesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
   private readonly dustWarmupMesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
@@ -108,7 +117,7 @@ export class BreakEffects {
     this.dustMesh.count = 0;
     this.mats.applyDungeonFog(this.dustMesh);
     this.root.add(this.dustMesh);
-    this.dustWarmupMesh = new THREE.InstancedMesh(dustGeo, dustMat, 1);
+    this.dustWarmupMesh = effectProbe(this.dustMesh);
     this.dustPool = Array.from({ length: MAX_DUST_MOTES }, () => ({
       active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, maxAge: 0.5, size: 0.008,
     }));
@@ -129,9 +138,7 @@ export class BreakEffects {
     this.splashMesh.count = 0;
     this.mats.applyDungeonFog(this.splashMesh);
     this.root.add(this.splashMesh);
-    this.splashWarmupMesh = new THREE.InstancedMesh(splashGeo, splashMat, 1);
-    this.splashWarmupMesh.setMatrixAt(0, new THREE.Matrix4());
-    this.splashWarmupMesh.setColorAt(0, new THREE.Color(0xffffff));
+    this.splashWarmupMesh = effectProbe(this.splashMesh);
     this.splashPool = Array.from({ length: MAX_SPLASH_DROPS }, () => ({
       active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, maxAge: 0.45, size: 0.009, colorHex: 0xffffff,
     }));
@@ -147,9 +154,7 @@ export class BreakEffects {
     this.splatMesh.setColorAt(0, new THREE.Color(0xffffff));
     this.splatMesh.count = 0;
     this.root.add(this.splatMesh);
-    this.splatWarmupMesh = new THREE.InstancedMesh(splatGeo, this.mats.potionSplat, 1);
-    this.splatWarmupMesh.setMatrixAt(0, new THREE.Matrix4());
-    this.splatWarmupMesh.setColorAt(0, new THREE.Color(0xffffff));
+    this.splatWarmupMesh = effectProbe(this.splatMesh);
   }
 
   get count() { return this.shards.length; }

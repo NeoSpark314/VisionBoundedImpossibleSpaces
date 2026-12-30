@@ -42,10 +42,16 @@ async function loadClip(): Promise<InputClip> {
 function progressScreen() {
   const scene = new THREE.Scene();
   const progress = { value: 0 };
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  const camera = new THREE.PerspectiveCamera(70, 1, .05, 180);
+  // A single head-relative plane two metres away. Each eye uses its own
+  // asymmetric projection and IPD instead of identical clip-space coordinates.
+  const viewer = new THREE.Group();
+  viewer.matrixAutoUpdate = false;
+  scene.add(viewer);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.ShaderMaterial({
     uniforms: { progress }, depthWrite: false, depthTest: false,
     vertexShader: `varying vec2 p;
-      void main() { p = position.xy; gl_Position = vec4(p, 0., 1.); }`,
+      void main() { p = position.xy / 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `varying vec2 p;
       uniform float progress;
       void main() {
@@ -56,8 +62,9 @@ function progressScreen() {
       }`,
   }));
   quad.frustumCulled = false;
-  scene.add(quad);
-  return { scene, progress };
+  quad.position.z = -2;
+  viewer.add(quad);
+  return { scene, progress, camera, viewer };
 }
 
 async function prepare() {
@@ -68,9 +75,9 @@ async function prepare() {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
+  renderer.shadowMap.enabled = quality.size > 0;
   const replay = await createReplay(clip, { renderer, textureSize: 1024 });
   quality.apply(replay.lantern.light);
-  renderer.shadowMap.enabled = replay.lantern.light.castShadow;
   const dust = new AmbientDust(replay.mats);
   const drips = new AmbientWaterDrips(replay.mats);
   replay.scene.add(dust.mesh, drips.mesh);
@@ -121,10 +128,11 @@ async function prepare() {
         if (!frame || finished) return;
         try {
           const pose = frame.getViewerPose(renderer.xr.getReferenceSpace()!);
+          if (pose) mask.viewer.matrix.fromArray(pose.transform.matrix);
           if (!pose || pose.views.length !== 2 || xr.visibilityState !== "visible") {
             if (started) throw new Error("Stereo tracking interrupted. Run discarded.");
             status.textContent = "Waiting for tracking: " + xr.visibilityState + ", views " + pose?.views.length;
-            if (pose) renderer.render(mask.scene, camera);
+            if (pose) renderer.render(mask.scene, mask.camera);
             return;
           }
           if (remaining === warmup) status.textContent = "Warming up at " + xr.frameRate + " Hz";
@@ -168,7 +176,7 @@ async function prepare() {
           const { calls, triangles } = renderer.info.render;
           mask.progress.value = samples.length / clip.frames.length;
           renderer.autoClear = false;
-          renderer.render(mask.scene, camera);
+          renderer.render(mask.scene, mask.camera);
           renderer.autoClear = true;
           if (step) {
             samples.push({ frame: step.frames, clipSeconds: step.elapsed, node: step.nodeId,

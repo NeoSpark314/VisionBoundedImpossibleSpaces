@@ -237,7 +237,7 @@ export class DescentController implements GamePhaseController {
   private beginWarmup(entry: number, limit?: number) {
     const s = this.services;
     s.mats.prepareFloor(1);
-    this.uploads = new GeometryWarmup(s.renderer);
+    this.uploads = new GeometryWarmup(s.renderer, s.quality.size > 0);
     this.vistaWarmup = s.vista.warmup();
     this.props = s.worldProps.warmup();
     s.reconciler.queueNearby(s.getDirector(), entry, s.getDecoOverrides(), limit);
@@ -343,7 +343,7 @@ export class DescentController implements GamePhaseController {
         s.setDirector(nextDir);
         s.setWorldSeed(nextDir.worldSeed);
         s.guard.reset(nextDir.startNodeId, nextDir.transform.tileSize);
-        this.uploads = new GeometryWarmup(s.renderer);
+        this.uploads = new GeometryWarmup(s.renderer, s.quality.size > 0);
         s.reconciler.queueNearby(nextDir, nextDir.startNodeId, s.getDecoOverrides(), 12);
       }
     }
