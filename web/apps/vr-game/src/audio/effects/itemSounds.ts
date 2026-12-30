@@ -40,6 +40,36 @@ export class ItemSounds {
     }
   }
 
+  /**
+   * Sparkling crystalline arpeggio fanfare reserved exclusively for puzzle-vault gems.
+   */
+  playGemPickup(): void {
+    const now = this.ctx.currentTime;
+    // Shimmering D-major 9th crystalline arpeggio: D6, F#6, A6, E7
+    const notes = [1174.66, 1479.98, 1760.0, 2637.02];
+    for (let i = 0; i < notes.length; i++) {
+      const t = now + i * 0.036;
+      const base = notes[i]!;
+      for (const [ratio, amp, dur, type] of [
+        [1, 0.19 - i * 0.015, 0.36, "sine"],
+        [2.004, 0.085, 0.20, "triangle"],
+        [3.012, 0.038, 0.12, "sine"],
+      ] as const) {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(base * ratio, t);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(amp, t + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(env);
+        env.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      }
+    }
+  }
+
   /** Crisp terracotta pottery smash + staggered ceramic shard clinks. */
   playCeramicShatter(intensity = 0.8): void {
     const now = this.ctx.currentTime;

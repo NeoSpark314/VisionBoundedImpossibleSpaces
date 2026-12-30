@@ -275,13 +275,12 @@ export class WallInteractions {
           root.updateMatrixWorld(true);
           const [x, y, z] = part.shelf;
           const seed = Math.abs(director.worldSeed * 19 + part.nodeId * 31 + part.key.length * 17);
-          const roll = ((Math.imul(seed, 2654435761) >>> 0) % 1000) / 1000;
           const depth = director.depth;
           const tier = director.fixture && part.lootTier !== "puzzle" ? "common" : (part.lootTier ?? "common");
           const deep = Boolean(part.deepPocket);
 
           if (tier === "puzzle") {
-            // Eulerian trace vault: guaranteed gleaming cut gem center (+ second gem on Floor 3) + flanking coins
+            // Eulerian trace vault (`trace_tablet`): EXCLUSIVE source of cut gems (+ second gem on Floor 3) + flanking coins
             const entries: readonly (readonly [number, number, number, boolean])[] = depth >= 3
               ? [
                   [-0.036, 0.006, -0.006, true],
@@ -302,56 +301,38 @@ export class WallInteractions {
               reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(local), part, gem);
             }
           } else if (tier === "rich") {
-            // Fractured walls & windlass grates: high gem rate + rich stacked coins (deeper spread on exclusive walls)
-            const hasGem = depth >= 2 || deep || roll < 0.72;
-            const zBack = deep ? -0.022 : -0.006;
-            const entries: readonly (readonly [number, number, number, boolean])[] = hasGem
-              ? [
-                  [0.010, 0.006, zBack, true],
-                  [-0.038, 0, 0.004, false],
-                  [-0.036, 0.006, 0.003, false],
-                  [-0.039, 0.012, 0.005, false],
-                  [0.044, 0, 0.008, false],
-                ]
-              : [
-                  [-0.034, 0, -0.004, false],
-                  [-0.032, 0.006, -0.002, false],
-                  [-0.035, 0.012, -0.003, false],
-                  [0.030, 0, 0.006, false],
-                  [0.032, 0.006, 0.007, false],
-                ];
+            // Fractured walls & windlass grates: 5-coin stacked gold hoard (deeper spread on exclusive walls)
+            const zBack = deep ? -0.022 : -0.004;
+            const entries: readonly (readonly [number, number, number])[] = [
+              [-0.034, 0, zBack],
+              [-0.032, 0.006, zBack + 0.002],
+              [-0.035, 0.012, zBack + 0.001],
+              [0.030, 0, 0.006],
+              [0.032, 0.006, 0.007],
+            ];
             for (let i = 0; i < entries.length; i++) {
-              const [dx, dy, dz, gem] = entries[i]!;
+              const [dx, dy, dz] = entries[i]!;
               const local = new THREE.Vector3(x + dx, y + dy, z + dz);
-              reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(local), part, gem);
+              reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part, false);
             }
           } else {
-            // Common pockets (loose stone / sliding bolt): natural stack or scatter + depth/exclusive gem surprise!
-            const gemChance = (deep ? 0.42 : 0.22) + (depth - 1) * 0.14;
-            const hasGem = !director.fixture && roll < gemChance;
+            // Common pockets (loose stone / sliding bolt): natural gold stack or scatter
             const stacked = (seed & 1) === 0;
-            const entries: readonly (readonly [number, number, number, boolean])[] = hasGem
+            const entries: readonly (readonly [number, number, number])[] = stacked
               ? [
-                  [0.028, 0.006, deep ? -0.018 : -0.004, true],
-                  [-0.028, 0, 0.002, false],
-                  [-0.026, 0.006, 0.004, false],
-                  [0.004, 0, 0.012, false],
+                  [-0.024, 0, -0.004],
+                  [-0.022, 0.006, -0.002],
+                  [0.026, 0, 0.006],
                 ]
-              : stacked
-                ? [
-                    [-0.024, 0, -0.004, false],
-                    [-0.022, 0.006, -0.002, false],
-                    [0.026, 0, 0.006, false],
-                  ]
-                : [
-                    [-0.041, 0, -0.006, false],
-                    [0.003, 0, 0.007, false],
-                    [0.043, 0, -0.003, false],
-                  ];
+              : [
+                  [-0.041, 0, -0.006],
+                  [0.003, 0, 0.007],
+                  [0.043, 0, -0.003],
+                ];
             for (let i = 0; i < entries.length; i++) {
-              const [dx, dy, dz, gem] = entries[i]!;
+              const [dx, dy, dz] = entries[i]!;
               const local = new THREE.Vector3(x + dx, y + dy, z + dz);
-              reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(local), part, gem);
+              reward(key + ":gold:" + i, nodeId, root.localToWorld(local), part, false);
             }
           }
         }

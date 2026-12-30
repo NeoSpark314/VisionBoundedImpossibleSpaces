@@ -230,17 +230,24 @@ export function computeNodeDecoration(
     }
   }
 
-  // 2. Eulerian Trace Seal (`trace_tablet`) on interior-backed walls (~1-2 per floor, scaling with depth)
+  // 2. Eulerian Trace Seal (`trace_tablet`) on interior-backed walls (corridors, rooms & spurs)
+  //    Exclusive source of cut gems, so every floor reliably offers 1–3 puzzle vaults to hunt down.
   const interiorFaces = closedFaces.filter((f) => f !== specialFace && !outerFaces?.[f]);
   const wantsCorridorTrace =
     kind === "corridor" &&
     backboneIndex !== null &&
-    (backboneIndex === 14 || (depth >= 2 && backboneIndex === 22));
+    (backboneIndex === 14 ||
+      (depth >= 2 && backboneIndex === 22) ||
+      (backboneIndex === 7 && hashInt(worldSeed + depth * 17, virtualNodeId, 111) < 0.55));
   const wantsRoomTrace =
     kind === "room" &&
     interiorFaces.length > 0 &&
     hashInt(worldSeed + depth * 43, virtualNodeId, 113) < 0.16;
-  if ((wantsCorridorTrace || wantsRoomTrace) && interiorFaces.length > 0) {
+  const wantsSpurTrace =
+    kind === "spur" &&
+    interiorFaces.length > 0 &&
+    hashInt(worldSeed + depth * 61, virtualNodeId, 114) < 0.35;
+  if ((wantsCorridorTrace || wantsRoomTrace || wantsSpurTrace) && interiorFaces.length > 0) {
     const f = interiorFaces[Math.floor(hashInt(worldSeed, virtualNodeId, 115) * interiorFaces.length)]!;
     wallKits[f] = "trace_tablet";
     specialFace = f;

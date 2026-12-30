@@ -142,6 +142,10 @@ export class SoundEngine {
     this.itemSounds?.playCoinPling(streakIndex);
   }
 
+  playGemPickup(): void {
+    this.itemSounds?.playGemPickup();
+  }
+
   playCeramicShatter(intensity = 0.8): void {
     this.itemSounds?.playCeramicShatter(intensity);
   }

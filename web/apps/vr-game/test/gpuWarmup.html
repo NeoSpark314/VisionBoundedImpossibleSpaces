@@ -6,6 +6,11 @@
 import * as THREE from "three";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.ts";
 import { GeometryWarmup } from "../src/graphics/geometryWarmup.ts";
+import { prepareCasters } from "../src/graphics/renderQuality.ts";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.ts";
+import { makeCell, makeDeco } from "../src/preview/fixtures.ts";
+import { disposeOwnedGeometries } from "../src/generators/core/uvTools.ts";
+import { ensureGeneratorsRegistered } from "../src/generators/index.ts";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.ts";
 import { PhysicsWorld } from "../src/physics/physicsWorld.ts";
 import { DungeonDirector } from "../src/world/dungeonDirector.ts";
@@ -15,6 +20,7 @@ import { WorldPropManager } from "../src/world/worldPropManager.ts";
 // Development-only WebGL2 check. Count new buffer allocations separately
 // from writes to existing instance matrices during animation.
 async function check() {
+  ensureGeneratorsRegistered();
   const renderer = new THREE.WebGLRenderer();
   const gl = renderer.getContext();
   let buffers = 0;
@@ -58,12 +64,15 @@ async function check() {
   light.shadow.mapSize.set(resolution,resolution);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  scene.add(tiles.root,props.root,light);
+  // Match LightingRig & GeometryWarmup (including the zero-intensity hemisphere light).
+  scene.add(tiles.root,props.root,light,new THREE.HemisphereLight(0,0,0));
   const camera = new THREE.OrthographicCamera(-10,10,10,-10,.01,40);
   camera.position.z = 10;
   // Hands and aiming aids belong to the persistent player rig.
   for (const child of props.root.children) child.visible = false;
   const route = dir.session.getTimeline().slice(0,16);
+  const warmedKeys = new Set((renderer.info.programs ?? []).map(p => p.cacheKey));
+  const programsBeforeWalk = renderer.info.programs?.length ?? 0;
   const start = buffers;
   for (const id of [...route,...route.reverse()]) {
     tiles.sync(dir,id);
@@ -72,14 +81,51 @@ async function check() {
     if (!renderer.info.render.calls) throw Error("No draws");
   }
   const extra = buffers-start;
+  // Explicitly encounter and activate a trace_tablet (electric arc shader) + iron_grate (flowing water)
+  // outside the prewarmed tile cache and assert ZERO new WebGL shader programs are compiled.
+  const specialMechs = [];
+  const specialTile = buildTileAssembly({
+    cell: makeCell(0, 0, 999, "corridor", { N: true, E: false, S: false, W: false }),
+    virtualCoord: [0, 0],
+    backboneIndex: 14,
+    doorwayArches: [],
+    floorDepth: 2,
+    backingClearance: { N: "exclusive" },
+    forcedDecoration: makeDeco({ wallKits: { N: "trace_tablet" }, floorKit: "iron_grate", floorDepth: 2 }),
+    addMechanism: (m) => specialMechs.push(m),
+  }, 42, dir.transform, mats);
+  if (specialMechs[0]?.onTrace && specialMechs[0]?.tracePuzzle) {
+    const p = specialMechs[0].tracePuzzle;
+    specialMechs[0].onTrace({
+      usedEdges: new Set([p.canonicalEdges[0]]),
+      currentVertex: p.canonicalTrail[1],
+      tip: [0, 0, 0.04],
+      tension: 0.4,
+      magnetVertex: p.canonicalTrail[2],
+    });
+  }
+  prepareCasters(specialTile.group);
+  scene.add(specialTile.group);
+  renderer.render(scene, camera);
+  scene.remove(specialTile.group);
+  disposeOwnedGeometries(specialTile.group);
+  const warmedDist = (renderer.info.programs ?? []).filter(p => warmedKeys.has(p.cacheKey) && String(p.cacheKey).startsWith("distanceRGBA")).map(p => String(p.cacheKey));
+  const newPrograms = (renderer.info.programs ?? []).filter(p => !warmedKeys.has(p.cacheKey)).map(p => {
+    const parts = String(p.cacheKey).split(",");
+    return warmedDist.map(w => {
+      const wp = w.split(",");
+      return parts.map((v, i) => v !== wp[i] ? `[${i}:${wp[i]}->${v}]` : "").filter(Boolean).join(" ");
+    });
+  });
+  const extraPrograms = (renderer.info.programs?.length ?? 0) - programsBeforeWalk;
   const error = gl.getError();
-  const report = {resolution,batches,count,visits:2*route.length,propBuffers,tileBuffers,extra,error,errors};
+  const report = {resolution,batches,count,visits:2*route.length,propBuffers,tileBuffers,extra,programs:renderer.info.programs?.length ?? 0,extraPrograms,newPrograms,error,errors};
   props.dispose();
   tiles.clear();
   mats.dispose();
   prior.dispose();
   renderer.dispose();
-  if (extra || error || errors.length || !propBuffers || !tileBuffers) throw Error(JSON.stringify(report));
+  if (extra || extraPrograms || error || errors.length || !propBuffers || !tileBuffers) throw Error(JSON.stringify(report));
   return JSON.stringify(report);
 }
 const result = document.getElementById("result");

@@ -147,6 +147,7 @@ cue(el("legacy"), "Potion Slosh", v => sound.playLiquidSlosh?.(v));
 cue(el("legacy"), "Water Drip (Stone)", () => sound.playWaterDrip(undefined, false));
 cue(el("legacy"), "Water Drip (Pool)", () => sound.playWaterDrip(undefined, true));
 cue(el("legacy"), "Coin Pling", () => sound.playCoinPling(2));
+cue(el("legacy"), "Gem Pickup", () => sound.playGemPickup());
 cue(el("legacy"), "Lift", () => sound.playElevatorDescent());
 cue(el("legacy"), "Click", () => sound.playUiClick());
 
@@ -159,6 +160,7 @@ const CUE_CATALOG = {
   ceramic_shatter:  { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
   vase_shatter:     { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
   coin_pling:       { dur: 0.65, run: (s) => s.playCoinPling(2) },
+  gem_pickup:       { dur: 0.70, run: (s) => s.playGemPickup() },
   coin_streak:      { dur: 1.20, run: (s) => { for (let i = 0; i < 4; i++) s.playCoinPling(i); } },
   grab_pop:         { dur: 0.45, run: (s) => s.playGrabPop(true) },
   bone_clatter:     { dur: 0.70, run: (s, v) => s.playBoneClatter(v) },
@@ -191,7 +193,7 @@ const CUE_CATALOG = {
 
 const PRESETS = {
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
-  trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve"],
+  trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve", "gem_pickup"],
   impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
   metal:   ["chain_brush", "chain_tug", "chain_strike", "lantern_hook", "lantern_stone", "coin_pling"],
   world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],

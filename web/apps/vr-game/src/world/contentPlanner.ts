@@ -131,8 +131,7 @@ function pushScatteredCoins(
   spreadR: number,
   bounds: readonly [number, number, number, number],
   seed: number,
-  occupied: [number, number][],
-  gemFirst = false
+  occupied: [number, number][]
 ): void {
   const [minX, maxX, minZ, maxZ] = bounds;
   let placed = 0;
@@ -158,7 +157,6 @@ function pushScatteredCoins(
     out.push({
       id: `${idPrefix}_${placed}`,
       role: "coin",
-      gem: gemFirst && placed === 0,
       localPos: [px, baseY, pz],
       localRot: [0, yaw, 0],
     });
@@ -254,11 +252,9 @@ export class DungeonContentPlanner {
           if (halfW >= 0.032) {
             const looseOff = -side * Math.min(halfW * 0.78, 0.024 + hashInt(shelfSeed, 7, 323) * 0.018);
             const [cx, cz] = toShelf(looseOff, d1);
-            const gem = hashInt(shelfSeed, 8, 324) < 0.14;
             out.push({
               id: `${idBase}_loose`,
               role: "coin",
-              gem,
               shelfYaw: a.localYaw,
               localPos: [cx, ly, cz],
               localRot: [0, hashInt(shelfSeed, 9, 325) * Math.PI * 2, 0],
@@ -357,7 +353,7 @@ export class DungeonContentPlanner {
       occupied.push([hx, hz]);
       pushScatteredCoins(
         props,
-        `n${nodeId}_vault_gem`,
+        `n${nodeId}_vault_scatter`,
         hx,
         0.002,
         hz,
@@ -365,8 +361,7 @@ export class DungeonContentPlanner {
         0.11,
         floorBounds,
         tileSeed + 7,
-        occupied,
-        true
+        occupied
       );
       return { nodeId, props };
     }
@@ -381,7 +376,6 @@ export class DungeonContentPlanner {
       node?.backboneIndex ?? null,
       node?.roomId ?? null
     );
-    const gemBonus = Math.min(0.45, (depth - 1) * 0.16);
 
     const floorBounds: readonly [number, number, number, number] = [
       walls.W ? -s * 0.31 : -s * 0.36,
@@ -391,7 +385,7 @@ export class DungeonContentPlanner {
     ];
     const tileSeed = seed * 31 + nodeId * 97;
 
-    // 2. Dead-End Spurs — rewarding treasure pockets (urns/crates + stacks + depth-scaled gems)
+    // 2. Dead-End Spurs — rewarding gold hoards & breakables (gems are reserved for trace_tablet puzzles)
     if (kind === "spur") {
       const containerId = zone === "timber_shoring" && r3 < 0.45 ? "small_crate" : "clay_vase";
       props.push({
@@ -405,9 +399,8 @@ export class DungeonContentPlanner {
       const hoardX = clamp(s * (0.11 + (r1 - 0.5) * 0.08), floorBounds[0] + 0.05, floorBounds[1] - 0.05);
       const hoardZ = clamp(s * (0.09 + (r2 - 0.5) * 0.08), floorBounds[2] + 0.05, floorBounds[3] - 0.05);
       const occupied: [number, number][] = [[-s * 0.2, -s * 0.16], [hoardX, hoardZ]];
-      const spurGem = r0 < 0.38 + gemBonus;
       if (r1 < 0.55) {
-        // Hoard motif A: 3–4 coin stack + 1 leaning coin + 2–3 scattered coins (with depth-scaled cut gem).
+        // Hoard motif A: 3–4 coin stack + 1 leaning coin + 2–3 scattered coins.
         const stackH = 3 + (r2 < 0.45 ? 1 : 0);
         pushCoinStack(props, `n${nodeId}_spur_coin`, hoardX, 0.002, hoardZ, stackH, tileSeed + 1);
         const leanDir = hashInt(tileSeed, 2, 341) * Math.PI * 2;
@@ -415,7 +408,7 @@ export class DungeonContentPlanner {
         occupied.push([hoardX + Math.cos(leanDir) * LEAN_OFFSET, hoardZ + Math.sin(leanDir) * LEAN_OFFSET]);
         pushScatteredCoins(
           props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
-          2 + (r0 < 0.45 ? 1 : 0), 0.11, floorBounds, tileSeed + 3, occupied, spurGem
+          2 + (r0 < 0.45 ? 1 : 0), 0.11, floorBounds, tileSeed + 3, occupied
         );
       } else {
         // Hoard motif B: twin mini-stacks (3 + 2) + 1–2 spilled coins.
@@ -427,7 +420,7 @@ export class DungeonContentPlanner {
         occupied.push([bx, bz]);
         pushScatteredCoins(
           props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
-          2, 0.115, floorBounds, tileSeed + 9, occupied, spurGem
+          2, 0.115, floorBounds, tileSeed + 9, occupied
         );
       }
       if (r2 < 0.42) {
@@ -497,7 +490,6 @@ export class DungeonContentPlanner {
       if (r1 < 0.48) {
         const cx = (hashInt(tileSeed, 11, 351) - 0.5) * s * 0.24;
         const cz = (hashInt(tileSeed, 12, 352) - 0.5) * s * 0.24;
-        const roomGem = r3 < 0.14 + gemBonus * 0.5;
         if (r2 < 0.52) {
           // Stacked chamber cache: 3-coin stack + leaning coin + 1–2 spilled coins.
           pushCoinStack(props, `n${nodeId}_room_coin`, cx, 0.002, cz, 3, tileSeed + 13);
@@ -507,13 +499,13 @@ export class DungeonContentPlanner {
           occupied.push([cx + Math.cos(leanDir) * LEAN_OFFSET, cz + Math.sin(leanDir) * LEAN_OFFSET]);
           pushScatteredCoins(
             props, `n${nodeId}_room_coin_sc`, cx, 0.002, cz,
-            1 + (r0 < 0.5 ? 1 : 0), 0.105, floorBounds, tileSeed + 15, occupied, roomGem
+            1 + (r0 < 0.5 ? 1 : 0), 0.105, floorBounds, tileSeed + 15, occupied
           );
         } else {
           // Organic dropped spill: 4 coins in an irregular loose cluster with 1 leaning overlap.
           pushScatteredCoins(
             props, `n${nodeId}_room_coin`, cx, 0.002, cz,
-            3, 0.115, floorBounds, tileSeed + 17, occupied, roomGem
+            3, 0.115, floorBounds, tileSeed + 17, occupied
           );
           const anchor = occupied[occupied.length - 1];
           if (anchor) {

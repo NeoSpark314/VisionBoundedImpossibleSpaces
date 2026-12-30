@@ -46,12 +46,18 @@ export class WorldPropManager {
   readonly feel = { haptics: 1, speed: 1 };
   private readonly wallInteractions: WallInteractions;
   private readonly templates: PropTemplates;
+  private readonly shaderProbes: ReturnType<MaterialLibrary["createShaderWarmupProbes"]>;
 
   *warmup(): Generator<THREE.Object3D[]> {
+    yield [...this.shaderProbes.probes];
     yield [...this.coins.warmupObjects];
     yield* this.templates.warmup();
     yield* this.focus.warmup(this.templates.pickupRoots());
     yield* this.chains.warmup();
+    // Re-draw the unmapped DoubleSide probe right after instanced chains so Three.js's
+    // MeshDistanceMaterial toggles instancing (true -> false) under steady lights and
+    // compiles the unmapped DoubleSide distanceRGBA variant during warmup.
+    yield [this.shaderProbes.probes[2]!];
     yield* this.effects.warmup();
   }
 
@@ -134,6 +140,7 @@ export class WorldPropManager {
     this.coins = new CoinSystem(this.root, mats, sound, this.space, physics);
     this.chains = new ChainSystem(this.root, mats, sound, this.space, physics);
     this.templates = new PropTemplates(mats);
+    this.shaderProbes = mats.createShaderWarmupProbes();
     this.items = new LiveItems(this.root, physics, this.templates);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates);
     this.slosh = new PotionSlosh(mats);
@@ -459,6 +466,7 @@ export class WorldPropManager {
     this.effects.dispose();
     this.focus.dispose();
     this.templates.dispose();
+    this.shaderProbes.dispose();
   }
 
   // ---------------------------------------------------------------------------

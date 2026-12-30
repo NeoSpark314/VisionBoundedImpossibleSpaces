@@ -7,7 +7,8 @@ export class GeometryWarmup {
   private readonly camera = new THREE.OrthographicCamera(-1,1,1,-1,.01,40);
   private readonly target = new THREE.WebGLRenderTarget(1,1,{depthBuffer:false});
 
-  private warmedInstancedCaster = false;
+  private readonly warmedShadowVariants = new Set<string>();
+  private renderedOnce = false;
   private readonly lantern = new THREE.PointLight(0xffcc88, 1, 3);
 
   constructor(private renderer: THREE.WebGLRenderer, shadows = false) {
@@ -15,11 +16,14 @@ export class GeometryWarmup {
     // the default framebuffer and XR targets. Keep the actual draw offscreen.
     Object.assign(this.target, { isXRRenderTarget: true });
     this.target.texture.colorSpace = renderer.outputColorSpace;
-    // Match LightingRig, including the zero-intensity hemisphere light.
+    // Match LightingRig, including the zero-intensity hemisphere light, and place the
+    // point light off-origin with near=0.02 so probes at (0,0,0) are never shadow-clipped.
+    this.lantern.position.set(0, 1.2, 1.2);
     this.lantern.castShadow = shadows;
     this.lantern.shadow.mapSize.set(8, 8);
+    this.lantern.shadow.camera.near = 0.02;
     this.lantern.shadow.autoUpdate = false;
-    this.lantern.shadow.needsUpdate = shadows;
+    this.lantern.shadow.needsUpdate = false;
     this.scene.fog = new THREE.Fog(0, .3, .5);
     this.scene.add(this.lantern, new THREE.HemisphereLight(0, 0, 0));
     this.camera.position.z = 10;
@@ -42,21 +46,33 @@ export class GeometryWarmup {
       r.xr.enabled = false;
       r.shadowMap.enabled = this.lantern.castShadow;
       r.setRenderTarget(this.target);
+      const lightPhase = this.renderedOnce ? 1 : 0;
       for (const root of roots) {
         this.scene.add(root);
         root.traverse(o => {
-          // Instancing changes Three's point-light distance program.
-          // Render that shadow pass once, not six shadow views per tile.
-          if (!this.warmedInstancedCaster && this.lantern.castShadow && o.castShadow &&
-              o instanceof THREE.InstancedMesh) {
-            this.lantern.shadow.needsUpdate = true;
-            this.warmedInstancedCaster = true;
+          // Compile each distinct point-light distanceRGBA shadow program once per light-state
+          // phase (frame-1 empty lights vs steady lights, regular vs InstancedMesh, FrontSide vs
+          // DoubleSide), without paying six shadow passes per warmed tile.
+          if (this.lantern.castShadow && o.castShadow && o instanceof THREE.Mesh) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (!m) continue;
+              const side = m.shadowSide ?? m.side;
+              const hasMap = "map" in m && m.map ? 1 : 0;
+              const alpha = m.alphaTest > 0 && hasMap ? 1 : 0;
+              const key = `${lightPhase}:${o instanceof THREE.InstancedMesh ? 1 : 0}:${side}:${hasMap}:${alpha}`;
+              if (!this.warmedShadowVariants.has(key)) {
+                this.warmedShadowVariants.add(key);
+                this.lantern.shadow.needsUpdate = true;
+              }
+            }
           }
           if (!o.visible) { hidden.push(o); o.visible = true; }
           if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
         });
       }
       r.render(this.scene,this.camera);
+      this.renderedOnce = true;
     } finally {
       for (const o of hidden) o.visible = false;
       for (const o of culled) o.frustumCulled = true;

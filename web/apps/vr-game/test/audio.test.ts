@@ -175,7 +175,8 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.playTraceNodeSnap(2, 5);
     sound.playTraceBreak();
     sound.playTraceSolve();
-    expect(oscillators.length).toBeGreaterThan(beforeTraceOsc + 10);
+    sound.playGemPickup();
+    expect(oscillators.length).toBeGreaterThan(beforeTraceOsc + 20);
     expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeTraceBuf + 4);
   } finally {
     vi.unstubAllGlobals();

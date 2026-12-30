@@ -522,11 +522,17 @@ export class CoinSystem {
     director.getNodeState(coin.ownerNodeId).collectedIds[coin.id] = true;
     this.remove(coin);
 
-    if (!coin.gem) this.totalCoins++;
-    director.onTreasure?.(coin.gem ? "gems" : "gold");
-    this.sound.playCoinPling(this.plingStreak);
-    this.plingStreak = Math.min(7, this.plingStreak + 1);
-    this.plingIdleTimer = 0.85;
-    actuator(haptics, side)(0.36, 18);
+    if (coin.gem) {
+      director.onTreasure?.("gems");
+      this.sound.playGemPickup?.();
+      actuator(haptics, side)(0.58, 34);
+    } else {
+      this.totalCoins++;
+      director.onTreasure?.("gold");
+      this.sound.playCoinPling(this.plingStreak);
+      this.plingStreak = Math.min(7, this.plingStreak + 1);
+      this.plingIdleTimer = 0.85;
+      actuator(haptics, side)(0.36, 18);
+    }
   }
 }

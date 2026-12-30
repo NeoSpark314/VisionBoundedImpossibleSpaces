@@ -219,3 +219,47 @@ it("yields only detached objects from WorldPropManager.warmup() and draws every 
   manager.dispose();
   mats.dispose();
 });
+
+it("warms every custom MaterialLibrary shader regardless of tile placement", async () => {
+  const physics = await PhysicsWorld.create();
+  const mats = new MaterialLibrary(undefined, 128);
+  const manager = new WorldPropManager(physics, mats, new SoundEngine());
+  const genericFogKeys = new Set(["lantern_xz_fog_v5_mist", "lantern_xz_fog_v5"]);
+
+  const warmedMeshes: THREE.Mesh[] = [];
+  for (const batch of manager.warmup()) {
+    for (const root of batch) {
+      expect(root.parent).toBeNull();
+      root.traverse((o) => {
+        if (o instanceof THREE.Mesh) warmedMeshes.push(o);
+      });
+    }
+  }
+  const warmedMaterials = new Set(warmedMeshes.map((m) => m.material));
+
+  // Every custom onBeforeCompile dungeon shader on MaterialLibrary must have an explicit detached warmup probe
+  for (const [key, val] of Object.entries(mats)) {
+    if (!(val instanceof THREE.Material)) continue;
+    const cacheKey = val.customProgramCacheKey?.() ?? "";
+    if (!cacheKey || genericFogKeys.has(cacheKey)) continue;
+    expect(
+      warmedMaterials.has(val),
+      `Custom shader MaterialLibrary.${key} (${cacheKey}) must be covered by a detached warmup probe`
+    ).toBe(true);
+  }
+
+  // traceArc must specifically warm an InstancedMesh carrying `aArcParams` + `color`
+  const arcProbe = warmedMeshes.find(
+    (m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh && m.material === mats.traceArc
+  );
+  expect(arcProbe).toBeDefined();
+  expect(arcProbe!.geometry.getAttribute("aArcParams")).toBeDefined();
+  expect(arcProbe!.geometry.getAttribute("color")).toBeDefined();
+
+  // Probe geometries dispose cleanly with WorldPropManager
+  const arcGeoDisposed = vi.fn();
+  arcProbe!.geometry.addEventListener("dispose", arcGeoDisposed);
+  manager.dispose();
+  expect(arcGeoDisposed).toHaveBeenCalledOnce();
+  mats.dispose();
+});

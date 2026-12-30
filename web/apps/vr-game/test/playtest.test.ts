@@ -518,7 +518,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const f3Lift = f3.getDepthLiftBrakePlacement()!;
     expect(f3.isReturnLift(f3Lift.nodeId)).toBe(true);
 
-    // Verify Floor 3 Final Vault receives a celebratory hoard (urns/crates + gems + coins)
+    // Verify Floor 3 Final Vault receives a celebratory gold hoard & containers (gems are exclusive to trace_tablet)
     const planner = new DungeonContentPlanner();
     const vaultRoom = f3.depthLiftRoom!;
     let vaultCoins = 0;
@@ -537,7 +537,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       }
     }
     expect(vaultCoins).toBeGreaterThan(6);
-    expect(vaultGems).toBeGreaterThanOrEqual(1);
+    expect(vaultGems).toBe(0);
     expect(vaultContainers).toBeGreaterThanOrEqual(1);
 
     // Verify Surface Return Ascent animation cleanly transitions vault -> rising shaft -> Lobby

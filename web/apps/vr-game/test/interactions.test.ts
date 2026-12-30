@@ -60,6 +60,7 @@ function createMockSound(): SoundEngine & {
     playTraceSolve: vi.fn(),
     playLanternClank: vi.fn(),
     playCoinPling: (s: number) => plings.push(s),
+    playGemPickup: vi.fn(),
     playCeramicShatter: (i: number) => shatters.push(i),
     playGlassPop: (i: number) => pops.push(i),
     playLiquidSlosh: vi.fn(),
@@ -274,13 +275,18 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(coins.total).toBe(2);
     const treasure = vi.fn();
     dir.onTreasure = treasure;
+    const sound = createMockSound();
+    const gemCoins = new CoinSystem(root, mats, sound, space, physics);
     for (let visit=0; visit<2; visit++) {
-      coins.spawn("gem",dir.startNodeId,p,dir.getNodeState(dir.startNodeId),null,normal,undefined,undefined,true);
-      coins.target(right,pulses,"right",.05);
-      for (let i=0;i<50;i++) coins.update(1/72,{right},dir,pulses,1);
+      gemCoins.spawn("gem",dir.startNodeId,p,dir.getNodeState(dir.startNodeId),null,normal,undefined,undefined,true);
+      gemCoins.target(right,pulses,"right",.05);
+      for (let i=0;i<50;i++) gemCoins.update(1/72,{right},dir,pulses,1);
     }
     expect(treasure).toHaveBeenCalledExactlyOnceWith("gems");
+    expect(sound.playGemPickup).toHaveBeenCalledTimes(1);
+    expect(pulses.pulseRightHaptic).toHaveBeenCalledWith(0.58, 34);
     expect(coins.total).toBe(2);
+    gemCoins.dispose();
     expect(disposed).not.toHaveBeenCalled();
     coins.dispose();
     expect(disposed).toHaveBeenCalledTimes(1);

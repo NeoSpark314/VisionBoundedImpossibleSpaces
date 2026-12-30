@@ -19,7 +19,11 @@ const BASE_QUAD_SIZE = 0.032;
 const LOCKED_ARC_WIDTH = 0.025;
 const LIVE_ARC_WIDTH = 0.028;
 
-function createElectricOverlay(mats: WallBuildContext["mats"], puzzle: EulerPuzzle): {
+function createElectricOverlay(
+  mats: WallBuildContext["mats"],
+  puzzle: EulerPuzzle,
+  idleShimmer: boolean
+): {
   mesh: THREE.InstancedMesh;
   applyLive: (state: TraceVisualState | null) => void;
   applyCanonicalProgress: (t: number, cap: number) => void;
@@ -131,20 +135,34 @@ function createElectricOverlay(mats: WallBuildContext["mats"], puzzle: EulerPuzz
     writeParams(slot, phase, intensity, tension, 2);
   };
 
-  clearAll();
-  mesh.instanceMatrix.needsUpdate = true;
-  arcParamsAttr.needsUpdate = true;
-
-  const visited = new Uint8Array(vertCount);
-
-  const applyLive = (state: TraceVisualState | null) => {
+  const applyIdle = () => {
     clearAll();
-    if (!state) {
+    if (!idleShimmer) {
       mesh.instanceMatrix.needsUpdate = true;
       arcParamsAttr.needsUpdate = true;
       mesh.visible = false;
       return;
     }
+    // Subtle, calm electric glint on each brass terminal so unsolved dungeon puzzle boxes invite touch
+    for (let v = 0; v < vertCount; v++) {
+      const [vx, vy] = puzzle.vertices[v]!;
+      setCorona(nodeOffset + v, vx, vy, 0.0074, 0.030, v * 0.83 + 1.1, 0.42, 0);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    arcParamsAttr.needsUpdate = true;
+    mesh.visible = true;
+  };
+
+  applyIdle();
+
+  const visited = new Uint8Array(vertCount);
+
+  const applyLive = (state: TraceVisualState | null) => {
+    if (!state) {
+      applyIdle();
+      return;
+    }
+    clearAll();
 
     visited.fill(0);
     visited[state.currentVertex] = 1;
@@ -217,13 +235,11 @@ function createElectricOverlay(mats: WallBuildContext["mats"], puzzle: EulerPuzz
   };
 
   const applyCanonicalProgress = (t: number, cap: number) => {
-    clearAll();
     if (t <= 0.0001) {
-      mesh.instanceMatrix.needsUpdate = true;
-      arcParamsAttr.needsUpdate = true;
-      mesh.visible = false;
+      applyIdle();
       return;
     }
+    clearAll();
 
     const u = Math.min(1, t / cap);
     const total = puzzle.canonicalEdges.length;
@@ -339,7 +355,7 @@ function emitTabletFace(
   root.position.set(0, cy, face + 0.022);
   host.add(root);
 
-  const overlay = createElectricOverlay(m, puzzle);
+  const overlay = createElectricOverlay(m, puzzle, hasDrawer);
   const cap = hasDrawer ? TRACE_DRAWER_START : 1;
   let liveActive = false;
   bindPose(overlay.mesh, (t) => {

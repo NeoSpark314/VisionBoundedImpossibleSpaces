@@ -923,6 +923,64 @@ diffuseColor.a = arcAlpha;`
     return mat;
   }
 
+  /**
+   * Build lightweight detached warmup probes for every custom-compiled dungeon shader
+   * (`onBeforeCompile` beyond stock horizontal fog) so `GeometryWarmup` compiles them
+   * deterministically during descent rather than relying on tile placement luck.
+   */
+  createShaderWarmupProbes(): { readonly probes: readonly THREE.Object3D[]; readonly dispose: () => void } {
+    const ownedGeos: THREE.BufferGeometry[] = [];
+    const ownedInstanced: THREE.InstancedMesh[] = [];
+    const makeColoredQuad = (size: number): THREE.PlaneGeometry => {
+      const geo = new THREE.PlaneGeometry(size, size);
+      geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+      ownedGeos.push(geo);
+      return geo;
+    };
+
+    // 1. traceArc — InstancedMesh carrying `aArcParams` + `color` (matches trace_electric_arcs)
+    const arcGeo = makeColoredQuad(0.032);
+    arcGeo.setAttribute("aArcParams", new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 0, 1]), 4));
+    const arcProbe = new THREE.InstancedMesh(arcGeo, this.traceArc, 1);
+    arcProbe.setMatrixAt(0, new THREE.Matrix4());
+    arcProbe.instanceMatrix.needsUpdate = true;
+    ownedInstanced.push(arcProbe);
+
+    // 2. flowingWater — colored mesh (matches culvert/sluice water channels after prepareCasters)
+    this.flowingWater.shadowSide = THREE.DoubleSide;
+    const waterProbe = new THREE.Mesh(makeColoredQuad(0.05), this.flowingWater);
+    waterProbe.receiveShadow = true;
+    waterProbe.castShadow = true;
+
+    // 3. quarry — layered stone array shader with `stoneLayer` attribute
+    this.quarry.shadowSide = THREE.DoubleSide;
+    const quarryGeo = makeColoredQuad(0.05);
+    quarryGeo.setAttribute("stoneLayer", new THREE.BufferAttribute(new Float32Array(4), 1));
+    const quarryProbe = new THREE.Mesh(quarryGeo, this.quarry);
+    quarryProbe.receiveShadow = true;
+    quarryProbe.castShadow = true;
+
+    // 4. potionLiquid — sloshing double-sided fluid shader
+    this.potionLiquid.shadowSide = THREE.DoubleSide;
+    const liquidProbe = new THREE.Mesh(makeColoredQuad(0.05), this.potionLiquid);
+    liquidProbe.receiveShadow = true;
+    liquidProbe.castShadow = true;
+
+    // 5. FrontSide shadow-caster probe (matches non-DoubleSide rigid props on frame-1 shadow pass)
+    const propShadowProbe = new THREE.Mesh(makeColoredQuad(0.05), this.brass);
+    propShadowProbe.receiveShadow = true;
+    propShadowProbe.castShadow = true;
+
+    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe];
+    return {
+      probes,
+      dispose: () => {
+        for (const inst of ownedInstanced) inst.dispose();
+        for (const geo of ownedGeos) geo.dispose();
+      },
+    };
+  }
+
   dispose(): void {
     this.gpuBaker?.dispose();
     this.quarry.dispose();
