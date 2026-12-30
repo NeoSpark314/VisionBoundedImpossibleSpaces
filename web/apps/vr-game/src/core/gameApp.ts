@@ -277,6 +277,11 @@ export class GameApp {
         s.sound.unlock();
         try {
           const res = await this.xrInput.startSession(true);
+          // WORKAROUND (Apple Vision Pro, low priority platform): entering the dungeon crashes
+          // with the lantern's cube-map point-light shadows in visionOS Safari (confirmed: `?shadow=0`
+          // avoids it). Shadows matter for the look, so remove this once the root cause is found.
+          const ua = navigator.userAgent;
+          s.quality.suppressShadows = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OculusBrowser/.test(ua);
           this.desktopInput.resetForXr();
           this.activeRuntime = this.webXrRuntime;
           s.playSpace.setAnchorService(this.activeRuntime.anchorService);
@@ -295,6 +300,7 @@ export class GameApp {
 
     s.renderer.xr.addEventListener("sessionend", () => {
       this.xrInput.onSessionEnded();
+      s.quality.suppressShadows = false;
       this.activeRuntime = this.emulatorRuntime;
       s.playSpace.setAnchorService(this.activeRuntime.anchorService);
       void s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon()).then(() => {

@@ -5,6 +5,9 @@ import { WebXrAnchorService, type AnchorPose } from "./xrAnchorProvider.js";
 
 export type XrFrameInput = FrameInput;
 
+/** Quest Browser already supplies a good hand-tracking target ray. */
+const IS_QUEST_BROWSER = typeof navigator !== "undefined" && /OculusBrowser/i.test(navigator.userAgent);
+
 class HandTracker {
   readonly joints = new JointHand();
   private prevPos: THREE.Vector3 | null = null;
@@ -423,6 +426,38 @@ export class XrInput {
     }
   }
 
+  /**
+   * Browsers other than Quest Browser (e.g. visionOS Safari) report a hand target ray that
+   * simply extends out of the wrist. Replace it with a shoulder-to-fingertip ray, which
+   * points where the hand points, and align the pointer line with it.
+   */
+  private applyShoulderRay(hand: HandState, headPos: THREE.Vector3, headQuat: THREE.Quaternion): void {
+    const ctrl = this.rightController;
+    const line = this.pointerLine;
+    if (!ctrl || !this.rightInputSource?.hand || hand.source !== "joints" || IS_QUEST_BROWSER) {
+      line.position.set(0, 0, 0);
+      line.quaternion.identity();
+      return;
+    }
+    // Palm anchor (wrist-to-knuckle blend) is unaffected by pinching, unlike the fingertips.
+    const origin = hand.pos;
+    if (!origin) return;
+    const yaw = new THREE.Euler().setFromQuaternion(headQuat, "YXZ").y;
+    const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const shoulder = new THREE.Vector3(0.17, -0.2, 0.02).applyQuaternion(yawQuat).add(headPos);
+    const dir = origin.clone().sub(shoulder);
+    if (dir.lengthSq() < 1e-6) return;
+    dir.normalize();
+    this.raycaster.ray.origin.copy(origin);
+    this.raycaster.ray.direction.copy(dir);
+
+    ctrl.updateWorldMatrix(true, false);
+    const ctrlQuat = ctrl.getWorldQuaternion(new THREE.Quaternion());
+    const worldAim = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    line.position.copy(ctrl.worldToLocal(origin.clone()));
+    line.quaternion.copy(ctrlQuat.invert().multiply(worldAim));
+  }
+
   update(camera: THREE.Camera, showPointer: boolean, dt = 1 / 72): XrFrameInput {
     const xrCam = this.renderer.xr.getCamera();
     const headPos = new THREE.Vector3();
@@ -489,6 +524,7 @@ export class XrInput {
     this.tempMatrix.identity().extractRotation(raySource.matrixWorld);
     this.raycaster.ray.origin.setFromMatrixPosition(raySource.matrixWorld);
     this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
+    this.applyShoulderRay(rightHand, headPos, headQuat);
 
     const uiTriggerPressed = this.pendingSelect;
     const uiTriggerReleased = this.pendingRelease;

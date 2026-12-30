@@ -8,6 +8,8 @@ export type QualityControl = "shadow" | "strength";
 export class RenderQuality {
   size: typeof shadowSizes[number];
   strength: typeof strengths[number];
+  /** WORKAROUND: set during visionOS Safari XR sessions, where lantern shadows crash the dungeon. Not a desired long-term state. */
+  suppressShadows = false;
 
   constructor(params: URLSearchParams) {
     const requested = params.get("shadow");
@@ -32,7 +34,7 @@ export class RenderQuality {
   /** Only the lantern casts dynamic shadows. Keep its lighting range unchanged. */
   apply(light: THREE.PointLight, enabled = true) {
     const shadow = light.shadow;
-    const size = enabled ? this.size : 0;
+    const size = enabled && !this.suppressShadows ? this.size : 0;
     if (shadow.map && (!size || shadow.mapSize.x !== size)) {
       shadow.map.dispose();
       shadow.map = null;
