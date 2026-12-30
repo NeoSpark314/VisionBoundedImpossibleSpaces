@@ -1,8 +1,9 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-const paths = process.argv.slice(2);
+const gpuOnly = process.argv.includes("--gpu");
+const paths = process.argv.slice(2).filter(p => p !== "--gpu");
 if (!paths.length) throw new Error("Pass one or more recordings/*.benchmark.json paths");
 let baseline;
 const rows = paths.map(path => {
@@ -10,7 +11,7 @@ const rows = paths.map(path => {
   const { version, clip, createdAt, fixture, hz, warmup, shadow, strength, textureSize,
     foveation, buffer, views, userAgent, replay, samples, summary } = run;
   const settings = { version, clip, createdAt, fixture, hz, warmup, shadow, strength,
-    textureSize, foveation, buffer, views, userAgent };
+    textureSize, foveation, buffer, views, userAgent, timer: run.webglTimer?.status };
   if (version !== 1 || samples.length !== replay.frames || samples.length !== summary.frames ||
       !samples.length || replay.errors.length || views !== 2) throw new Error("Incomplete run: " + path);
   // Early headset reports inherited a placeholder zero from the visual replay.
@@ -24,11 +25,27 @@ const rows = paths.map(path => {
   const rest = samples.slice(1);
   const worst = rest.reduce((a, b) => !a || b.intervalMs > a.intervalMs ? b : a, null);
   const ms = n => Number(n.toFixed(2));
+  if (gpuOnly) {
+    const gpuPath = path.replace(/\.benchmark\.json$/, ".gpu.json");
+    const file = basename(path);
+    if (!run.runId || !existsSync(gpuPath)) return { file, status: "No VrApi capture" };
+    const gpu = JSON.parse(readFileSync(gpuPath, "utf8"));
+    if (gpu.runId !== run.runId || gpu.hz !== hz || gpu.startEpochMs !== run.timing.startEpochMs) {
+      throw new Error("Unmatched GPU report: " + gpuPath);
+    }
+    const { count, coverage, p50, p95, max, overBudget } = gpu.summary;
+    const peak = gpu.windows.reduce((a, b) => !a || b.appMs > a.appMs ? b : a, null);
+    return { file, hz, budgetMs: ms(1000 / hz), windows: count, coveragePct: ms(coverage * 100),
+      p50, p95, max, overBudget, peakFrames: peak && [peak.first, peak.last].join("-"),
+      nodes: peak?.nodes.join(","), MHz: peak?.gpuMHz };
+  }
   return {
     file: basename(path), hz, shadow, fps: ms(summary.fps),
     p95: ms(summary.intervalMs.p95), p99: ms(summary.intervalMs.p99),
     missedSlots: summary.estimatedMissedSlots, firstMs: ms(samples[0].intervalMs),
     laterMaxMs: worst && ms(worst.intervalMs), laterFrame: worst?.frame,
+    ...(run.webglTimer ? { webgl: run.webglTimer.status, queries: summary.gpuMs?.count ?? 0,
+      webglP95: summary.gpuMs && ms(summary.gpuMs.p95) } : {}),
     simulationP95: ms(summary.simulationMs.p95), submitP95: ms(summary.submitMs.p95),
   };
 });

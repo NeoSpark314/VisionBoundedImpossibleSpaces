@@ -7,6 +7,7 @@ export interface Sample {
   intervalMs: number;
   simulationMs: number;
   submitMs: number;
+  gpuMs?: number;
   draws: number;
   triangles: number;
 }
@@ -31,11 +32,13 @@ export function summarize(samples: Sample[], hz: number) {
   if (!samples.length || !(hz > 0) || samples.some(s => !(s.intervalMs > 0))) {
     throw new Error("Missing or invalid XR timing");
   }
+  const gpu = samples.flatMap(s => s.gpuMs === undefined ? [] : [s.gpuMs]);
   const budgetMs = 1000 / hz;
   const intervalMs = distribution(samples.map(s => s.intervalMs));
   return {
     frames: samples.length, budgetMs, fps: 1000 / intervalMs.mean, intervalMs,
     estimatedMissedSlots: samples.reduce((n, s) => n + Math.max(0, Math.round(s.intervalMs / budgetMs) - 1), 0),
+    gpuMs: gpu.length ? { ...distribution(gpu), count: gpu.length, coverage: gpu.length / samples.length } : null,
     simulationMs: distribution(samples.map(s => s.simulationMs)),
     submitMs: distribution(samples.map(s => s.submitMs)),
     draws: distribution(samples.map(s => s.draws)),

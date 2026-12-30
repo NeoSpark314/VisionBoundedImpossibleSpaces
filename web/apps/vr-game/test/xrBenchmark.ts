@@ -3,6 +3,7 @@ import type { InputClip } from "../src/development/inputRecording.js";
 import { createReplay } from "../src/development/replayRunner.js";
 import { AmbientDust, AmbientWaterDrips } from "../src/graphics/atmosphere.js";
 import { RenderQuality } from "../src/graphics/renderQuality.js";
+import { XrGpuTimer } from "./xrGpuTimer.js";
 import { replayTransform, summarize, type Sample } from "./xrMetrics.js";
 
 const status = document.querySelector("pre")!;
@@ -10,7 +11,7 @@ const button = document.querySelector("button")!;
 const params = new URLSearchParams(location.search);
 const clipName = params.get("clip");
 const warmup = 90;
-const hz = Number(params.get("hz") ?? 72);
+const hz = Number(params.get("hz") ?? 90);
 const quality = new RenderQuality(params);
 const endpoint = "/__dev/recordings";
 
@@ -97,6 +98,7 @@ async function prepare() {
     let session: XRSession | undefined;
     let finished = false;
     let started = false;
+    let timer: XrGpuTimer | undefined;
     let watchdog: number | undefined;
     function stop(error?: unknown) {
       if (finished) return;
@@ -104,6 +106,7 @@ async function prepare() {
       window.clearTimeout(watchdog);
       renderer.setAnimationLoop(null);
       if (session) void session.end().catch(() => {});
+      timer?.dispose();
       replay.dispose();
       if (error) done(String(error));
     }
@@ -118,8 +121,13 @@ async function prepare() {
       });
       await renderer.xr.setSession(xr);
       if (finished) return;
+      if (params.get("gpu") === "1") {
+        timer = new XrGpuTimer(renderer.getContext() as WebGL2RenderingContext, 10);
+      }
       let remaining = warmup;
       let previous = 0;
+      let startEpochMs = 0;
+      let firstCallback = 0;
       const startedAt = new Date().toISOString();
       status.textContent = "Waiting for stereo frames at " + xr.frameRate + " Hz";
       // Some runtimes only apply rate changes once the layer submits frames.
@@ -141,11 +149,14 @@ async function prepare() {
           // including the final frame. Never substitute the recording's dt for real time.
           if (samples.length) samples[samples.length - 1]!.intervalMs = now - previous;
           previous = now;
+          timer?.poll();
           if (samples.length === clip.frames.length) {
+            const endEpochMs = Date.now();
+            const timing = { startEpochMs, endEpochMs, callbackDurationMs: now - firstCallback };
             const size = renderer.getDrawingBufferSize(new THREE.Vector2());
             const summary = summarize(samples, hz);
             const result = {
-              version: 1, startedAt, clip: clipName ?? "quest3_course_sample.rec.json.gz",
+              version: 1, webglTimer: timer?.report(), runId: button.dataset.runId, startedAt, timing, clip: clipName ?? "quest3_course_sample.rec.json.gz",
               createdAt: clip.createdAt, fixture: clip.fixture, userAgent: navigator.userAgent,
               hz, warmup, shadow: quality.size, strength: quality.strength, textureSize: 1024,
               foveation: renderer.xr.getFoveation(), buffer: size.toArray(), views: pose.views.length,
@@ -159,6 +170,8 @@ async function prepare() {
 
           const t0 = performance.now();
           if (!remaining && !started) {
+            startEpochMs = Date.now();
+            firstCallback = now;
             started = true;
             window.clearTimeout(watchdog);
             status.textContent = "Measuring…";
@@ -171,6 +184,9 @@ async function prepare() {
             parent.matrixWorld.copy(replayTransform(input.headPos, input.headQuat!, pose.transform.matrix));
           } else if (!remaining) throw new Error("Recording ended early");
           const t1 = performance.now();
+          const sample = step && { frame: step.frames, clipSeconds: step.elapsed, node: step.nodeId,
+            intervalMs: 0, simulationMs: t1 - t0, submitMs: 0, draws: 0, triangles: 0 };
+          if (sample) timer?.begin(sample);
           renderer.info.reset();
           renderer.render(replay.scene, camera);
           const { calls, triangles } = renderer.info.render;
@@ -178,9 +194,12 @@ async function prepare() {
           renderer.autoClear = false;
           renderer.render(mask.scene, mask.camera);
           renderer.autoClear = true;
-          if (step) {
-            samples.push({ frame: step.frames, clipSeconds: step.elapsed, node: step.nodeId,
-              intervalMs: 0, simulationMs: t1 - t0, submitMs: performance.now() - t1, draws: calls, triangles });
+          if (sample) {
+            timer?.end();
+            sample.submitMs = performance.now() - t1;
+            sample.draws = calls;
+            sample.triangles = triangles;
+            samples.push(sample);
           } else remaining--;
         } catch (error) { stop(error); }
       });
