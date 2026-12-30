@@ -23,6 +23,22 @@ After 90 unmeasured stereo callbacks, each XR callback consumes one input at the
 
 From this directory, run `node test/compareBenchmarks.mjs (Get-ChildItem recordings/*.benchmark.json).FullName` in PowerShell, or pass specific files as arguments. The table shows milliseconds, FPS and estimated missed refresh slots. Check warnings for mismatched settings or replay divergence. The 90 warmup frames render the initial scene before input begins. The first simulation step can still incur shader compilation and other first-use costs, so the table separates it from the worst later frame.
 
+### Remote Quest runs
+
+After connecting the local server and opening the benchmark as above, leave the headset stationary with its tracking cameras unobstructed. In Developer Hub or the Meta Horizon MCP, record the current proximity setting, temporarily disable the proximity sensor and wake the headset. Keep the headset powered. Complete any boundary or browser permission prompts on the headset before continuing.
+
+From `web/apps/vr-game` with Node 22+ and one authorized device, forward Quest Browser DevTools to a temporary localhost port. Use the printed port for the commands below. Keep exactly one local benchmark tab open.
+
+```powershell
+$port = adb forward tcp:0 localabstract:chrome_devtools_remote
+node test/questBenchmark.mjs $port status
+node test/questBenchmark.mjs $port start
+```
+
+The helper presses the existing button and disconnects. Check for the saved file on the host after about a minute. For another run, use `node test/questBenchmark.mjs $port prepare`, wait for the page to reload, then run `start` again. The helper does not grant permissions or change device settings. If a prompt blocks startup, resolve it before reloading. An interrupted request can leave Quest Browser reporting an existing immersive session until restarted.
+
+When finished, close the test tab, run `adb forward --remove "tcp:$port"` and `adb reverse --remove tcp:5175`, and restore the original proximity setting. The helper leaves boundary settings unchanged. A system prompt may still require the wearer.
+
 ## Manual Spot-Checks
 
 - **Lobby lift**: Desktop `?debug=1` -> **Go to lift** -> hold mouse on wooden handle (latches on pull, starts on release); check both piers recede, blackout reaches 100%, chime coincides with fade-in, `V` grabs lamp, and a second ride works cleanly. On Quest, test both hands, compact grids, stepping off before pulling, overhead passthrough aperture, and persisted totals across reload.
