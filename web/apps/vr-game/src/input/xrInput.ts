@@ -342,11 +342,19 @@ export class XrInput {
     this.isArPassthrough = chosenMode === "immersive-ar";
 
     // Prefer bounded-floor so we can read real tracking bounds
-    try {
-      this.renderer.xr.setReferenceSpaceType("bounded-floor");
-    } catch {
-      this.renderer.xr.setReferenceSpaceType("local-floor");
+    // (three.js requests the space asynchronously inside setSession, so probe it
+    // here: Vision Pro rejects unsupported spaces with "Operation not supported".)
+    let spaceType: "bounded-floor" | "local-floor" | "local" = "local";
+    for (const candidate of ["bounded-floor", "local-floor", "local"] as const) {
+      try {
+        await session.requestReferenceSpace(candidate);
+        spaceType = candidate;
+        break;
+      } catch {
+        /* try next */
+      }
     }
+    this.renderer.xr.setReferenceSpaceType(spaceType);
     await this.renderer.xr.setSession(session);
     this.anchorService.attachSession(session);
 
