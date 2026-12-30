@@ -10,7 +10,7 @@ One hand-built fantasy quarry dungeon: stone, oak, and forged iron from the same
 - **Oak**: Load-bearing stiles, rafters, and grips with iron collars. Fixed cross-braces belong to shutters; exposed spokes + protruding handle belong to movable wheels.
 - **Iron**: Hammered, oxidized, heavy (`mats.ironGrate`) with worn edges catching grazing lantern light. Use iron for all architectural hardware (tie-anchors, rings, cramps, vault rings—never decorative brass stars). Hanging chain uses ~19 mm stock, 105 mm pitch.
 - **Water & moss**: Wet streaks darken stone and lower roughness; matte olive moss collects in joints. Keep moisture deterministic across tile seams/backtracking and `gpuTextureBaker.ts` periodic noise periods exact integers. Flowing culvert water (`mats.flowingWater`) runs beneath `iron_grate`; drips fall from wet ceilings.
-- **Gold & milestones**: Reserve gold (`collectibleMetal`) strictly for loot (coins/gems) and active trace-seal fill. Depth milestones use 3D carved quarry 5-tally stones (`||||/`) with iron cramps (no printed plaques).
+- **Gold, milestones & slates**: Reserve gold (`collectibleMetal`) strictly for loot (coins/gems) and active trace-seal fill. Depth milestones (`roman_plaque`) pair carved stratum depth bars (1–3) with 3D quarry 5-tally stones (`||||/`) and iron cramps; contextual delver notes (`delver_slate`) use matte chalked dark slate pinned with forged iron cramps (zero brass).
 
 ![Handholds, wheel, chain, lever and treasure pocket](concepts/contact.png)
 

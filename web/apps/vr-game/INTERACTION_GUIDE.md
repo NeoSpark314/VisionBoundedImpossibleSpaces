@@ -2,7 +2,7 @@
 
 **Core principle — Physical & reversible affordances**: Everything that looks interactive must respond physically with motion, weight, clearance, and sound—never silent teleports or dead end-states. Reversible mechanisms stay operable in every state and from every reachable side (what opens can be closed or caught mid-motion; automated returns animate with audio rather than snapping).
 
-Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (art), [tracePath.ts](src/mechanisms/tracePath.ts) (shared local coordinates), and [trace.ts](src/mechanisms/trace.ts) (gesture).
+Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (art + sliding reward shutter), [eulerGraph.ts](src/mechanisms/eulerGraph.ts) (auto-generated Eulerian puzzles), and [trace.ts](src/mechanisms/trace.ts) (free-order one-stroke gesture).
 
 ## Wall Controls
 

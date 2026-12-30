@@ -12,7 +12,7 @@ import type { WaterDripSite } from "../graphics/atmosphere.js";
 import type { WorldVistaPortal } from "../graphics/vista/vistaSystem.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
-import { WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
+import { hasInteriorBacking, WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileAlcoves, buildTileColliders, type TileAlcoveVolume } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -157,6 +157,7 @@ export class TileReconciler {
     const fixture = director.fixture?.fixtures(node);
     const landing = director.isLanding(id);
     const depthLift = director.isDepthLift(id);
+    const returnLift = director.isReturnLift(id);
     const isLiftTile = landing || depthLift;
     const room = landing ? director.liftRoom : depthLift ? director.depthLiftRoom : undefined;
     const s = director.transform.tileSize;
@@ -166,12 +167,19 @@ export class TileReconciler {
     const brakeSpot = depthLift ? director.getDepthLiftBrakePlacement() : null;
     const brakeDir = brakeSpot && brakeSpot.nodeId === id ? brakeSpot.cardinal : null;
     const forcedDecoration = isLiftTile
-      ? brakeDir
-        ? {
-            ...liftLanding,
-            wallKits: { ...liftLanding.wallKits, [brakeDir]: "depth_lift_brake" as const },
+      ? (() => {
+          const wallKits = { ...liftLanding.wallKits };
+          if (returnLift) {
+            // Dress Floor 3's Final Vault with recessed votive alcoves on non-brake interior walls!
+            for (const dir of ["N", "E", "S", "W"] as const) {
+              if (cell.walls[dir] && dir !== brakeDir && hasInteriorBacking(director.fit.mask, cell.tile, dir)) {
+                wallKits[dir] = "concave_niche";
+              }
+            }
           }
-        : liftLanding
+          if (brakeDir) wallKits[brakeDir] = "depth_lift_brake";
+          return { ...liftLanding, floorDepth: director.depth, wallKits };
+        })()
       : fixture?.decoration;
     const wallSpans = isLiftTile ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
@@ -201,8 +209,8 @@ export class TileReconciler {
       : "";
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
-    const liftTag = `${isLiftTile ? "L" : ""}${brakeDir ?? ""}`;
-    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${ovTag}`;
+    const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
+    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
     const cached = this.spare.get(sig);
@@ -218,6 +226,8 @@ export class TileReconciler {
         playArea: director.fit.mask,
         liveShelves: true,
         forcedDecoration,
+        floorDepth: director.depth,
+        resolveLoreIndex: (tag, seed) => director.allocateLoreIndex(id, tag, seed),
         addMechanism: part => mechanisms.push(part),
         virtualCoord: node.virtualCoord,
         backboneIndex: node.backboneIndex,

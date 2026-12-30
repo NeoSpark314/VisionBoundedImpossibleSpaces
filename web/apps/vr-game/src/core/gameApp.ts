@@ -402,7 +402,10 @@ export class GameApp {
     if (!this.director.isDepthLift(activeNodeId)) return;
     this.dungeonCtrl.suspendForLift();
     this.phase = "descending";
-    if (!this.descentCtrl.enterMidDungeon(activeNodeId)) {
+    const started = this.director.isFinalFloor
+      ? this.descentCtrl.enterSurfaceReturn()
+      : this.descentCtrl.enterMidDungeon(activeNodeId);
+    if (!started) {
       this.phase = "dungeon";
       this.dungeonCtrl.enter();
     }

@@ -20,6 +20,7 @@ export interface ElevatorUpdateResult {
 }
 
 const DESCENT_DURATION_SEC = 7.6;
+const ASCENT_DURATION_SEC = 5.4;
 export const LANDING_CUE = .87;
 const RING_COUNT = 13;
 const RING_HEIGHT = 0.7;
@@ -61,6 +62,7 @@ export class ElevatorRig {
 
   private deck?: THREE.Group;
   private active = false;
+  private ascending = false;
   private elapsed = 0;
   private totalTravel = SHAFT_TOTAL_HEIGHT + 2.85;
 
@@ -90,7 +92,7 @@ export class ElevatorRig {
   }
 
   get duration(): number {
-    return DESCENT_DURATION_SEC;
+    return this.ascending ? ASCENT_DURATION_SEC : DESCENT_DURATION_SEC;
   }
 
   /** Build while setting up the lobby. The parked deck is also the ride deck. */
@@ -151,6 +153,7 @@ export class ElevatorRig {
 
   start(worldCenter: THREE.Vector3, rotationYaw = 0, upperLanding?: THREE.Group): void {
     if (!this.deck) throw new Error("Prepare the lift before starting descent");
+    this.ascending = false;
     this.veil.material.uniforms.fade!.value = 0;
     this.cageGroup.position.set(0,0,0);
     this.cageGroup.visible = this.shaftGroup.visible = true;
@@ -163,6 +166,116 @@ export class ElevatorRig {
     this.cageGroup.add(this.deck);
     this.root.updateWorldMatrix(true,true);
     if (upperLanding) this.landingGroup.attach(upperLanding);
+  }
+
+  /** Begin upward Surface Return Ascent from Floor 3's Final Vault back into the Lobby. */
+  startAscent(worldCenter: THREE.Vector3, rotationYaw: number, span: number, height: number, mats: MaterialLibrary): void {
+    this.prepare(span, height, mats);
+    this.ascending = true;
+    this.veil.material.uniforms.fade!.value = 0;
+    this.cageGroup.position.set(0, 0, 0);
+    this.cageGroup.visible = false;
+    this.shaftGroup.visible = false;
+    this.shaftGroup.position.y = this.totalTravel;
+    this.root.position.set(worldCenter.x, 0, worldCenter.z);
+    this.root.rotation.y = rotationYaw;
+    this.elapsed = 0;
+    this.active = true;
+    this.root.visible = true;
+    if (this.deck) {
+      this.deck.position.set(0, 0, 0);
+      this.cageGroup.add(this.deck);
+    }
+    this.root.updateWorldMatrix(true, true);
+  }
+
+  /** Advance Surface Return Ascent: blackout departs vault -> rising shaft opens overhead to daylight -> Lobby! */
+  updateAscent(dt: number): {
+    readonly progress: number;
+    readonly vaultDropY: number;
+    readonly swappedToShaft: boolean;
+    readonly passthroughFade: number;
+    readonly skylightFactor: number;
+    readonly rumbleStrength: number;
+    readonly arrivalCue: boolean;
+    readonly finished: boolean;
+  } {
+    if (!this.active) {
+      return {
+        progress: 1,
+        vaultDropY: -1.4,
+        swappedToShaft: true,
+        passthroughFade: 0,
+        skylightFactor: 1,
+        rumbleStrength: 0,
+        arrivalCue: false,
+        finished: true,
+      };
+    }
+
+    const prevT = this.elapsed / ASCENT_DURATION_SEC;
+    this.elapsed += dt;
+    const t = Math.min(1, this.elapsed / ASCENT_DURATION_SEC);
+
+    // Phase 1 (0..0.28): Vault walls glide gently downward while blackout closes; swap to shaft at 0.30
+    const vaultDropY = -1.4 * smootherstep(t / 0.30);
+    const swappedToShaft = t >= 0.30;
+    this.cageGroup.visible = this.shaftGroup.visible = swappedToShaft;
+
+    // Phase 2 (0.30..0.94): Shaft slides downward from `totalTravel -> 0` as daylight widens overhead!
+    const riseU = Math.max(0, Math.min(1, (t - 0.30) / 0.64));
+    const easedRise = smootherstep(riseU);
+    const shaftTopY = this.totalTravel * (1 - easedRise);
+    this.shaftGroup.position.y = shaftTopY;
+
+    const passthroughFade = swappedToShaft ? smootherstep((shaftTopY - 2.2) / 2.8) : 1;
+    const skylightFactor = swappedToShaft ? 1.0 - smootherstep((shaftTopY - 2.0) / 3.8) : 0;
+    this.skylightLight.intensity = 1.6 * smootherstep(shaftTopY / 1.4) * skylightFactor * skylightFactor;
+    if (this.skylightCapMesh) {
+      const capOp = passthroughFade * skylightFactor * 0.7;
+      this.skylightCapMesh.visible = swappedToShaft && shaftTopY > 2.2 && capOp > 0.015;
+      this.skylightGlowMat.opacity = capOp;
+    }
+
+    // Blackout veil bridges vault -> rising shaft cleanly (0.14..0.29 fade in, 0.33..0.46 fade out)
+    const blackout =
+      t < 0.31
+        ? smootherstep((t - 0.14) / 0.15)
+        : 1 - smootherstep((t - 0.33) / 0.13);
+    this.veil.material.uniforms.fade!.value = blackout;
+
+    const vib = swappedToShaft && riseU < 0.96 ? 0.0016 : 0.0012;
+    this.cageGroup.position.x = Math.sin(this.elapsed * 41) * vib;
+    this.cageGroup.position.z = Math.cos(this.elapsed * 35) * vib;
+    const rumbleStrength = riseU < 0.95 ? 0.16 : 0.04;
+    const arrivalCue = prevT < 0.92 && t >= 0.92;
+
+    if (t >= 1) {
+      this.active = false;
+      this.ascending = false;
+      this.root.visible = false;
+      return {
+        progress: 1,
+        vaultDropY,
+        swappedToShaft: true,
+        passthroughFade: 0,
+        skylightFactor: 1,
+        rumbleStrength: 0,
+        arrivalCue,
+        finished: true,
+      };
+    }
+
+    return {
+      progress: t,
+      vaultDropY,
+      swappedToShaft,
+      passthroughFade,
+      skylightFactor,
+      rumbleStrength,
+      arrivalCue,
+      finished: false,
+    };
   }
 
   /** Advance seamless descent animation and return synchronized lighting/vection milestones. */

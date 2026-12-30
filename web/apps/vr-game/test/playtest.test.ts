@@ -38,6 +38,7 @@ import { LanternRig } from "../src/physics/lanternRig.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
 import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
+import { DungeonContentPlanner } from "../src/world/contentPlanner.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import {
   HEAD_FADE_FULL,
@@ -460,12 +461,19 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     expect(tileKey([0, 0])).toBe("0,0");
   });
 
-  it("varies seeded art independently of route depth and vaults rigid rooms", () => {
-    // Route position does not change the art. Numbered milestones remain explicit.
-    const faces = {N:true,E:true,S:false,W:true};
-    const decorate = (id:number, step:number) => computeNodeDecoration(42,id,"corridor",step,faces);
-    expect(decorate(2,2)).toEqual(decorate(2,62));
-    expect(new Set(Array.from({length:80},(_,id)=>decorate(id,2).floorKit)).size).toBe(3);
+  it("organizes seeded corridors into coherent architectural zones and vaults rigid rooms", () => {
+    const faces = { N: true, E: true, S: false, W: true };
+    const decorate = (id: number, step: number, depth = 1) =>
+      computeNodeDecoration(42, id, "corridor", step, faces, undefined, undefined, { floorDepth: depth });
+
+    // Backtracking on the exact same node/step is 100% deterministic
+    expect(decorate(2, 3, 1)).toEqual(decorate(2, 3, 1));
+    // Across multiple stretches and depths, all 3 floor kits appear cleanly
+    const floors = new Set<string>();
+    for (let step = 0; step < 60; step++) {
+      floors.add(decorate(step, step, (step % 3) + 1).floorKit);
+    }
+    expect(floors.size).toBe(3);
 
     // Rigid rooms always receive vaulted ceilings
     const roomDeco = computeNodeDecoration(42, 10, "room", null, {
@@ -475,6 +483,81 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       W: true,
     });
     expect(roomDeco.ceilingKit).toBe("room_vault");
+  });
+
+  it("completes a 3-floor expedition into the Floor 3 Final Vault with non-repeating quarry slates and surface return ascent", async () => {
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5);
+    const f1 = new DungeonDirector(fit, 42);
+    expect(f1.depth).toBe(1);
+    expect(f1.isFinalFloor).toBe(false);
+    f1.steerToFinalRoom();
+    const f1Lift = f1.getDepthLiftBrakePlacement();
+    expect(f1Lift).not.toBeNull();
+    expect(f1.isReturnLift(f1Lift!.nodeId)).toBe(false);
+
+    // Allocate slates across Floors 1 -> 2 -> 3 without repeating inside one expedition
+    const seenSlates = new Set<number>();
+    const s1 = f1.allocateLoreIndex(10, "onboarding", 101);
+    expect(f1.allocateLoreIndex(10, "onboarding", 101)).toBe(s1); // Frozen on backtrack
+    seenSlates.add(s1);
+
+    const f2 = f1.createNextFloor(f1Lift!.nodeId);
+    expect(f2.depth).toBe(2);
+    expect(f2.isFinalFloor).toBe(false);
+    seenSlates.add(f2.allocateLoreIndex(11, "trace_tablet", 202));
+    f2.steerToFinalRoom();
+    const f2Lift = f2.getDepthLiftBrakePlacement()!;
+
+    const f3 = f2.createNextFloor(f2Lift.nodeId);
+    expect(f3.depth).toBe(3);
+    expect(f3.isFinalFloor).toBe(true);
+    seenSlates.add(f3.allocateLoreIndex(12, "deep_vault", 303));
+    expect(seenSlates.size).toBe(3);
+
+    f3.steerToFinalRoom();
+    const f3Lift = f3.getDepthLiftBrakePlacement()!;
+    expect(f3.isReturnLift(f3Lift.nodeId)).toBe(true);
+
+    // Verify Floor 3 Final Vault receives a celebratory hoard (urns/crates + gems + coins)
+    const planner = new DungeonContentPlanner();
+    const vaultRoom = f3.depthLiftRoom!;
+    let vaultCoins = 0;
+    let vaultGems = 0;
+    let vaultContainers = 0;
+    for (const nid of vaultRoom.nodeIds) {
+      const cell = f3.getVisibleWorld(nid).cells.find((c) => c.virtualNodeId === nid)!;
+      const plan = planner.getTilePlan(f3, nid, cell.kind!, cell.walls);
+      for (const p of plan.props) {
+        if (p.role === "coin") {
+          vaultCoins++;
+          if (p.gem) vaultGems++;
+        } else if (p.role === "grabbable") {
+          vaultContainers++;
+        }
+      }
+    }
+    expect(vaultCoins).toBeGreaterThan(6);
+    expect(vaultGems).toBeGreaterThanOrEqual(1);
+    expect(vaultContainers).toBeGreaterThanOrEqual(1);
+
+    // Verify Surface Return Ascent animation cleanly transitions vault -> rising shaft -> Lobby
+    const mats = new MaterialLibrary(undefined, 128);
+    const rig = new ElevatorRig();
+    const fp = f3.getDepthLiftFootprint()!;
+    rig.startAscent(fp.center, 0, fp.span, f3.transform.ceilingHeight, mats);
+    let swapped = false;
+    let arrived = false;
+    let finished = false;
+    for (let i = 0; i < 140 && !finished; i++) {
+      const r = rig.updateAscent(0.05);
+      if (r.swappedToShaft) swapped = true;
+      if (r.arrivalCue) arrived = true;
+      if (r.finished) finished = true;
+    }
+    expect(swapped).toBe(true);
+    expect(arrived).toBe(true);
+    expect(finished).toBe(true);
+    mats.dispose();
   });
 
   it("supports DebugConfig URL params, kit showcase cycling, and jump helpers", () => {

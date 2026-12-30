@@ -7,6 +7,12 @@ import {
   type VisibleWorld,
 } from "@vision-spaces/engine";
 import type { Cardinal } from "../generators/core/types.js";
+import {
+  DELVER_LORE_PLATES,
+  selectLorePlateIndex,
+  type LoreConcept,
+  type LoreContextTag,
+} from "../generators/core/delverLore.js";
 import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
 import { TestCourse } from "./testCourse.js";
 import {
@@ -43,9 +49,12 @@ export interface NodeGameplayState {
   flags: Record<string, boolean>;
 }
 
+/** Number of strata in a standard expedition before ascending home from the Final Vault. */
+export const EXPEDITION_FLOORS = 3;
+
 /**
  * High-level dungeon coordinator wrapping `@vision-spaces/engine`.
- * Streams infinite valid corridors, rooms, and spurs ahead of the player while keeping
+ * Streams valid corridors, rooms, and spurs ahead of the player while keeping
  * all mathematical guarantees strictly inside `@vision-spaces/engine`.
  */
 export class DungeonDirector {
@@ -53,7 +62,7 @@ export class DungeonDirector {
   readonly transform: GridTransform;
   readonly session: SpaceSession;
   readonly worldSeed: number;
-  /** 1-indexed floor depth (Floor 1, Floor 2, Floor 3...) incremented on each Mid-Dungeon Open-Air Lift ride. */
+  /** 1-indexed floor depth (`1..EXPEDITION_FLOORS`) incremented on each Mid-Dungeon Quarry Cableway ride. */
   readonly depth: number;
   onTreasure?: (kind: "gold" | "gems") => void;
   readonly wallProgress = new Map<string, number>();
@@ -64,6 +73,9 @@ export class DungeonDirector {
 
   private readonly nodeStates = new Map<number, NodeGameplayState>();
   private readonly blockedEdges = new Set<string>();
+  private readonly usedLoreIndices: Set<number>;
+  private readonly recentLoreConcepts: LoreConcept[];
+  private readonly nodeLoreIndices = new Map<number, number>();
   private roomsInserted = 0;
   private lastRoomBackboneIdx = 0;
   private finalLiftNodeId: number | null = null;
@@ -92,12 +104,38 @@ export class DungeonDirector {
       !!this.liftRoom?.nodeIds.includes(id));
   }
 
-  /** True when `id` belongs to the floor's outgoing Mid-Dungeon Depth Lift Chamber. */
+  /** True on the final stratum of the expedition (Floor 3 — Deep Vault & Surface Return Lift). */
+  get isFinalFloor(): boolean {
+    return this.depth >= EXPEDITION_FLOORS;
+  }
+
+  /** True when `id` belongs to the floor's outgoing Lift Chamber (Depth Cableway on Floors 1-2, Surface Return Vault on Floor 3). */
   isDepthLift(id: number): boolean {
     if (this.fixture) return false;
     const room = this.depthLiftRoom;
     if (room) return room.nodeIds.includes(id);
     return this.finalLiftNodeId !== null && id === this.finalLiftNodeId;
+  }
+
+  /** True when `id` is inside the Floor 3 Final Vault & Surface Return Chamber. */
+  isReturnLift(id: number): boolean {
+    return this.isFinalFloor && this.isDepthLift(id);
+  }
+
+  /**
+   * Deterministically allocate a quarry delver slate index for `nodeId` on this floor,
+   * avoiding repeats across the entire multi-floor expedition while staying frozen on backtracking.
+   */
+  allocateLoreIndex(nodeId: number, preferredTag: LoreContextTag, seed: number): number {
+    const existing = this.nodeLoreIndices.get(nodeId);
+    if (existing !== undefined) return existing;
+    const avoid = new Set(this.recentLoreConcepts.slice(-2));
+    const picked = selectLorePlateIndex(seed, this.depth, preferredTag, this.usedLoreIndices, avoid);
+    this.nodeLoreIndices.set(nodeId, picked);
+    this.usedLoreIndices.add(picked);
+    const entry = DELVER_LORE_PLATES[picked];
+    if (entry) this.recentLoreConcepts.push(entry.concept);
+    return picked;
   }
 
   /** Deterministic closed wall face inside the Depth Lift Chamber hosting the forged-iron brake lever. */
@@ -182,6 +220,8 @@ export class DungeonDirector {
     return new DungeonDirector(this.fit, this.worldSeed + 997, "dungeon", {
       depth: this.depth + 1,
       anchor,
+      usedLoreIndices: this.usedLoreIndices,
+      recentLoreConcepts: this.recentLoreConcepts,
     });
   }
 
@@ -189,11 +229,18 @@ export class DungeonDirector {
     fit: PlayAreaFit,
     seed = 42,
     requestedMode: DungeonMode | boolean = "dungeon",
-    opts?: { readonly depth?: number; readonly anchor?: StartAnchor }
+    opts?: {
+      readonly depth?: number;
+      readonly anchor?: StartAnchor;
+      readonly usedLoreIndices?: Set<number>;
+      readonly recentLoreConcepts?: LoreConcept[];
+    }
   ) {
     this.fit = fit;
     this.worldSeed = seed;
     this.depth = Math.max(1, opts?.depth ?? 1);
+    this.usedLoreIndices = opts?.usedLoreIndices ?? new Set<number>();
+    this.recentLoreConcepts = opts?.recentLoreConcepts ?? [];
     this.transform = {
       width: fit.mask.width,
       height: fit.mask.height,
@@ -359,18 +406,19 @@ export class DungeonDirector {
     if (this.depthLiftRoom || this.finalLiftNodeId !== null) return;
     if (prevBbLen - cur.backboneIndex > 12) return;
 
-    // After exploring ~38 backbone tiles on a floor, automatically steer into the Depth Lift Chamber
-    // so players naturally discover the Mid-Dungeon Open-Air Vista Lift down to the next floor.
-    if (cur.backboneIndex >= 38) {
+    // Keep each stratum punchy (~24-26 backbone steps) so a full 3-floor expedition flows smoothly
+    // through two Quarry Cableway rides into the Floor 3 Deep Vault & Surface Return Lift.
+    const floorTargetSteps = this.depth === 1 ? 24 : 26;
+    if (cur.backboneIndex >= floorTargetSteps) {
       if (this.steerToFinalRoom()) return;
     }
 
-    this.session.advanceFrontier(14);
+    this.session.advanceFrontier(12);
     const has22 = this.session.capabilities.supportedRoomSizes.some(
       (r) => r.width === 2 && r.height === 2
     );
     const currentTimelineLen = this.session.getTimeline().length;
-    if (has22 && currentTimelineLen - this.lastRoomBackboneIdx >= 22) {
+    if (has22 && currentTimelineLen - this.lastRoomBackboneIdx >= 16) {
       const want33 =
         this.roomsInserted % 2 === 1 &&
         this.session.capabilities.supportedRoomSizes.some((r) => r.width === 3 && r.height === 3);

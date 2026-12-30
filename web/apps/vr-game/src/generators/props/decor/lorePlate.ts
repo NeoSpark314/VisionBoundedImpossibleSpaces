@@ -39,7 +39,7 @@ export function buildLorePlateProp(mats: MaterialLibrary, seed = 0): PropBuildRe
 
 export const lorePlatePropSpec: PropGeneratorSpec<LorePlateSockets> = {
   id: "lore_plate",
-  label: "Engraved Bronze Delver Plate",
+  label: "Chalked Quarry Delver Slate",
   category: "decor",
   artStatus: "polished",
   requiredSockets: ["plateFace"],

@@ -41,12 +41,14 @@ function cache(fractured: boolean): WallKitSpec {
       const bay = buildBay(ctx, batch, y - halfHeight, y + halfHeight);
       if (!bay) return;
       const { m, face, bottom, depth, r, solid } = bay;
-      // Preserve hand scale on wider tiles with physical stone cheeks.
+      // Preserve hand-sized front plug while letting exclusive-backed pockets open wider/deeper inside!
+      const deepPocket = ctx.backingClearance === "exclusive";
       const innerR = Math.min(r, 0.092);
+      const cheekBack = deepPocket ? -Math.min(0.055, depth * 0.35) : -depth;
       for (const sign of [-1, 1]) {
         const a = sign * innerR, b = sign * r;
         if (Math.abs(b - a) > 0.002) {
-          solid(m.trimStone, Math.min(a, b), Math.max(a, b), bottom, y + halfHeight, -depth, 0.014);
+          solid(m.trimStone, Math.min(a, b), Math.max(a, b), bottom, y + halfHeight, cheekBack, 0.014);
         }
       }
       const plug = new THREE.Group();
@@ -79,7 +81,9 @@ function cache(fractured: boolean): WallKitSpec {
       mountPocket(ctx, {
         touch: new THREE.Box3(new THREE.Vector3(-.116,-.16,-.09), new THREE.Vector3(.116,.16,.09)),
         root: plug, kind: fractured ? "fracture" : "pull",
-        shelf: [0, -halfHeight + 0.004, -Math.max(0.072, depth * 0.58)],
+        shelf: [0, -halfHeight + 0.004, -Math.max(0.072, depth * (deepPocket ? 0.64 : 0.58))],
+        lootTier: fractured ? "rich" : "common",
+        deepPocket,
         openThreshold: fractured ? 0.85 : 0.95,
         closures,
         fragments: fragments.length ? fragments : undefined,
@@ -123,12 +127,15 @@ export const slidingBoltKit: WallKitSpec = {
     hewnOak(moving, m.timberWood, { cx: 0, cy: 0, cz: .023, sx: boltW - 0.044, sy: .043, sz: .024 });
     moving.flushToGroup(slide);
     void l;
+    const deepPocket = ctx.backingClearance === "exclusive";
     mountPocket(ctx, { root, nodeId: ctx.nodeId, key: ctx.nodeId + ":" + ctx.cardinal + ":bolt",
       clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.064,.06)),
       allowDrivingHand: true,
       closures: [{ node: slide, material: "wood" }],
+      lootTier: "common",
+      deepPocket,
       openThreshold: 0.35,
-      shelf: [0, -.091, -Math.max(0.088, depth * 0.68)], kind: "bolt", grip });
+      shelf: [0, -.091, -Math.max(0.088, depth * (deepPocket ? 0.72 : 0.68))], kind: "bolt", grip });
   },
 };
 
@@ -181,6 +188,8 @@ export const winchGateKit: WallKitSpec = {
       mountPocket(ctx, {
         clearance: new THREE.Box3(new THREE.Vector3(-.14,-.14,-.14), new THREE.Vector3(.14,.25,.06)),
         closures: [{ node: bars.sockets.gateLeaf, material: "iron" }],
+        lootTier: "rich",
+        deepPocket: ctx.backingClearance === "exclusive",
         openThreshold: 0.35,
         root: bars.root, nodeId: ctx.nodeId, key, kind: "gate",
         shelf: [0, 0.002, -Math.max(0.056, backClear - 0.06)],

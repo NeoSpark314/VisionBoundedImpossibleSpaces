@@ -6,58 +6,6 @@ import {
   type ProceduralTextureRecipe,
 } from "./gpuTextureBaker.js";
 
-/** Deterministic integer hash in [0, 1) (used for Roman plaque stone grain). */
-function hash2(x: number, y: number, seed: number): number {
-  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
-  h = (h ^ (h >>> 13)) * 1274126177;
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-function periodicNoise(u: number, v: number, px: number, py: number, seed: number): number {
-  const gx = u * px;
-  const gy = v * py;
-  const x0 = Math.floor(gx);
-  const y0 = Math.floor(gy);
-  const xf = gx - x0;
-  const yf = gy - y0;
-  const sx = xf * xf * (3 - 2 * xf);
-  const sy = yf * yf * (3 - 2 * yf);
-
-  const ix0 = ((x0 % px) + px) % px;
-  const ix1 = (ix0 + 1) % px;
-  const iy0 = ((y0 % py) + py) % py;
-  const iy1 = (iy0 + 1) % py;
-
-  const a = hash2(ix0, iy0, seed);
-  const b = hash2(ix1, iy0, seed);
-  const c = hash2(ix0, iy1, seed);
-  const d = hash2(ix1, iy1, seed);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-
-function periodicFbm(
-  u: number,
-  v: number,
-  basePx: number,
-  basePy: number,
-  seed: number,
-  octaves = 3
-): number {
-  let sum = 0;
-  let amp = 0.5;
-  let norm = 0;
-  let px = basePx;
-  let py = basePy;
-  for (let i = 0; i < octaves; i++) {
-    sum += amp * periodicNoise(u, v, px, py, seed + i * 31);
-    norm += amp;
-    amp *= 0.5;
-    px *= 2;
-    py *= 2;
-  }
-  return sum / norm;
-}
-
 function configureCanvasTexture(tex: THREE.CanvasTexture, isColor: boolean): THREE.CanvasTexture {
   if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
@@ -65,48 +13,6 @@ function configureCanvasTexture(tex: THREE.CanvasTexture, isColor: boolean): THR
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
-}
-
-/** Sobel normal texture from float heightfield (used for Canvas-rendered Roman plaques). */
-function heightToNormalTexture(heights: Float32Array, size: number, strength: number): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-
-  const sample = (x: number, y: number): number => {
-    const cx = ((x % size) + size) % size;
-    const cy = ((y % size) + size) % size;
-    return heights[cy * size + cx]!;
-  };
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
-
-      const dX = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dY = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dZ = 1.0;
-      const invLen = 1.0 / Math.hypot(dX, dY, dZ);
-
-      const idx = (y * size + x) * 4;
-      data[idx] = Math.round((-dX * invLen * 0.5 + 0.5) * 255);
-      data[idx + 1] = Math.round((-dY * invLen * 0.5 + 0.5) * 255);
-      data[idx + 2] = Math.round((dZ * invLen * 0.5 + 0.5) * 255);
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return configureCanvasTexture(new THREE.CanvasTexture(canvas), false);
 }
 
 const SHARED_FOG_TIME_UNIFORM = { value: 0 };
@@ -825,120 +731,42 @@ normal = normalize(normal + vec3(wGx, wGz * 0.45, wGz));`
     this.lanternXZUniform.value.set(fx, fz);
   }
 
-  /** One mipmapped atlas for every inscription, shared across streamed tiles. */
+  /** One mipmapped matte chalk-on-slate atlas for all quarry delver inscriptions (shared 1-draw). */
   getLorePlateMaterial(): THREE.MeshStandardMaterial {
     const key = "delver-atlas";
     const cached = this.plaqueCache.get(key);
     if (cached) return cached;
-    const mat = this.createFoggedShell({ color: 0xffffff, metalness: 0.18, roughness: 0.79 });
+    const mat = this.createFoggedShell({ color: 0xffffff, metalness: 0.02, roughness: 0.92 });
     if (typeof document !== "undefined") {
       const canvas = document.createElement("canvas");
       const w = LORE_WIDTH, h = LORE_HEIGHT;
       canvas.width = w * LORE_COLUMNS;
       canvas.height = h * LORE_ROWS;
       const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#392b22";
+      ctx.fillStyle = "#262a2e";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       for (const [i, entry] of DELVER_LORE_PLATES.entries()) {
         ctx.save();
         ctx.translate((i % LORE_COLUMNS + 0.5) * w, Math.floor(i / LORE_COLUMNS) * h);
-        ctx.font = "bold 30px Georgia, serif";
-        ctx.fillStyle = "#e5ad60";
-        ctx.fillText(entry.title, 0, 36, w - 42);
-        ctx.fillRect(-168, 64, 336, 3);
-        ctx.font = "bold 37px Georgia, serif";
-        ctx.fillStyle = "#ffe7ad";
-        entry.lines.forEach((line, j) => ctx.fillText(line, 0, 100 + j * 54, w - 36));
+        // Subtle chiseled inner stone border & hairline divider
+        ctx.strokeStyle = "rgba(186, 180, 166, 0.24)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-w * 0.46, 12, w * 0.92, h - 24);
+        ctx.font = "bold 28px Georgia, serif";
+        ctx.fillStyle = "#c4bcab";
+        ctx.fillText(entry.title, 0, 42, w - 56);
+        ctx.fillStyle = "rgba(196, 188, 171, 0.42)";
+        ctx.fillRect(-168, 68, 336, 2);
+        ctx.font = "bold 34px Georgia, serif";
+        ctx.fillStyle = "#ece6d8";
+        entry.lines.forEach((line, j) => ctx.fillText(line, 0, 108 + j * 48, w - 52));
         ctx.restore();
       }
       mat.map = configureCanvasTexture(new THREE.CanvasTexture(canvas), true);
     }
     this.plaqueCache.set(key, mat);
-    return mat;
-  }
-
-  /**
-   * Generate (and cache) a crisp 512x512 chiseled Roman-numeral stone tablet with real carved normal map.
-   * Milestone plaques V..LX are pre-warmed during the elevator descent so exploration has zero hitches.
-   */
-  getRomanPlaqueMaterial(label: string): THREE.MeshStandardMaterial {
-    const cached = this.plaqueCache.get(label);
-    if (cached) return cached;
-
-    if (typeof document === "undefined") {
-      const fallback = this.createFoggedShell({ color: 0x756e64, roughness: 0.9 });
-      this.plaqueCache.set(label, fallback);
-      return fallback;
-    }
-
-    const size = 512;
-    const heights = new Float32Array(size * size);
-    const aCanvas = document.createElement("canvas");
-    aCanvas.width = size;
-    aCanvas.height = size;
-    const aCtx = aCanvas.getContext("2d")!;
-
-    aCtx.fillStyle = "#777066";
-    aCtx.fillRect(0, 0, size, size);
-    aCtx.strokeStyle = "#4b453d";
-    aCtx.lineWidth = 20;
-    aCtx.strokeRect(20, 20, size - 40, size - 40);
-
-    const hCanvas = document.createElement("canvas");
-    hCanvas.width = size;
-    hCanvas.height = size;
-    const hCtx = hCanvas.getContext("2d")!;
-    hCtx.fillStyle = "#c8c8c8";
-    hCtx.fillRect(0, 0, size, size);
-    hCtx.strokeStyle = "#4c4c4c";
-    hCtx.lineWidth = 24;
-    hCtx.strokeRect(20, 20, size - 40, size - 40);
-
-    const fontSize = label.length <= 2 ? 224 : label.length <= 4 ? 168 : 128;
-    aCtx.font = `700 ${fontSize}px Georgia, serif`;
-    aCtx.textAlign = "center";
-    aCtx.textBaseline = "middle";
-    aCtx.fillStyle = "#332e28";
-    aCtx.fillText(label, size / 2, size / 2 + 8);
-
-    hCtx.font = `700 ${fontSize}px Georgia, serif`;
-    hCtx.textAlign = "center";
-    hCtx.textBaseline = "middle";
-    hCtx.fillStyle = "#222222";
-    hCtx.fillText(label, size / 2, size / 2 + 8);
-
-    const aData = aCtx.getImageData(0, 0, size, size);
-    const hData = hCtx.getImageData(0, 0, size, size);
-    for (let y = 0; y < size; y++) {
-      const v = y / size;
-      for (let x = 0; x < size; x++) {
-        const u = x / size;
-        const idx = (y * size + x) * 4;
-        const grain = (periodicFbm(u, v, 14, 14, 991, 3) - 0.5) * 18;
-        aData.data[idx] = Math.max(0, Math.min(255, aData.data[idx]! + grain));
-        aData.data[idx + 1] = Math.max(0, Math.min(255, aData.data[idx + 1]! + grain));
-        aData.data[idx + 2] = Math.max(0, Math.min(255, aData.data[idx + 2]! + grain));
-        heights[y * size + x] = hData.data[idx]! / 255 + grain * 0.0012;
-      }
-    }
-    aCtx.putImageData(aData, 0, 0);
-
-    const map = configureCanvasTexture(new THREE.CanvasTexture(aCanvas), true);
-    const normalMap = heightToNormalTexture(heights, size, 1.3);
-
-    const mat = applyHorizontalLanternFog(
-      new THREE.MeshStandardMaterial({
-        map,
-        normalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughness: 0.9,
-        metalness: 0.0,
-      }),
-      this.lanternXZUniform
-    );
-    this.plaqueCache.set(label, mat);
     return mat;
   }
 

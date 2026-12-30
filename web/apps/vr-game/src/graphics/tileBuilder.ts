@@ -73,6 +73,10 @@ export interface TileBuildInput {
   readonly cutaway?: TileCutawayOptions;
   /** Explicit room or fixture palette. */
   readonly forcedDecoration?: NodeDecoration;
+  /** 1-indexed floor depth passed into `computeNodeDecoration` and wall kits. */
+  readonly floorDepth?: number;
+  /** Optional contextual quarry slate resolver (keeps `tileBuilder` decoupled from run state). */
+  readonly resolveLoreIndex?: (tag: import("../generators/core/delverLore.js").LoreContextTag, seed: number) => number;
 }
 
 /**
@@ -163,7 +167,12 @@ export function buildTileAssembly(
       backboneIndex,
       cell.walls,
       overrides,
-      outerFaces
+      outerFaces,
+      {
+        floorDepth: input.floorDepth,
+        roomId: cell.roomId,
+        resolveLoreIndex: input.resolveLoreIndex,
+      }
     );
   const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
   const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
@@ -259,6 +268,8 @@ export function buildTileAssembly(
           nodeId: cell.virtualNodeId!,
           worldSeed,
           faceSeed: worldSeed * 31 + cell.virtualNodeId! * 17 + f.salt,
+          floorDepth: deco.floorDepth ?? input.floorDepth ?? 1,
+          loreIndex: deco.loreIndex,
           romanLabel: deco.romanLabel,
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,

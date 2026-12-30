@@ -4,7 +4,7 @@ import { drainageVentKit, timberBracedKit } from "./featureWalls.js";
 import { slidingBoltKit, looseStoneKit, fracturedCacheKit, winchGateKit } from "./exploration.js";
 import { guildReliefWallKit } from "./multiTileWalls.js";
 import { clearanceSlotKit, grandArchAlcoveKit, sluiceKit, urnGalleryKit } from "./vaultBays.js";
-import { concaveNicheKit, romanPlaqueKit } from "./slotWalls.js";
+import { concaveNicheKit, delverSlateKit, romanPlaqueKit } from "./slotWalls.js";
 import { quarryWindowKit } from "./windowWalls.js";
 import { cliffParapetKit } from "./balconyWalls.js";
 import { depthLiftBrakeKit } from "./depthLiftWall.js";
@@ -41,6 +41,7 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(concaveNicheKit);
   registerWallKit(clearanceSlotKit);
   registerWallKit(reserveMount(romanPlaqueKit));
+  registerWallKit(reserveMount(delverSlateKit));
   registerWallKit(grandArchAlcoveKit);
   registerWallKit(guildReliefWallKit);
   registerWallKit(sluiceKit);

@@ -16,7 +16,12 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 - **Lantern bail & recovery**: Hinged `socket_bail_pivot` hangs vertical through 0°–55° wrist tilt, rotates with yaw, engages cap stop past ~55°, and rests cleanly inside deep alcoves. Swap hands by gripping the ring; remote-pull across clear path within `1.65 m`; **Pause > Retrieve lantern** recovers unreachable lamps. Test 100 ms tracking dropout; loose lamps must never advance the active tile.
 - **Hands, grip commitment & dual carry**: Native XR hands grip with middle/ring/little fingers, pinch menus with right thumb+index, pause with 0.7 s left palm-up pinch. Controllers extend index off-trigger to point/trace. Confirm free-palm spark trail stops at walls/closed barriers, `gripCommitted` never morphs into coin pulling until release, 1/2-hand carry + zero-drop hand-over work smoothly, and `7.4 kg` heavy stone drags with 1 hand / lifts with 2.
 - **Chains & spill**: Test wall bracket + hooked J-chains (Lab NE; Course `#0, #2, #8, #14`): hang bail on J-hook (lift 4.5 cm or clear pull to free; plain links don't hold), shatter a pot near a shelf/corner, and verify obstructed coin pulls cancel without awarding gold.
-- **Trace seal** (Lab East wall / Course `#10`): Trace M from lower-left brass stud to iron diamond with lantern nearby; verify turn ticks, speed-varying scrape, reset on early lift, and persistent chime/fill on completion.
+- **Trace seal** (Lab East wall / Course `#10` classic M; live dungeon `trace_tablet` Tier 1–3 Eulerian one-stroke puzzles): Begin on a brass start stud, trace every groove once without lifting or retracing; verify turn ticks, speed-varying scrape, reset on early lift, and smooth shutter lift revealing the cut gem + coins pocket on completion.
+
+## 3-Floor Expedition Loop (`v0.4-dev`)
+
+- **Floors 1–2**: Coherent architectural zones (`dressed_quarry`, `timber_shoring`, `flooded_culvert`, `deep_masonry`), breakable clay urns & timber crates, skulls, wall lantern hooks, contextual chalked-slate notes (`delver_slate`, zero repeats within a run), tiered hidden wall caches (deeper `exclusive`-clearance bays + cut gems), and Tier 1–2 Eulerian `trace_tablet` vaults leading to the **Quarry Cableway**.
+- **Floor 3 (The Deep Vault)**: Tier 3 Eulerian seals and rich gem pockets leading into the **Final Vault Chamber** (celebratory urn/crate + gem/coin hoard + recessed alcoves; increments `dungeons` on first entry). Pulling the iron brake rides the **Surface Return Lift** back to your passthrough Lobby with a fresh seed and updated Runs/Gold/Gems stone tablet.
 
 ## Lab Stations (from Desktop Start)
 
@@ -48,7 +53,3 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 
 - **Pause (`M` / left face button)**: **Reset Room/Course** resets props/controls while keeping tuning (**Haptics** 0/50/100/140%, **Pull** 0.7×/1×/1.4×, **Prop catches** ratio). **Pause > Lab tools** toggles spawns, grip strength, studio light, and physics overlay (amber target/COM crosses; red impulse bars at 10 cm/N·s capped at 20 cm). Disable overlays during [rendering cost checks](ASSET_HANDOFF_CHECKLIST.md#compare-rendering-cost).
 - **Recording & replay**: **Pause > Record (90s)** -> Left Thumbstick (`B` desktop) bookmarks -> **Save** writes `.rec.json` + `.summary.md` to `recordings/` via `/__dev/recordings`. Run headless regression via `replayClipHeadless` ([recordingAndCourse.test.ts](../test/recordingAndCourse.test.ts)) and visual `4×3` contact sheets via [test/replay.html](http://localhost:5174/test/replay.html).
-
-## Retired / Future Concepts
-
-- **Delver Lore Inscriptions (`delverLore.ts`, `lore_plate`)**: Retired from live dungeon walls (brass museum plaques clashed with the flooded quarry and diluted gold as a loot cue). Kept in [delverLore.ts](../src/generators/core/delverLore.ts) and Generator Studio for a future quarry-native pass (chalked slate scratches, wired lead tags, or carved stone ledgers).

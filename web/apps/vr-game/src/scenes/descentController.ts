@@ -19,7 +19,7 @@ import type { DungeonDirector } from "../world/dungeonDirector.js";
 export class DescentController implements GamePhaseController {
   readonly phase = "descending" as const;
   private readonly services: GameServices;
-  private mode: "lobby" | "mid_dungeon" = "lobby";
+  private mode: "lobby" | "mid_dungeon" | "surface_return" = "lobby";
   private hapticCooldown = 0;
   private revealed = false;
   private ignited = false;
@@ -192,6 +192,48 @@ export class DescentController implements GamePhaseController {
     return true;
   }
 
+  /**
+   * Enter Floor 3 Surface Return Ascent: rises cleanly through the stone shaft back into the
+   * passthrough Lobby with a fresh dungeon seed ready and updated Runs/Gold/Gems tablet!
+   */
+  enterSurfaceReturn(): boolean {
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+    const fp = director.getDepthLiftFootprint();
+    if (!fp) return false;
+
+    this.mode = "surface_return";
+    this.nextFloorDirector = undefined;
+    this.upperDisposed = false;
+    this.lowerMounted = false;
+    this.revealed = false;
+    this.ignited = false;
+    this.hapticCooldown = 0;
+    this.finishWarmup();
+
+    s.debugPanel.setVisible(false);
+    runtime.emulatorSetUiOverlayOpen?.(false);
+
+    s.reconciler.root.visible = true;
+    s.reconciler.root.position.set(0, 0, 0);
+    s.worldProps.clear(true);
+    s.worldProps.root.visible = false;
+    s.vista.clear();
+
+    s.elevator.startAscent(
+      fp.center,
+      director.transform.rotationYaw ?? 0,
+      fp.span,
+      director.transform.ceilingHeight,
+      s.mats
+    );
+    s.sound.playElevatorDescent(s.elevator.duration);
+    runtime.pulseLeftHaptic(0.28, 55);
+    runtime.pulseRightHaptic(0.28, 55);
+    return true;
+  }
+
   private beginWarmup(entry: number, limit?: number) {
     const s = this.services;
     s.mats.prepareFloor(1);
@@ -221,6 +263,10 @@ export class DescentController implements GamePhaseController {
   update(dt: number, _input: FrameInput): void {
     if (this.mode === "mid_dungeon") {
       this.updateMidDungeon(dt);
+      return;
+    }
+    if (this.mode === "surface_return") {
+      this.updateSurfaceReturn(dt);
       return;
     }
 
@@ -391,6 +437,58 @@ export class DescentController implements GamePhaseController {
       s.desktopHud.setCrosshairVisible(false);
       const nextDepth = (this.nextFloorDirector ?? s.getDirector()).depth;
       s.desktopHud.setText(`Descending to Floor ${nextDepth}…`);
+    }
+  }
+
+  private updateSurfaceReturn(dt: number): void {
+    const s = this.services;
+    const runtime = s.getRuntime();
+
+    const res = s.elevator.updateAscent(dt);
+    if (!this.upperDisposed) {
+      s.reconciler.root.position.y = res.vaultDropY;
+      if (res.swappedToShaft) {
+        this.upperDisposed = true;
+        s.reconciler.clear();
+        s.reconciler.root.visible = false;
+        s.carry.reset();
+        s.lantern.group.visible = false;
+        s.quality.apply(s.lantern.light, false);
+        s.renderer.shadowMap.enabled = false;
+        s.sound.setDungeonAmbience(0);
+      }
+    }
+
+    if (res.swappedToShaft) {
+      s.lighting.applyDescentBlend(runtime.isPassthrough(), res.skylightFactor, res.passthroughFade);
+    }
+
+    if (res.arrivalCue && !this.ignited) {
+      this.ignited = true;
+      s.sound.playLiftArrival();
+      runtime.pulseLeftHaptic(0.28, 70);
+      runtime.pulseRightHaptic(0.28, 70);
+    }
+
+    this.hapticCooldown -= dt;
+    if (res.rumbleStrength > 0.04 && this.hapticCooldown <= 0) {
+      this.hapticCooldown = 0.095;
+      runtime.pulseLeftHaptic(res.rumbleStrength, 50);
+      runtime.pulseRightHaptic(res.rumbleStrength, 50);
+    }
+
+    if (res.finished) {
+      s.reconciler.root.position.set(0, 0, 0);
+      // Advance world seed so consecutive expeditions explore fresh corridors, puzzles, and slates!
+      s.setWorldSeed(s.getWorldSeed() + 101);
+      s.getRuntime().emulatorSetUiOverlayOpen?.(true);
+      s.enterLobby("Expedition complete", false);
+      return;
+    }
+
+    if (runtime.isEmulator) {
+      s.desktopHud.setCrosshairVisible(false);
+      s.desktopHud.setText("Ascending to surface…");
     }
   }
 

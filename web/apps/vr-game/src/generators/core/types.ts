@@ -30,12 +30,20 @@ export interface WallMechanism {
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];
+  /** Optional recessed pocket loot tier hint (`"common" | "rich" | "puzzle"`). */
+  readonly lootTier?: "common" | "rich" | "puzzle";
+  /** True when the pocket sits on a deep `exclusive` backing wall (space for a tucked urn/vial). */
+  readonly deepPocket?: boolean;
   /** Minimum mechanism progress in `[0, 1]` before shelf rewards can be extracted (defaults to 0.35). */
   readonly openThreshold?: number;
   /** Animated solid barriers automatically mirrored as kinematic colliders by the runtime. */
   readonly closures?: readonly MechanismClosure[];
   /** Breakable pieces that detach into real falling rigidbodies when progress crosses their threshold. */
   readonly fragments?: readonly MechanismFragment[];
+  /** Optional Eulerian one-stroke puzzle bound to a `trace` mechanism. */
+  readonly tracePuzzle?: import("../../mechanisms/eulerGraph.js").EulerPuzzle;
+  /** Optional live per-edge gold inlay updater during free-order Eulerian tracing. */
+  readonly onTrace?: (state: import("../../mechanisms/eulerGraph.js").TraceVisualState | null) => void;
   readonly nodeId: number;
   /** Shared by all slices of one winch, independent of physical tile reuse. */
   readonly key: string;
@@ -72,6 +80,7 @@ export type BuiltinWallKitId =
   | "clearance_slot"
   | "concave_niche"
   | "roman_plaque"
+  | "delver_slate"
   | "grand_arch_alcove"
   | "guild_relief_wall"
   | "sluice_works"

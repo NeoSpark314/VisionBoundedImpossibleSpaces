@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Tile, WalkableMask } from "@vision-spaces/engine";
 
-export type GamePhase = "lobby" | "descending" | "dungeon" | "final_chamber";
+export type GamePhase = "lobby" | "descending" | "dungeon";
 export type DungeonMode = "dungeon" | "lab" | "course";
 
 export interface GridTransform {
@@ -17,7 +17,7 @@ export interface GridTransform {
   readonly rotationYaw?: number;
 }
 
-export const GAME_VERSION = "v0.3-dev";
+export const GAME_VERSION = "v0.4-dev";
 export const DEFAULT_TILE_SIZE = 0.5; // 50 cm default
 export const MIN_TILE_SIZE = 0.5;
 export const MAX_TILE_SIZE = 1.0;

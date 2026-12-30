@@ -313,9 +313,9 @@ export class WorldPropManager {
       stepDt, mechanisms, director, activeNodeId, input, this.mats.lanternXZUniform.value,
       !!available[wallSide] && !wallHand.flight && !wallHand.heldPropId && !this.chains.heldBy(wallSide),
       this.sound, actuator(haptics, wallSide),
-      (id, nodeId, pos, part) => {
+      (id, nodeId, pos, part, gem) => {
         const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
-        this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key, part.openThreshold);
+        this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key, part.openThreshold, gem);
       },
       (part, item, distance) => {
         const id = part.key + ":extracted";

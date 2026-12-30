@@ -1,5 +1,6 @@
 import type { Vector3 } from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
+import type { EulerPuzzle, TraceVisualState } from "./eulerGraph.js";
 
 type Cues = Pick<SoundEngine, "playContact" | "startScrape" | "playGrabPop" | "playBoneClatter" | "playCoinPling">;
 
@@ -16,6 +17,12 @@ export interface Contact {
   normalSpeed: number;
   blocked: boolean;
   sound: Cues;
+  /** Optional Eulerian trace puzzle bound to this wall mechanism. */
+  tracePuzzle?: EulerPuzzle;
+  /** True when completing the trace opens a recessed stone reward drawer. */
+  hasRewardShelf?: boolean;
+  /** Live per-edge visual overlay updater during active free-order Eulerian tracing. */
+  setTraceVisual?: (state: TraceVisualState | null) => void;
   pulse(strength: number, ms: number): void;
   afterClick(): void;
   extract(item: string, distance: number): void;

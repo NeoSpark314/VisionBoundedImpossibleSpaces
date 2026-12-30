@@ -36,6 +36,10 @@ export interface WallBuildContext {
   readonly nodeId: number;
   readonly worldSeed: number;
   readonly faceSeed: number;
+  /** 1-indexed dungeon floor depth (`1..3`, defaults to `1` in standalone previews). */
+  readonly floorDepth?: number;
+  /** Selected quarry delver slate inscription index when emitting `delver_slate`. */
+  readonly loreIndex?: number;
   readonly addMechanism?: (part: WallMechanism) => void;
   readonly romanLabel: string | null;
   /** Width of any concave corner pilaster on the left (-X) edge of this face (0 if open/straight). */

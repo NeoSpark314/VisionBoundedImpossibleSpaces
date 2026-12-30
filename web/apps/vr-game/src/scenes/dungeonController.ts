@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { saveDebugConfig } from "../core/debugConfig.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
+import { EXPEDITION_FLOORS } from "../world/dungeonDirector.js";
 import { slideDesktopPosition } from "../world/progressionGuard.js";
 import type { PauseMenuCallbacks } from "./pauseMenu.js";
 
@@ -278,10 +279,10 @@ export class DungeonController implements GamePhaseController {
       !pauseOpen
     );
     if (res.activeNodeChanged) {
-      if (!director.fixture && !this.completed && director.session.getRooms().some(room =>
-        room.role === "final" && room.nodeIds.includes(res.activeNodeId))) {
+      if (!director.fixture && !this.completed && director.isReturnLift(res.activeNodeId)) {
         this.completed = true;
         s.lobby.totals.add("dungeons");
+        s.sound.playCoinPling(4);
       }
       this.syncDungeonWorld(director, res.activeNodeId);
       s.reconciler.queueNearby(director,res.activeNodeId,s.getDecoOverrides(),12);
@@ -345,22 +346,27 @@ export class DungeonController implements GamePhaseController {
       const coins = s.worldProps.getTotalCoins();
       const lampHint = !this.carry.reserved && director.isLanding(res.activeNodeId)
         ? "V Pick up lantern · "
-        : director.isDepthLift(res.activeNodeId)
-          ? "Pull iron brake to descend · "
-          : "";
+        : director.isReturnLift(res.activeNodeId)
+          ? "Final Vault · Pull iron brake to return to surface · "
+          : director.isDepthLift(res.activeNodeId)
+            ? "Pull iron brake to descend · "
+            : "";
       const heldTag = s.worldProps.getHeldPropId() ? " · LMB Throw" : "";
+      const floorTag = director.fixture
+        ? ""
+        : `Floor ${director.depth}/${EXPEDITION_FLOORS} · `;
 
       if (pauseOpen) {
         s.desktopHud.setText("M to resume");
       } else if (s.debug.debugMode || this.lab.isRecording) {
         const recTag = this.lab.isRecording ? ` · ${this.lab.recordingStatus}` : "";
         s.desktopHud.setText(
-          `Floor ${director.depth} · Node ${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${recTag} · ${lampHint}RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
+          `${floorTag}Node ${res.activeNodeId} · Coins ${coins} · Visited ${director.getVisitedCount()}${recTag} · ${lampHint}RMB/F Grab${heldTag} · M menu${warn ? ` · ${warn}` : ""}`,
           true
         );
       } else {
         s.desktopHud.setText(
-          warn || `${lampHint}Coins ${coins} · WASD move · RMB/F grip · LMB tap${heldTag} · M menu`
+          warn || `${floorTag}${lampHint}Coins ${coins} · WASD move · RMB/F grip · LMB tap${heldTag} · M menu`
         );
       }
     }

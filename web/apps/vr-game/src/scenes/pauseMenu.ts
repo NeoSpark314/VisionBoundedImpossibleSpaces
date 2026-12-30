@@ -3,7 +3,7 @@ import type { RenderQuality, QualityControl } from "../graphics/renderQuality.js
 import * as THREE from "three";
 import { GAME_VERSION } from "../core/types.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "../ui/spatialPanel.js";
-import type { DungeonDirector } from "../world/dungeonDirector.js";
+import { EXPEDITION_FLOORS, type DungeonDirector } from "../world/dungeonDirector.js";
 
 export interface PauseMenuCallbacks {
   readonly quality: RenderQuality;
@@ -118,7 +118,7 @@ export class PauseMenu {
       ? `${cb.pullStats.caught} / ${cb.pullStats.launched} pulls caught`
       : director.mode === "course"
         ? `${visited} / ${director.session.getNodes().length} tiles explored`
-        : `${visited} ${visited === 1 ? "tile" : "tiles"} explored`;
+        : `Floor ${director.depth} / ${EXPEDITION_FLOORS} · ${visited} ${visited === 1 ? "tile" : "tiles"}`;
     const status = this.tools && cb.lab ? cb.lab.status : cb.recordStatus;
     this.panel.setContent({
       title,

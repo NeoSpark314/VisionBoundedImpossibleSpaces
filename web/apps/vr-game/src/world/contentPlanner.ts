@@ -1,4 +1,5 @@
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
+import { computeArchitecturalZone } from "../graphics/biomeGrammar.js";
 import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -58,6 +59,16 @@ const LEAN_OFFSET = 0.025;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
+}
+
+function makeWallHook(id: string, dir: Cardinal, s: number, h: number): PlannedProp {
+  const y = Math.min(1.54, h - 0.36);
+  const inset = s * 0.5 - 0.14;
+  const off = s * 0.22;
+  if (dir === "N") return { id, role: "hook", localPos: [off, y, -inset], localYaw: 0 };
+  if (dir === "S") return { id, role: "hook", localPos: [-off, y, inset], localYaw: Math.PI };
+  if (dir === "E") return { id, role: "hook", localPos: [inset, y, off], localYaw: -Math.PI * 0.5 };
+  return { id, role: "hook", localPos: [-inset, y, -off], localYaw: Math.PI * 0.5 };
 }
 
 function pushCoinStack(
@@ -302,11 +313,75 @@ export class DungeonContentPlanner {
       const node = director.session.getNodes()[nodeId]!;
       return { nodeId, props: director.fixture.props(node, s, h) };
     }
+    const node = director.session.getNodes()[nodeId];
     const r0 = hashInt(seed, nodeId, 301);
     const r1 = hashInt(seed, nodeId, 302);
     const r2 = hashInt(seed, nodeId, 303);
+    const r3 = hashInt(seed, nodeId, 304);
 
-    if (director.isLanding(nodeId) || director.isDepthLift(nodeId)) return { nodeId, props };
+    if (director.isLanding(nodeId)) return { nodeId, props };
+
+    // 1. Floor 3 Final Vault Chamber — celebratory vault hoard on non-brake tiles before ascending home!
+    if (director.isReturnLift(nodeId)) {
+      const brake = director.getDepthLiftBrakePlacement();
+      if (brake && brake.nodeId === nodeId) {
+        // Keep the brake tile clear to step up to, mounting only a side lantern hook if a spare wall exists
+        const hookDir = CARDINALS.find((d) => walls[d] && d !== brake.cardinal);
+        if (hookDir) props.push(makeWallHook(`n${nodeId}_vault_hook`, hookDir, s, h));
+        return { nodeId, props };
+      }
+      const floorBounds: readonly [number, number, number, number] = [
+        walls.W ? -s * 0.30 : -s * 0.35,
+        walls.E ? s * 0.30 : s * 0.35,
+        walls.N ? -s * 0.30 : -s * 0.35,
+        walls.S ? s * 0.30 : s * 0.35,
+      ];
+      const tileSeed = seed * 43 + nodeId * 97;
+      const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.22;
+      const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.22;
+      const occupied: [number, number][] = [];
+      if (cx !== 0 || cz !== 0) {
+        occupied.push([cx, cz]);
+        props.push({
+          id: `n${nodeId}_vault_urn`,
+          role: "grabbable",
+          propId: r0 < 0.72 ? "clay_vase" : "small_crate",
+          variantSeed: nodeId + 3,
+          localPos: [cx, 0.004, cz],
+          localYaw: r1 * Math.PI * 2,
+        });
+      }
+      const hx = clamp(-cx * 0.65, floorBounds[0] + 0.05, floorBounds[1] - 0.05);
+      const hz = clamp(-cz * 0.65, floorBounds[2] + 0.05, floorBounds[3] - 0.05);
+      pushCoinStack(props, `n${nodeId}_vault_coin`, hx, 0.002, hz, 4, tileSeed + 1);
+      occupied.push([hx, hz]);
+      pushScatteredCoins(
+        props,
+        `n${nodeId}_vault_gem`,
+        hx,
+        0.002,
+        hz,
+        3,
+        0.11,
+        floorBounds,
+        tileSeed + 7,
+        occupied,
+        true
+      );
+      return { nodeId, props };
+    }
+
+    if (director.isDepthLift(nodeId)) return { nodeId, props };
+
+    const depth = director.depth;
+    const zone = computeArchitecturalZone(
+      seed,
+      depth,
+      kind,
+      node?.backboneIndex ?? null,
+      node?.roomId ?? null
+    );
+    const gemBonus = Math.min(0.45, (depth - 1) * 0.16);
 
     const floorBounds: readonly [number, number, number, number] = [
       walls.W ? -s * 0.31 : -s * 0.36,
@@ -316,12 +391,13 @@ export class DungeonContentPlanner {
     ];
     const tileSeed = seed * 31 + nodeId * 97;
 
-    // 2. Dead-End Spurs — rewarding treasure pockets
+    // 2. Dead-End Spurs — rewarding treasure pockets (urns/crates + stacks + depth-scaled gems)
     if (kind === "spur") {
+      const containerId = zone === "timber_shoring" && r3 < 0.45 ? "small_crate" : "clay_vase";
       props.push({
         id: `n${nodeId}_spur_vase`,
         role: "grabbable",
-        propId: "clay_vase",
+        propId: containerId,
         variantSeed: nodeId,
         localPos: [-s * 0.2, 0.004, -s * 0.16],
         localYaw: r0 * Math.PI * 2,
@@ -329,8 +405,9 @@ export class DungeonContentPlanner {
       const hoardX = clamp(s * (0.11 + (r1 - 0.5) * 0.08), floorBounds[0] + 0.05, floorBounds[1] - 0.05);
       const hoardZ = clamp(s * (0.09 + (r2 - 0.5) * 0.08), floorBounds[2] + 0.05, floorBounds[3] - 0.05);
       const occupied: [number, number][] = [[-s * 0.2, -s * 0.16], [hoardX, hoardZ]];
+      const spurGem = r0 < 0.38 + gemBonus;
       if (r1 < 0.55) {
-        // Hoard motif A: 3–4 coin stack + 1 leaning coin + 2–3 scattered coins (with optional cut gem).
+        // Hoard motif A: 3–4 coin stack + 1 leaning coin + 2–3 scattered coins (with depth-scaled cut gem).
         const stackH = 3 + (r2 < 0.45 ? 1 : 0);
         pushCoinStack(props, `n${nodeId}_spur_coin`, hoardX, 0.002, hoardZ, stackH, tileSeed + 1);
         const leanDir = hashInt(tileSeed, 2, 341) * Math.PI * 2;
@@ -338,7 +415,7 @@ export class DungeonContentPlanner {
         occupied.push([hoardX + Math.cos(leanDir) * LEAN_OFFSET, hoardZ + Math.sin(leanDir) * LEAN_OFFSET]);
         pushScatteredCoins(
           props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
-          2 + (r0 < 0.45 ? 1 : 0), 0.11, floorBounds, tileSeed + 3, occupied, r0 < 0.35
+          2 + (r0 < 0.45 ? 1 : 0), 0.11, floorBounds, tileSeed + 3, occupied, spurGem
         );
       } else {
         // Hoard motif B: twin mini-stacks (3 + 2) + 1–2 spilled coins.
@@ -350,10 +427,10 @@ export class DungeonContentPlanner {
         occupied.push([bx, bz]);
         pushScatteredCoins(
           props, `n${nodeId}_spur_coin_sc`, hoardX, 0.002, hoardZ,
-          2, 0.115, floorBounds, tileSeed + 9, occupied, r0 < 0.35
+          2, 0.115, floorBounds, tileSeed + 9, occupied, spurGem
         );
       }
-      if (r2 < 0.5) {
+      if (r2 < 0.42) {
         props.push({
           id: `n${nodeId}_spur_vial`,
           role: "grabbable",
@@ -362,42 +439,65 @@ export class DungeonContentPlanner {
           localPos: [s * 0.18, 0.004, -s * 0.18],
           localYaw: 0,
         });
+      } else if (r2 < 0.64) {
+        props.push({
+          id: `n${nodeId}_spur_skull`,
+          role: "grabbable",
+          propId: "crypt_skull",
+          variantSeed: nodeId,
+          localPos: [s * 0.18, 0.004, -s * 0.18],
+          localYaw: r3 * Math.PI * 2,
+        });
       }
       return { nodeId, props };
     }
 
     // 3. Vaulted Chambers (`kind === "room"`)
     if (kind === "room") {
-      const closedCount = CARDINALS.filter((d) => walls[d]).length;
+      const closedDirs = CARDINALS.filter((d) => walls[d]);
+      const closedCount = closedDirs.length;
       const occupied: [number, number][] = [];
-      if (closedCount >= 2 && r0 < 0.55) {
+      if (closedCount >= 2 && r0 < 0.48) {
         const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.26;
         const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.26;
         occupied.push([cx, cz]);
         props.push({
           id: `n${nodeId}_room_vase`,
           role: "grabbable",
-          propId: "clay_vase",
+          propId: zone === "timber_shoring" && r3 < 0.48 ? "small_crate" : "clay_vase",
           variantSeed: nodeId,
           localPos: [cx, 0.004, cz],
           localYaw: r1 * 4,
         });
-      } else if (closedCount >= 2 && r0 < 0.8) {
+      } else if (closedCount >= 2 && r0 < 0.68) {
+        const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.25;
+        const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.25;
+        occupied.push([cx, cz]);
+        props.push({
+          id: `n${nodeId}_room_crate`,
+          role: "grabbable",
+          propId: "small_crate",
+          variantSeed: nodeId,
+          localPos: [cx, 0.004, cz],
+          localYaw: r2 * 2,
+        });
+      } else if (closedCount >= 2 && r0 < 0.84) {
         const cx = (walls.E ? 1 : walls.W ? -1 : 0) * s * 0.24;
         const cz = (walls.S ? 1 : walls.N ? -1 : 0) * s * 0.24;
         occupied.push([cx, cz]);
         props.push({
-          id: `n${nodeId}_room_rubble`,
+          id: `n${nodeId}_room_prop`,
           role: "grabbable",
-          propId: "rubble_stone",
+          propId: r3 < 0.52 ? "crypt_skull" : "rubble_stone",
           variantSeed: nodeId,
-          localPos: [cx, 0, cz],
-          localYaw: 0,
+          localPos: [cx, 0.002, cz],
+          localYaw: r1 * Math.PI * 2,
         });
       }
-      if (r1 < 0.45) {
+      if (r1 < 0.48) {
         const cx = (hashInt(tileSeed, 11, 351) - 0.5) * s * 0.24;
         const cz = (hashInt(tileSeed, 12, 352) - 0.5) * s * 0.24;
+        const roomGem = r3 < 0.14 + gemBonus * 0.5;
         if (r2 < 0.52) {
           // Stacked chamber cache: 3-coin stack + leaning coin + 1–2 spilled coins.
           pushCoinStack(props, `n${nodeId}_room_coin`, cx, 0.002, cz, 3, tileSeed + 13);
@@ -407,13 +507,13 @@ export class DungeonContentPlanner {
           occupied.push([cx + Math.cos(leanDir) * LEAN_OFFSET, cz + Math.sin(leanDir) * LEAN_OFFSET]);
           pushScatteredCoins(
             props, `n${nodeId}_room_coin_sc`, cx, 0.002, cz,
-            1 + (r0 < 0.5 ? 1 : 0), 0.105, floorBounds, tileSeed + 15, occupied
+            1 + (r0 < 0.5 ? 1 : 0), 0.105, floorBounds, tileSeed + 15, occupied, roomGem
           );
         } else {
           // Organic dropped spill: 4 coins in an irregular loose cluster with 1 leaning overlap.
           pushScatteredCoins(
             props, `n${nodeId}_room_coin`, cx, 0.002, cz,
-            3, 0.115, floorBounds, tileSeed + 17, occupied
+            3, 0.115, floorBounds, tileSeed + 17, occupied, roomGem
           );
           const anchor = occupied[occupied.length - 1];
           if (anchor) {
@@ -431,21 +531,27 @@ export class DungeonContentPlanner {
           localYaw: 0,
         });
       }
+      // Mount a handy wall lantern hook on one wall per chamber so players can hang their lamp naturally
+      if (closedDirs.length > 0 && r3 < 0.28) {
+        const hookDir = closedDirs[Math.floor(r0 * closedDirs.length)]!;
+        props.push(makeWallHook(`n${nodeId}_room_hook`, hookDir, s, h));
+      }
       return { nodeId, props };
     }
 
-    // 4. Corridors — hanging chains, organic coin spills/mini-stacks & corner clay vessels
-    if (r0 < 0.24) {
+    // 4. Corridors — hanging chains, organic coin spills/mini-stacks & zone-coherent breakables
+    if (r0 < 0.22) {
       const sideX = walls.E ? s * 0.28 : walls.W ? -s * 0.28 : (r1 - 0.5) * s * 0.3;
       const sideZ = walls.S ? s * 0.28 : walls.N ? -s * 0.28 : (r2 - 0.5) * s * 0.3;
       props.push({
         id: `n${nodeId}_corr_chain`,
         role: "chain",
         linkCount: 6 + (nodeId % 3),
+        hooked: r3 < 0.25,
         localPos: [sideX, h, sideZ],
         localYaw: 0,
       });
-    } else if (r0 < 0.38) {
+    } else if (r0 < 0.37) {
       // Bias slightly toward a closed corridor wall so coins feel tucked/dropped naturally rather than centered in a row.
       const biasX = (walls.E ? 0.12 : walls.W ? -0.12 : (r1 - 0.5) * 0.18) * s;
       const biasZ = (walls.S ? 0.12 : walls.N ? -0.12 : (r2 - 0.5) * 0.18) * s;
@@ -473,13 +579,19 @@ export class DungeonContentPlanner {
           pushLeaningCoin(props, `n${nodeId}_corr_coin_lean`, occupied[0][0], 0.002, occupied[0][1], leanDir);
         }
       }
-    } else if (r0 < 0.48) {
+    } else if (r0 < 0.52) {
       const sideX = walls.E ? s * 0.26 : walls.W ? -s * 0.26 : s * 0.22;
       const sideZ = walls.S ? s * 0.26 : walls.N ? -s * 0.26 : -s * 0.22;
+      const propId =
+        zone === "timber_shoring" && r3 < 0.55
+          ? "small_crate"
+          : zone === "deep_masonry" && r3 < 0.22
+            ? "crypt_skull"
+            : "clay_vase";
       props.push({
         id: `n${nodeId}_corr_vase`,
         role: "grabbable",
-        propId: "clay_vase",
+        propId,
         variantSeed: nodeId,
         localPos: [sideX, 0.004, sideZ],
         localYaw: r2 * Math.PI,

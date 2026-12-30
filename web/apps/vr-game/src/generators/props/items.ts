@@ -5,8 +5,6 @@ import { potionVialPropSpec } from "./dynamic/potionVial.js";
 import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
 import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
-import { cryptRelicPropSpec } from "./collectibles/cryptRelic.js";
-import { dungeonKeyPropSpec } from "./collectibles/dungeonKey.js";
 import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
@@ -118,28 +116,6 @@ registerBehavior({
   breakEffect: "wood_splinters",
   foley: "wood",
   breakLootCoins: [2, 4],
-});
-
-registerBehavior({
-  model: dungeonKeyPropSpec,
-  massKg: 0.2,
-  restitution: 0.28,
-  friction: 0.55,
-  breakImpulse: null,
-  breakSpeed: null,
-  breakEffect: "none",
-  foley: "metal",
-});
-
-registerBehavior({
-  model: cryptRelicPropSpec,
-  massKg: 0.9,
-  restitution: 0.2,
-  friction: 0.6,
-  breakImpulse: null,
-  breakSpeed: null,
-  breakEffect: "none",
-  foley: "metal",
 });
 
 export function getItemBehavior(propId: string): ItemBehaviorSpec | undefined {
