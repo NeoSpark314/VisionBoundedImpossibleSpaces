@@ -50,6 +50,7 @@ export class WorldPropManager {
   *warmup(): Generator<THREE.Object3D[]> {
     yield [...this.coins.warmupObjects];
     yield* this.templates.warmup();
+    yield* this.focus.warmup(this.templates.pickupRoots());
     yield* this.chains.warmup();
     yield* this.effects.warmup();
   }
@@ -418,7 +419,8 @@ export class WorldPropManager {
     this.highlights.clear();
     this.focusedCoinIds.clear();
     this.coins.setFocused(this.focusedCoinIds);
-    this.focus.dispose();
+    // A seed change clears selections, but the warmed template materials survive.
+    this.focus.show([]);
     this.wallInteractions.reset();
     this.pendingImpacts = [];
 
@@ -455,6 +457,7 @@ export class WorldPropManager {
     this.coins.dispose();
     this.chains.dispose();
     this.effects.dispose();
+    this.focus.dispose();
     this.templates.dispose();
   }
 

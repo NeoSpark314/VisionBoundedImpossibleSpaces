@@ -151,6 +151,7 @@ export async function createReplay(
     // Warmup props and tiles identically to DescentController so we detect cold GPU allocations
     const warmup = new GeometryWarmup(renderer, renderer.shadowMap.enabled);
     for (const batch of props.warmup()) warmup.draw(batch);
+    for (const batch of carry.warmup()) warmup.draw(batch);
     reconciler.queueNearby(director, startNodeId, undefined, 24);
     while (reconciler.stepWarmup((g) => warmup.draw([g]))) {
       // warm all reachable tiles
@@ -267,13 +268,14 @@ export async function createReplay(
   }
 
   function dispose() {
+    carry.dispose();
     props.dispose();
     reconciler.clear();
     mats.dispose();
     physics.world.free();
   }
 
-  return { scene, lantern, mats, reconciler, steps, report, dispose };
+  return { scene, lantern, carry, mats, reconciler, steps, report, dispose };
 }
 
 /**

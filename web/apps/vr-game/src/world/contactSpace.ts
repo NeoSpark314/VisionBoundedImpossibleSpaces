@@ -109,17 +109,39 @@ export class PickupFocus {
   private materials = new Map<THREE.Material, THREE.Material>();
   private selected = new Map<THREE.Mesh, THREE.Material>();
 
+  private highlight(source: THREE.Material) {
+    let lit = this.materials.get(source);
+    if (!lit) {
+      lit = createFocusMaterial(source);
+      this.materials.set(source, lit);
+    }
+    return lit;
+  }
+
+  /** Draw each shared pickup material once without changing the source templates. */
+  *warmup(roots: Iterable<THREE.Object3D>) {
+    const seen = new Set<THREE.Material>();
+    for (const root of roots) {
+      const probes: THREE.Mesh[] = [];
+      root.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh) || !obj.material.isMeshStandardMaterial || seen.has(obj.material)) return;
+        seen.add(obj.material);
+        probes.push(new THREE.Mesh(obj.geometry, this.highlight(obj.material)));
+      });
+      // Keep first-use compilation split across elevator warmup steps.
+      for (const probe of probes) yield [probe];
+    }
+  }
+
   show(roots: THREE.Object3D[]) {
     for (const [mesh, source] of this.selected) mesh.material = source;
     this.selected.clear();
     for (const root of roots) root.traverse(obj => {
       if (!(obj instanceof THREE.Mesh) || !obj.material.isMeshStandardMaterial) return;
       const source: THREE.Material = obj.material;
-      let lit = this.materials.get(source);
-      if (!lit) {
-        lit = createFocusMaterial(source);
-        this.materials.set(source, lit);
-      }
+      const lit = this.highlight(source);
+      // LiveItems prepares shadow casters after the template warmup.
+      lit.shadowSide = source.shadowSide;
       this.selected.set(obj, source);
       obj.material = lit;
     });

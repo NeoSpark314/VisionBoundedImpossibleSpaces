@@ -29,7 +29,7 @@ async function loadGzippedClip(key: string): Promise<InputClip> {
   const jsonText = await new Response(stream).text();
   return JSON.parse(jsonText) as InputClip;
 }
-import { replayClipHeadless } from "../src/development/replayRunner.js";
+import { createReplay, replayClipHeadless } from "../src/development/replayRunner.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { hasInteriorBacking } from "../src/graphics/wallSpanPlanner.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -260,6 +260,32 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
     expect(report.visitedNodes).toEqual([0, 1, 2, 3]);
     expect(report.finalNodeId).toBe(3);
     expect(report.blackoutFrames).toBe(0);
+  });
+
+  it("reuses both warmed lantern highlights on Quest frame 124", async () => {
+    const clip = await loadGzippedClip("./fixtures/recordings/quest3_course_sample.rec.json.gz");
+    const replay = await createReplay(clip);
+    try {
+      const warmed = new Set([...replay.carry.warmup()].flat().map(m => m.material));
+      expect(warmed.size).toBe(2);
+      for (const { frames } of replay.steps()) {
+        if (frames !== 124) continue;
+        const highlighted = new Set<THREE.Material>();
+        replay.lantern.group.traverse(obj => {
+          if (obj instanceof THREE.Mesh && obj.material.customProgramCacheKey().endsWith("-focus")) {
+            highlighted.add(obj.material);
+          }
+        });
+        expect(highlighted.size).toBe(2);
+        for (const mat of highlighted) expect(warmed.has(mat)).toBe(true);
+        replay.carry.reset();
+        for (const mesh of [...replay.carry.warmup()].flat()) expect(warmed.has(mesh.material)).toBe(true);
+        return;
+      }
+      throw new Error("Missing frame 124");
+    } finally {
+      replay.dispose();
+    }
   });
 
   it("replays the real Quest 3 controller Test Course session deterministically with full interaction parity", async () => {

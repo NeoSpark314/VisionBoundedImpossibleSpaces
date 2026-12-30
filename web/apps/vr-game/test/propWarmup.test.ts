@@ -10,6 +10,7 @@ import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { SoundEngine } from "../src/audio/soundEngine.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
 import { PropTemplates } from "../src/world/propTemplates.js";
+import { PickupFocus } from "../src/world/contactSpace.js";
 import { WorldPropManager } from "../src/world/worldPropManager.js";
 
 ensureGeneratorsRegistered();
@@ -19,6 +20,35 @@ function meshes(root: THREE.Object3D) {
   root.traverse(o => { if (o instanceof THREE.Mesh) result.push(o); });
   return result;
 }
+
+it("warms pickup highlights once and reuses them after a selection reset", () => {
+  const mats = new MaterialLibrary(undefined, 128);
+  const library = new PropTemplates(mats);
+  for (const _batch of library.warmup()) { /* populate templates */ }
+  const roots = [...library.pickupRoots()];
+  const originals = roots.flatMap(meshes).filter(m => m.material instanceof THREE.MeshStandardMaterial);
+  const sources = originals.map(m => m.material);
+  const focus = new PickupFocus();
+  const probes = [...focus.warmup(roots)].flat();
+  expect(probes.length).toBeGreaterThan(1);
+  expect(probes).toHaveLength(new Set(sources).size);
+  const warmed = new Set(probes.map(p => p.material));
+  for (const probe of probes) {
+    expect(probe.parent).toBeNull();
+    expect(originals.some(m => m.geometry === probe.geometry)).toBe(true);
+  }
+  for (const root of roots) {
+    focus.show([root]);
+    for (const m of meshes(root)) {
+      if (m.material instanceof THREE.MeshStandardMaterial) expect(warmed.has(m.material)).toBe(true);
+    }
+    focus.show([]);
+  }
+  originals.forEach((m, i) => expect(m.material).toBe(sources[i]));
+  focus.dispose();
+  library.dispose();
+  mats.dispose();
+});
 
 it("reuses every warmed item variant with independent transforms and sockets", () => {
   const mats = new MaterialLibrary(undefined,128);

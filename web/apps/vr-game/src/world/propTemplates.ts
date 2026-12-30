@@ -123,6 +123,13 @@ export class PropTemplates {
     yield [this.wallHook().root];
   }
 
+  /** The finite item and urn catalogue populated by warmup(), excluding debris and hardware. */
+  *pickupRoots() {
+    for (const [key, model] of this.models) {
+      if (key !== "wallHook") yield model.root;
+    }
+  }
+
   wallHook() {
     return this.model("wallHook", () => buildHook(this.mats,true));
   }

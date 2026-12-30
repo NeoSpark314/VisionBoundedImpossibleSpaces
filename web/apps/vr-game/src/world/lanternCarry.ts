@@ -30,8 +30,16 @@ export class LanternCarry {
 
   get reserved() { return this.owner ?? this.pulling ?? this.lifting?.side; }
 
-  reset(entry?: THREE.Vector3) {
+  warmup() {
+    return this.focus.warmup([this.rig.group]);
+  }
+
+  dispose() {
     this.focus.dispose();
+  }
+
+  reset(entry?: THREE.Vector3) {
+    this.focus.show([]);
     this.saddle = this.lifting = undefined;
     this.entry = entry;
     this.owner = this.pulling = undefined;

@@ -234,12 +234,17 @@ export class DescentController implements GamePhaseController {
     return true;
   }
 
+  private *warmupProps() {
+    yield* this.services.worldProps.warmup();
+    yield* this.services.carry.warmup();
+  }
+
   private beginWarmup(entry: number, limit?: number) {
     const s = this.services;
     s.mats.prepareFloor(1);
     this.uploads = new GeometryWarmup(s.renderer, s.quality.size > 0);
     this.vistaWarmup = s.vista.warmup();
-    this.props = s.worldProps.warmup();
+    this.props = this.warmupProps();
     s.reconciler.queueNearby(s.getDirector(), entry, s.getDecoOverrides(), limit);
   }
 
