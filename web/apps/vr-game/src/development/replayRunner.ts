@@ -76,6 +76,11 @@ function createSilentSound(): SoundEngine {
     playChainClank: noop,
     playGrabPop: noop,
     startScrape: silentScrape,
+    startElectricArc: () => ({ setState: noop, stop: noop }),
+    playTraceStart: noop,
+    playTraceNodeSnap: noop,
+    playTraceBreak: noop,
+    playTraceSolve: noop,
   } as unknown as SoundEngine;
 }
 

@@ -1588,6 +1588,86 @@
       },
     ];
 
+    // 6-Panel Electric Trace Puzzle Look-Dev Sheet (`?mode=trace`)
+    function buildTracePanel(scene, s, seed, opts = {}) {
+      const tf = { width: 1, height: 1, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+      const mechs = [];
+      const res = addTiles(scene, [{
+        cell: makeCell(0, 0, 240, "corridor", { N: true, S: false, W: true, E: true }),
+        virtualCoord: [0, 0],
+        backboneIndex: 24,
+        doorwayArches: [],
+        floorDepth: opts.floorDepth ?? 2,
+        backingClearance: { N: "exclusive" },
+        forcedDecoration: makeDeco({ wallKits: { N: "trace_tablet" }, floorKit: "flagstone", ceilingKit: "slab", floorDepth: opts.floorDepth ?? 2 }),
+        addMechanism: (part) => mechs.push(part),
+      }], tf, seed);
+      const part = mechs[0];
+      if (opts.fogTime !== undefined) mats.setFogTime(opts.fogTime);
+      if (opts.pose !== undefined && part) {
+        poseMechanisms(part.root, opts.pose);
+      }
+      if (opts.live && part && part.tracePuzzle && part.onTrace) {
+        const p = part.tracePuzzle;
+        const used = new Set();
+        const steps = Math.min(opts.live.edges ?? 2, p.canonicalEdges.length - 1);
+        for (let i = 0; i < steps; i++) used.add(p.canonicalEdges[i]);
+        const curV = p.canonicalTrail[steps];
+        const nextV = p.canonicalTrail[steps + 1];
+        const [cx, cy] = p.vertices[curV];
+        const [nx, ny] = p.vertices[nextV];
+        const tip = opts.live.tipOffset
+          ? [cx + opts.live.tipOffset[0], cy + opts.live.tipOffset[1], opts.live.tipOffset[2]]
+          : [cx + (nx - cx) * 0.72 + (opts.live.wobbleX ?? 0), cy + (ny - cy) * 0.72 + (opts.live.wobbleY ?? 0), opts.live.tipZ ?? 0.036];
+        part.onTrace({
+          usedEdges: used,
+          currentVertex: curV,
+          tip,
+          tension: opts.live.tension ?? 0,
+          deadEnd: Boolean(opts.live.deadEnd),
+          magnetVertex: opts.live.magnet ? nextV : null,
+          snapVertex: opts.live.snapFlash ? curV : null,
+          snapFlash: opts.live.snapFlash ?? 0,
+        });
+      }
+      const lPos = new THREE.Vector3(0.08, 1.38, 0.06);
+      mats.setLanternFogPosition(lPos);
+      scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+      scene.add(makeLanternLight(lPos, 5.4, true));
+      addAmbientFill(scene, 0.14);
+      const camera = new THREE.PerspectiveCamera(56, CELL_W / CELL_H, 0.02, 15);
+      camera.position.set(opts.camX ?? 0.0, opts.camY ?? 1.44, opts.camZ ?? 0.14);
+      camera.lookAt(0.0, opts.lookY ?? 1.45, -s * 0.5);
+      return { ...res, camera };
+    }
+
+    const TRACE_PANELS = [
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { pose: 0, fogTime: 1.0 });
+        return { title: "1. Idle Tablet (All Nodes Startable)", subtitle: "Uniform brass terminals + iron collars", ...res };
+      },
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { fogTime: 2.35, live: { edges: 2, wobbleX: 0.024, tipZ: 0.032, magnet: true, snapFlash: 0.7 } });
+        return { title: "2. Live Electric Tether + Magnet Ring", subtitle: "Fingertip arc off-line + glowing snap target", ...res };
+      },
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { fogTime: 3.18, camX: 0.20, camY: 1.44, camZ: 0.10, live: { edges: 3, wobbleX: -0.015, tipZ: 0.068, tension: 0.15 } });
+        return { title: "3. Oblique 3D Fingertip Arc (6.8 cm Z)", subtitle: "Crackling plasma bridges stud -> lifted finger", ...res };
+      },
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { fogTime: 4.05, live: { edges: 2, wobbleX: 0.055, tipZ: 0.085, tension: 0.85 } });
+        return { title: "4. High Strain Warning (tension=0.85)", subtitle: "Shifts amber-orange near restart threshold", ...res };
+      },
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { fogTime: 5.2, pose: 0.92, camY: 1.24, lookY: 1.24, camZ: 0.34 });
+        return { title: "5. Solved Circuit + Shutter Lifting", subtitle: "pose=0.92 · glowing full web + rising slab", ...res };
+      },
+      (scene, s, seed) => {
+        const res = buildTracePanel(scene, s, seed, { fogTime: 6.4, pose: 1.0, camY: 1.22, lookY: 1.22, camZ: 0.38 });
+        return { title: "6. Open Vault Pocket (pose=1.0)", subtitle: "Radiant solved seal + unlocked secret pocket", ...res };
+      },
+    ];
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1599,7 +1679,9 @@
             ? CEILING_PANELS
             : modeParam === "quarry"
               ? QUARRY_PANELS
-              : modeParam === "vista"
+              : modeParam === "trace"
+                ? TRACE_PANELS
+                : modeParam === "vista"
                 ? VISTA_PANELS
                 : modeParam === "cableway"
                   ? CABLEWAY_PANELS

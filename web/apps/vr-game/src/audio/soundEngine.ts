@@ -1,6 +1,7 @@
 import { AudioMixer, type SoundVec3 } from "./mixer.js";
 import type { AcousticMaterial } from "./materials.js";
 import { Scrape } from "./effects/scrape.js";
+import { TraceSounds, type ElectricArcCue } from "./effects/traceSounds.js";
 import { Contacts, type ChainSoundMode, type ImpactOptions } from "./effects/contacts.js";
 import { InterfaceSounds } from "./effects/interfaceSounds.js";
 import { LiftSounds } from "./effects/liftSounds.js";
@@ -9,12 +10,14 @@ import { DungeonAmbience } from "./ambience/dungeonAmbience.js";
 
 export type { AcousticMaterial } from "./materials.js";
 export type { ChainSoundMode, ImpactOptions } from "./effects/contacts.js";
+export type { ElectricArcCue } from "./effects/traceSounds.js";
 
 /** Gameplay cues are silent until the first user gesture unlocks the mixer. */
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private mixer?: AudioMixer;
   private scrape?: Scrape;
+  private traceSounds?: TraceSounds;
   private contacts?: Contacts;
   private interfaceSounds?: InterfaceSounds;
   private liftSounds?: LiftSounds;
@@ -34,13 +37,14 @@ export class SoundEngine {
       this.mixer = new AudioMixer(audioCtx);
       const masterGain = this.mixer.masterGain;
       this.scrape = new Scrape(audioCtx, masterGain);
+      this.traceSounds = new TraceSounds(audioCtx, masterGain);
       this.contacts = new Contacts(this.mixer);
       this.interfaceSounds = new InterfaceSounds(audioCtx, masterGain);
       this.liftSounds = new LiftSounds(audioCtx, masterGain);
       this.itemSounds = new ItemSounds(audioCtx, masterGain);
       this.dungeonAmbience = new DungeonAmbience(audioCtx, masterGain, this.mixer);
     }
-    if ("resume" in this.ctx && this.ctx.state === "suspended") {
+    if (!externalCtx && "resume" in this.ctx && this.ctx.state === "suspended") {
       void this.ctx.resume();
     }
   }
@@ -57,6 +61,26 @@ export class SoundEngine {
 
   startScrape() {
     return this.scrape?.start();
+  }
+
+  startElectricArc(): ElectricArcCue | undefined {
+    return this.traceSounds?.startElectricArc();
+  }
+
+  playTraceStart(): void {
+    this.traceSounds?.playTraceStart();
+  }
+
+  playTraceNodeSnap(completedEdges = 1, totalEdges = 4): void {
+    this.traceSounds?.playTraceNodeSnap(completedEdges, totalEdges);
+  }
+
+  playTraceBreak(): void {
+    this.traceSounds?.playTraceBreak();
+  }
+
+  playTraceSolve(): void {
+    this.traceSounds?.playTraceSolve();
   }
 
   playImpact(

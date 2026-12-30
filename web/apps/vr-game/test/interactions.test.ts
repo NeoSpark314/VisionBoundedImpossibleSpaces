@@ -53,6 +53,11 @@ function createMockSound(): SoundEngine & {
     pops,
     clanks,
     startScrape: vi.fn(() => ({ setIntensity: vi.fn(), stop: vi.fn() })),
+    startElectricArc: vi.fn(() => ({ setState: vi.fn(), stop: vi.fn() })),
+    playTraceStart: vi.fn(),
+    playTraceNodeSnap: vi.fn(),
+    playTraceBreak: vi.fn(),
+    playTraceSolve: vi.fn(),
     playLanternClank: vi.fn(),
     playCoinPling: (s: number) => plings.push(s),
     playCeramicShatter: (i: number) => shatters.push(i),
@@ -662,23 +667,29 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
         head, director, pulses, false, part.nodeId, tiles.mechanisms);
     }
     const progress = () => director.wallProgress.get(part.key) ?? 0;
+    // Every node is startable (including the far-right stud), while touching without moving stays at 0
     frame(.094,-.086);
     expect(progress()).toBe(0);
+    // Jumping straight across the tablet breaks the previous stroke cleanly
     frame(-.094,-.086);
-    frame(-.094,.086); // skipping a stroke cannot complete it
+    expect(progress()).toBe(0);
+    // Starting on vertex 0 and skipping straight to vertex 1 in one frame cannot complete the stroke
+    frame(-.094,-.086);
+    frame(-.094,.086);
     expect(progress()).toBe(0);
     frame(-.094,-.086);
     frame(-.094,-.046);
     expect(progress()).toBeGreaterThan(0);
-    const rub = vi.mocked(sound.startScrape).mock.results.at(-1)!.value;
+    const arcCue = vi.mocked(sound.startElectricArc).mock.results.at(-1)!.value;
     frame(0,0,false);
-    expect(rub.stop).toHaveBeenCalledOnce();
+    expect(arcCue.stop).toHaveBeenCalledOnce();
     expect(progress()).toBe(0);
     for (let i=1;i<tracePath.length;i++) {
       const [x,y] = tracePath[i-1]!, [u,v] = tracePath[i]!;
       for (let k=0;k<=10;k++) frame(x+(u-x)*k/10,y+(v-y)*k/10);
     }
     expect(progress()).toBe(1);
+    expect(sound.playTraceSolve).toHaveBeenCalled();
     expect(sound.plings).toEqual([4]);
     expect(pulses.pulseRightHaptic).toHaveBeenCalledWith(.64,40);
     expect(pulses.pulseLeftHaptic).not.toHaveBeenCalled();
@@ -691,7 +702,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(seal().root.children.every(o => o.visible)).toBe(true);
     expect(sound.plings).toEqual([4]);
     director.resetLab();
-    frame(0,0);
+    frame(0,0,false);
     expect(seal().root.children.every(o => !o.visible)).toBe(true);
     manager.dispose();
     tiles.clear();
@@ -783,6 +794,75 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
 
     disposeOwnedGeometries(built.group);
     manager.dispose();
+    mats.dispose();
+  });
+
+  it("allows starting from any node, tolerates wide off-line VR drift, snaps near nodes, and restarts past threshold", async () => {
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const sound = createMockSound();
+    const pulses = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const fit = fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5);
+    const director = new DungeonDirector(fit, 42, true);
+    const tiles = new TileReconciler(physics, mats);
+    const manager = new WorldPropManager(physics, mats, sound);
+    const id = director.startNodeId;
+    tiles.sync(director, id);
+    const part = tiles.mechanisms.find((p) => p.kind === "trace")!;
+    const local = (x: number, y: number, z: number) => part.root.localToWorld(new THREE.Vector3(x, y, z));
+    const head = local(0, 0.16, 0.36);
+    mats.setLanternFogPosition(local(0, 0, 0.12));
+
+    const frame = (x: number, y: number, z = 0.012) => {
+      const tip = local(x, y, z);
+      const hand = makeHand({
+        source: "joints",
+        pos: local(x, y, z + 0.08),
+        indexTip: tip,
+        triggerDown: false,
+        aimDir: tip.clone().sub(head).normalize(),
+      });
+      manager.update(1 / 72, makeInput(head, hand), head, director, pulses, false, part.nodeId, tiles.mechanisms);
+    };
+    const progress = () => director.wallProgress.get(part.key) ?? 0;
+
+    // 1. Start from the MIDDLE node (index 2: [0, -0.012]) and drift 5.0 cm sideways off the line
+    //    (previously failed at 3.0 cm!), pull slightly back to z = 0.08 m (previously failed at 3.7 cm!),
+    //    then trace near vertex 1 ([-0.094, 0.086]) and verify it snaps cleanly!
+    frame(0, -0.012, 0.012);
+    expect(sound.playTraceStart).toHaveBeenCalledTimes(1);
+    frame(-0.025, 0.015, 0.055);
+    // 4.8 cm perpendicular off the segment [0, -0.012] -> [-0.094, 0.086] while floating 8 cm off wall
+    frame(-0.012, 0.072, 0.080);
+    expect(progress()).toBeGreaterThan(0);
+    expect(sound.playTraceBreak).not.toHaveBeenCalled();
+    // Curve back toward vertex 1 and snap within 2.5 cm
+    frame(-0.052, 0.080, 0.045);
+    frame(-0.076, 0.078, 0.025);
+    expect(sound.playTraceNodeSnap).toHaveBeenCalledTimes(1);
+
+    // 2. Pull fingertip back past the Z restart threshold (> 12.8 cm) -> clean break & reset!
+    frame(-0.076, 0.078, 0.145);
+    expect(sound.playTraceBreak).toHaveBeenCalledTimes(1);
+    expect(progress()).toBe(0);
+
+    // 3. Start from the OPPOSITE end (vertex 4: [0.094, -0.086]) and trace the M backwards to solve!
+    const reversed = [...tracePath].reverse();
+    for (let i = 1; i < reversed.length; i++) {
+      const [ax, ay] = reversed[i - 1]!;
+      const [bx, by] = reversed[i]!;
+      for (let k = 0; k <= 10; k++) {
+        // Add a realistic 2.2 cm sinusoidal VR wobble & 5 cm Z float during the trace
+        const t = k / 10;
+        const wobble = Math.sin(t * Math.PI) * 0.022;
+        frame(ax + (bx - ax) * t + wobble, ay + (by - ay) * t, 0.018 + Math.sin(t * Math.PI) * 0.04);
+      }
+    }
+    expect(progress()).toBe(1);
+    expect(sound.playTraceSolve).toHaveBeenCalledTimes(1);
+
+    manager.dispose();
+    tiles.clear();
     mats.dispose();
   });
 

@@ -2,7 +2,19 @@ import type { Vector3 } from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { EulerPuzzle, TraceVisualState } from "./eulerGraph.js";
 
-type Cues = Pick<SoundEngine, "playContact" | "startScrape" | "playGrabPop" | "playBoneClatter" | "playCoinPling">;
+type Cues = Pick<
+  SoundEngine,
+  | "playContact"
+  | "startScrape"
+  | "startElectricArc"
+  | "playTraceStart"
+  | "playTraceNodeSnap"
+  | "playTraceBreak"
+  | "playTraceSolve"
+  | "playGrabPop"
+  | "playBoneClatter"
+  | "playCoinPling"
+>;
 
 /** Local metres, +Z towards the player. Positions are scratch values for this frame. */
 export interface Contact {

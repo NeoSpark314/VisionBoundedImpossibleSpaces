@@ -28,7 +28,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
     </label>
     <button id="renderBtn" class="primary">Render &amp; Save WAV</button>
   </div>
-  <div id="renderStatus">Presets: potion · impacts · metal · world — or comma-separated cue IDs (e.g. ?render=glass_pop,liquid_slosh&amp;auto=1)</div>
+  <div id="renderStatus">Presets: potion · trace · impacts · metal · world — or comma-separated cue IDs (e.g. ?render=trace&amp;auto=1)</div>
   <audio id="renderAudio" controls></audio>
 </div>
 
@@ -131,11 +131,16 @@ cue(el("metal"), "Lantern → Iron", v => sound.playLanternClank(v, "iron"));
 
 for (const kind of ["wood","iron","coin","glass","stone","hollow","ceramic","scrape"])
   cue(el("legacy"), kind, (v, p) => sound.playContact(kind, v, p));
-cue(el("legacy"), "Trace", v => {
-  const handle = sound.startScrape();
-  handle?.setIntensity(v);
-  setTimeout(() => handle?.stop(), 800);
+cue(el("legacy"), "Trace Arc (Electric)", v => {
+  sound.playTraceStart();
+  const handle = sound.startElectricArc();
+  handle?.setState(v, 0.5, 0.25);
+  setTimeout(() => { sound.playTraceNodeSnap(2, 4); }, 350);
+  setTimeout(() => { handle?.stop(); sound.playTraceSolve(); }, 850);
 });
+cue(el("legacy"), "Trace Snap", () => sound.playTraceNodeSnap(3, 5));
+cue(el("legacy"), "Trace Break", () => sound.playTraceBreak());
+cue(el("legacy"), "Trace Solve", () => sound.playTraceSolve());
 cue(el("legacy"), "Vase Shatter", v => sound.playCeramicShatter(v));
 cue(el("legacy"), "Potion Shatter + Splat", v => sound.playGlassPop(v));
 cue(el("legacy"), "Potion Slosh", v => sound.playLiquidSlosh?.(v));
@@ -177,10 +182,16 @@ const CUE_CATALOG = {
   ui_click:         { dur: 0.40, run: (s) => s.playUiClick() },
   lift_arrival:     { dur: 2.20, run: (s) => s.playLiftArrival() },
   lift_descent:     { dur: 3.50, run: (s) => s.playElevatorDescent(3.2) },
+  trace_start:      { dur: 0.35, run: (s) => s.playTraceStart() },
+  trace_arc:        { dur: 0.75, run: (s, v) => { const c = s.startElectricArc(); c?.setState(v, 0.45, 0.2); setTimeout(() => c?.stop(), 550); } },
+  trace_snap:       { dur: 0.55, run: (s) => s.playTraceNodeSnap(3, 5) },
+  trace_break:      { dur: 0.40, run: (s) => s.playTraceBreak() },
+  trace_solve:      { dur: 0.90, run: (s) => { s.playTraceSolve(); s.playCoinPling(4); } },
 };
 
 const PRESETS = {
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
+  trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve"],
   impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
   metal:   ["chain_brush", "chain_tug", "chain_strike", "lantern_hook", "lantern_stone", "coin_pling"],
   world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],

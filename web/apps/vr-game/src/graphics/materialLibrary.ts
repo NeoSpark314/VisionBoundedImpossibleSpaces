@@ -167,6 +167,8 @@ export class MaterialLibrary {
   /** Shared glossy floor/wall puddle splat material for shattered potions (1 InstancedMesh draw call). */
   readonly potionSplat: THREE.MeshStandardMaterial;
   readonly flowingWater: THREE.MeshStandardMaterial;
+  /** Shared GPU-animated electric arc & node-corona shader for trace puzzles (1 draw call, r=1 fog). */
+  readonly traceArc: THREE.MeshBasicMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
   private readonly potionLiquidUniform = { value: new THREE.Vector4(0, 0, 0.014, 0) };
@@ -279,6 +281,7 @@ export class MaterialLibrary {
     this.potionSplat.polygonOffsetFactor = -1;
     this.potionSplat.polygonOffsetUnits = -2;
     this.flowingWater = this.createFlowingWaterMaterial();
+    this.traceArc = this.createTraceArcMaterial();
     this.lanternGlass = applyHorizontalLanternFog(
       new THREE.MeshStandardMaterial({
         color: 0xffe4aa,
@@ -454,6 +457,156 @@ roughnessFactor = mix(0.18, 0.05, wCrest);`
 float wGx = cos(vWaterWorldPos.x * 14.0 + uWaterTime * 2.4) * 0.19 + cos((vWaterWorldPos.x - vWaterWorldPos.z) * 18.0 - uWaterTime * 3.3) * 0.12;
 float wGz = sin(vWaterWorldPos.z * 15.5 - uWaterTime * 3.1) * 0.19 + sin((vWaterWorldPos.x + vWaterWorldPos.z) * 20.0 + uWaterTime * 2.7) * 0.12;
 normal = normalize(normal + vec3(wGx, wGz * 0.45, wGz));`
+        );
+    };
+    return mat;
+  }
+
+  /**
+   * Shared GPU-animated electric arc & spark corona shader for Eulerian trace puzzles.
+   * Additive-blended, zero lights, zero emissive property, and strictly attenuated by the
+   * horizontal r = 1 lantern fog so distant arcs fade cleanly to black at `fogFar`.
+   */
+  private createTraceArcMaterial(): THREE.MeshBasicMaterial {
+    const mat = applyHorizontalLanternFog(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: true,
+      }),
+      this.lanternXZUniform
+    );
+    const baseCompile = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_trace_arc_v1";
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.uniforms.uArcTime = SHARED_FOG_TIME_UNIFORM;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+attribute vec4 aArcParams;
+varying vec2 vArcUv;
+varying vec4 vArcParams;`
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+vArcUv = uv;
+vArcParams = aArcParams;`
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+uniform float uArcTime;
+varying vec2 vArcUv;
+varying vec4 vArcParams;
+
+float arcHash(float p) {
+  return fract(sin(p * 127.1 + 311.7) * 43758.5453123);
+}
+
+float arcNoise(float x) {
+  float i = floor(x);
+  float f = fract(x);
+  float u = f * f * (3.0 - 2.0 * f);
+  return mix(arcHash(i), arcHash(i + 1.0), u) * 2.0 - 1.0;
+}`
+        )
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+float arcPhase = vArcParams.x;
+float arcIntensity = vArcParams.y;
+float arcTension = clamp(vArcParams.z, 0.0, 1.0);
+float arcKind = vArcParams.w;
+
+vec3 cOuterCool = vec3(0.02, 0.34, 1.45);
+vec3 cMidCool   = vec3(0.08, 0.76, 1.55);
+vec3 cCoreCool  = vec3(0.84, 0.97, 1.05);
+
+vec3 cOuterWarn = vec3(1.35, 0.28, 0.02);
+vec3 cMidWarn   = vec3(1.40, 0.68, 0.14);
+vec3 cCoreWarn  = vec3(1.05, 0.96, 0.78);
+
+float warnMix = smoothstep(0.32, 0.92, arcTension);
+vec3 cOuter = mix(cOuterCool, cOuterWarn, warnMix);
+vec3 cMid   = mix(cMidCool, cMidWarn, warnMix);
+vec3 cCore  = mix(cCoreCool, cCoreWarn, warnMix);
+
+vec3 arcRgb = vec3(0.0);
+float arcAlpha = 0.0;
+
+if (arcKind < 1.5) {
+  // Electric arc ribbon: kind 0 = locked edge, kind 1 = live fingertip tether
+  float isLive = step(0.5, arcKind);
+  float u = vArcUv.x;
+  float v = vArcUv.y * 2.0 - 1.0;
+  float pin = pow(sin(clamp(u, 0.0, 1.0) * 3.14159265), 0.62);
+
+  float stepRate = mix(22.0, 30.0 + 18.0 * arcTension, isLive);
+  float tStep = floor(uArcTime * stepRate + arcPhase * 17.0);
+  float tFlow = uArcTime * mix(7.5, 11.5, isLive);
+
+  float n1 = arcNoise(u * 4.5 + tStep * 0.73 + arcPhase * 11.0);
+  float n2 = arcNoise(u * 10.5 - tFlow + tStep * 0.37 + arcPhase * 23.0);
+  float n3 = arcNoise(u * 22.0 + tStep * 1.41 + arcPhase * 37.0);
+  float amp1 = mix(0.24, 0.29 + 0.25 * arcTension, isLive) * pin;
+  float b1 = (n1 * 0.52 + n2 * 0.32 + n3 * 0.16) * amp1;
+
+  float m1 = arcNoise(u * 6.5 - tStep * 0.89 + arcPhase * 29.0 + 7.1);
+  float m2 = arcNoise(u * 15.5 + tFlow * 1.3 + tStep * 0.53 + arcPhase * 41.0);
+  float amp2 = mix(0.36, 0.42 + 0.18 * arcTension, isLive) * pin;
+  float b2 = (m1 * 0.60 + m2 * 0.40) * amp2;
+
+  float d1 = abs(v - b1);
+  float d2 = abs(v - b2);
+
+  float core1 = exp(-d1 * mix(18.0, 16.0 + 4.0 * arcTension, isLive));
+  float halo1 = exp(-d1 * 3.8);
+  float filPulse = 0.45 + 0.55 * sin(uArcTime * 19.0 + arcPhase * 13.0 + u * 6.0);
+  float core2 = exp(-d2 * 23.0) * filPulse;
+  float halo2 = exp(-d2 * 6.0) * filPulse;
+
+  float surge = 0.80 + 0.30 * sin(u * 10.0 - uArcTime * 13.5 + arcPhase * 6.28318);
+  float flicker = 0.86 + 0.14 * arcNoise(uArcTime * 34.0 + arcPhase * 19.0);
+  float edgeMask = smoothstep(1.0, 0.62, abs(v));
+
+  vec3 col1 = cOuter * halo1 * 0.92 + cMid * pow(halo1, 1.7) * 0.95 + cCore * core1 * 1.25;
+  vec3 col2 = cMid * halo2 * 0.52 + cCore * core2 * 0.72;
+  arcRgb = (col1 + col2) * surge * flicker * edgeMask * arcIntensity;
+  arcAlpha = clamp((halo1 * 0.85 + core1 + halo2 * 0.4) * edgeMask * arcIntensity, 0.0, 1.0);
+} else {
+  // Radial electric node / fingertip spark corona (kind 2)
+  vec2 p = vArcUv * 2.0 - 1.0;
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float cut = smoothstep(1.0, 0.58, r);
+
+  float tSpark = floor(uArcTime * 22.0 + arcPhase * 13.0);
+  float ringJitter = 0.38 + 0.08 * arcNoise(ang * 3.5 + tSpark * 0.7 + arcPhase * 9.0);
+  float ring = exp(-abs(r - ringJitter) * 14.0);
+  float core = exp(-r * 5.0);
+  float rays = pow(max(0.0, cos(ang * 5.0 + uArcTime * 12.0 + arcPhase * 7.0)), 6.0)
+             * exp(-r * 3.0) * smoothstep(0.08, 0.36, r);
+  float pulse = 0.82 + 0.18 * sin(uArcTime * 11.0 + arcPhase * 6.28318);
+
+  arcRgb = (cOuter * (ring * 0.65 + rays * 0.75) + cMid * (ring * 0.85 + core * 0.75) + cCore * (core * 1.3 + rays * 0.6))
+         * pulse * cut * arcIntensity;
+  arcAlpha = clamp((core + ring * 0.8 + rays * 0.6) * cut * arcIntensity, 0.0, 1.0);
+}
+
+diffuseColor.rgb = arcRgb;
+diffuseColor.a = arcAlpha;`
+        )
+        .replace(
+          "gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",
+          "gl_FragColor.rgb *= ( 1.0 - fogFactor );"
         );
     };
     return mat;
@@ -785,6 +938,7 @@ normal = normalize(normal + vec3(wGx, wGz * 0.45, wGz));`
     this.potionLiquid.dispose();
     this.potionSplat.dispose();
     this.flowingWater.dispose();
+    this.traceArc.dispose();
     for (const mat of this.plaqueCache.values()) {
       mat.map?.dispose();
       mat.normalMap?.dispose();

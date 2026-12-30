@@ -162,6 +162,21 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.playLiquidSlosh(0.6);
     expect(oscillators.length).toBeGreaterThan(beforeGlassOsc + 10);
     expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeGlassBuf + 3);
+
+    // Electric trace puzzle cues: continuous arc + start, snap, break, solve
+    const beforeTraceOsc = oscillators.length;
+    const beforeTraceBuf = buffersStarted.length;
+    const arc = sound.startElectricArc();
+    expect(arc).toBeDefined();
+    arc!.setState(0.7, 0.5, 0.3);
+    arc!.stop();
+    arc!.stop(); // idempotent stop
+    sound.playTraceStart();
+    sound.playTraceNodeSnap(2, 5);
+    sound.playTraceBreak();
+    sound.playTraceSolve();
+    expect(oscillators.length).toBeGreaterThan(beforeTraceOsc + 10);
+    expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeTraceBuf + 4);
   } finally {
     vi.unstubAllGlobals();
   }

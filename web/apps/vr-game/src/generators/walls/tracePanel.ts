@@ -15,92 +15,259 @@ import { buildCutGem, buildGoldCoinProp } from "../props/collectibles/goldCoin.j
 import { irregularStonesKit } from "./stoneWalls.js";
 import { buildBay, clearanceSlotKit, recess } from "./vaultBays.js";
 
-const EDGE_STRIP_THICKNESS = 0.0086;
+const BASE_QUAD_SIZE = 0.032;
+const LOCKED_ARC_WIDTH = 0.025;
+const LIVE_ARC_WIDTH = 0.028;
 
-function createEdgeInlayMesh(mats: WallBuildContext["mats"], puzzle: EulerPuzzle): {
+function createElectricOverlay(mats: WallBuildContext["mats"], puzzle: EulerPuzzle): {
   mesh: THREE.InstancedMesh;
   applyLive: (state: TraceVisualState | null) => void;
   applyCanonicalProgress: (t: number, cap: number) => void;
 } {
-  // Unit-length quad of physical strip height (`y in [-4.3mm, +4.3mm]`), scaled along X per edge (1 draw call)
-  const geo = new THREE.PlaneGeometry(1, EDGE_STRIP_THICKNESS);
-  geo.translate(0.5, 0, 0);
-  const count = Math.max(1, puzzle.edges.length);
-  const mesh = new THREE.InstancedMesh(geo, mats.collectibleMetal, count);
-  mesh.name = "trace_gold_inlay";
+  // Compact centered quad (`[-16mm, +16mm]^2`) used for all locked edges, live fingertip tether,
+  // energized stud coronas, and live fingertip spark in ONE draw call.
+  const geo = new THREE.PlaneGeometry(BASE_QUAD_SIZE, BASE_QUAD_SIZE);
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+
+  const edgeCount = puzzle.edges.length;
+  const vertCount = puzzle.vertices.length;
+  const tetherSlot = edgeCount;
+  const nodeOffset = edgeCount + 1;
+  const tipSparkSlot = nodeOffset + vertCount;
+  const totalSlots = tipSparkSlot + 1;
+
+  const arcParamsData = new Float32Array(totalSlots * 4);
+  const arcParamsAttr = new THREE.InstancedBufferAttribute(arcParamsData, 4);
+  arcParamsAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute("aArcParams", arcParamsAttr);
+
+  const mesh = new THREE.InstancedMesh(geo, mats.traceArc, totalSlots);
+  mesh.name = "trace_electric_arcs";
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
   mesh.visible = false;
 
   const mat4 = new THREE.Matrix4();
-  const pos = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
-  const scl = new THREE.Vector3();
-  const zAxis = new THREE.Vector3(0, 0, 1);
+  const xAxis = new THREE.Vector3();
+  const yAxis = new THREE.Vector3();
+  const zAxis = new THREE.Vector3();
+  const mid = new THREE.Vector3();
+  const forwardZ = new THREE.Vector3(0, 0, 1);
   const hiddenMat = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  const setEdgeBar = (edgeIdx: number, fromIdx: number, toIdx: number, frac: number) => {
-    if (frac <= 0.001) {
-      mesh.setMatrixAt(edgeIdx, hiddenMat);
-      return;
-    }
-    const [ax, ay] = puzzle.vertices[fromIdx]!;
-    const [bx, by] = puzzle.vertices[toIdx]!;
-    const dx = bx - ax;
-    const dy = by - ay;
-    const len = Math.hypot(dx, dy) * Math.min(1, frac);
-    const angle = Math.atan2(dy, dx);
-    // Tiny deterministic Z layer per edge avoids any crossing coplanarity
-    pos.set(ax, ay, 0.0052 + (edgeIdx % 4) * 0.00045);
-    quat.setFromAxisAngle(zAxis, angle);
-    scl.set(Math.max(0.001, len), 1, 1);
-    mat4.compose(pos, quat, scl);
-    mesh.setMatrixAt(edgeIdx, mat4);
+  const writeParams = (slot: number, phase: number, intensity: number, tension: number, kind: number) => {
+    const o = slot * 4;
+    arcParamsData[o] = phase;
+    arcParamsData[o + 1] = intensity;
+    arcParamsData[o + 2] = tension;
+    arcParamsData[o + 3] = kind;
   };
 
-  for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hiddenMat);
+  const clearAll = () => {
+    for (let i = 0; i < totalSlots; i++) {
+      mesh.setMatrixAt(i, hiddenMat);
+      writeParams(i, 0, 0, 0, 0);
+    }
+  };
+
+  const setArcSegment = (
+    slot: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    width: number,
+    phase: number,
+    intensity: number,
+    tension: number,
+    kind: number
+  ) => {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.002 || intensity <= 0.001) {
+      mesh.setMatrixAt(slot, hiddenMat);
+      writeParams(slot, 0, 0, 0, 0);
+      return;
+    }
+    xAxis.set(dx / len, dy / len, dz / len);
+    yAxis.crossVectors(forwardZ, xAxis);
+    if (yAxis.lengthSq() < 1e-4) {
+      yAxis.set(1, 0, 0);
+    } else {
+      yAxis.normalize();
+    }
+    zAxis.crossVectors(xAxis, yAxis).normalize();
+    xAxis.multiplyScalar(len / BASE_QUAD_SIZE);
+    yAxis.multiplyScalar(width / BASE_QUAD_SIZE);
+    mid.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+    mat4.makeBasis(xAxis, yAxis, zAxis).setPosition(mid);
+    mesh.setMatrixAt(slot, mat4);
+    writeParams(slot, phase, intensity, tension, kind);
+  };
+
+  const setCorona = (
+    slot: number,
+    x: number,
+    y: number,
+    z: number,
+    diameter: number,
+    phase: number,
+    intensity: number,
+    tension: number
+  ) => {
+    if (intensity <= 0.001) {
+      mesh.setMatrixAt(slot, hiddenMat);
+      writeParams(slot, 0, 0, 0, 2);
+      return;
+    }
+    const s = diameter / BASE_QUAD_SIZE;
+    mat4.makeScale(s, s, 1).setPosition(x, y, z);
+    mesh.setMatrixAt(slot, mat4);
+    writeParams(slot, phase, intensity, tension, 2);
+  };
+
+  clearAll();
   mesh.instanceMatrix.needsUpdate = true;
+  arcParamsAttr.needsUpdate = true;
+
+  const visited = new Uint8Array(vertCount);
 
   const applyLive = (state: TraceVisualState | null) => {
-    if (!state || (state.usedEdges.size === 0 && state.activeEdge === null)) {
-      for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hiddenMat);
+    clearAll();
+    if (!state) {
       mesh.instanceMatrix.needsUpdate = true;
+      arcParamsAttr.needsUpdate = true;
       mesh.visible = false;
       return;
     }
-    for (let i = 0; i < puzzle.edges.length; i++) {
+
+    visited.fill(0);
+    visited[state.currentVertex] = 1;
+    const lockedTension = state.deadEnd ? 0.52 : 0;
+
+    for (let i = 0; i < edgeCount; i++) {
+      if (!state.usedEdges.has(i)) continue;
       const e = puzzle.edges[i]!;
-      if (state.usedEdges.has(i)) {
-        setEdgeBar(i, e.a, e.b, 1);
-      } else if (state.activeEdge === i && state.activeFrac > 0.001) {
-        const to = e.a === state.activeFrom ? e.b : e.a;
-        setEdgeBar(i, state.activeFrom, to, state.activeFrac);
-      } else {
-        mesh.setMatrixAt(i, hiddenMat);
-      }
+      const [ax, ay] = puzzle.vertices[e.a]!;
+      const [bx, by] = puzzle.vertices[e.b]!;
+      const z = 0.0056 + (i % 4) * 0.00045;
+      setArcSegment(i, ax, ay, z, bx, by, z, LOCKED_ARC_WIDTH, i * 0.37, 1.15, lockedTension, 0);
+      visited[e.a] = 1;
+      visited[e.b] = 1;
     }
+
+    // Live crackling electric tether from current anchor stud directly to the fingertip
+    const [cx, cy] = puzzle.vertices[state.currentVertex]!;
+    const [tx, ty, tz] = state.tip;
+    setArcSegment(
+      tetherSlot,
+      cx,
+      cy,
+      0.0068,
+      tx,
+      ty,
+      tz,
+      LIVE_ARC_WIDTH + 0.006 * state.tension,
+      7.13,
+      1.35,
+      state.tension,
+      1
+    );
+
+    // Energized node coronas (visited nodes, active anchor, snap flash, magnetic target)
+    for (let v = 0; v < vertCount; v++) {
+      const [vx, vy] = puzzle.vertices[v]!;
+      const isCurrent = v === state.currentVertex;
+      const isMagnet = state.magnetVertex === v;
+      const isSnap = state.snapVertex === v && (state.snapFlash ?? 0) > 0.02;
+      if (!visited[v] && !isMagnet && !isSnap) continue;
+
+      let diam = 0.032;
+      let intensity = 0.62;
+      let tension = lockedTension;
+      if (isCurrent) {
+        diam = 0.044;
+        intensity = 1.15;
+        tension = state.deadEnd ? 0.92 : state.tension * 0.45;
+      }
+      if (isMagnet) {
+        diam = Math.max(diam, 0.050);
+        intensity = Math.max(intensity, 1.05);
+        tension = 0;
+      }
+      if (isSnap) {
+        const f = state.snapFlash ?? 0;
+        diam = Math.max(diam, 0.044 + 0.028 * f);
+        intensity = Math.max(intensity, 1.05 + 0.95 * f);
+      }
+      setCorona(nodeOffset + v, vx, vy, 0.0074, diam, v * 0.61 + 2.3, intensity, tension);
+    }
+
+    // Live spark corona right at the fingertip
+    setCorona(tipSparkSlot, tx, ty, tz + 0.0008, 0.034, 11.7, 1.28, state.tension);
+
     mesh.instanceMatrix.needsUpdate = true;
+    arcParamsAttr.needsUpdate = true;
     mesh.visible = true;
   };
 
   const applyCanonicalProgress = (t: number, cap: number) => {
+    clearAll();
     if (t <= 0.0001) {
-      for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hiddenMat);
       mesh.instanceMatrix.needsUpdate = true;
+      arcParamsAttr.needsUpdate = true;
       mesh.visible = false;
       return;
     }
+
     const u = Math.min(1, t / cap);
     const total = puzzle.canonicalEdges.length;
     const scaled = u * total;
-    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, hiddenMat);
+    visited.fill(0);
+
+    let tipX = 0;
+    let tipY = 0;
+    let hasPartial = false;
+
     for (let step = 0; step < total; step++) {
       const edgeIdx = puzzle.canonicalEdges[step]!;
       const fromIdx = puzzle.canonicalTrail[step]!;
       const toIdx = puzzle.canonicalTrail[step + 1]!;
       const frac = Math.max(0, Math.min(1, scaled - step));
-      if (frac > 0.001) setEdgeBar(edgeIdx, fromIdx, toIdx, frac);
+      if (frac <= 0.001) continue;
+      const [ax, ay] = puzzle.vertices[fromIdx]!;
+      const [bx, by] = puzzle.vertices[toIdx]!;
+      const z = 0.0056 + (edgeIdx % 4) * 0.00045;
+      visited[fromIdx] = 1;
+
+      if (frac >= 0.999) {
+        setArcSegment(edgeIdx, ax, ay, z, bx, by, z, LOCKED_ARC_WIDTH, edgeIdx * 0.37, 1.18, 0, 0);
+        visited[toIdx] = 1;
+      } else {
+        tipX = ax + (bx - ax) * frac;
+        tipY = ay + (by - ay) * frac;
+        hasPartial = true;
+        setArcSegment(tetherSlot, ax, ay, 0.0068, tipX, tipY, 0.012, LIVE_ARC_WIDTH, 7.13, 1.35, 0, 1);
+      }
     }
+
+    for (let v = 0; v < vertCount; v++) {
+      if (!visited[v] && u < 0.999) continue;
+      const [vx, vy] = puzzle.vertices[v]!;
+      setCorona(nodeOffset + v, vx, vy, 0.0074, u >= 0.999 ? 0.038 : 0.034, v * 0.61 + 2.3, u >= 0.999 ? 0.85 : 0.72, 0);
+    }
+
+    if (hasPartial) {
+      setCorona(tipSparkSlot, tipX, tipY, 0.013, 0.036, 11.7, 1.28, 0);
+    }
+
     mesh.instanceMatrix.needsUpdate = true;
+    arcParamsAttr.needsUpdate = true;
     mesh.visible = true;
   };
 
@@ -154,15 +321,17 @@ function emitTabletFace(
     );
   }
 
-  // Vertex studs: brass circular studs mark valid start endpoints; forged iron studs mark other nodes
-  const brassSet = new Set(puzzle.brassStuds);
+  // Vertex studs: uniform conductive brass terminals collared in forged iron (every node is startable)
   for (let i = 0; i < puzzle.vertices.length; i++) {
     const [x, y] = puzzle.vertices[i]!;
-    const isStart = brassSet.has(i);
-    const stud = new THREE.CylinderGeometry(isStart ? 0.0135 : 0.0115, isStart ? 0.0155 : 0.0135, 0.006, isStart ? 12 : 6)
+    const collar = new THREE.CylinderGeometry(0.0155, 0.0170, 0.0036, 12)
       .rotateX(Math.PI / 2)
-      .translate(x, cy + y, face + 0.0235);
-    batch.addBufferGeometry(isStart ? m.brass : m.ironGrate, stud);
+      .translate(x, cy + y, face + 0.0212);
+    batch.addBufferGeometry(m.ironGrate, collar);
+    const stud = new THREE.CylinderGeometry(0.0108, 0.0124, 0.0056, 12)
+      .rotateX(Math.PI / 2)
+      .translate(x, cy + y, face + 0.0238);
+    batch.addBufferGeometry(m.brass, stud);
   }
 
   const root = new THREE.Group();
@@ -170,15 +339,15 @@ function emitTabletFace(
   root.position.set(0, cy, face + 0.022);
   host.add(root);
 
-  const inlay = createEdgeInlayMesh(m, puzzle);
+  const overlay = createElectricOverlay(m, puzzle);
   const cap = hasDrawer ? TRACE_DRAWER_START : 1;
   let liveActive = false;
-  bindPose(inlay.mesh, (t) => {
-    if (liveActive && t > 0 && t < cap) return;
+  bindPose(overlay.mesh, (t) => {
+    if (liveActive && t < cap) return;
     liveActive = false;
-    inlay.applyCanonicalProgress(t, cap);
+    overlay.applyCanonicalProgress(t, cap);
   });
-  root.add(inlay.mesh);
+  root.add(overlay.mesh);
 
   if (drawerGroup) {
     root.add(drawerGroup);
@@ -186,7 +355,7 @@ function emitTabletFace(
 
   const onTrace = (state: TraceVisualState | null) => {
     liveActive = state !== null;
-    inlay.applyLive(state);
+    overlay.applyLive(state);
   };
 
   if (ctx.addMechanism) {

@@ -26,9 +26,19 @@ export interface EulerPuzzle {
 
 export interface TraceVisualState {
   readonly usedEdges: ReadonlySet<number>;
-  readonly activeEdge: number | null;
-  readonly activeFrom: number;
-  readonly activeFrac: number;
+  /** Current anchor vertex index from which the live fingertip arc springs. */
+  readonly currentVertex: number;
+  /** Live fingertip position in mechanism-root local coordinates `(x, y, z)`. */
+  readonly tip: readonly [number, number, number];
+  /** Tether strain in `[0, 1]` approaching the break/restart threshold. */
+  readonly tension: number;
+  /** True when the current vertex has no untraversed edges left while edges remain. */
+  readonly deadEnd?: boolean;
+  /** Nearby untraversed neighbor vertex showing magnetic snap anticipation. */
+  readonly magnetVertex?: number | null;
+  /** Recently snapped vertex index + decaying flash strength in `[0, 1]`. */
+  readonly snapVertex?: number | null;
+  readonly snapFlash?: number;
 }
 
 /** Fixed 5-vertex M seal preserved for Lab / 4x4 Test Course (`trace_gauge`). */
@@ -48,8 +58,8 @@ export const CLASSIC_M_PUZZLE: EulerPuzzle = {
     { a: 2, b: 3 },
     { a: 3, b: 4 },
   ],
-  startVertices: [0],
-  brassStuds: [0],
+  startVertices: [0, 1, 2, 3, 4],
+  brassStuds: [0, 1, 2, 3, 4],
   canonicalTrail: [0, 1, 2, 3, 4],
   canonicalEdges: [0, 1, 2, 3],
   isCircuit: false,
@@ -250,8 +260,10 @@ function compileTrail(
   if (odd.length !== 0 && odd.length !== 2) return null;
 
   const isCircuit = odd.length === 0;
-  const startVertices = isCircuit ? vertices.map((_, i) => i) : odd;
-  const brassStuds = isCircuit ? [canonicalTrail[0]!] : odd;
+  // Allow players to begin tracing from any node so Eulerian parity is discovered through play.
+  const allVertices = vertices.map((_, i) => i);
+  const startVertices = allVertices;
+  const brassStuds = allVertices;
 
   const puzzle: EulerPuzzle = {
     id,
