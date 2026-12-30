@@ -1,33 +1,20 @@
-# VR game verification
+# VR Game Verification
 
-Run `python build.py check web` from the repository root for consistency checks, workspace typechecking, tests and production builds. Use `npm test` from this app for the game suite. Start the development server from `web/` with `npm run dev:game`.
+Run `python build.py check web` from the repo root for sync checks, typechecking, tests, and production builds (`npm test` inside `web/apps/vr-game` for game tests; `npm run dev:game` in `web/` for dev server).
 
 | Change | Automated checks | Manual check |
 | --- | --- | --- |
-| New kit or material | [Generator contracts](test/generators.test.ts) (incl. automated Z-fighting check [coplanarCheck.ts](test/coplanarCheck.ts)) and [corner and streaming checks](test/playtest.test.ts) | [Art checklist](art/ASSET_HANDOFF_CHECKLIST.md) and 6-panel look-dev sheet ([curated](http://localhost:5174/test/lookdev.html), `?mode=ceilings\|quarry\|vista\|cableway`, `?prop=<id>`, `?wall=<id>`) |
-| Vistas & cableway lift | [Vista portals, balcony doors & 3D cableway clearance](test/vista.test.ts) | Look-dev sheets ([?mode=vista](http://localhost:5174/test/lookdev.html?mode=vista), [?mode=cableway](http://localhost:5174/test/lookdev.html?mode=cableway)) and `?debug=1` **Depth lift** warp |
-| Toy or debris | [Template ownership, bounds and warmup](test/propWarmup.test.ts) and [physical handling](test/physicalHandling.test.ts) | Spawn in the [Lab](http://localhost:5174/?lab=1&skip=1) and test near walls |
-| Wall control | [Interaction and lifecycle tests](test/interactions.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test course](http://localhost:5174/?course=1&skip=1) and [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) |
-| Presentation | [Menus](test/menu.test.ts), [layout](test/lobbyLayout.test.ts), [audio](test/audio.test.ts) and [hand tracking](test/jointHand.test.ts) | Check compact and wide lifts, pause, and [sound workshop](http://localhost:5174/test/audio.html) (or offline WAV export via `?render=potion|impacts|metal|world&auto=1` saved to `recordings/` for direct listening) |
-| Frame cost & replay | [Quality settings](test/renderQuality.test.ts) and [4×4 course / replay](test/recordingAndCourse.test.ts) | [Full WebGL upload check](http://localhost:5174/test/gpuWarmup.html?full), [contact-sheet replay](http://localhost:5174/test/replay.html) and headset frame timing |
-| Dependencies | [Import boundaries](test/architecture.test.ts) | Verify the game and studio separately |
+| Kit / material | [generators.test.ts](test/generators.test.ts) (incl. [coplanarCheck.ts](test/coplanarCheck.ts)), [playtest.test.ts](test/playtest.test.ts) | [ASSET_HANDOFF_CHECKLIST.md](art/ASSET_HANDOFF_CHECKLIST.md) & [lookdev.html](http://localhost:5174/test/lookdev.html) (`?prop=<id>`, `?wall=<id>`, `?mode=<name>`) |
+| Vistas & cableway | [vista.test.ts](test/vista.test.ts) (portals, balcony doors, 3D clearance, Z-fighting, occlusion) | Look-dev hero, 12-frame POV sequence & cutaway sheets in [lookdev.html](http://localhost:5174/test/lookdev.html); `?debug=1` **Depth lift** warp |
+| Toy / debris | [propWarmup.test.ts](test/propWarmup.test.ts), [physicalHandling.test.ts](test/physicalHandling.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1) near walls & shelves |
+| Wall control | [interactions.test.ts](test/interactions.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test Course](http://localhost:5174/?course=1&skip=1), [INTERACTIVE_WORLD_PLAN.md](art/INTERACTIVE_WORLD_PLAN.md) |
+| UI / audio / hands | [menu.test.ts](test/menu.test.ts), [lobbyLayout.test.ts](test/lobbyLayout.test.ts), [audio.test.ts](test/audio.test.ts), [jointHand.test.ts](test/jointHand.test.ts) | Compact + wide lifts, pause, [audio.html](http://localhost:5174/test/audio.html) (`?render=potion\|impacts\|metal\|world&auto=1` -> `recordings/*.wav`) |
+| Perf & replay | [renderQuality.test.ts](test/renderQuality.test.ts), [recordingAndCourse.test.ts](test/recordingAndCourse.test.ts) | [gpuWarmup.html?full](http://localhost:5174/test/gpuWarmup.html?full), [replay.html](http://localhost:5174/test/replay.html), headset frame meter |
+| Boundaries | [architecture.test.ts](test/architecture.test.ts) | Verify game and studio separately |
 
-## Lift and landing
+## Manual Spot-Checks
 
-On desktop open `?debug=1`, select **Go to lift** and hold the mouse button on the wooden handle. Verify the brake latches without starting the ride until release. Both piers should recede together. Check that the floor stays stable, the shaft rises, the view goes fully black and the chime coincides with the return of light. Press V to retrieve the lamp. Check a second ride after returning to the lobby.
-
-On Quest, check both hands separately. Compare the first ride after a reload with a second ride. Check for stalls at handle release and while the shaft is visible. The view must stay black until the room is ready, with the arrival chime at the start of the fade back in. Step off the lift and try the locked brake, then step back on and pull. Look up during the ride to check the receding passthrough aperture in both eyes. Look down at the landing and aim a grip at the lantern. Check that the guard stays put until pickup and that the oak floor and iron straps return when you backtrack. In the lobby check that adjusting the grid hides both piers and that gold and gem totals survive a reload. Repeat on a compact grid.
-
-For the **mid-dungeon Quarry Cableway**, open `?debug=1` and click **Depth lift** (or walk to a Floor *d* depth-lift shaft), pull the `depth_lift_brake` lever, and ride all 3 acts (vertical breakout from the Upper Bastion, diagonal overhead-cable glide across the Sunken Cistern, and vertical docking inside the Lower Gatehouse onto Floor *d+1*). Also inspect a `balcony_door` shutter: confirm zero vista bleed while closed and full non-fading cavern illumination once lifted open.
-
-## Trace seal regression
-
-Run `npm test -- test/interactions.test.ts -t traces` in the game folder. This drives a rotated wall with recorded-style fingertip, controller and desktop poses. Check the [studio pose slider](http://localhost:5174/preview.html?mode=walls&wall=trace_gauge&pose=.7) in both directions. Add `&volumes=1` for mint touch boxes and orange obstruction boxes. Disable overlays before measuring cost.
-
-In the room, bring the lantern close, trace the M from the brass stud and lift midway. Check that the sound ends and the path clears. Finish it, walk away, return and reset the room. Test both hands, tracking loss and pause. The [headset checklist](art/INTERACTIVE_WORLD_PLAN.md) covers the other stations.
-
-The upload check counts WebGL buffer allocations along a prewarmed route. It does not measure motion comfort, controller clearance, shader compilation, physics costs or headset frame timing.
-
-## Recording and contact-sheet replay
-
-Use **Lab** (`?lab=1`) for freeform toy/mechanism sandbox checks or **Test course** (`?course=1`) for the fixed 4×4 impossible-space loop. Open Pause → **Record 90 s**, press Left-Stick on Quest (`B` on desktop) to flag moments of interest, then **Save** to write `.rec.json` and a compact `.summary.md` directly to `recordings/` via the dev server. Open [test/replay.html](http://localhost:5174/test/replay.html) to render a labeled contact-sheet PNG (or zoom any timestamp with 3rd-person camera / physics wireframe) and save it beside the recording.
+- **Lobby lift**: Desktop `?debug=1` -> **Go to lift** -> hold mouse on wooden handle (latches on pull, starts on release); check both piers recede, blackout reaches 100%, chime coincides with fade-in, `V` grabs lamp, and a second ride works cleanly. On Quest, test both hands, compact grids, stepping off before pulling, overhead passthrough aperture, and persisted totals across reload.
+- **Mid-dungeon Quarry Cableway & balconies**: `?debug=1` -> **Depth lift** -> pull `depth_lift_brake` and verify all 3 acts (vertical breakout, overhead-cable glide into the vaulted Gatehouse, span-fitted dock apron, opening/closing oak-and-iron hatch, zero vista bleed through doorways). On a `balcony_door`, confirm zero vista leak while closed and 100% brightness once raised.
+- **Trace seal**: `npm test -- test/interactions.test.ts -t traces`, [studio pose slider](http://localhost:5174/preview.html?mode=walls&wall=trace_gauge&pose=.7&volumes=1), and live check (partial lift clears stroke/audio; completed seal persists until reset).
+- **Recording & replay**: In **Lab** (`?lab=1`) or **Test Course** (`?course=1`), use **Pause -> Record 90 s** (Left-Stick / `B` to bookmark) -> **Save** to write `.rec.json` + `.summary.md` to `recordings/`; inspect via [test/replay.html](http://localhost:5174/test/replay.html). Note: `gpuWarmup.html?full` verifies WebGL buffer allocation counts, not motion comfort or Quest frame timing.

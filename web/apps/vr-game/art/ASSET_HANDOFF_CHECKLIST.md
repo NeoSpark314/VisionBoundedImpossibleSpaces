@@ -1,57 +1,37 @@
-# Reviewing the quarry
+# Reviewing the Quarry — Visual & Perf Checklist
 
-Run `npm run dev:game` in `web` and choose the right viewer for the task:
+Run `npm run dev:game` in `web/` and pick the right viewer.
 
-### Visual Iteration Workflow (`lookdev.html` vs `preview.html`)
+## Token-Efficient Visual Iteration (`lookdev.html` vs `preview.html`)
 
-- **Use [Look-Dev Contact Sheet](http://localhost:5174/test/lookdev.html) for fast, low-token visual iteration and before/after comparisons.** One page load renders 6 fixed-camera captioned panels (`1800 × 920` PNG with `draws` & `tris` footers) and auto-saves to `recordings/` via `POST /__dev/recordings/sheet` so an agent can inspect 6 angles/variants with a single `read_file` call:
-  - **Any single prop**: `test/lookdev.html?prop=<id>&auto=1` (e.g. `?prop=potion_vial` — front/rear/top studio, grazing lantern+fog, 25 cm close-up, and all seeded variants or tilted view).
-  - **Any wall kit (single or multi-tile)**: `test/lookdev.html?wall=<id>&auto=1` (optional `&span=2|3` — 25 cm close-up, full elevation, left/right 45° grazing, exclusive-backing/open-pose/join check, and `100 cm` wide-tile check).
-  - **Curated dungeon sheets**: `?mode=default` (masonry relief, deep alcoves, culvert water/drips), `?mode=ceilings` (all 4 ceiling kits + setup handles), `?mode=quarry` (wet gloss, tally milestones, quarry spans), `?mode=vista` (Sunken Quarry Cistern sectors, `abyss_grate`, `quarry_window`, corner `cliff_parapet`), `?mode=cableway` (3-act Quarry Cableway stations/ride, `balcony_door` closed/open, potion splat & slosh shaders). Pass `&name=before` / `&name=after` to save side-by-side sheets.
-- **Use [Generator Studio](http://localhost:5174/preview.html?mode=full&shot=winch) for targeted interactive debugging**: orbiting freely, scrubbing mechanism **Action** sliders (`?pose=`), toggling **Normals / Wire / Sweep / Jitter / Volumes / Sockets**, and stepping across `50 / 65 / 80 / 100 cm` tile sizes.
-- **Always finish with [WebGL2 warmup check](http://localhost:5174/test/gpuWarmup.html?full)** to verify zero WebGL/shader errors and zero unexpected buffer uploads along a live route.
+**Why `lookdev.html` first:** Single-frame interactive screenshots burn tokens and miss lighting/transition bugs. [test/lookdev.html](../test/lookdev.html) renders a fixed-camera **multi-panel contact sheet** (`~1800 × 920–960` PNG with `draws` & `tris` footers) in one load and auto-saves to `recordings/<name>.png` via `POST /__dev/recordings/sheet` — letting an agent inspect 6–12 angles, variants, or keyframes in **one `read_file` call** alongside reference images (`art/concepts/`).
 
-| Inspect in Studio | What to check |
-| --- | --- |
-| [Mixed stone join](http://localhost:5174/preview.html?wall=irregular_stones&view=join&light=fog) | Join looks across two tiles. Check both lighting modes, sweep and jitter. Reject straight tile cuts through rocks, changed grain, bright backing or steps. On multi-tile kits Join inspects the first internal joint. |
-| [Windlass room](http://localhost:5174/preview.html?mode=full&shot=winch) | Drag **Action** from closed to open. Check the grille, sockets, coins and moving shadows. |
-| [Wall at hand distance](http://localhost:5174/preview.html?wall=winch_gate&span=3&view=left&light=studio) | Switch Left, Center and Right. Compare two and three tiles. Check measured inward projection at rest and recess in millimeters. |
-| [Broken pocket](http://localhost:5174/preview.html?wall=fractured_cache&view=center&pose=1&light=fog) | Scrub both impacts. The back must remain solid at an oblique angle. |
-| [Loose stone](http://localhost:5174/preview.html?wall=loose_stone&view=center&light=studio) | Verify the finger notch and the full pull. The studio hides the stone at handoff. |
-| [Windlass in isolation](http://localhost:5174/preview.html?prop=wood_crank&scale=1&light=studio) | Compare the grip with the 8.5 cm palm and the footprint grid. Toggle sockets to inspect the pivot. |
-| [Cutaways](http://localhost:5174/preview.html?mode=tiles&light=studio) | Vary seed and tile size. Check corners, open faces, plinths and ceiling returns. |
+**Sheet patterns** *(inspect `test/lookdev.html` for current `?mode=` presets)*:
+- **Single-asset sweep**: `?prop=<id>&auto=1` or `?wall=<id>&auto=1` (`&span=2|3`) renders 6 standardized panels (studio elevations, grazing lantern + fog, 25 cm close-up, variants/poses, wide tile).
+- **Curated & custom modes (`?mode=<name>&auto=1&name=<slug>`)**: Flexible `COLS × ROWS` grids inside the same `~1800×960` budget — **`3×2` (6 panels)** for hero angles, material sweeps, or 3rd-person cutaways; **`4×3` (12 panels)** for chronological first-person **sequence filmstrips** of animations, doors, or lifts. For broad reference-image art passes, add/adapt a `?mode=` sheet instead of ad-hoc screenshots.
+- **Before / after**: Save `&name=<topic>_before` and `&name=<topic>_after`, then read reference art + sheets together.
 
-1. Begin at 50 cm. Repeat at 65, 80 and 100 cm. Use the same seed while comparing variants. Check **Normals**, **Sweep**, **Wire** and **Jitter**.
-2. Check both the close view and the full composition. Studio lighting is for inspection. Use **Lantern + Fog** for cutoff checks. A full-room camera under fog can see very little by design.
-3. In live play, test both directions of travel, pause, release, regrip and return visits. Verify that loot pays once and that ordinary wall controls keep passages sealed (only explicitly passage-gated doors like `balcony_door` may open a traversable threshold).
-4. Run `python build.py check web` at the repository root. Check draw calls and triangles in the studio, then measure frame time on the target headset separately.
+**Capture rules:**
+1. **Live-pipeline fidelity**: Gameplay/transition sheets must render real assembled tiles, dungeon lantern + horizontal fog (`FOG_NEAR_RATIO`/`FOG_FAR_RATIO`), and real runtime animation/fade states—never fake studio fill or hardcoded visibility.
+2. **Local HTTPS vs. plain HTTP**: If `dev.bat` runs self-signed HTTPS on `https://localhost:5174/`, built-in browsers reject the cert (`ERR_CERT_AUTHORITY_INVALID`). Spin up a temporary plain-HTTP Vite server (`npm --prefix web --workspace @vision-spaces/vr-game exec -- vite --port 5175`), capture via `http://localhost:5175/test/lookdev.html?...`, and stop it afterward.
+3. **Pair with automated geometry guards**: Back visual fixes with `test/coplanarCheck.ts` (Z-fighting) and 3D clearance/raycast assertions, then run [test/gpuWarmup.html?full](http://localhost:5174/test/gpuWarmup.html?full) (requires 0 WebGL/shader errors and 0 extra `bufferData` uploads along a prewarmed route).
+4. **Interactive debugging**: Use [preview.html](http://localhost:5174/preview.html?mode=full&shot=winch) for free orbit, **Action** pose scrubbing (`?pose=`), **Normals / Wire / Sweep / Jitter / Volumes / Sockets**, and `50 / 65 / 80 / 100 cm` tile stepping.
 
-The catalog includes older experimental props and lobby tools. Only assets selected by the decoration, span and content planners belong to the live dungeon. A catalog entry alone does not imply a gameplay interaction.
+## Studio Spot-Checks
 
-## Compare rendering cost
+- Test `50 -> 65 -> 80 -> 100 cm` with fixed seed under both **Studio** and **Lantern + Fog** (`?light=fog`, `?view=join` for mixed/multi-tile seams, `?view=left|center|right`, `?pose=0..1`).
+- Reject straight tile cuts through stones, mismatched grain across seams, bright crevices, coplanar Z-fighting, or open recess backs at oblique angles.
+- In live play, verify both travel directions, pause, regrip, single-pay loot, and that only passage-gated doors (`balcony_door`) open traversable thresholds. Finish with `python build.py check web`.
 
-1. Open the [50 cm mixed join](http://localhost:5174/preview.html?wall=irregular_stones&view=join&light=fog&shadow=1024). Keep the seed, panel count and camera fixed. Check the joint between wall kits with jitter and a sweeping lantern. Studio and Normals use inspection lighting. Selecting a lantern preset returns to lantern lighting.
-2. In the dungeon open Pause with either left controller face button or **M** on desktop. Change one control at a time. Resume for several seconds, return to the same pose and pause again to read the last gameplay sample. Menu frames are excluded.
-3. Take the full elevator ride, walk eight steps, then retrace the same route. Compare first arrival and return frame times. Repeat near the expanding frontier. Direct lab entry skips the ride and its preparation time.
-4. Cycle **Performance** (off), **Balanced** (256), **Quality** (512) and **Ultra** (1024 pixels per cube face). Check moving chains, grazing light and contact shadows. Each lit shadow map needs six views. Strength controls attenuation at 60%, 78% or 100% without a second light. Default is **Quality (512)** on Quest 3.
-5. Record frame interval, FPS, draws and submitted triangles. Counts include shadow passes, all visible studio panels or both XR eyes. GPU time is a separate periodic sample when the browser supports timer queries. Compare on the same device at the same refresh rate. Fewer draws alone do not establish a frame-time improvement.
+## Compare Rendering Cost
 
-The game and studio default to `?shadow=512&strength=0.78` for the lantern. Use `shadow=0` to disable shadows, `256` for lower cost, or `1024` for Ultra comparison.
+1. Use [50 cm mixed join](http://localhost:5174/preview.html?wall=irregular_stones&view=join&light=fog&shadow=1024) for fixed-camera comparisons; default lantern shadows are `?shadow=512&strength=0.78` (Quality on Quest 3).
+2. In-game, open Pause (`M` / left face button), change one setting, resume for several seconds at the same pose, and re-pause to read the gameplay frame sample (menu frames excluded).
+3. Cycle **Performance** (`0`), **Balanced** (`256`), **Quality** (`512`), **Ultra** (`1024`) and compare first-arrival vs. backtrack vs. frontier-expansion frame times on the target headset.
 
-## Check GPU uploads
+## Reference Dimensions and Lighting
 
-With the Vite game server running, open the [WebGL2 warmup check](http://localhost:5174/test/gpuWarmup.html?full). It prepares the prop catalogue and nearby tiles, then renders a seeded route forward and back with 1024-pixel textures and shadows. A pass requires successful draws, zero WebGL or shader errors and zero additional WebGL buffer allocations via `bufferData` along the route. The check excludes hands, UI, frontier expansion and ordinary animation writes to existing buffers. Use the headset frame meter separately for timing.
-
-## Reference dimensions and lighting
-
-Use 50 cm as the minimum and default. Keep the resting chest-height relief at or below 35 mm on that tile. A 105 mm blind recess can house a 93 mm crank grip. A pulled stone can travel with the hand. It must leave an opaque, closed back when removed.
-
-On uninterrupted interior quarry walls, let chipped roots and mortar recede up to 48 mm behind the boundary. Keep the proudest stone within 22 mm of the passage side. Use the resulting 70 mm range for uneven crowns and deep joints. Taper the setback to zero before the tile cut so a shallow neighbor can share the same edge. Keep these crevices sealed and purely visual.
-
-Classify a wall by the fitted physical grid each time it mounts. If any slice faces the perimeter or an excluded cell, use solid masonry or a continuous relief. Put blind shelves on interior faces only. The fitted grid cannot certify that the player's hand or controller has a clear path. Keep the pickup near the lip and allow aim-assisted collection from the passage. See the [Meta Quest activity space guidance](https://www.meta.com/quest/safety-center/).
-
-At 50 cm the shuttered niche has a 220 mm opening and a 115 mm return. The item center sits about 52 mm inside. Make the back read deeper with dark returns and a broad shelf. Preserve the full collision wall, the closed back and the lantern cutoff. Give extra triangles to chips, rounded grips and iron collars before adding more objects.
-
-Two or three connected wall slices can carry a larger composition. Each slice owns its geometry. A neighboring slice can disappear without taking a control or its state with it. Never cut a view through to another virtual visit.
-
-The player lantern is the only light during dungeon exploration. No interior fixtures, flames, embers, glowing loot, baked light pools or emissive hints inside dungeon tiles (only the distant exterior Sunken Quarry Cistern diorama rendered beyond hardware stencil portals or during the open-air Quarry Cableway uses baked vertex-color cavern light). At 50 cm the horizontal fade starts at 18 cm and reaches black at 45 cm from the clamped lantern center. Default lantern shadows attenuate that same source. Use 78% strength to leave a little reflected-looking light in shadow. Review the asset under neutral light too, then check it again with **Lantern + Fog**.
+See [PROCEDURAL_GENERATOR_GUIDE.md](PROCEDURAL_GENERATOR_GUIDE.md#3-geometric-contracts) for full generator bounds. Quick numbers at `50 cm` default tile:
+- **Chest relief**: `<= 35 mm` (`0.07 * tileSize`). **Tapered quarry setback**: up to `48 mm` behind wall plane (`22 mm` proud stone = `70 mm` relief, tapered to 0 at tile cuts).
+- **Blind alcoves**: interior-backed faces only (`recessHalfWidthRatio + recessDepthRatio <= 0.46`, or up to `0.29 / 0.42` when `backingClearance === "exclusive"`). E.g. shuttered niche = `220 mm` wide × `115 mm` deep, item center `52 mm` inside.
+- **Lantern & fog**: Handheld lantern is the sole dungeon light (no emissive or interior fixtures; only distant Sunken Quarry Cistern vistas use baked chasm light). Horizontal fog starts at `18 cm` and hits pure black at `45 cm` (`0.90 * tileSize`) from clamped lantern center; shadows attenuate at `78%` strength.
