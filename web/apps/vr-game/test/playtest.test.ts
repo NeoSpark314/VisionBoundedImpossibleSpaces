@@ -465,7 +465,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const faces = {N:true,E:true,S:false,W:true};
     const decorate = (id:number, step:number) => computeNodeDecoration(42,id,"corridor",step,faces);
     expect(decorate(2,2)).toEqual(decorate(2,62));
-    expect(new Set(Array.from({length:80},(_,id)=>decorate(id,2).floorKit)).size).toBe(4);
+    expect(new Set(Array.from({length:80},(_,id)=>decorate(id,2).floorKit)).size).toBe(3);
 
     // Rigid rooms always receive vaulted ceilings
     const roomDeco = computeNodeDecoration(42, 10, "room", null, {

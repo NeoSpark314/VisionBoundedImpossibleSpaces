@@ -60,6 +60,10 @@ export class WallInteractions {
 
   constructor(private readonly physics: PhysicsWorld) {}
 
+  get heldKey(): string | null {
+    return this.hold?.part.key ?? null;
+  }
+
   gripPoint(side: HandSide) {
     if (!this.hold || this.owner !== side) return;
     const { part, gesture } = this.hold;
@@ -149,7 +153,11 @@ export class WallInteractions {
     for (const part of parts) {
       const blocks = part.clearance;
       if (!blocks || !progress.get(part.key)) continue;
-      for (const point of [hand?.pos, side === "left" ? input.rightHandPos : input.leftHandPos, ...obstacles]) {
+      const points =
+        mechanisms[part.kind].twoSided && this.hold?.part !== part
+          ? [input.headPos, hand?.pos, side === "left" ? input.rightHandPos : input.leftHandPos, ...obstacles]
+          : [hand?.pos, side === "left" ? input.rightHandPos : input.leftHandPos, ...obstacles];
+      for (const point of points) {
         if (!point) continue;
         const p = part.root.worldToLocal(this.point.copy(point));
         if (part.allowDrivingHand && point === hand?.pos && this.hold?.part === part) continue;
@@ -175,11 +183,17 @@ export class WallInteractions {
       if (mouse && hand.aimDir) {
         const eye = root.worldToLocal(input.headPos.clone());
         const ray = root.worldToLocal(input.headPos.clone().add(hand.aimDir)).sub(eye);
-        if (ray.z >= -0.01 || eye.z < 0 || eye.z > 0.8) continue;
+        if (behavior.twoSided) {
+          if (Math.abs(eye.z) > 0.85 || eye.z * ray.z >= -0.01 * Math.max(0.05, Math.abs(eye.z))) continue;
+        } else {
+          if (ray.z >= -0.01 || eye.z < 0 || eye.z > 0.8) continue;
+        }
         p.copy(eye).addScaledVector(ray, -eye.z / ray.z);
+      } else if (behavior.twoSided) {
+        if (Math.abs(p.z) > (this.hold ? 0.29 : 0.19)) continue;
       } else if (p.z < -0.045 || p.z > (this.hold ? 0.29 : 0.17)) continue;
 
-      if (this.hold && Math.hypot(p.x, p.y) > 0.34) continue;
+      if (this.hold && Math.hypot(p.x, p.y) > (behavior.maxHoldRadius ?? 0.34)) continue;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const contact: Contact = {
         point: p, progress: old, dt, desktop: mouse, blocked: blocked.has(key),
@@ -199,6 +213,8 @@ export class WallInteractions {
         this.hold ??= { part, gesture: action };
         if (behavior.idle) this.returns.set(key, { grace: .15, speed: 0 });
       }
+      // Manual player interaction always overrides an in-progress counterweight auto-close!
+      director.autoClosingDoors.delete(key);
       this.impactDelay = behavior.cooldown ?? 0;
       progress.set(key, next);
       used = true;
@@ -206,14 +222,38 @@ export class WallInteractions {
     }
 
     if (!used) this.cancel();
-    // Advance a shared winch once, regardless of which slices are mounted.
+    // Advance a shared winch or auto-closing balcony shutter once, regardless of which slices are mounted.
     const stepped = new Set<string>();
     for (const { key, kind } of parts) {
       const idle = mechanisms[kind].idle;
-      if (!idle || stepped.has(key) || key === this.hold?.part.key) continue;
+      if ((!idle && !director.autoClosingDoors.has(key)) || stepped.has(key) || key === this.hold?.part.key) continue;
       stepped.add(key);
       const old = progress.get(key) ?? 0;
-      if (old === 1 || old === 0) { this.returns.delete(key); continue; }
+      if (director.autoClosingDoors.has(key)) {
+        if (old <= 0) {
+          director.autoClosingDoors.delete(key);
+          this.returns.delete(key);
+          continue;
+        }
+        if (blocked.has(key)) continue;
+        const motion = this.returns.get(key) ?? { grace: 0, speed: 1.65 };
+        this.returns.set(key, motion);
+        // Snappy gravity-accelerated counterweight descent (~0.28 s full close) with wood/iron cues
+        motion.speed = Math.min(5.2, motion.speed + dt * 11.5);
+        const next = Math.max(0, old - dt * motion.speed);
+        if (next === 0) {
+          sound.playImpact("wood", "stone", 0.72);
+          sound.playImpact("iron", "stone", 0.46);
+          director.autoClosingDoors.delete(key);
+          this.returns.delete(key);
+        } else if (Math.floor(old * 8) !== Math.floor(next * 8)) {
+          sound.playContact("wood", 0.20 + 0.14 * (1 - next));
+          sound.playContact("iron", 0.16, 0, 0.02);
+        }
+        progress.set(key, next);
+        continue;
+      }
+      if (!idle || old === 1 || old === 0) { this.returns.delete(key); continue; }
       const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
       this.returns.set(key, motion);
       progress.set(key, idle(old, dt, blocked.has(key), motion, sound));

@@ -34,6 +34,10 @@ export interface Mechanism {
   readonly requiresGrip?: boolean;
   readonly hollow?: boolean;
   readonly fingertip?: boolean;
+  /** Allow grabbing from either side of a traversable doorway (`+Z` or `-Z`). */
+  readonly twoSided?: boolean;
+  /** Maximum local XY radius while dragging tall vertical controls (default 0.34 m). */
+  readonly maxHoldRadius?: number;
   readonly cooldown?: number;
   /** Undefined misses, a number is instantaneous, a gesture captures the hand. */
   begin?(contact: Contact): Gesture | number | undefined;

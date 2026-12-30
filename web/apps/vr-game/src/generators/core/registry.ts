@@ -15,7 +15,6 @@ import type {
   WallMechanism,
   WallSlot,
   WallSpanContext,
-  VistaPortalAnchor,
   VistaPortalKind,
 } from "./types.js";
 
@@ -103,7 +102,6 @@ export interface FloorBuildContext {
   readonly virtualCoord: Tile;
   readonly kind: VirtualNodeKind;
   readonly worldSeed: number;
-  readonly addVistaPortal?: (portal: VistaPortalAnchor) => void;
   readonly mats: MaterialLibrary;
 }
 

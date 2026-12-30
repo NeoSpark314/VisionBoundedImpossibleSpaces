@@ -22,6 +22,7 @@ export class DungeonController implements GamePhaseController {
   private readonly lab: LabTools;
   private debugNote = "";
   private active = false;
+  private readonly balconyOpenState = new Map<string, { visitedBalcony: boolean; openZ: number; openAbsX: number }>();
 
   constructor(services: GameServices) {
     this.services = services;
@@ -61,6 +62,7 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     const director = s.getDirector();
     this.completed = false;
+    this.balconyOpenState.clear();
     if (!director.fixture) director.onTreasure = kind => s.lobby.totals.add(kind);
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
@@ -287,7 +289,7 @@ export class DungeonController implements GamePhaseController {
       s.reconciler.stepWarmup();
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
-    this.syncBalconyDoors(director, res.activeNodeId);
+    this.syncBalconyDoors(director, res.activeNodeId, input.headPos, lanternPos);
     s.vista.update(
       dt,
       s.reconciler.vistaPortals,
@@ -442,34 +444,114 @@ export class DungeonController implements GamePhaseController {
   }
 
   /**
-   * Synchronize physical balcony doors with `DungeonDirector.setEdgeBlocked`:
+   * Synchronize physical balcony doors with `DungeonDirector.setEdgeBlocked` & early V_box-safe auto-close:
    * - Closed door (`progress < 0.72`) physically blocks walking through the archway.
-   * - Once the player leaves both the balcony and its entry tile, the counterweighted door
-   *   resets closed so future diagonal approaches are 100% physically occluded!
+   * - Never auto-closes while the player is inside the balcony `B` or actively gripping the shutter.
+   * - Once the player leaves `B` onto entry tile `E` (or steps back/sideways away from the doorway on `E`
+   *   after peeking in), the counterweight releases with an iron latch click and smoothly slams the
+   *   shutter shut BEFORE reaching `d_inf = 1.28 * tileSize` or stepping onto a diagonal/outer tile `C`!
    */
   private syncBalconyDoors(
     director: ReturnType<GameServices["getDirector"]>,
-    activeNodeId: number
+    activeNodeId: number,
+    headPos: THREE.Vector3,
+    lanternPos: THREE.Vector3
   ): void {
     const s = this.services;
     const activeNbrs = new Set(director.session.getNeighbors(activeNodeId));
+    const mountedBalconies = new Map<string, (typeof s.reconciler.mechanisms)[number]>();
+    for (const mech of s.reconciler.mechanisms) {
+      if (mech.kind === "balcony_door") mountedBalconies.set(mech.key, mech);
+    }
 
-    // Reset any previously opened balcony door once the player has walked away from it
+    const tileSize = director.transform.tileSize;
+    const doorOffset = 0.034; // Distance from mech.root plane to the B <-> E tile seam
+    const heldWallKey = s.worldProps.getHeldWallKey();
+    const tmpLocalHead = new THREE.Vector3();
+    const tmpLocalLamp = new THREE.Vector3();
+
     for (const [key, prog] of director.wallProgress.entries()) {
-      if (!key.startsWith("balcony_door:") || prog <= 0) continue;
+      if (!key.startsWith("balcony_door:")) continue;
+      if (prog <= 0) {
+        this.balconyOpenState.delete(key);
+        continue;
+      }
       const nid = Number(key.slice("balcony_door:".length));
       if (Number.isNaN(nid)) continue;
-      if (nid !== activeNodeId && !activeNbrs.has(nid)) {
+      const mech = mountedBalconies.get(key);
+
+      // Unmounted balcony far outside V_box: snap closed silently
+      if (!mech) {
+        director.autoClosingDoors.delete(key);
+        this.balconyOpenState.delete(key);
         director.wallProgress.set(key, 0);
         for (const nbr of director.session.getNeighbors(nid)) {
           director.setEdgeBlocked(nid, nbr, true);
         }
+        continue;
+      }
+
+      mech.root.updateMatrixWorld(true);
+      tmpLocalHead.copy(headPos);
+      tmpLocalLamp.copy(lanternPos);
+      mech.root.worldToLocal(tmpLocalHead);
+      mech.root.worldToLocal(tmpLocalLamp);
+
+      let state = this.balconyOpenState.get(key);
+      if (!state) {
+        state = {
+          visitedBalcony: nid === activeNodeId,
+          openZ: Math.min(tmpLocalHead.z, doorOffset + tileSize * 0.62),
+          openAbsX: Math.min(Math.abs(tmpLocalHead.x), tileSize * 0.30),
+        };
+        this.balconyOpenState.set(key, state);
+      }
+
+      // While the player is actively gripping the shutter, refresh the open anchor and never auto-close
+      if (heldWallKey === key) {
+        state.openZ = Math.min(tmpLocalHead.z, doorOffset + tileSize * 0.62);
+        state.openAbsX = Math.min(Math.abs(tmpLocalHead.x), tileSize * 0.30);
+        if (nid === activeNodeId) state.visitedBalcony = true;
+        continue;
+      }
+
+      if (nid === activeNodeId) {
+        state.visitedBalcony = true;
+        continue;
+      }
+
+      // Trigger smooth animated counterweight auto-close BEFORE reaching d_inf >= 1.28*s or diagonal tile C
+      let shouldAutoClose = !activeNbrs.has(nid);
+      if (!shouldAutoClose && activeNbrs.has(nid) && prog >= 0.72) {
+        const absX = Math.abs(tmpLocalHead.x);
+        if (tmpLocalHead.z < doorOffset + tileSize * 0.24) {
+          state.visitedBalcony = true;
+        } else if (state.visitedBalcony) {
+          // Player stepped out of B onto E: release counterweight as soon as they pass the doorway zone
+          const retreatingStraight =
+            tmpLocalHead.z > doorOffset + tileSize * 0.42 && tmpLocalLamp.z > doorOffset + tileSize * 0.20;
+          const turningSideways =
+            absX > tileSize * 0.28 && tmpLocalHead.z > doorOffset + tileSize * 0.15;
+          if (retreatingStraight || turningSideways) shouldAutoClose = true;
+        } else {
+          // Opened from E without entering B: stay open while looking in, close as soon as player retreats
+          const backedAway =
+            tmpLocalHead.z > Math.max(doorOffset + tileSize * 0.56, state.openZ + 0.07) ||
+            tmpLocalHead.z > doorOffset + tileSize * 0.72;
+          const steppedSideways =
+            absX > Math.max(tileSize * 0.30, state.openAbsX + 0.07);
+          if (backedAway || steppedSideways) shouldAutoClose = true;
+        }
+      }
+
+      if (shouldAutoClose && !director.autoClosingDoors.has(key)) {
+        director.autoClosingDoors.add(key);
+        s.sound.playContact("iron", 0.42);
       }
     }
 
     // Keep passage blocking strictly synced with every mounted balcony door's live height
-    for (const mech of s.reconciler.mechanisms) {
-      if (mech.kind !== "balcony_door") continue;
+    for (const mech of mountedBalconies.values()) {
       const prog = director.wallProgress.get(mech.key) ?? 0;
       const blocked = prog < 0.72;
       for (const nbr of director.session.getNeighbors(mech.nodeId)) {
@@ -538,6 +620,7 @@ export class DungeonController implements GamePhaseController {
       onResetLab: () => {
         const director = s.getDirector();
         if (!director.fixture) return;
+        this.balconyOpenState.clear();
         s.worldProps.clear();
         s.reconciler.clear();
         director.resetFixture();

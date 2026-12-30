@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { VistaMotif } from "../../generators/core/types.js";
 import {
-  CABLEWAY_LOWER_FLOOR,
   CABLEWAY_LOWER_MOUTH,
   CABLEWAY_UPPER_MOUTH,
 } from "./liftCableway.js";
@@ -656,7 +655,7 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
   }
 
   // =========================================================================
-  // 5. VERTICAL ABYSS SHAFT DIRECTLY BELOW (0, 0, 0) — Matching `vista_abyss_grate.png`
+  // 5. LOWER CISTERN PIT DIRECTLY BELOW (0, 0, 0) (visible looking down from balconies & cableway)
   // =========================================================================
   const shaftTiers = [
     { y: -5.4, half: 1.50, thick: 0.46, h: 0.58 },
@@ -712,32 +711,94 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
   emitWaterfall(3.4, -12.0, -32.0, 2.6, 1.35, -2.35);
 
   // =========================================================================
-  // 5b. QUARRY CABLEWAY — Upper Departure Bastion, Twin Haulage Cables & Lower Receiving Gatehouse
-  //     Strictly aligned to `liftCableway.ts` waypoints with a guaranteed collision-free flight corridor!
+  // 5b. QUARRY CABLEWAY — Sculpted Upper Departure Bastion, Twin Haulage Cables,
+  //     and Vaulted Cliffside Lower Receiving Gatehouse
+  //     Strictly aligned to `liftCableway.ts` waypoints with guaranteed flight-corridor clearance!
   // =========================================================================
   {
+    /** Emit a true segmented curved limestone arch ring spanning across X at `(cx, springY, cz)`. */
+    const emitStoneArchRing = (
+      cx: number,
+      springY: number,
+      cz: number,
+      innerRadius: number,
+      ringThick: number,
+      depthZ: number,
+      segments: number,
+      tone: readonly [number, number, number],
+      withKeystone = true
+    ) => {
+      const rMid = innerRadius + ringThick * 0.5;
+      const segArc = (Math.PI * rMid) / segments;
+      for (let i = 0; i < segments; i++) {
+        const a = ((i + 0.5) / segments) * Math.PI;
+        const bx = cx + Math.cos(a) * rMid;
+        const by = springY + Math.sin(a) * rMid;
+        const isKey = withKeystone && i === Math.floor(segments / 2);
+        // Alternating voussoir depths prevent any coplanar Z-fighting between neighboring stones
+        const w = segArc * (isKey ? 1.14 : 1.04);
+        const h = ringThick * (isKey ? 1.32 : i % 2 === 0 ? 1.02 : 0.96);
+        const d = depthZ * (isKey ? 1.14 : i % 2 === 0 ? 1.0 : 0.94);
+        const vTone = isKey ? stoneWarm : i % 2 === 0 ? tone : stoneCool;
+        stone.addBox(bx, by, cz, w, h, d, vTone, 0, a - Math.PI * 0.5);
+      }
+    };
+
+    /** Emit a forged-iron hanging beacon cage (compact silhouette + warm radial glow; near bounce is per-pixel!). */
+    const emitHangingBeacon = (x: number, y: number, z: number, bracketDirX: number, scale = 0.85) => {
+      // Wall iron bracket arm + drop chain + forged lantern cage (strictly disjoint vertical bands)
+      stone.addBox(x + bracketDirX * 0.42, y + 0.58, z, 0.88, 0.12, 0.14, ironDark);
+      stone.addBox(x, y + 0.37, z, 0.08, 0.28, 0.08, ironDark);
+      stone.addBox(x, y + 0.18, z, 0.36, 0.08, 0.36, ironDark);
+      stone.addBox(x, y - 0.24, z, 0.32, 0.08, 0.32, ironDark);
+      for (let p = 0; p < 3; p++) {
+        const card = new THREE.PlaneGeometry(scale * 1.18, scale * 1.18);
+        card.rotateY((p * Math.PI) / 3);
+        card.translate(x, y, z);
+        embers.add(card, emberGold[0], emberGold[1], emberGold[2], 1.0);
+      }
+    };
+
+    /** Emit a cylindrical forged-iron cableway sheave pulley wheel mounted along X. */
+    const emitSheaveWheel = (cx: number, cy: number, cz: number, radius = 0.34) => {
+      const wheel = new THREE.CylinderGeometry(radius, radius, 0.14, 14);
+      wheel.rotateZ(Math.PI * 0.5);
+      wheel.translate(cx, cy, cz);
+      stone.add(wheel, ironDark[0], ironDark[1], ironDark[2], 0.72);
+    };
+
     const ux = CABLEWAY_UPPER_MOUTH.x;
     const uy = CABLEWAY_UPPER_MOUTH.y; // 17.0
     const uz = CABLEWAY_UPPER_MOUTH.z; // 3.0
 
-    // Upper Departure Cliff Hoist-House Bastion (hollow 4.4 m bay above y = 17.4 so lift drops cleanly out!)
-    stone.addBox(ux - 3.3, uy + 4.4, uz - 0.3, 2.2, 8.4, 6.2, stoneWarm);
-    stone.addBox(ux + 3.3, uy + 4.4, uz - 0.3, 2.2, 8.4, 6.2, stoneWarm);
-    stone.addBox(ux, uy + 4.4, uz - 3.2, 8.8, 8.4, 2.0, stoneCool);
-    stone.addBox(ux, uy + 7.6, uz + 1.8, 8.8, 2.2, 2.4, stoneWarm); // Front cantilevered lintel facing +Z
-    // Supporting stone corbel brackets under the front bastion overhang
+    // --- UPPER DEPARTURE CLIFF HOIST-HOUSE BASTION (hollow |x| <= 2.5 m clear of vertical shaft!) ---
     for (const sx of [-1, 1]) {
-      stone.addBox(ux + sx * 3.3, uy + 1.6, uz + 3.2, 1.8, 3.2, 1.6, stoneDark);
-      // Warm departure lantern alcoves on the front face (visible looking back as you glide across!)
-      addEmberAlcove(ux + sx * 2.9, uy + 3.8, uz + 3.1, 0, 1.15, true);
+      // Heavy stepped limestone bastion piers (`|x| = 2.50..4.90`, `z = -0.40..6.00`, `y = 17.40..27.00`)
+      stone.addBox(ux + sx * 3.7, uy + 5.2, uz - 0.2, 2.4, 9.6, 6.4, stoneWarm);
+      stone.addBox(ux + sx * 3.55, uy + 1.2, uz + 2.45, 1.9, 2.4, 1.9, stoneDark); // Stepped stone corbel
+      stone.addCliffCrag(ux + sx * 6.8, uy - 12, uy + 16, uz - 1.2, 4.6, 4.8, sx * 0.28, 490 + sx, stoneRock, false);
+      emitHangingBeacon(ux + sx * 2.55, uy + 3.4, uz + 2.95, sx, 0.78);
     }
-    // Overhead forged-iron winch sheave crossbeam strictly in front of the vertical drop shaft (`z = 5.5`)
-    stone.addBox(ux, uy + 5.0, uz + 2.5, 5.2, 0.42, 0.48, ironDark);
+    // Rear cliff bulkhead strictly behind piers (`z = -2.65..-0.45`) & overhanging parapet cap (`|x| = 5.10`)
+    stone.addBox(ux, uy + 5.2, uz - 4.55, 10.2, 9.6, 2.2, stoneCool);
+    emitStoneArchRing(ux, uy + 4.4, uz + 2.2, 2.7, 1.15, 1.8, 9, stoneWarm, true);
+    stone.addBox(ux, uy + 8.3, uz + 0.25, 10.2, 2.2, 6.3, stoneDark);
+    // Overhead forged-iron departure winch beam + twin sheave wheels (`z = 5.5, y = 21.8`)
+    stone.addBox(ux, uy + 4.8, uz + 2.5, 4.96, 0.36, 0.42, ironDark);
+    emitSheaveWheel(-0.42, uy + 4.8, uz + 2.5, 0.34);
+    emitSheaveWheel(0.42, uy + 4.8, uz + 2.5, 0.34);
 
-    // Twin taut straight forged-iron overhead haulage cables spanning from the Upper Bastion winch
-    // beam (`z = 5.5, y = 22.0`) straight across the chasm to the Lower Gatehouse portal beam (`z = 18.0, y = 12.8`).
-    const cStartPt = new THREE.Vector3(0, uy + 5.0, uz + 2.5);
-    const cEndPt = new THREE.Vector3(0, CABLEWAY_LOWER_MOUTH.y + 6.3, CABLEWAY_LOWER_MOUTH.z - 3.0);
+    // --- TWIN TAUT FORGED-IRON OVERHEAD HAULAGE CABLES ---
+    const lx = CABLEWAY_LOWER_MOUTH.x;
+    const ly = CABLEWAY_LOWER_MOUTH.y; // 6.5
+    const lz = CABLEWAY_LOWER_MOUTH.z; // 21.0
+    const lfY = ly - 3.6; // 2.9 — Gatehouse dock curb reference level (shaft descends below to CABLEWAY_LOWER_FLOOR)
+
+    const archSpringY = ly + 5.0; // 11.5 m -> crown at 14.35 m (> 2.2 m clear above incoming lift hull!)
+    const winchY = ly + 7.2; // 13.7 m -> sheaves tucked cleanly inside the lofty vaulted arch crown
+
+    const cStartPt = new THREE.Vector3(0, uy + 4.8, uz + 2.5);
+    const cEndPt = new THREE.Vector3(0, winchY, lz - 3.2);
     const cMid = new THREE.Vector3().addVectors(cStartPt, cEndPt).multiplyScalar(0.5);
     const cDir = new THREE.Vector3().subVectors(cEndPt, cStartPt);
     const cLen = cDir.length();
@@ -750,31 +811,100 @@ export function buildSunkenCisternGeometries(): SunkenCisternGeometries {
       stone.add(cyl, ironDark[0], ironDark[1], ironDark[2], 0.72);
     }
 
-    // Lower Receiving Gatehouse Bastion carved into the South cliff face around `CABLEWAY_LOWER_MOUTH`
-    const lx = CABLEWAY_LOWER_MOUTH.x;
-    const ly = CABLEWAY_LOWER_MOUTH.y; // 6.5
-    const lz = CABLEWAY_LOWER_MOUTH.z; // 21.0
-    const lfY = CABLEWAY_LOWER_FLOOR.y; // 2.9
-
-    // Massive flanking gatehouse towers descending all the way into the flooded basin (`|x| >= 2.8` clear!)
+    // --- MONUMENTAL VAULTED LOWER RECEIVING GATEHOUSE (`|x| >= 2.2 m` & `z <= 19.1` / `z >= 23.2` clear!) ---
+    // 1. Flanking stepped buttress piers + organic cliff rock framing the chasm approach
     for (const sx of [-1, 1]) {
-      stone.addBox(lx + sx * 4.7, -8.5, lz + 0.8, 3.8, 48, 8.6, stoneWarm);
-      stone.addCliffCrag(lx + sx * 8.2, -32, 22, lz + 2.8, 6.2, 6.4, sx * -0.25, 510 + sx, stoneRock, false);
-      // Warm welcoming beacon lantern alcoves flanking the vaulted portal (facing -Z toward approaching lift!)
-      addEmberAlcove(lx + sx * 3.7, ly + 2.4, lz - 3.6, Math.PI, 1.45, true);
+      // Main inner portal pier (`|x| = 2.75..4.95 m`, `z = 17.50..25.70`) descending deep into flooded basin
+      stone.addBox(lx + sx * 3.85, -9.5, lz + 0.6, 2.2, 46.0, 8.2, stoneCool);
+      // Protruding front chamfered buttress nose (`|x| = 2.84..4.84`, `z = 15.88..17.48`) — zero coplanar overlap!
+      stone.addBox(lx + sx * 3.84, -8.0, lz - 4.32, 2.0, 42.5, 1.6, stoneRock);
+      // Stepped stone pier plinths & arch springer capitals (`y = archSpringY`, cleanly butt-jointed at z = 18.6)
+      stone.addBox(lx + sx * 3.45, archSpringY - 0.15, lz - 3.6, 2.5, 0.68, 2.38, stoneWarm);
+      stone.addBox(lx + sx * 3.45, archSpringY - 0.15, lz + 0.52, 2.4, 0.62, 5.8, stoneCool);
+      // Sculpted side dock curb ledge cleanly spanning between front threshold (`z=19.28`) and rear curb (`z=23.22`)
+      stone.addBox(lx + sx * 2.40, lfY + 2.94, lz + 0.25, 0.68, 0.80, 3.92, stoneCool);
+      // Heavy oak bumper timber & iron mooring bollard on each side of the receiving well
+      stone.addBox(lx + sx * 1.98, lfY + 3.16, lz + 0.25, 0.16, 0.24, 3.88, oakBeam);
+      stone.addBox(lx + sx * 2.34, lfY + 3.64, lz - 2.35, 0.26, 0.56, 0.26, ironDark);
+      // Sculpted inner wall pilasters & stone corbel stringcourse adding architectural depth inside the vault
+      for (const pz of [-2.1, 0.5]) {
+        stone.addBox(lx + sx * 2.63, ly + 2.4, lz + pz, 0.20, 4.9, 0.52, stoneWarm);
+      }
+      stone.addBox(lx + sx * 2.69, ly + 1.35, lz - 0.65, 0.10, 0.28, 6.2, stoneWarm);
+      // Diagonal oak knee-braces supporting the overhead winch gantry from the upper springer piers
+      stone.addBox(lx + sx * 2.05, winchY - 0.72, lz - 3.2, 1.18, 0.22, 0.26, oakBeam, 0, sx * 0.62);
+      stone.addBox(lx + sx * 2.05, winchY - 0.72, lz + 0.2, 1.18, 0.22, 0.24, oakBeam, 0, sx * 0.62);
+      // Craggy stratified limestone cliff towers wrapping the gatehouse into the canyon wall
+      stone.addCliffCrag(lx + sx * 7.8, -32, 28, lz + 2.4, 6.8, 6.6, sx * -0.24, 510 + sx, stoneRock, true);
+      stone.addCliffCrag(lx + sx * 5.8, -32, 18, lz - 2.8, 3.8, 3.6, sx * -0.45, 520 + sx, stoneDark, false);
+      // Compact warm iron hanging beacon lanterns flanking the outer arch & deep inside the vault
+      emitHangingBeacon(lx + sx * 2.85, ly + 2.8, lz - 4.45, sx, 0.72);
+      emitHangingBeacon(lx + sx * 2.58, ly + 2.4, lz + 2.05, sx, 0.64);
     }
-    // Tall vaulted entry header lintel spanning across the front gatehouse portal (`y = 13.4..18.0`, high headroom!)
-    stone.addBox(lx, ly + 9.2, lz - 1.6, 13.2, 4.6, 3.6, stoneWarm);
-    stone.addBox(lx, ly + 11.2, lz + 1.8, 13.2, 3.2, 7.6, stoneCool); // Gatehouse roof mass
-    // Overhead forged-iron cableway receiving beam inside the front portal arch
-    stone.addBox(lx, ly + 6.3, lz - 3.0, 5.8, 0.44, 0.50, ironDark);
 
-    // Rear gatehouse cliff wall behind the vertical receiving shaft (`z >= 23.6`, `>= 2.6 m` clear of shaft center!)
-    stone.addBox(lx, -7.5, lz + 5.6, 13.4, 49, 4.0, stoneDark);
-    // Solid lower pedestal walls framing the hollow 4.4 × 4.4 m receiving shaft below `y = 5.4` down to basin
-    stone.addBox(lx, -13.6, lz - 3.4, 5.8, 36.8, 2.0, stoneCool);
-    // Stone entry threshold ledge right below the front portal arch (`y = lfY - 0.8`)
-    stone.addBox(lx, lfY - 1.4, lz - 3.4, 13.2, 1.2, 2.6, stoneWarm);
+    // 2. Three curved limestone arch ribs forming a deep vaulted Piranesi tunnel (`springY = 11.5, r = 2.95 m`)
+    emitStoneArchRing(lx, archSpringY, lz - 3.6, 2.95, 1.25, 1.55, 11, stoneWarm, true);
+    emitStoneArchRing(lx, archSpringY, lz - 0.6, 2.95, 1.05, 1.15, 11, stoneCool, true);
+    emitStoneArchRing(lx, archSpringY, lz + 2.2, 2.95, 1.05, 1.15, 11, stoneWarm, false);
+
+    // Curved barrel vault stone spandrels & craggy cliff brow rising over the arch crown (`y >= 15.6 m`)
+    for (const sx of [-1, 1]) {
+      stone.addBox(lx + sx * 3.9, archSpringY + 4.9, lz - 0.2, 4.2, 3.6, 8.6, stoneCool);
+    }
+    stone.addBox(lx, archSpringY + 5.7, lz + 0.0, 11.8, 2.6, 8.8, stoneWarm);
+    // Decorative crenellated parapet coping stones & cliff overhang above the portal crown
+    for (let m = -2; m <= 2; m++) {
+      stone.addBox(lx + m * 2.2, archSpringY + 7.55, lz - 3.9, 1.25, 1.15, 0.95, stoneWarm);
+    }
+    stone.addCliffCrag(lx, archSpringY + 7.5, archSpringY + 20.0, lz + 3.6, 13.4, 7.5, 0.06, 531, stoneRock, true);
+
+    // 3. Overhead forged-iron cableway winch gantry, twin sheave pulleys & iron arch portcullis teeth
+    stone.addBox(lx, winchY, lz - 3.2, 5.46, 0.34, 0.38, ironDark);
+    stone.addBox(lx, winchY, lz + 0.2, 5.46, 0.30, 0.34, ironDark);
+    for (const sx of [-1, 1]) {
+      // Fore-and-aft oak truss beams carrying the iron receiving sheaves
+      stone.addBox(lx + sx * 0.42, winchY + 0.35, lz - 1.5, 0.24, 0.28, 4.2, oakBeam);
+      emitSheaveWheel(lx + sx * 0.42, winchY, lz - 3.2, 0.38);
+      emitSheaveWheel(lx + sx * 0.42, winchY, lz + 0.2, 0.32);
+    }
+    // Forged-iron defensive portcullis teeth tucked cleanly along the high front arch rim (`y >= 13.6 m`)
+    for (let k = -2; k <= 2; k++) {
+      const px = k * 0.72;
+      const archY = archSpringY + Math.sqrt(Math.max(0.2, 2.95 * 2.95 - px * px));
+      stone.addBox(lx + px, archY - 0.24, lz - 3.6, 0.10, 0.56, 0.10, ironDark);
+    }
+
+    // 4. Sculpted recessed blind-arch gallery in the rear Gatehouse wall (`z >= 23.4 m`, >= 2.4 m clear!)
+    //    Replaces the flat blue rear wall with rich layered arches, flanking pilasters & a hanging iron brazier!
+    stone.addBox(lx, -7.5, lz + 5.95, 12.8, 48.0, 2.4, stoneDark); // Strictly behind piers (`z = 25.75..28.15`)
+    for (const sx of [-1, 1]) {
+      // Tall stone pilasters framing the rear blind archway (`|x| = 1.72..2.66`, `z = 23.84..25.72`)
+      stone.addBox(lx + sx * 2.19, ly + 1.4, lz + 3.78, 0.94, 12.2, 1.88, stoneCool);
+      stone.addBox(lx + sx * 2.19, archSpringY - 0.2, lz + 3.66, 1.16, 0.45, 2.02, stoneWarm);
+    }
+    emitStoneArchRing(lx, archSpringY - 0.2, lz + 3.55, 1.80, 0.85, 1.05, 9, stoneWarm, true);
+    // Grounded forged-iron chandelier chain & brazier cage suspended from the rear blind arch keystone
+    // (per-pixel normal-mapped warm bounce handled directly by `vistaMaterials.ts`!)
+    stone.addHangingChain(lx, archSpringY + 1.55, ly + 3.25, lz + 3.42, 0.042);
+    stone.addBox(lx, ly + 3.12, lz + 3.42, 0.62, 0.10, 0.62, ironDark);
+    stone.addBox(lx, ly + 2.52, lz + 3.42, 0.46, 0.14, 0.46, ironDark);
+    for (let p = 0; p < 3; p++) {
+      const card = new THREE.PlaneGeometry(1.05, 1.05);
+      card.rotateY((p * Math.PI) / 3);
+      card.translate(lx, ly + 2.82, lz + 3.42);
+      embers.add(card, emberGold[0], emberGold[1], emberGold[2], 1.0);
+    }
+    // Continuous rear dock curb belt protruding cleanly in front of the pilasters (`z = 23.23..24.43`,
+    // `|x| <= 2.74`, `y = 5.76..6.34`) so it wraps continuously into both side curbs with ZERO Z-fighting!
+    stone.addBox(lx, lfY + 3.15, lz + 2.83, 5.48, 0.58, 1.20, stoneCool);
+    stone.addBox(lx, lfY + 3.16, lz + 2.15, 3.78, 0.24, 0.16, oakBeam); // Rear oak bumper (butt-jointed inside side bumpers)
+
+    // 5. Solid stepped front dock threshold & lower pedestal beneath the receiving well (`z <= 19.26 m`)
+    stone.addBox(lx, -13.1, lz - 3.0, 5.46, 38.4, 2.0, stoneCool); // Solid cliff pedestal (`|x| <= 2.73`, `y <= 6.1 m`)
+    stone.addBox(lx, lfY + 3.15, lz - 2.92, 5.48, 0.58, 2.36, stoneCool); // Front dock threshold (`z = 16.90..19.26`)
+    stone.addBox(lx, lfY + 3.16, lz - 1.66, 3.78, 0.24, 0.16, oakBeam); // Front oak bumper (butt-jointed inside side bumpers)
+    // Supporting stepped stone arch corbel under the front dock overhang
+    emitStoneArchRing(lx, lfY - 1.4, lz - 4.3, 2.3, 1.1, 1.6, 7, stoneDark, false);
   }
 
   // =========================================================================

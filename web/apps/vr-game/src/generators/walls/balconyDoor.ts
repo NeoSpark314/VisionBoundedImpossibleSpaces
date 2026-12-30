@@ -110,7 +110,8 @@ export function emitBalconyDoor(
       sz: 0.0024,
       tone: [0.24, 0.22, 0.20],
     });
-    // On the waist-height outer slat (i === 1), mount the warm brass-toned horizontal pull-lift cross-bar
+    // On the waist-height outer slat (i === 1), mount a proud two-sided brass pull-lift crossbar
+    // (cz = ±0.031 keeps 2 mm clearance from the overhead pocket housing faces at t = 1)
     if (i === 1) {
       sb.addBox(mats.timberWood, {
         cx: 0,
@@ -119,6 +120,41 @@ export function emitBalconyDoor(
         sx: Math.min(0.22, openW * 0.62),
         sy: 0.024,
         sz: 0.010,
+        tone: brassBar,
+      });
+      sb.addBox(mats.timberWood, {
+        cx: 0,
+        cy: 0.14,
+        cz: -0.031,
+        sx: Math.min(0.22, openW * 0.62),
+        sy: 0.024,
+        sz: 0.010,
+        tone: brassBar,
+      });
+    }
+    // On slat 2, hang a forged-iron pull-rod & warm brass pull-ring beside the right jamb:
+    // - At t = 0 (closed): ring sits at ~0.80 m (hip height, well clear of the floor).
+    // - At t = 1 (retracted overhead): ring hangs at ~1.55 m right within reach from either side!
+    if (i === 2) {
+      const pullX = Math.min(openW * 0.36, 0.21);
+      const rodTop = -0.10;
+      const rodLen = 0.34;
+      sb.addBox(mats.ironGrate, {
+        cx: pullX,
+        cy: rodTop - rodLen * 0.5,
+        cz: 0.034,
+        sx: 0.009,
+        sy: rodLen,
+        sz: 0.008,
+        tone: ironDark,
+      });
+      sb.addBox(mats.timberWood, {
+        cx: pullX,
+        cy: rodTop - rodLen - 0.026,
+        cz: 0.034,
+        sx: 0.048,
+        sy: 0.048,
+        sz: 0.012,
         tone: brassBar,
       });
     }
@@ -154,9 +190,14 @@ export function emitBalconyDoor(
     nodeId,
     key: `balcony_door:${nodeId}`,
     touch: new THREE.Box3(
-      new THREE.Vector3(-openW * 0.5, -0.35, -0.06),
-      new THREE.Vector3(openW * 0.5, 0.75, 0.08)
+      new THREE.Vector3(-openW * 0.5, -0.45, -0.10),
+      new THREE.Vector3(openW * 0.5, 0.90, 0.10)
     ),
+    clearance: new THREE.Box3(
+      new THREE.Vector3(-openW * 0.46, -0.95, -0.09),
+      new THREE.Vector3(openW * 0.46, 0.88, 0.09)
+    ),
+    allowDrivingHand: true,
     closures: [
       {
         node: closureProxy,

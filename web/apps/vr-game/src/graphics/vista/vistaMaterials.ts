@@ -1,4 +1,17 @@
 import * as THREE from "three";
+import type { MaterialLibrary } from "../materialLibrary.js";
+
+/** Tiny 1x1 fallback textures so GLSL samplers are always bound cleanly in headless tests or pre-bake frames. */
+const FALLBACK_WHITE_TEX = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+})();
+const FALLBACK_NORMAL_TEX = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+})();
 
 export interface VistaMaterialSet {
   readonly masonry: THREE.ShaderMaterial;
@@ -10,7 +23,20 @@ export interface VistaMaterialSet {
   setTime(timeSec: number): void;
   setVisibility(visibility: number): void;
   setOrigin(origin: THREE.Vector3): void;
+  syncStoneTextures(mats?: MaterialLibrary): void;
   setStencil(ref: number | null): void;
+  dispose(): void;
+}
+
+export interface ChasmDockMaterial {
+  readonly material: THREE.ShaderMaterial;
+  sync(
+    timeSec: number,
+    visibility: number,
+    vistaOrigin: THREE.Vector3,
+    toDiorama: THREE.Matrix4,
+    mats?: MaterialLibrary
+  ): void;
   dispose(): void;
 }
 
@@ -35,7 +61,7 @@ float vFbm(vec2 p) {
 
 /**
  * Create a self-shaded, zero-light, fog-exempt set of materials for the Sunken Quarry Cistern vista.
- * Tuned to match the approved `vista_window.png`, `vista_abyss_grate.png`, and `vista_balcony_lift.png`
+ * Tuned to match the approved `vista_window.png` and `vista_balcony_lift.png`
  * concept art under ACESFilmic tone mapping:
  * - Living stratified quarry cliff rock & Piranesi ashlar masonry with horizontal bedding cracks,
  *   vertical wet-seepage darkening, subtle damp olive moss on upward ledges, and warm amber
@@ -47,110 +73,157 @@ float vFbm(vec2 p) {
  * - All shaders preserve `alpha = 1.0` so AR passthrough never leaks, and scale cleanly by
  *   `uPortalVisibility` for zero-pop $V_\square$ horizon transitions.
  */
-export function createVistaMaterials(): VistaMaterialSet {
-  const uTime = { value: 0 };
-  const uPortalVisibility = { value: 1 };
-  const uVistaOrigin = { value: new THREE.Vector3() };
-
-  // Linear-radiance atmospheric palette (calibrated for ACESFilmic @ exposure 1.05)
-  const uMistColor = { value: new THREE.Color(0x274055) };
-  const uSkyTint = { value: new THREE.Color(0xa6cde8) };
-  const uDepthTint = { value: new THREE.Color(0x09131c) };
-
-  const masonry = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime,
-      uPortalVisibility,
-      uVistaOrigin,
-      uMistColor,
-      uSkyTint,
-      uDepthTint,
-    },
-    vertexShader: /* glsl */ `
-      attribute vec3 color;
-      attribute float aGlow;
-      varying vec3 vColor;
-      varying float vGlow;
-      varying vec3 vWorldPos;
-      varying vec3 vLocalPos;
-      varying vec3 vWorldNormal;
-      void main() {
-        vColor = color;
-        vGlow = aGlow;
-        vLocalPos = position;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */ `
+const SHARED_CHASM_MASONRY_FRAGMENT = /* glsl */ `
       uniform float uTime;
       uniform float uPortalVisibility;
       uniform vec3 uVistaOrigin;
       uniform vec3 uMistColor;
       uniform vec3 uSkyTint;
       uniform vec3 uDepthTint;
+      uniform sampler2D uStoneMap;
+      uniform sampler2D uStoneNormalMap;
+      uniform sampler2D uStoneRoughMap;
+      uniform float uHasStoneTex;
       varying vec3 vColor;
       varying float vGlow;
       varying vec3 vWorldPos;
       varying vec3 vLocalPos;
       varying vec3 vWorldNormal;
+      varying vec3 vLocalNormal;
+      varying vec3 vLocalView;
       ${SHARED_NOISE_GLSL}
+
+      /** Analytic per-pixel warm lantern contribution (diffuse + wet Blinn-Phong glint) in diorama space. */
+      vec3 evalBeacon(vec3 pos, vec3 N, vec3 V, vec3 lightPos, float radius, float rough, float wetMask) {
+        vec3 L = lightPos - pos;
+        float d2 = dot(L, L);
+        float maxD2 = radius * radius;
+        if (d2 >= maxD2) return vec3(0.0);
+        float invD = inversesqrt(max(d2, 0.04));
+        vec3 lDir = L * invD;
+        float d = d2 * invD;
+        float atten = clamp(1.0 - d / radius, 0.0, 1.0);
+        atten = atten * atten / (1.0 + d2 * 0.14);
+        float ndl = max(0.0, dot(N, lDir));
+        float wrap = clamp((dot(N, lDir) + 0.28) / 1.28, 0.0, 1.0);
+        vec3 H = normalize(lDir + V);
+        float specPow = mix(44.0, 10.0, rough);
+        float spec = pow(max(0.0, dot(N, H)), specPow) * (0.14 + 0.42 * wetMask) * ndl;
+        return vec3(1.55, 0.80, 0.28) * atten * (wrap * 0.88 + spec);
+      }
 
       void main() {
         vec3 N = normalize(vWorldNormal);
+        vec3 Nl = normalize(vLocalNormal);
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 rel = vWorldPos - uVistaOrigin;
         float dist = length(rel);
 
-        // Multi-scale stratified quarry cliff bedding, chiseled block joints & micro-crag noise
-        float warp = vNoise(vec2(vLocalPos.x * 0.14, vLocalPos.z * 0.14)) * 1.4;
-        float strata = vFbm(vec2(vLocalPos.y * 1.35 + warp * 0.45, (vLocalPos.x + vLocalPos.z) * 0.24));
-        float blocks = vNoise(vec2((vLocalPos.x - vLocalPos.z) * 0.72, floor((vLocalPos.y + warp * 0.12) * 1.1) * 0.79));
-        float crag = vNoise(vec2(vLocalPos.x * 2.4 + vLocalPos.z * 2.1, vLocalPos.y * 2.7));
-        float grain = 0.64 + 0.24 * strata + 0.15 * blocks + 0.11 * crag;
+        // Dominant-axis 1-tap box mapping into the already-baked 1024x1024 mipmapped quarry stone textures
+        // (zero extra VRAM, zero aliasing, and cheaper on Quest 3 than multi-octave procedural sin() noise!)
+        vec3 aNl = abs(Nl);
+        vec2 boxUv;
+        vec3 tLocal;
+        vec3 bLocal;
+        if (aNl.y >= aNl.x && aNl.y >= aNl.z) {
+          boxUv = vLocalPos.xz;
+          tLocal = vec3(1.0, 0.0, 0.0);
+          bLocal = vec3(0.0, 0.0, Nl.y >= 0.0 ? 1.0 : -1.0);
+        } else if (aNl.x >= aNl.z) {
+          boxUv = vec2(vLocalPos.z * (Nl.x >= 0.0 ? -1.0 : 1.0), vLocalPos.y);
+          tLocal = vec3(0.0, 0.0, Nl.x >= 0.0 ? -1.0 : 1.0);
+          bLocal = vec3(0.0, 1.0, 0.0);
+        } else {
+          boxUv = vec2(vLocalPos.x * (Nl.z >= 0.0 ? 1.0 : -1.0), vLocalPos.y);
+          tLocal = vec3(Nl.z >= 0.0 ? 1.0 : -1.0, 0.0, 0.0);
+          bLocal = vec3(0.0, 1.0, 0.0);
+        }
 
-        // Pronounced horizontal bedding fissures + irregular vertical rock fractures
-        float bedPhase = fract((vLocalPos.y + warp * 0.18) * 0.78);
-        float courseLine = smoothstep(0.0, 0.11, abs(bedPhase - 0.5));
-        float vertCrack = smoothstep(0.0, 0.08, abs(fract((vLocalPos.x * 0.55 - vLocalPos.z * 0.45) + floor(vLocalPos.y * 0.78) * 0.37) - 0.5));
-        grain *= (0.74 + 0.26 * courseLine) * (0.86 + 0.14 * vertCrack);
+        // Crisp 2.2 m masonry repeat near Gatehouse & cliffs + lightweight macro strata modulation
+        vec2 texUv = boxUv * 0.46;
+        float macroStrata = vNoise(vec2(vLocalPos.y * 0.65, (vLocalPos.x + vLocalPos.z) * 0.16));
+        float seep = smoothstep(0.54, 0.86, vNoise(vec2((vLocalPos.x + vLocalPos.z) * 0.42, vLocalPos.y * 0.08)));
+        float wetMask = clamp(seep * 0.68 + (1.0 - smoothstep(-32.0, -14.0, vLocalPos.y)) * 0.65, 0.0, 1.0);
 
-        // Vertical water-seepage streaks darkening cliff walls & boosting damp grazing sheen
-        float seep = smoothstep(0.56, 0.86, vNoise(vec2((vLocalPos.x + vLocalPos.z) * 0.48, vLocalPos.y * 0.09)));
-        float wetMask = clamp(seep * 0.72 + (1.0 - smoothstep(-32.0, -14.0, vLocalPos.y)) * 0.65, 0.0, 1.0);
-        float wetDark = mix(1.0, 0.68, wetMask);
+        float grain = 0.78 + 0.24 * macroStrata;
+        float rough = mix(0.86, 0.42, wetMask);
+        vec3 NlBump = Nl;
+        vec3 NwBump = N;
+        if (uHasStoneTex > 0.5) {
+          vec3 texAlb = texture2D(uStoneMap, texUv).rgb;
+          vec3 tsN = texture2D(uStoneNormalMap, texUv).xyz * 2.0 - 1.0;
+          float texRough = texture2D(uStoneRoughMap, texUv).g;
+          // Preserve quarry albedo variation while keeping per-part vertex color hue (stone / oak / iron)
+          float texLuma = dot(texAlb, vec3(0.30, 0.59, 0.11));
+          grain = mix(0.76 + 0.28 * macroStrata, (0.48 + 0.88 * texLuma) * (0.86 + 0.22 * macroStrata), 0.82);
+          rough = clamp(mix(texRough, texRough * 0.55, wetMask), 0.24, 0.96);
+          float bumpScale = mix(0.85, 0.35, clamp(dist / 42.0, 0.0, 1.0));
+          NlBump = normalize(Nl + (tLocal * tsN.x + bLocal * tsN.y) * bumpScale);
+          // Reconstruct matching world-space bumped normal via orthonormal basis around N
+          vec3 upRef = abs(N.y) < 0.95 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+          vec3 tw = normalize(cross(upRef, N));
+          vec3 bw = cross(N, tw);
+          NwBump = normalize(N + (tw * tsN.x + bw * tsN.y) * bumpScale);
+        } else {
+          float bedPhase = fract((vLocalPos.y + macroStrata * 0.24) * 0.78);
+          float courseLine = smoothstep(0.0, 0.11, abs(bedPhase - 0.5));
+          grain *= 0.76 + 0.24 * courseLine;
+        }
+
+        float wetDark = mix(1.0, 0.70, wetMask);
 
         // Subtle damp olive quarry moss clinging to upward-facing cliff ledges & bridge parapets
-        float mossNoise = vFbm(vec2(vLocalPos.x * 0.52 + 3.1, vLocalPos.z * 0.52 - 1.7));
-        float mossMask = smoothstep(0.52, 0.84, N.y) * smoothstep(0.46, 0.76, mossNoise) * smoothstep(-28.0, -10.0, vLocalPos.y);
-        vec3 baseCol = mix(vColor, vec3(0.24, 0.30, 0.16), mossMask * 0.62);
+        float mossNoise = vNoise(vec2(vLocalPos.x * 0.45 + 3.1, vLocalPos.z * 0.45 - 1.7));
+        float mossMask = smoothstep(0.56, 0.86, NlBump.y) * smoothstep(0.46, 0.78, mossNoise) * smoothstep(-28.0, -8.0, vLocalPos.y);
+        vec3 baseCol = mix(vColor, vec3(0.24, 0.30, 0.16), mossMask * 0.54);
 
-        // Cool directional overhead sinkhole skylight + grazing rim separation
+        // Cool directional overhead sinkhole skylight + wet grazing rim separation
         vec3 skyDir = normalize(vec3(0.22, 0.94, 0.25));
-        float topLight = clamp((dot(N, skyDir) + 0.22) / 1.22, 0.0, 1.0);
-        float skyFacing = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-        float fresnel = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.2);
-        float rim = fresnel * (0.32 + 0.58 * skyFacing + 0.30 * wetMask);
+        float topLight = clamp((dot(NwBump, skyDir) + 0.22) / 1.22, 0.0, 1.0);
+        float skyFacing = clamp(NwBump.y * 0.5 + 0.5, 0.0, 1.0);
+        float fresnel = pow(1.0 - clamp(abs(dot(NwBump, V)), 0.0, 1.0), 2.3);
+        float rim = fresnel * (0.28 + 0.52 * skyFacing + 0.32 * wetMask);
+        vec3 Hsky = normalize(skyDir + V);
+        float skySpec = pow(max(0.0, dot(NwBump, Hsky)), mix(36.0, 8.0, rough)) * (0.08 + 0.26 * wetMask);
 
         // Cool teal-blue upward bounce from the flooded cavern basin below
-        float waterBounce = max(0.0, -N.y) * 0.28 * smoothstep(-34.0, -5.0, vLocalPos.y);
+        float waterBounce = max(0.0, -NwBump.y) * 0.26 * smoothstep(-34.0, -5.0, vLocalPos.y);
 
         // Overhead sinkhole skylight falloff (brightest near upper chasm, brooding in deep basin)
         float heightLit = smoothstep(-34.0, 24.0, vLocalPos.y);
         vec3 albedo = baseCol * grain * wetDark;
         vec3 lit = albedo * (
-          uDepthTint * 1.45 +
-          uSkyTint * (0.24 + 1.28 * topLight) * (0.36 + 0.64 * heightLit) +
-          uMistColor * (0.50 + waterBounce)
+          uDepthTint * 1.42 +
+          uSkyTint * (0.24 + 1.26 * topLight) * (0.36 + 0.64 * heightLit) +
+          uMistColor * (0.48 + waterBounce)
         );
-        lit += uSkyTint * rim * (0.30 + 0.38 * heightLit);
+        lit += uSkyTint * (rim * (0.26 + 0.34 * heightLit) + skySpec * (0.45 + 0.55 * heightLit));
 
-        // Rich warm amber bounce pools inside recessed gallery alcoves & along bridge lanterns
+        // Crisp per-pixel normal-mapped warm beacon illumination strictly inside the Lower Gatehouse
+        // and Upper Bastion bounds (early branch skips 90%+ of distant cistern pixels on Quest 3!)
+        if (vLocalPos.z > 11.0 && vLocalPos.z < 30.0 && vLocalPos.y > -2.0 && vLocalPos.y < 19.0) {
+          float pulse = 0.91 + 0.09 * sin(uTime * 3.1 + vLocalPos.x * 0.38 + vLocalPos.z * 0.31);
+          vec3 Vl = normalize(vLocalView);
+          vec3 beaconSum =
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(-2.85, 9.3, 16.55), 10.5, rough, wetMask) +
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(2.85, 9.3, 16.55), 10.5, rough, wetMask) +
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(0.0, 9.32, 24.42), 11.5, rough, wetMask) * 1.15 +
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(-2.58, 8.9, 23.05), 8.2, rough, wetMask) * 0.72 +
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(2.58, 8.9, 23.05), 8.2, rough, wetMask) * 0.72;
+          lit += albedo * beaconSum * pulse + beaconSum * 0.14 * pulse;
+        } else if (vLocalPos.z > -2.0 && vLocalPos.z < 9.5 && vLocalPos.y > 14.0 && vLocalPos.y < 27.0) {
+          float pulse = 0.92 + 0.08 * sin(uTime * 2.9 + vLocalPos.x * 0.42);
+          vec3 Vl = normalize(vLocalView);
+          vec3 upBeacons =
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(-2.55, 20.4, 5.95), 8.5, rough, wetMask) +
+            evalBeacon(vLocalPos, NlBump, Vl, vec3(2.55, 20.4, 5.95), 8.5, rough, wetMask);
+          lit += albedo * upBeacons * pulse + upBeacons * 0.12 * pulse;
+        }
+
+        // Distant recessed gallery alcove warm bounce pools
         if (vGlow > 0.001) {
           float pulse = 0.87 + 0.13 * sin(uTime * 3.1 + vLocalPos.x * 0.38 + vLocalPos.z * 0.31);
-          vec3 warmBounce = vec3(1.58, 0.78, 0.24) * vGlow * pulse * (0.58 + 0.42 * grain);
+          vec3 warmBounce = vec3(1.48, 0.74, 0.22) * vGlow * pulse * (0.58 + 0.42 * grain);
           lit += warmBounce;
         }
 
@@ -166,7 +239,159 @@ export function createVistaMaterials(): VistaMaterialSet {
 
         gl_FragColor = vec4(col * uPortalVisibility, 1.0);
       }
+`;
+
+function bindStoneMaps(
+  uStoneMap: { value: THREE.Texture },
+  uStoneNormalMap: { value: THREE.Texture },
+  uStoneRoughMap: { value: THREE.Texture },
+  uHasStoneTex: { value: number },
+  mats?: MaterialLibrary
+): void {
+  const src = mats?.stoneBlock.map ? mats.stoneBlock : mats?.wallDamp.map ? mats.wallDamp : null;
+  if (src?.map && src.normalMap && src.roughnessMap) {
+    if (uStoneMap.value !== src.map) uStoneMap.value = src.map;
+    if (uStoneNormalMap.value !== src.normalMap) uStoneNormalMap.value = src.normalMap;
+    if (uStoneRoughMap.value !== src.roughnessMap) uStoneRoughMap.value = src.roughnessMap;
+    uHasStoneTex.value = 1;
+  } else {
+    uStoneMap.value = FALLBACK_WHITE_TEX;
+    uStoneNormalMap.value = FALLBACK_NORMAL_TEX;
+    uStoneRoughMap.value = FALLBACK_WHITE_TEX;
+    uHasStoneTex.value = 0;
+  }
+}
+
+/**
+ * Shared chasm-lit normal-mapped masonry material for dynamic cableway dock hardware
+ * (span-fitted receiving apron, guide rails, and overhead closing hatch) so it matches the
+ * Sunken Quarry Cistern Gatehouse pixel-for-pixel across every tile size and angle.
+ */
+export function createChasmDockMaterial(mats?: MaterialLibrary): ChasmDockMaterial {
+  const uTime = { value: 0 };
+  const uPortalVisibility = { value: 1 };
+  const uVistaOrigin = { value: new THREE.Vector3() };
+  const uToDiorama = { value: new THREE.Matrix4() };
+  const uMistColor = { value: new THREE.Color(0x274055) };
+  const uSkyTint = { value: new THREE.Color(0xa6cde8) };
+  const uDepthTint = { value: new THREE.Color(0x09131c) };
+  const uStoneMap = { value: FALLBACK_WHITE_TEX as THREE.Texture };
+  const uStoneNormalMap = { value: FALLBACK_NORMAL_TEX as THREE.Texture };
+  const uStoneRoughMap = { value: FALLBACK_WHITE_TEX as THREE.Texture };
+  const uHasStoneTex = { value: 0 };
+  bindStoneMaps(uStoneMap, uStoneNormalMap, uStoneRoughMap, uHasStoneTex, mats);
+
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime,
+      uPortalVisibility,
+      uVistaOrigin,
+      uToDiorama,
+      uMistColor,
+      uSkyTint,
+      uDepthTint,
+      uStoneMap,
+      uStoneNormalMap,
+      uStoneRoughMap,
+      uHasStoneTex,
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 color;
+      uniform mat4 uToDiorama;
+      varying vec3 vColor;
+      varying float vGlow;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vLocalNormal;
+      varying vec3 vLocalView;
+      void main() {
+        vColor = color;
+        vGlow = 0.0;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vLocalPos = (uToDiorama * wp).xyz;
+        vec3 wn = normalize(mat3(modelMatrix) * normal);
+        vWorldNormal = wn;
+        vLocalNormal = normalize(mat3(uToDiorama) * wn);
+        vLocalView = mat3(uToDiorama) * (cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
     `,
+    fragmentShader: SHARED_CHASM_MASONRY_FRAGMENT,
+    fog: false,
+    depthTest: true,
+    depthWrite: true,
+  });
+
+  return {
+    material,
+    sync(timeSec, visibility, vistaOrigin, toDiorama, matLib) {
+      uTime.value = timeSec;
+      uPortalVisibility.value = Math.max(0, Math.min(1, visibility));
+      uVistaOrigin.value.copy(vistaOrigin);
+      uToDiorama.value.copy(toDiorama);
+      bindStoneMaps(uStoneMap, uStoneNormalMap, uStoneRoughMap, uHasStoneTex, matLib);
+    },
+    dispose() {
+      material.dispose();
+    },
+  };
+}
+
+export function createVistaMaterials(mats?: MaterialLibrary): VistaMaterialSet {
+  const uTime = { value: 0 };
+  const uPortalVisibility = { value: 1 };
+  const uVistaOrigin = { value: new THREE.Vector3() };
+
+  // Linear-radiance atmospheric palette (calibrated for ACESFilmic @ exposure 1.05)
+  const uMistColor = { value: new THREE.Color(0x274055) };
+  const uSkyTint = { value: new THREE.Color(0xa6cde8) };
+  const uDepthTint = { value: new THREE.Color(0x09131c) };
+  const uStoneMap = { value: FALLBACK_WHITE_TEX as THREE.Texture };
+  const uStoneNormalMap = { value: FALLBACK_NORMAL_TEX as THREE.Texture };
+  const uStoneRoughMap = { value: FALLBACK_WHITE_TEX as THREE.Texture };
+  const uHasStoneTex = { value: 0 };
+  bindStoneMaps(uStoneMap, uStoneNormalMap, uStoneRoughMap, uHasStoneTex, mats);
+
+  const masonry = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime,
+      uPortalVisibility,
+      uVistaOrigin,
+      uMistColor,
+      uSkyTint,
+      uDepthTint,
+      uStoneMap,
+      uStoneNormalMap,
+      uStoneRoughMap,
+      uHasStoneTex,
+    },
+    vertexShader: /* glsl */ `
+      attribute vec3 color;
+      attribute float aGlow;
+      varying vec3 vColor;
+      varying float vGlow;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vWorldNormal;
+      varying vec3 vLocalNormal;
+      varying vec3 vLocalView;
+      void main() {
+        vColor = color;
+        vGlow = aGlow;
+        vLocalPos = position;
+        vLocalNormal = normalize(normal);
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        mat3 m3 = mat3(modelMatrix);
+        vWorldNormal = normalize(m3 * normal);
+        vec3 wv = cameraPosition - wp.xyz;
+        vLocalView = vec3(dot(m3[0], wv), dot(m3[1], wv), dot(m3[2], wv));
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: SHARED_CHASM_MASONRY_FRAGMENT,
     fog: false,
     depthTest: true,
     depthWrite: true,
@@ -476,6 +701,9 @@ export function createVistaMaterials(): VistaMaterialSet {
     },
     setOrigin(origin: THREE.Vector3) {
       uVistaOrigin.value.copy(origin);
+    },
+    syncStoneTextures(matLib?: MaterialLibrary) {
+      bindStoneMaps(uStoneMap, uStoneNormalMap, uStoneRoughMap, uHasStoneTex, matLib);
     },
     setStencil(ref: number | null) {
       for (const m of all) {

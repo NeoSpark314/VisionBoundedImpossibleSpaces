@@ -139,7 +139,7 @@ export function computeNodeDecoration(
 
   let floorKit: FloorKitId = "flagstone";
   if (kind === "corridor" && rFloor < 0.18) {
-    floorKit = hashInt(worldSeed, virtualNodeId, 83) < 0.24 ? "abyss_grate" : "iron_grate";
+    floorKit = "iron_grate";
   } else if (kind !== "room" && rFloor < 0.42) {
     floorKit = "cobble";
   }

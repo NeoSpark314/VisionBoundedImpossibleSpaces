@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkFloorPlan, makeRectMask } from "@vision-spaces/engine";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
-import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { buildTileAssembly, resolveTileCeilingHeight } from "../src/graphics/tileBuilder.js";
+import { liftLanding } from "../src/graphics/biomeGrammar.js";
 import { computeFaceVistaSafe } from "../src/graphics/wallSpanPlanner.js";
 import { buildSunkenCisternGeometries } from "../src/graphics/vista/sunkenCisternDiorama.js";
 import {
@@ -24,12 +25,15 @@ import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
+import { WallInteractions } from "../src/world/wallInteractions.js";
+import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
+import { findCoplanarOverlaps } from "./coplanarCheck.js";
 
 function makePortal(key: string, x: number, z: number, kind: WorldVistaPortal["kind"] = "window"): WorldVistaPortal {
   return {
     key,
     kind,
-    worldPos: new THREE.Vector3(x, kind === "abyss" ? -0.35 : 1.3, z),
+    worldPos: new THREE.Vector3(x, 1.3, z),
     worldQuat: new THREE.Quaternion(),
     tileCenterXZ: new THREE.Vector2(x, z),
     width: 0.34,
@@ -128,7 +132,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
 
     const portals = [
       makePortal("near_a", 0, 0),
-      makePortal("near_b", 0.5, 0, "abyss"),
+      makePortal("near_b", 0.5, 0, "balcony"),
       makePortal("far_c", 2.0, 0),
     ];
     vista.update(1 / 60, portals, new THREE.Vector2(0, 0), 0.5);
@@ -150,7 +154,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     vista.dispose();
   });
 
-  it("emits barred quarry_window and abyss_grate VistaPortalAnchors cleanly without opening perimeter physics", () => {
+  it("emits barred quarry_window VistaPortalAnchor cleanly without opening perimeter physics or floor/ceiling portals", () => {
     ensureGeneratorsRegistered();
     const mats = new MaterialLibrary(undefined, 128);
     const tf = { width: 3, height: 3, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
@@ -173,8 +177,8 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
           cornerStyle: "stone_quoin",
           wallKits: { N: "quarry_window", E: "irregular_stones", S: "irregular_stones", W: "irregular_stones" },
           romanLabel: null,
-          floorKit: "abyss_grate",
-          ceilingKit: "slab",
+          floorKit: "iron_grate",
+          ceilingKit: "shaft",
           roomCornerPillar: false,
         },
       },
@@ -182,13 +186,12 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       tf,
       mats
     );
-    expect(built.vistaPortals).toHaveLength(2);
-    const winPortal = built.vistaPortals.find((p) => p.kind === "window")!;
-    const abyssPortal = built.vistaPortals.find((p) => p.kind === "abyss")!;
+    expect(built.vistaPortals).toHaveLength(1);
+    const winPortal = built.vistaPortals[0]!;
+    expect(winPortal.kind).toBe("window");
     expect(winPortal.isOuterPerimeter).toBe(true);
     expect(winPortal.width).toBeGreaterThan(0.15);
     expect(winPortal.height).toBeGreaterThan(0.5);
-    expect(abyssPortal.localPos[1]).toBeLessThan(-0.2);
     // Security bars sit flush on the inside face and emit an `iron` contact surface (zero invisible gap!)
     expect(built.contacts?.faces.N?.opening).toBeUndefined();
     const ironGrille = built.contacts?.faces.N?.boxes.find((b) => b.material === "iron");
@@ -204,11 +207,10 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     const reconciler = new TileReconciler(physics, mats);
 
     const labDir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, "lab");
-    // Step to SE tile of 3x2 Lab where quarry_window + abyss_grate live
+    // Step to SE tile of 3x2 Lab where quarry_window lives
     const seNode = labDir.session.getNodes().find((n) => n.virtualCoord[0] === 2 && n.virtualCoord[1] === 0)!;
     reconciler.sync(labDir, seNode.id);
     expect(reconciler.vistaPortals.some((p) => p.kind === "window")).toBe(true);
-    expect(reconciler.vistaPortals.some((p) => p.kind === "abyss")).toBe(true);
 
     const fit4x4 = {
       label: "4x4",
@@ -226,8 +228,6 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     expect(reconciler.vistaPortals.some((p) => p.kind === "window" && p.isOuterPerimeter)).toBe(true);
     reconciler.sync(courseDir, 4);
     expect(reconciler.vistaPortals.some((p) => p.kind === "window" && p.isOuterPerimeter)).toBe(true);
-    reconciler.sync(courseDir, 8);
-    expect(reconciler.vistaPortals.some((p) => p.kind === "abyss")).toBe(true);
 
     // Verify sightline-safe rule on TestCourse geometry:
     // - Node 2 E caps straight 3-tile South hall (0 -> 1 -> 2) -> vistaSafe MUST be false!
@@ -340,35 +340,58 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       expect(t0.upperCleared).toBe(false);
       expect(t0.showLowerFloor).toBe(false);
 
-      // Mid-ride holds safely in the open chasm if Floor 2 isn't warmed up yet
+      // Mid-ride holds safely under 100% post-hatch blackout inside the deep dark shaft if Floor 2 isn't ready yet!
       let mid = t0;
-      for (let i = 0; i < 120; i++) mid = rig.update(0.08, false);
+      for (let i = 0; i < 200; i++) mid = rig.update(0.08, false);
       expect(mid.upperCleared).toBe(true);
-      expect(mid.vistaAlpha).toBeGreaterThan(0.95);
+      expect(mid.vistaAlpha).toBe(0);
+      expect(mid.blackout).toBe(1);
+      expect(mid.hatchOpen).toBe(0);
       expect(mid.showLowerFloor).toBe(false);
       expect(mid.finished).toBe(false);
 
-      // Once Floor 2 is ready, vista seals cleanly behind lower throat before Floor 2 glides to y = 0
-      let sawLowerGlide = false;
+      // Verify liftLanding wall height stays strictly below the Gatehouse dock apron across ALL ceilings
+      for (const ceilH of [1.9, 2.2, 2.6, 3.0]) {
+        expect(resolveTileCeilingHeight(ceilH, "room", liftLanding.extraHeight)).toBeLessThanOrEqual(3.4);
+      }
+
+      // Verify full deep-shaft arrival: open hatch on approach -> close overhead -> 100% blackout ->
+      // mount Floor 2 strictly under 100% blackout -> fade open cleanly with arrival chime!
+      const checkRig = new OpenAirLiftRig();
+      checkRig.start(fp.center, 0, fp.span, floor1.transform.ceilingHeight, mats);
+      let sawHatchWideOpen = false;
+      let sawBrightEntry = false;
+      let sawMountedUnderBlackout = false;
+      let hatchClosedCues = 0;
       let arrivalCues = 0;
       let maxHorizTravel = 0;
-      let last = mid;
-      for (let i = 0; i < 120 && !last.finished; i++) {
-        last = rig.update(0.08, true);
+      let last = checkRig.update(0.01, true);
+      for (let i = 0; i < 220 && !last.finished; i++) {
+        last = checkRig.update(0.08, true);
         maxHorizTravel = Math.max(maxHorizTravel, Math.abs(last.dioramaPos.z - CABLEWAY_UPPER_FLOOR.z));
-        if (last.showLowerFloor && !last.finished) {
-          sawLowerGlide = true;
-          expect(last.vistaAlpha).toBeLessThan(0.35);
+        if (last.hatchOpen > 0.98) sawHatchWideOpen = true;
+        if (last.progress >= 0.70 && last.progress <= 0.78 && last.vistaAlpha > 0.95) sawBrightEntry = true;
+        if (last.hatchClosedCue) hatchClosedCues++;
+        if (last.showLowerFloor && !sawMountedUnderBlackout) {
+          expect(last.blackout).toBeGreaterThan(0.99);
+          sawMountedUnderBlackout = true;
         }
         if (last.arrivalCue) arrivalCues++;
       }
+      checkRig.stop();
+
       expect(maxHorizTravel).toBeGreaterThan(15);
-      expect(sawLowerGlide).toBe(true);
+      expect(sawHatchWideOpen).toBe(true);
+      expect(sawBrightEntry).toBe(true);
+      expect(sawMountedUnderBlackout).toBe(true);
+      expect(hatchClosedCues).toBe(1);
       expect(arrivalCues).toBe(1);
       expect(last.finished).toBe(true);
       expect(last.remainingM).toBe(0);
       expect(last.dioramaPos.distanceTo(CABLEWAY_LOWER_FLOOR)).toBeLessThan(1e-4);
       expect(last.vistaAlpha).toBe(0);
+      expect(last.blackout).toBe(0);
+      expect(last.hatchOpen).toBe(0);
     } finally {
       rig.stop();
       reconciler.clear();
@@ -376,13 +399,15 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     }
   });
 
-  it("guarantees a collision-free 3D flight corridor along the entire Quarry Cableway spline", () => {
+  it("guarantees a collision-free 3D flight corridor along the entire Quarry Cableway spline (diorama + rig collar)", () => {
     const geos = buildSunkenCisternGeometries();
+    const mats = new MaterialLibrary(undefined, 128);
+    const rig = new OpenAirLiftRig();
     try {
       const pos = geos.masonry.getAttribute("position");
       const samples: THREE.Vector3[] = [];
-      for (let i = 0; i <= 60; i++) {
-        samples.push(sampleCablewayPosition(i / 60));
+      for (let i = 0; i <= 80; i++) {
+        samples.push(sampleCablewayPosition(i / 80));
       }
 
       const v0 = new THREE.Vector3();
@@ -409,7 +434,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
           const tri = new THREE.Triangle(v0, v1, v2);
           if (hullBox.intersectsTriangle(tri)) {
             worstHit = {
-              t: +(sIdx / 60).toFixed(3),
+              t: +(sIdx / 80).toFixed(3),
               center: [
                 +((v0.x + v1.x + v2.x) / 3).toFixed(2),
                 +((v0.y + v1.y + v2.y) / 3).toFixed(2),
@@ -427,8 +452,316 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
         worstHit,
         `Sunken Cistern geometry intrudes into Quarry Cableway corridor: ${JSON.stringify(worstHit)}`
       ).toBeNull();
+
+      // Also verify BOTH OpenAirLiftRig's upper collar AND lower dock apron + animated overhead hatch
+      // NEVER intersect the passenger/trolley hull (`[-0.49, 0.49] x [0.01, 2.46]`) at ANY time t in [0, 1]!
+      rig.start(new THREE.Vector3(0, 0, 0), 0, 1.0, DEFAULT_CEILING_HEIGHT, mats);
+      const rigHardware = [rig.root.children[1]!, rig.root.children[2]!]; // upperCollarGroup + lowerDockGroup (incl. hatch!)
+      const cageHull = new THREE.Box3(
+        new THREE.Vector3(-0.49, 0.01, -0.49),
+        new THREE.Vector3(0.49, 2.46, 0.49)
+      );
+      let rigHit: { t: number; part: string; box: number[] } | null = null;
+      const dt = rig.duration / 80;
+      for (let step = 0; step <= 80; step++) {
+        if (step > 0) rig.update(dt, true);
+        rig.root.updateMatrixWorld(true);
+        for (let hi = 0; hi < rigHardware.length && !rigHit; hi++) {
+          const grp = rigHardware[hi]!;
+          if (!grp.visible) continue;
+          grp.traverse((obj) => {
+            if (rigHit || !(obj instanceof THREE.Mesh)) return;
+            const g = obj.geometry;
+            const pAttr = g.getAttribute("position");
+            const idx = g.index;
+            const triCount = idx ? idx.count / 3 : pAttr.count / 3;
+            for (let ti = 0; ti < triCount; ti++) {
+              const i0 = idx ? idx.getX(ti * 3) : ti * 3;
+              const i1 = idx ? idx.getX(ti * 3 + 1) : ti * 3 + 1;
+              const i2 = idx ? idx.getX(ti * 3 + 2) : ti * 3 + 2;
+              v0.fromBufferAttribute(pAttr, i0).applyMatrix4(obj.matrixWorld);
+              v1.fromBufferAttribute(pAttr, i1).applyMatrix4(obj.matrixWorld);
+              v2.fromBufferAttribute(pAttr, i2).applyMatrix4(obj.matrixWorld);
+              if (cageHull.intersectsTriangle(new THREE.Triangle(v0, v1, v2))) {
+                rigHit = {
+                  t: +(step / 80).toFixed(3),
+                  part: hi === 0 ? "upperCollar" : "lowerDock/hatch",
+                  box: [+v0.x.toFixed(2), +v0.y.toFixed(2), +v0.z.toFixed(2)],
+                };
+                break;
+              }
+            }
+          });
+        }
+        if (rigHit) break;
+      }
+      expect(
+        rigHit,
+        `OpenAirLiftRig hardware intrudes into passenger/trolley hull: ${JSON.stringify(rigHit)}`
+      ).toBeNull();
+
+      // Verify subterranean doorway occluder blocks horizontal corridor rays inside the deep shaft (t = 0.78)
+      // while leaving upward shaft rays unobstructed until the closing hatch seals overhead!
+      rig.start(new THREE.Vector3(0, 0, 0), 0, 1.0, DEFAULT_CEILING_HEIGHT, mats);
+      const t78 = rig.update(rig.duration * 0.78, true);
+      expect(t78.vistaAlpha).toBeGreaterThan(0.95);
+      rig.root.updateMatrixWorld(true);
+      const lowerDock = rig.root.children[2]!;
+      const occluderMeshes: THREE.Mesh[] = [];
+      lowerDock.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.renderOrder === 1) occluderMeshes.push(o);
+      });
+      expect(occluderMeshes.length).toBeGreaterThan(0);
+      const ray = new THREE.Raycaster();
+      for (const dir of [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(0, 0, -1),
+      ]) {
+        ray.set(new THREE.Vector3(0, 1.2, 0), dir);
+        const hits = ray.intersectObjects(occluderMeshes, false);
+        expect(hits.length, `Missing subterranean black occluder along ${dir.toArray()}`).toBeGreaterThan(0);
+        expect(hits[0]!.distance).toBeLessThan(2.3);
+      }
+      // Straight-up ray through the open shaft must NOT hit the occluder ceiling ring
+      ray.set(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(0, 1, 0));
+      expect(ray.intersectObjects(occluderMeshes, false)).toHaveLength(0);
+
+      // Verify zero visible coplanar Z-fighting across the Quarry Cableway stations (Upper Bastion + Lower Gatehouse)
+      const mesh = new THREE.Mesh(geos.masonry, new THREE.MeshBasicMaterial());
+      const zFight = findCoplanarOverlaps(mesh, {
+        distTol: 0.002,
+        minArea: 0.005,
+        ignoreTri: (t) =>
+          Math.abs(t.cx) > 6.0 || t.cy < 2.0 || t.cy > 28.0 || t.cz < -3.0 || t.cz > 28.5,
+      });
+      expect(
+        zFight.hitCount,
+        `Quarry Cableway masonry has coplanar Z-fighting: ${JSON.stringify(zFight.worst)}`
+      ).toBe(0);
     } finally {
+      rig.stop();
+      mats.dispose();
       geos.dispose();
+    }
+  });
+
+  it("keeps balcony_door interactive in VR & desktop from both sides at progress=1 and animates counterweight auto-close with sound & clearance", async () => {
+    ensureGeneratorsRegistered();
+    const physics = await PhysicsWorld.create();
+    const mats = new MaterialLibrary(undefined, 128);
+    const tf = { width: 4, height: 4, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+    const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, "lab");
+    const balconyNodeId = director.startNodeId;
+    const entryNodeId = director.session.getNeighbors(balconyNodeId)[0]!;
+    const mechs: import("../src/generators/core/types.js").WallMechanism[] = [];
+    const built = buildTileAssembly(
+      {
+        cell: {
+          tile: [0, 0],
+          isFloor: true,
+          isBlocked: false,
+          virtualNodeId: balconyNodeId,
+          kind: "spur",
+          roomId: null,
+          walls: { N: true, E: true, S: false, W: true },
+        },
+        playArea: makeRectMask(4, 4),
+        virtualCoord: [0, 0],
+        backboneIndex: null,
+        doorwayArches: ["S"],
+        addMechanism: (m) => mechs.push(m),
+        forcedDecoration: {
+          cornerStyle: "stone_quoin",
+          wallKits: { N: "cliff_parapet", E: "cliff_parapet", S: "irregular_stones", W: "irregular_stones" },
+          romanLabel: null,
+          floorKit: "flagstone",
+          ceilingKit: "slab",
+          roomCornerPillar: false,
+        },
+      },
+      42,
+      tf,
+      mats
+    );
+    const door = mechs.find((m) => m.kind === "balcony_door")!;
+    expect(door).toBeDefined();
+
+    // Verify geometry stays above floor at pose=0 and pull-ring hangs in easy reach at pose=1
+    poseMechanisms(door.root, 0);
+    door.root.updateMatrixWorld(true);
+    const closedBox = new THREE.Box3().setFromObject(door.root);
+    expect(closedBox.min.y).toBeGreaterThanOrEqual(-0.02);
+    poseMechanisms(door.root, 1);
+    door.root.updateMatrixWorld(true);
+    const openBox = new THREE.Box3().setFromObject(door.root);
+    expect(openBox.min.y).toBeGreaterThan(1.42);
+    expect(openBox.min.y).toBeLessThan(1.66);
+    poseMechanisms(door.root, 0);
+
+    const sound = {
+      playGrabPop: vi.fn(),
+      playContact: vi.fn(),
+      playImpact: vi.fn(),
+    } as unknown as import("../src/audio/soundEngine.js").SoundEngine;
+    const haptics = vi.fn();
+    const walls = new WallInteractions(physics);
+    door.root.updateMatrixWorld(true);
+    const doorWorld = door.root.getWorldPosition(new THREE.Vector3());
+    const fog = new THREE.Vector2(doorWorld.x, doorWorld.z);
+    const noop = () => {};
+
+    const stepVr = (
+      activeNode: number,
+      localHand: THREE.Vector3,
+      gripDown: boolean,
+      gripPressed: boolean,
+      localHead = new THREE.Vector3(0, 0.5, 0.35),
+      dt = 1 / 60
+    ) => {
+      door.root.updateMatrixWorld(true);
+      const handPos = door.root.localToWorld(localHand.clone());
+      const headPos = door.root.localToWorld(localHead.clone());
+      const input: import("../src/core/types.js").FrameInput = {
+        headPos,
+        headQuat: new THREE.Quaternion(),
+        lanternTargetPos: headPos.clone(),
+        leftHandPos: null,
+        rightHandPos: handPos,
+        leftHand: undefined,
+        rightHand: {
+          pos: handPos,
+          quat: new THREE.Quaternion(),
+          aimDir: new THREE.Vector3(0, 0, -1),
+          gripDown,
+          gripPressed,
+          gripReleased: false,
+          triggerDown: false,
+          triggerPressed: false,
+          triggerReleased: false,
+          linearVel: new THREE.Vector3(),
+        },
+        uiRaycaster: new THREE.Raycaster(),
+        uiTriggerDown: false,
+        uiTriggerPressed: false,
+        uiTriggerReleased: false,
+        stickX: 0,
+        stickY: 0,
+      };
+      return walls.update(dt, [door], director, activeNode, input, fog, true, sound, haptics, noop, noop, noop, "right", []);
+    };
+
+    const stepDesktop = (
+      activeNode: number,
+      localEye: THREE.Vector3,
+      localTarget: THREE.Vector3,
+      gripDown: boolean,
+      gripPressed: boolean,
+      dt = 1 / 60
+    ) => {
+      door.root.updateMatrixWorld(true);
+      const headPos = door.root.localToWorld(localEye.clone());
+      const targetWorld = door.root.localToWorld(localTarget.clone());
+      const aimDir = targetWorld.sub(headPos).normalize();
+      const input: import("../src/core/types.js").FrameInput = {
+        headPos,
+        headQuat: new THREE.Quaternion(),
+        lanternTargetPos: headPos.clone(),
+        leftHandPos: null,
+        rightHandPos: null,
+        leftHand: undefined,
+        rightHand: {
+          pos: headPos.clone(),
+          quat: new THREE.Quaternion(),
+          aimDir,
+          gripDown,
+          gripPressed,
+          gripReleased: false,
+          triggerDown: false,
+          triggerPressed: false,
+          triggerReleased: false,
+          linearVel: new THREE.Vector3(),
+        },
+        uiRaycaster: new THREE.Raycaster(),
+        uiTriggerDown: false,
+        uiTriggerPressed: false,
+        uiTriggerReleased: false,
+        stickX: 0,
+        stickY: 0,
+      };
+      return walls.update(dt, [door], director, activeNode, input, fog, true, sound, haptics, noop, noop, noop, "right", []);
+    };
+
+    try {
+      // 1. VR open from corridor (+Z)
+      stepVr(entryNodeId, new THREE.Vector3(0, -0.10, 0.05), true, true);
+      for (let i = 1; i <= 12; i++) {
+        stepVr(entryNodeId, new THREE.Vector3(0, -0.10 + (0.38 * i) / 12, 0.05), true, false);
+      }
+      expect(director.wallProgress.get(door.key)).toBe(1);
+      stepVr(entryNodeId, new THREE.Vector3(0, 0.28, 0.05), false, false);
+
+      // 2. VR close from progress=1 INSIDE balcony (-Z) by grabbing the hanging pull-ring and pulling down
+      stepVr(balconyNodeId, new THREE.Vector3(0.14, 0.54, -0.05), true, true, new THREE.Vector3(0, 0.5, -0.25));
+      for (let i = 1; i <= 14; i++) {
+        stepVr(balconyNodeId, new THREE.Vector3(0.14, 0.54 - (0.42 * i) / 14, -0.05), true, false, new THREE.Vector3(0, 0.5, -0.25));
+      }
+      expect(director.wallProgress.get(door.key)).toBe(0);
+      stepVr(balconyNodeId, new THREE.Vector3(0.14, 0.12, -0.05), false, false, new THREE.Vector3(0, 0.5, -0.25));
+
+      // 3. Desktop open from inside balcony (-Z) and toggle shut back to 0 from corridor (+Z)
+      stepDesktop(balconyNodeId, new THREE.Vector3(0, 0.4, -0.25), new THREE.Vector3(0, -0.12, 0), true, true);
+      for (let i = 0; i < 45; i++) {
+        stepDesktop(balconyNodeId, new THREE.Vector3(0, 0.4, -0.25), new THREE.Vector3(0, -0.12, 0), true, false);
+      }
+      expect(director.wallProgress.get(door.key)).toBe(1);
+      stepDesktop(balconyNodeId, new THREE.Vector3(0, 0.4, -0.25), new THREE.Vector3(0, 0.54, 0), false, false);
+
+      stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), true, true);
+      for (let i = 0; i < 45; i++) {
+        stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), true, false);
+      }
+      expect(director.wallProgress.get(door.key)).toBe(0);
+      stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), false, false);
+
+      // 4. Counterweight animated auto-close respects clearance, animates smoothly, plays slam impacts, & yields to manual catch
+      director.wallProgress.set(door.key, 1);
+      director.autoClosingDoors.add(door.key);
+      // Head standing inside doorway clearance pauses auto-close
+      stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.3, 0.0));
+      expect(director.wallProgress.get(door.key)).toBe(1);
+
+      // Once clear, smoothly descends partway
+      (sound.playContact as ReturnType<typeof vi.fn>).mockClear();
+      (sound.playImpact as ReturnType<typeof vi.fn>).mockClear();
+      for (let i = 0; i < 5; i++) {
+        stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.5, 0.45));
+      }
+      const mid = director.wallProgress.get(door.key)!;
+      expect(mid).toBeGreaterThan(0.1);
+      expect(mid).toBeLessThan(0.95);
+      expect(sound.playContact).toHaveBeenCalled();
+
+      // Catching it mid-descent cancels auto-close immediately
+      const ringY = -0.22 + mid * 0.76;
+      stepVr(entryNodeId, new THREE.Vector3(0.14, ringY, 0.05), true, true, new THREE.Vector3(0, 0.5, 0.35));
+      expect(director.autoClosingDoors.has(door.key)).toBe(false);
+      stepVr(entryNodeId, new THREE.Vector3(0.14, ringY, 0.05), false, false, new THREE.Vector3(0, 0.5, 0.35));
+
+      // Re-triggering auto-close finishes smoothly to 0 and fires heavy wood + iron slam impacts
+      director.autoClosingDoors.add(door.key);
+      for (let i = 0; i < 30; i++) {
+        stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.5, 0.45));
+      }
+      expect(director.wallProgress.get(door.key)).toBe(0);
+      expect(director.autoClosingDoors.has(door.key)).toBe(false);
+      expect(sound.playImpact).toHaveBeenCalledWith("wood", "stone", expect.any(Number));
+      expect(sound.playImpact).toHaveBeenCalledWith("iron", "stone", expect.any(Number));
+    } finally {
+      walls.reset();
+      disposeOwnedGeometries(built.group);
+      mats.dispose();
     }
   });
 });

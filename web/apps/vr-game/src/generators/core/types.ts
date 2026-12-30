@@ -82,16 +82,16 @@ export type BuiltinWallKitId =
 
 export type WallKitId = BuiltinWallKitId | (string & {});
 
-export type BuiltinFloorKitId = "flagstone" | "cobble" | "iron_grate" | "abyss_grate";
+export type BuiltinFloorKitId = "flagstone" | "cobble" | "iron_grate";
 export type FloorKitId = BuiltinFloorKitId | (string & {});
 
 export type BuiltinCeilingKitId = "slab" | "timber_rafters" | "shaft" | "room_vault";
 export type CeilingKitId = BuiltinCeilingKitId | (string & {});
 
-export type VistaPortalKind = "window" | "abyss" | "balcony";
+export type VistaPortalKind = "window" | "balcony";
 export type VistaMotif = "aqueduct" | "cistern_shaft" | "stair_chasm";
 
-/** Pure geometric portal aperture emitted by window, abyss-grate, or cliff-balcony kits. */
+/** Pure geometric portal aperture emitted by perimeter window or cliff-balcony wall kits. */
 export interface VistaPortalAnchor {
   readonly kind: VistaPortalKind;
   /** Tile-local center of the stencil aperture quad (meters). */
@@ -101,7 +101,7 @@ export interface VistaPortalAnchor {
   /** Aperture quad width & height (meters). */
   readonly width: number;
   readonly height: number;
-  /** True when the portal faces outside the physical play area (or straight down -Y). */
+  /** True when the portal faces outside the physical play area. */
   readonly isOuterPerimeter: boolean;
   /** Deterministic seed selecting vista sector motif & elevation offset. */
   readonly motifSeed: number;

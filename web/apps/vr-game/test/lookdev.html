@@ -47,30 +47,32 @@
     import { AmbientWaterDrips } from "../src/graphics/atmosphere.js";
     import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
     import { makeCell, makeDeco } from "../src/preview/fixtures.js";
+    import { liftLanding } from "../src/graphics/biomeGrammar.js";
     import { buildGoldCoinProp } from "../src/generators/props/collectibles/goldCoin.js";
     import { buildPotionVialProp, createPotionSplatGeometry, POTION_PALETTES } from "../src/generators/props/dynamic/potionVial.js";
     import { PlaySpaceHandles } from "../src/scenes/playSpaceHandles.js";
     import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
     import { VistaSystem } from "../src/graphics/vista/vistaSystem.js";
+    import { CABLEWAY_LOWER_FLOOR } from "../src/graphics/vista/liftCableway.js";
     import { VISTA_MOTIF_YAW } from "../src/graphics/vista/sunkenCisternDiorama.js";
 
     ensureGeneratorsRegistered();
 
-    const CELL_W = 600;
-    const CELL_H = 460;
-    const COLS = 3;
-    const ROWS = 2;
+    const params = new URLSearchParams(location.search);
+    const propParam = params.get("prop");
+    const wallParam = params.get("wall");
+    const modeParam = params.get("mode");
+    const isSeqMode = modeParam === "cableway_seq";
+    const CELL_W = isSeqMode ? 450 : 600;
+    const CELL_H = isSeqMode ? 320 : 460;
+    const COLS = isSeqMode ? 4 : 3;
+    const ROWS = isSeqMode ? 3 : 2;
 
     const statusEl = document.getElementById("status");
     const outEl = document.getElementById("out");
     const sheetNameInput = document.getElementById("sheetName");
     const seedInput = document.getElementById("seedInput");
     const renderBtn = document.getElementById("renderBtn");
-
-    const params = new URLSearchParams(location.search);
-    const propParam = params.get("prop");
-    const wallParam = params.get("wall");
-    const modeParam = params.get("mode");
     const defaultName = propParam
       ? `lookdev_prop_${propParam}`
       : wallParam
@@ -147,21 +149,23 @@
       const ctx = snap.getContext("2d");
       ctx.drawImage(renderer.domElement, 0, 0);
 
-      // Clean caption footer
-      ctx.fillStyle = "rgba(8, 10, 14, 0.84)";
-      ctx.fillRect(0, CELL_H - 42, CELL_W, 42);
+      // Clean caption footer (compact on 12-panel sequence sheets)
+      const footH = isSeqMode ? 34 : 42;
+      ctx.fillStyle = "rgba(8, 10, 14, 0.86)";
+      ctx.fillRect(0, CELL_H - footH, CELL_W, footH);
       ctx.strokeStyle = "rgba(214, 170, 85, 0.55)";
       ctx.beginPath();
-      ctx.moveTo(0, CELL_H - 42);
-      ctx.lineTo(CELL_W, CELL_H - 42);
+      ctx.moveTo(0, CELL_H - footH);
+      ctx.lineTo(CELL_W, CELL_H - footH);
       ctx.stroke();
 
       ctx.fillStyle = "#f4d694";
-      ctx.font = "bold 14px system-ui, sans-serif";
-      ctx.fillText(spec.title, 10, CELL_H - 23);
+      ctx.font = isSeqMode ? "bold 12px system-ui, sans-serif" : "bold 14px system-ui, sans-serif";
+      ctx.fillText(spec.title, 8, CELL_H - (isSeqMode ? 18 : 23));
       ctx.fillStyle = "#c8c2b6";
-      ctx.font = "12px ui-monospace, Menlo, Consolas, monospace";
-      ctx.fillText(`${spec.subtitle}  |  draws=${spec.draws} tris=${Math.round(spec.tris)}`, 10, CELL_H - 7);
+      ctx.font = isSeqMode ? "10px ui-monospace, Menlo, Consolas, monospace" : "12px ui-monospace, Menlo, Consolas, monospace";
+      const meta = isSeqMode ? spec.subtitle : `${spec.subtitle}  |  draws=${spec.draws} tris=${Math.round(spec.tris)}`;
+      ctx.fillText(meta, 8, CELL_H - (isSeqMode ? 5 : 7));
 
       spec.dispose();
       return snap;
@@ -949,7 +953,7 @@
     const VISTA_PANELS = [
       // 1. Sector A — Aqueduct Crossing (Wide Hero View)
       (scene) => {
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.aqueduct, 1, 0);
         vista.update(1.4, [], new THREE.Vector2(), 0.5);
         scene.add(vista.root);
@@ -965,7 +969,7 @@
       },
       // 2. Sector B — Broken Bridge & Chasm (+120°)
       (scene) => {
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.cistern_shaft, 1, 0);
         vista.update(2.1, [], new THREE.Vector2(), 0.5);
         scene.add(vista.root);
@@ -981,7 +985,7 @@
       },
       // 3. Sector C — Piranesi / Escher Stair Chasm (+240°)
       (scene) => {
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), VISTA_MOTIF_YAW.stair_chasm, 1, 0);
         vista.update(2.8, [], new THREE.Vector2(), 0.5);
         scene.add(vista.root);
@@ -995,49 +999,43 @@
           dispose: () => { scene.remove(vista.root); vista.dispose(); },
         };
       },
-      // 4. Real `abyss_grate` Floor Tile Looking Straight Down into Flooded Cistern (-32 m)
+      // 4. Steep Downward Look Over Cliff Parapet into Flooded Cistern Basin (-32 m)
       (scene, s, seed) => {
-        const tf = { width: 5, height: 5, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
         scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
-        const lPos = new THREE.Vector3(-0.14, 0.42, 0.14);
-        mats.setLanternFogPosition(lPos);
-        scene.add(makeLanternLight(lPos, 4.8, true));
         const built = buildTileAssembly({
-          cell: makeCell(2, 2, 14, "corridor", { N: true, E: true, S: false, W: true }),
-          virtualCoord: [2, 2], backboneIndex: 4, doorwayArches: [],
-          forcedDecoration: makeDeco({ floorKit: "abyss_grate", wallKits: { N: "irregular_stones", E: "brick_cracked", S: "irregular_stones", W: "irregular_stones" } }),
-        }, seed, tf, mats);
-        const southTile = buildTileAssembly({
-          cell: makeCell(2, 1, 13, "corridor", { N: false, E: true, S: true, W: true }),
-          virtualCoord: [2, 1], backboneIndex: 3, doorwayArches: [],
-          forcedDecoration: makeDeco({ floorKit: "flagstone", wallKits: { N: "irregular_stones", E: "irregular_stones", S: "irregular_stones", W: "irregular_stones" } }),
+          cell: makeCell(2, 2, 22, "spur", { N: true, E: true, S: false, W: true }),
+          playArea: makeRectMask(3, 3),
+          virtualCoord: [2, 2], backboneIndex: null, doorwayArches: ["S"],
+          forcedDecoration: makeDeco({ wallKits: { N: "cliff_parapet", E: "irregular_stones", S: "irregular_stones", W: "irregular_stones" } }),
         }, seed, tf, mats);
         prepareCasters(built.group);
-        prepareCasters(southTile.group);
         scene.add(built.group);
-        scene.add(southTile.group);
+        const lPos = new THREE.Vector3(built.group.position.x - 0.10, 1.18, built.group.position.z + 0.08);
+        mats.setLanternFogPosition(lPos);
+        scene.add(makeLanternLight(lPos, 6.2, true));
+        addAmbientFill(scene, 0.08);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         const portals = built.vistaPortals.map((p, idx) => ({
-          key: `ab_${idx}`, kind: p.kind,
+          key: `par_${idx}`, kind: p.kind,
           worldPos: new THREE.Vector3(built.group.position.x + p.localPos[0], p.localPos[1], built.group.position.z + p.localPos[2]),
           worldQuat: new THREE.Quaternion().setFromEuler(new THREE.Euler(p.localRot[0], p.localRot[1], p.localRot[2], "YXZ")),
           tileCenterXZ: new THREE.Vector2(built.group.position.x, built.group.position.z),
-          width: p.width, height: p.height, isOuterPerimeter: p.isOuterPerimeter, motifSeed: p.motifSeed,
+          width: p.width, height: p.height, isOuterPerimeter: p.isOuterPerimeter, motifSeed: 42,
         }));
         vista.update(1.7, portals, new THREE.Vector2(built.group.position.x, built.group.position.z), s);
         scene.add(vista.root);
 
         const camera = new THREE.PerspectiveCamera(68, CELL_W / CELL_H, 0.03, 180);
-        camera.position.set(built.group.position.x + 0.02, 0.72, built.group.position.z + 0.16);
-        camera.lookAt(built.group.position.x, -1.6, built.group.position.z - 0.02);
+        camera.position.set(built.group.position.x, 1.48, built.group.position.z + 0.06);
+        camera.lookAt(built.group.position.x, 0.15, built.group.position.z - 1.4);
         return {
-          title: "4. Abyssal Grate Floor (-32 m)",
-          subtitle: "Warm iron grate framing 32 m vertical drop",
+          title: "4. Cliff Parapet Downward Drop",
+          subtitle: "Looking past iron rail into flooded cistern (-32 m)",
           camera, draws: built.stats.drawCalls + 6, tris: built.stats.triangles + vista.triangleCount,
           dispose: () => {
             scene.remove(built.group); disposeOwnedGeometries(built.group);
-            scene.remove(southTile.group); disposeOwnedGeometries(southTile.group);
             scene.remove(vista.root); vista.dispose();
           },
         };
@@ -1059,7 +1057,7 @@
         scene.add(makeLanternLight(lPos, 6.2, true));
         addAmbientFill(scene, 0.08);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         const portals = built.vistaPortals.map((p, idx) => ({
           key: `win_${idx}`, kind: p.kind,
           worldPos: new THREE.Vector3(built.group.position.x + p.localPos[0], p.localPos[1], built.group.position.z + p.localPos[2]),
@@ -1097,7 +1095,7 @@
         scene.add(makeLanternLight(lPos, 6.2, true));
         addAmbientFill(scene, 0.08);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         const portals = built.vistaPortals.map((p, idx) => ({
           key: `bal_${idx}`, kind: p.kind,
           worldPos: new THREE.Vector3(built.group.position.x + p.localPos[0], p.localPos[1], built.group.position.z + p.localPos[2]),
@@ -1130,7 +1128,7 @@
         const res = rig.update(rig.duration * 0.25, true);
         scene.add(rig.root);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
         vista.update(2.0, [], new THREE.Vector2(), s);
         scene.add(vista.root);
@@ -1158,7 +1156,7 @@
         const res = rig.update(rig.duration * 0.44, true);
         scene.add(rig.root);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
         vista.update(2.5, [], new THREE.Vector2(), s);
         scene.add(vista.root);
@@ -1186,7 +1184,7 @@
         const res = rig.update(rig.duration * 0.65, true);
         scene.add(rig.root);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         vista.setOpenMode(true, origin, 0, 1, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
         vista.update(3.1, [], new THREE.Vector2(), s);
         scene.add(vista.root);
@@ -1273,7 +1271,7 @@
         scene.add(makeLanternLight(lPos, 6.2, true));
         addAmbientFill(scene, 0.10);
 
-        const vista = new VistaSystem();
+        const vista = new VistaSystem(mats);
         const portals = balcony.vistaPortals.map((p, idx) => ({
           key: `bd_${idx}`, kind: p.kind,
           worldPos: new THREE.Vector3(balcony.group.position.x + p.localPos[0], p.localPos[1], balcony.group.position.z + p.localPos[2]),
@@ -1378,6 +1376,218 @@
       },
     ];
 
+    /**
+     * Build a real 2x2 lift landing/departure chamber (`liftLanding` walls, open top, single doorway,
+     * hidden oak deck because `OpenAirLiftRig` owns the stationary oak deck at y=0).
+     * Centered at `(0, 0, 0)` in world XZ so it aligns 1:1 with `OpenAirLiftRig(origin=(0,0,0), yaw=0)`.
+     */
+    function buildRealLiftChamberGroup(s, seed, withBrake, openDir) {
+      const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+      const root = new THREE.Group();
+      const cells = [
+        { x: 0, y: 0, id: 101 },
+        { x: 1, y: 0, id: 102 },
+        { x: 0, y: 1, id: 103 },
+        { x: 1, y: 1, id: 104 },
+      ];
+      for (const c of cells) {
+        const walls = {
+          N: c.y === 1 && !(openDir === "N" && c.x === 0),
+          S: c.y === 0 && !(openDir === "S" && c.x === 0),
+          W: c.x === 0 && !(openDir === "W" && c.y === 0),
+          E: c.x === 1 && !(openDir === "E" && c.y === 0),
+        };
+        const isBrakeTile = withBrake && c.x === 0 && c.y === 0;
+        const deco = isBrakeTile
+          ? { ...liftLanding, wallKits: { ...liftLanding.wallKits, S: "depth_lift_brake" } }
+          : liftLanding;
+        const isOpenTile =
+          (openDir === "N" && c.y === 1 && c.x === 0) ||
+          (openDir === "S" && c.y === 0 && c.x === 0) ||
+          (openDir === "W" && c.x === 0 && c.y === 0) ||
+          (openDir === "E" && c.x === 1 && c.y === 0);
+        const built = buildTileAssembly({
+          cell: makeCell(c.x, c.y, c.id, "room", walls),
+          virtualCoord: [c.x, c.y],
+          backboneIndex: null,
+          doorwayArches: isOpenTile ? [openDir] : [],
+          deck: { span: 2 * s, x: (c.x - 0.5) * s, z: (0.5 - c.y) * s },
+          forcedDecoration: deco,
+        }, seed, tf, mats);
+        built.group.traverse((o) => {
+          if (o.userData.isLiftDeck) o.visible = false;
+        });
+        prepareCasters(built.group);
+        root.add(built.group);
+      }
+      return root;
+    }
+
+    /** Exact live-gameplay single-frame rig builder matching `DescentController.updateMidDungeon()`. */
+    function buildCablewayFrame(scene, s, seed, targetT, { external = false } = {}) {
+      const origin = new THREE.Vector3(0, 0, 0);
+      const span = 2 * s;
+      // Live dungeon lantern fog + point light (zero fake ambient fill in POV mode!)
+      scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+      const lPos = new THREE.Vector3(-0.04, 1.28, 0.14);
+      mats.setLanternFogPosition(lPos);
+      scene.add(makeLanternLight(lPos, 5.8, !external));
+      if (external) addAmbientFill(scene, 0.45);
+
+      const rig = new OpenAirLiftRig();
+      rig.start(origin, 0, span, DEFAULT_CEILING_HEIGHT, mats);
+      const res = rig.update(rig.duration * targetT, true);
+      scene.add(rig.root);
+
+      const vista = new VistaSystem(mats);
+      if (res.vistaAlpha > 0.001 || external) {
+        const visAlpha = external ? 1 : res.vistaAlpha;
+        vista.setOpenMode(true, origin, 0, visAlpha, new THREE.Vector3(-res.dioramaPos.x, -res.dioramaPos.y, -res.dioramaPos.z));
+        vista.update(1.5 + targetT * 5.0, [], new THREE.Vector2(lPos.x, lPos.z), s);
+      } else {
+        vista.setOpenMode(false);
+      }
+      scene.add(vista.root);
+
+      // Mount Floor 1 departing chamber until `upperCleared`, and Floor 2 arriving chamber once `showLowerFloor`
+      let upperChamber = null;
+      let lowerChamber = null;
+      if (!res.upperCleared) {
+        upperChamber = buildRealLiftChamberGroup(s, seed, true, "N");
+        upperChamber.position.y = res.upperOffsetY;
+        scene.add(upperChamber);
+      }
+      if (res.showLowerFloor) {
+        lowerChamber = buildRealLiftChamberGroup(s, seed + 997, false, "S");
+        lowerChamber.position.set(
+          CABLEWAY_LOWER_FLOOR.x - res.dioramaPos.x,
+          res.lowerOffsetY,
+          CABLEWAY_LOWER_FLOOR.z - res.dioramaPos.z
+        );
+        scene.add(lowerChamber);
+      }
+
+      return {
+        res,
+        vista,
+        dispose() {
+          scene.remove(rig.root); rig.stop();
+          scene.remove(vista.root); vista.dispose();
+          if (upperChamber) { scene.remove(upperChamber); disposeOwnedGeometries(upperChamber); }
+          if (lowerChamber) { scene.remove(lowerChamber); disposeOwnedGeometries(lowerChamber); }
+        },
+      };
+    }
+
+    // 12-Panel Full-Flight First-Person VR POV Filmstrip (`?mode=cableway_seq`)
+    const CABLEWAY_SEQ_TIMES = [0.00, 0.08, 0.14, 0.19, 0.34, 0.50, 0.60, 0.69, 0.75, 0.80, 0.88, 0.98];
+    const CABLEWAY_SEQ_PANELS = CABLEWAY_SEQ_TIMES.map((targetT, idx) => (scene, s, seed) => {
+      const frame = buildCablewayFrame(scene, s, seed, targetT, { external: false });
+      const { res, vista } = frame;
+      // Actual VR player standing eye POV inside the 2x2 lift looking forward (+Z);
+      // tilt upward on frame 10 (t=0.80) to inspect the heavy oak-and-iron hatch closing overhead!
+      const camera = new THREE.PerspectiveCamera(74, CELL_W / CELL_H, 0.03, 180);
+      camera.position.set(0.0, 1.58, -0.14);
+      if (targetT === 0.80) {
+        camera.lookAt(0.0, 4.2, 0.25);
+      } else if (targetT === 0.69) {
+        camera.lookAt(0.0, 0.25, 3.2);
+      } else {
+        camera.lookAt(0.0, 1.24, 6.0);
+      }
+      const flags = [
+        !res.upperCleared ? "F1" : "",
+        res.vistaAlpha > 0.01 ? `V:${res.vistaAlpha.toFixed(2)}` : "V:0",
+        `H:${res.hatchOpen.toFixed(2)}`,
+        res.blackout > 0.01 ? `B:${res.blackout.toFixed(2)}` : "",
+        res.showLowerFloor ? "F2" : "",
+      ].filter(Boolean).join(" ");
+      return {
+        title: `${idx + 1}. t=${targetT.toFixed(2)}  (${(targetT * 15.2).toFixed(1)}s)`,
+        subtitle: `y=${res.dioramaPos.y.toFixed(1)} z=${res.dioramaPos.z.toFixed(1)} | ${flags}`,
+        camera,
+        draws: 14,
+        tris: vista.triangleCount,
+        dispose: frame.dispose,
+      };
+    });
+
+    // 6-Panel 3rd-Person External & Cutaway Diagnostic Sheet (`?mode=cableway_ext`)
+    const CABLEWAY_EXT_PANELS = [
+      // 1. Upper Departure Side-Quarter Cutaway (t=0.14)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.14, { external: true });
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-1.6, 0.9, 4.8);
+        camera.lookAt(0, 1.6, 0.0);
+        return {
+          title: "1. Upper Shaft Drop (t=0.14)",
+          subtitle: `y=${frame.res.dioramaPos.y.toFixed(1)} z=${frame.res.dioramaPos.z.toFixed(1)} — cage vs upper collar`,
+          camera, draws: 12, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+      // 2. Upper Breakout Side View (t=0.25)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.25, { external: true });
+        const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-4.2, 1.4, 2.2);
+        camera.lookAt(0, 2.0, 0.0);
+        return {
+          title: "2. Upper Breakout Clearance (t=0.25)",
+          subtitle: `y=${frame.res.dioramaPos.y.toFixed(1)} z=${frame.res.dioramaPos.z.toFixed(1)} — collar strictly overhead`,
+          camera, draws: 12, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+      // 3. Full Chasm Cableway Side Elevation (t=0.48)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.48, { external: true });
+        const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.1, 200);
+        camera.position.set(-16.0, 2.5, 2.0);
+        camera.lookAt(0, 0.5, 1.5);
+        return {
+          title: "3. Full Cableway Profile (t=0.48)",
+          subtitle: "Upper Bastion -> Twin Cables -> Lower Gatehouse",
+          camera, draws: 12, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+      // 4. Lower Gatehouse Exterior Hero Close-Up (t=0.58)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.58, { external: true });
+        const camera = new THREE.PerspectiveCamera(60, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-3.2, 2.2, -3.2);
+        camera.lookAt(0, 0.2, 6.0);
+        return {
+          title: "4. Lower Gatehouse Exterior (t=0.58)",
+          subtitle: "Curved stone arches, cliff framing & iron beacons",
+          camera, draws: 12, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+      // 5. Lower Gatehouse Entry Side-Quarter (t=0.70)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.70, { external: true });
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-2.2, 2.2, -4.6);
+        camera.lookAt(0, 0.8, 0.4);
+        return {
+          title: "5. Gatehouse Entry Clearance (t=0.70)",
+          subtitle: `y=${frame.res.dioramaPos.y.toFixed(1)} z=${frame.res.dioramaPos.z.toFixed(1)} — centered over deep shaft`,
+          camera, draws: 12, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+      // 6. Lower Docking + Closing Overhead Hatch (t=0.79)
+      (scene, s, seed) => {
+        const frame = buildCablewayFrame(scene, s, seed, 0.79, { external: true });
+        const camera = new THREE.PerspectiveCamera(64, CELL_W / CELL_H, 0.05, 180);
+        camera.position.set(-1.9, 6.2, -3.2);
+        camera.lookAt(0, 4.4, 0.0);
+        return {
+          title: "6. Closing Shaft Hatch Overhead (t=0.79)",
+          subtitle: `hatchOpen=${frame.res.hatchOpen.toFixed(2)} y=${frame.res.dioramaPos.y.toFixed(1)}`,
+          camera, draws: 14, tris: frame.vista.triangleCount, dispose: frame.dispose,
+        };
+      },
+    ];
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1393,9 +1603,13 @@
                 ? VISTA_PANELS
                 : modeParam === "cableway"
                   ? CABLEWAY_PANELS
-                  : PANELS;
+                  : modeParam === "cableway_seq"
+                    ? CABLEWAY_SEQ_PANELS
+                    : modeParam === "cableway_ext"
+                      ? CABLEWAY_EXT_PANELS
+                      : PANELS;
       renderBtn.disabled = true;
-      statusEl.textContent = `Rendering 6 look-dev panels (seed=${seed})…`;
+      statusEl.textContent = `Rendering ${activePanels.length} look-dev panels (seed=${seed})…`;
 
       const composite = document.createElement("canvas");
       composite.width = CELL_W * COLS;

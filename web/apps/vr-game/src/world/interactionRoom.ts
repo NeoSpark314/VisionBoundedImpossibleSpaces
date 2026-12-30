@@ -73,7 +73,7 @@ export class InteractionRoom implements AuthoredFixture {
       spans.W = { kitId: "urn_gallery", index: y, length: 2, spanSeed: 11, isRoomWall: true };
     }
     const decoration: NodeDecoration = {
-      floorKit: x === this.width - 1 && y === 0 ? "abyss_grate" : "flagstone",
+      floorKit: "flagstone",
       ceilingKit: "slab",
       cornerStyle: "stone_quoin",
       romanLabel: null,

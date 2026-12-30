@@ -57,6 +57,8 @@ export class DungeonDirector {
   readonly depth: number;
   onTreasure?: (kind: "gold" | "gems") => void;
   readonly wallProgress = new Map<string, number>();
+  /** Balcony doors currently animating shut via counterweight release (cancelled if player re-grabs). */
+  readonly autoClosingDoors = new Set<string>();
   readonly startNodeId: number;
   readonly startTile: Tile;
 
@@ -282,6 +284,7 @@ export class DungeonDirector {
   resetFixture(): void {
     if (!this.fixture) return;
     this.wallProgress.clear();
+    this.autoClosingDoors.clear();
     this.nodeStates.clear();
     this.markVisited(this.startNodeId);
   }

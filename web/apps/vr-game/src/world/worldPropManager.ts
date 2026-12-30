@@ -169,6 +169,10 @@ export class WorldPropManager {
     return this.hands[side].heldPropId;
   }
 
+  getHeldWallKey(): string | null {
+    return this.wallInteractions.heldKey;
+  }
+
   *hooks() {
     yield* this.chains.hooks();
     for (const d of this.mountedHooks) {

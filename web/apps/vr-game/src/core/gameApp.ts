@@ -125,7 +125,7 @@ export class GameApp {
     const reconciler = new TileReconciler(physics, mats);
     scene.add(reconciler.root);
 
-    const vista = new VistaSystem();
+    const vista = new VistaSystem(mats);
     scene.add(vista.root);
 
     const worldProps = new WorldPropManager(physics, mats, sound, reconciler.root);

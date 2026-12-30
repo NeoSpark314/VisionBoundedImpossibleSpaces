@@ -4,6 +4,7 @@ import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import type { GamePhaseController, GameServices } from "../core/phaseController.js";
 import { liftLayout } from "./liftLayout.js";
 import { gridToWorld, type FrameInput } from "../core/types.js";
+import { CABLEWAY_LOWER_FLOOR } from "../graphics/vista/liftCableway.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
 /**
@@ -182,7 +183,8 @@ export class DescentController implements GamePhaseController {
       this.cablewayYaw,
       fp.span,
       director.transform.ceilingHeight,
-      s.mats
+      s.mats,
+      -brakeLocalYaw
     );
     s.sound.playElevatorDescent(s.openAirLift.duration);
     runtime.pulseLeftHaptic(0.28, 55);
@@ -335,7 +337,9 @@ export class DescentController implements GamePhaseController {
       s.sound.setVistaProximity(0, null);
     }
 
-    // Act 3: Mount Floor d+1's real stone landing chamber below the lower throat and glide vertically to y = 0!
+    // Act 3: Pre-mount Floor d+1 quietly beneath the span-fitted dock apron (zero pop!) and glide to y = 0.
+    // Note: Keep `reconciler.root` strictly at `(0, lowerOffsetY, 0)` once the lift reaches `z = LOWER_MOUTH`,
+    // and horizontally aligned with the Lower Gatehouse dock apron while approaching (`t = 0.68..0.76`)!
     if (res.showLowerFloor) {
       const nextDir = s.getDirector();
       if (!this.lowerMounted) {
@@ -344,7 +348,18 @@ export class DescentController implements GamePhaseController {
         s.reconciler.setLiftDeckVisible(false);
         s.reconciler.root.visible = true;
       }
-      s.reconciler.root.position.y = res.lowerOffsetY;
+      const c = Math.cos(this.cablewayYaw);
+      const sn = Math.sin(this.cablewayYaw);
+      const lx = CABLEWAY_LOWER_FLOOR.x - res.dioramaPos.x;
+      const lz = CABLEWAY_LOWER_FLOOR.z - res.dioramaPos.z;
+      s.reconciler.root.position.set(lx * c + lz * sn, res.lowerOffsetY, -lx * sn + lz * c);
+    }
+
+    if (res.hatchClosedCue) {
+      s.sound.playImpact("iron", "stone", 0.72);
+      s.sound.playImpact("wood", "iron", 0.48);
+      runtime.pulseLeftHaptic(0.24, 60);
+      runtime.pulseRightHaptic(0.24, 60);
     }
 
     if (res.arrivalCue && !this.ignited) {

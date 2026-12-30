@@ -117,7 +117,7 @@ export class TestCourse implements AuthoredFixture {
     }
 
     const decoration: NodeDecoration = {
-      floorKit: id >= 14 ? "cobble" : id === 6 ? "iron_grate" : id === 8 ? "abyss_grate" : "flagstone",
+      floorKit: id >= 14 ? "cobble" : id === 6 ? "iron_grate" : "flagstone",
       ceilingKit: id % 4 === 2 ? "timber_rafters" : "slab",
       cornerStyle: "stone_quoin",
       romanLabel: id === 0 ? "I" : id === 13 ? "II" : id === 15 ? "III" : null,

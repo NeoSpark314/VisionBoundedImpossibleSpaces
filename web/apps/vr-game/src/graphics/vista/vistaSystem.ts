@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { VistaMotif, VistaPortalKind } from "../../generators/core/types.js";
 import { hashInt } from "../../generators/core/uvTools.js";
+import type { MaterialLibrary } from "../materialLibrary.js";
 import {
   buildSunkenCisternGeometries,
   VISTA_MOTIF_YAW,
@@ -30,9 +31,8 @@ const MOTIFS: readonly VistaMotif[] = ["aqueduct", "cistern_shaft", "stair_chasm
 /**
  * Pure geometric-occlusion vista horizon:
  * - Every vista is physically occluded from `d_inf >= 2` and diagonal dark tiles by real solid
- *   geometry: deep ~42° splayed embrasures on side-wall windows (`quarry_window`), deep recessed
- *   shaft collars (`abyss_grate`), and solid counterweighted oak-and-iron doors + 90° stone
- *   vestibules (`balcony_door` on `cliff_parapet`).
+ *   geometry: deep ~42° splayed embrasures on side-wall windows (`quarry_window`), and solid
+ *   counterweighted oak-and-iron doors + 90° stone vestibules (`balcony_door` on `cliff_parapet`).
  * - Consequently, visible vistas stay at **100% realistic outdoor brightness** (`1.0` across
  *   `d_inf <= 1.28 * tileSize`) with ZERO artificial fade-in! Only an unseen late safety clamp
  *   (`1.28s -> 1.45s`, strictly behind closed stone walls) guarantees 0.0 before tile unmount.
@@ -110,13 +110,15 @@ export class VistaSystem {
   private readonly originScratch = new THREE.Vector3();
   private readonly rotScratch = new THREE.Quaternion();
   private readonly eulerScratch = new THREE.Euler(0, 0, 0, "YXZ");
+  private readonly matLib?: MaterialLibrary;
 
   private activeSlotCount = 0;
   private maxPortalProximity = 0;
   private openMode = false;
   private elapsed = 0;
 
-  constructor() {
+  constructor(mats?: MaterialLibrary) {
+    this.matLib = mats;
     this.root.name = "subterranean_vista_root";
     this.geos = buildSunkenCisternGeometries();
 
@@ -183,7 +185,7 @@ export class VistaSystem {
       group.add(depthResetMesh);
 
       // 3. Shared 3D Sunken Cistern diorama (5 batched draw calls, zero lights, zero shadow cost)
-      const mats = createVistaMaterials();
+      const mats = createVistaMaterials(this.matLib);
       mats.setStencil(ref);
 
       const dioramaRoot = new THREE.Group();
@@ -244,7 +246,15 @@ export class VistaSystem {
 
   /** Yield representative meshes for `GeometryWarmup` under the elevator blackout veil. */
   *warmup(): Generator<THREE.Object3D[]> {
+    this.syncTextures();
     yield this.warmupObjects;
+  }
+
+  private syncTextures(): void {
+    if (!this.matLib) return;
+    for (const slot of this.slots) {
+      slot.mats.syncStoneTextures(this.matLib);
+    }
   }
 
   /**
@@ -260,6 +270,7 @@ export class VistaSystem {
     offset: number | THREE.Vector3 = 0
   ): void {
     this.openMode = enabled;
+    if (enabled) this.syncTextures();
     const ox = typeof offset === "number" ? 0 : offset.x;
     const oy = typeof offset === "number" ? offset : offset.y;
     const oz = typeof offset === "number" ? 0 : offset.z;
@@ -304,6 +315,7 @@ export class VistaSystem {
     gateProgress?: ReadonlyMap<string, number>
   ): void {
     this.elapsed += Math.min(0.05, Math.max(0, dt));
+    this.syncTextures();
     if (this.openMode) {
       this.slots[0]!.mats.setTime(this.elapsed);
       return;
@@ -361,12 +373,7 @@ export class VistaSystem {
 
       // Orient the shared Sunken Cistern diorama to match this portal's motif & viewpoint
       const { sectorYaw, elevationOffset } = selectVistaMotif(portal.motifSeed);
-      if (portal.kind === "abyss") {
-        // Horizontal downward grate: keep diorama strictly upright (+Y up) centered directly under the grate
-        this.originScratch.set(portal.worldPos.x, portal.worldPos.y + 3.95, portal.worldPos.z);
-        slot.dioramaRoot.position.copy(this.originScratch);
-        slot.dioramaRoot.rotation.set(0, sectorYaw, 0);
-      } else if (portal.kind === "balcony") {
+      if (portal.kind === "balcony") {
         // Panoramic balcony: anchor diorama to tile center with world-consistent yaw so adjacent
         // corner-balcony parapets stitch seamlessly into one continuous 360° chasm!
         this.originScratch.set(portal.tileCenterXZ.x, portal.worldPos.y + elevationOffset, portal.tileCenterXZ.y);

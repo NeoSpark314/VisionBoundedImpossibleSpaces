@@ -34,7 +34,7 @@ export interface BuiltTileAssembly {
   readonly stats: BatchBuildStats;
   /** Geometric mount anchors (e.g., recessed alcove shelves) emitted by this tile's wall kits. */
   readonly mountAnchors: readonly WallMountAnchor[];
-  /** Pure geometric subterranean vista portal apertures emitted by windows, abyss grates, or balconies. */
+  /** Pure geometric subterranean vista portal apertures emitted by perimeter windows or balconies. */
   readonly vistaPortals: readonly VistaPortalAnchor[];
   /** World-space position of flowing culvert water when this tile uses `iron_grate`. */
   readonly waterPos?: THREE.Vector3;
@@ -87,7 +87,11 @@ export function resolveTileCeilingHeight(
   kind: "corridor" | "room" | "spur",
   extraHeight?: number
 ): number {
-  if (extraHeight !== undefined) return maxCeilingHeight + extraHeight;
+  if (extraHeight !== undefined) {
+    // Cap open-top lift shaft walls strictly below the Lower Gatehouse dock apron (`3.44 m`)
+    // across all valid play-area ceilings (`1.9..3.0 m`) so arriving walls never protrude above the dock!
+    return Math.min(3.4, maxCeilingHeight + extraHeight);
+  }
   if (kind === "room") return maxCeilingHeight;
   const corridorDrop = Math.max(0, Math.min(0.14, (maxCeilingHeight - 2.08) * 0.55));
   return Math.round((maxCeilingHeight - corridorDrop) * 1000) / 1000;
@@ -186,7 +190,6 @@ export function buildTileAssembly(
         virtualCoord,
         kind: cell.kind,
         worldSeed,
-        addVistaPortal: (p) => vistaPortals.push(p),
         mats,
       },
       batcher
