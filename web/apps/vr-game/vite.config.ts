@@ -117,6 +117,17 @@ function devRecordingsPlugin(): Plugin {
             return sendJson(200, { ok: true, file: recFile, summaryFile });
           }
 
+          if (req.method === "POST" && subPath === "benchmark") {
+            const report = JSON.parse(await readBody(req));
+            if (!Array.isArray(report?.samples) || !report.samples.length) {
+              return sendJson(400, { error: "Missing benchmark samples" });
+            }
+            await mkdir(RECORDINGS_DIR, { recursive: true });
+            const file = `${timestampSlug()}_${Date.now()}.benchmark.json`;
+            await writeFile(resolve(RECORDINGS_DIR, file), JSON.stringify(report), { flag: "wx" });
+            return sendJson(200, { file });
+          }
+
           if (req.method === "POST" && subPath === "sheet") {
             const raw = await readBody(req);
             const parsed = JSON.parse(raw) as { name?: string; pngDataUrl?: string };

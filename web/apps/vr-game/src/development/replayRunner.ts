@@ -108,169 +108,28 @@ export function buildReplayFit(clip: InputClip): PlayAreaFit {
  * Steps the exact same simulation loop as live VR/Desktop play and verifies state invariants.
  */
 export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport> {
-  const physics = await PhysicsWorld.create();
-  const mats = new MaterialLibrary(undefined, 128);
-  const sound = createSilentSound();
-  const fit = buildReplayFit(clip);
-  const director = new DungeonDirector(fit, clip.fixture.seed, clip.fixture.mode);
-  const reconciler = new TileReconciler(physics, mats);
-  const props = new WorldPropManager(physics, mats, sound, reconciler.root);
-  const lantern = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, fit.tileSize);
-  const carry = new LanternCarry(lantern, physics);
-  const guard = new ProgressionGuard();
-
-  const startNodeId = director.session.getNodes()[clip.fixture.startNodeId]
-    ? clip.fixture.startNodeId
-    : director.startNodeId;
-  const startNode = director.session.getNodes()[startNodeId]!;
-  const startOrigin = gridToWorld(startNode.tile, director.transform, 0);
-
-  guard.reset(startNodeId, fit.tileSize);
-  carry.reset(startOrigin);
-  const initLantern = clip.fixture.initialLanternPos
-    ? startOrigin.clone().add(new THREE.Vector3(...clip.fixture.initialLanternPos))
-    : startOrigin.clone().setY(1.12);
-  lantern.teleport(initLantern);
-  reconciler.sync(director, startNodeId);
-  props.sync(
-    director,
-    startNodeId,
-    (nid) => reconciler.getTileMountAnchors(nid),
-    (nid) => reconciler.getSuspension(nid)
-  );
-
-  const visited = new Set<number>([startNodeId]);
-  const noopHaptics = { pulseLeftHaptic: () => {}, pulseRightHaptic: () => {} };
-  const errors: string[] = [];
-  let frames = 0;
-  let duration = 0;
-  let offPathFrames = 0;
-  let blackoutFrames = 0;
-
+  const replay = await createReplay(clip);
   try {
-    for (const { dt, input } of replayInputs(clip, startOrigin, 0)) {
-      frames++;
-      duration += dt;
-      carry.update(dt, input, (side) => props.busy(side), () => {}, props.hooks());
-      physics.step(dt);
-      lantern.syncVisual(!!carry.owner);
-      const lanternPos = lantern.getWorldPosition();
-      const guardRes = guard.update(
-        director,
-        input.headPos,
-        lanternPos,
-        dt,
-        carry.owner === "left" ? input.leftHandPos : carry.owner === "right" ? input.rightHandPos : null,
-        !!carry.owner,
-        reconciler.alcoves
-      );
-      if (guardRes.activeNodeChanged) {
-        visited.add(guardRes.activeNodeId);
-        reconciler.sync(director, guardRes.activeNodeId);
-        props.sync(
-          director,
-          guardRes.activeNodeId,
-          (nid) => reconciler.getTileMountAnchors(nid),
-          (nid) => reconciler.getSuspension(nid)
-        );
-      }
-      const curNode = director.session.getNodes()[guardRes.activeNodeId];
-      if (curNode) {
-        const anchor = gridToWorld(curNode.tile, director.transform, 0);
-        mats.setLanternFogPosition(lanternPos, anchor, director.transform.tileSize * 0.54);
-      } else {
-        mats.setLanternFogPosition(lanternPos);
-      }
-      if (guardRes.lanternOffPath) offPathFrames++;
-      if (guardRes.headOutOfBounds) blackoutFrames++;
-
-      const fwd = input.headQuat
-        ? new THREE.Vector3(0, 0, -1).applyQuaternion(input.headQuat)
-        : input.uiRaycaster.ray.direction;
-      props.update(
-        dt,
-        input,
-        lanternPos,
-        director,
-        noopHaptics,
-        false,
-        guardRes.activeNodeId,
-        reconciler.mechanisms,
-        fwd,
-        carry.reserved,
-        carry.owner ? lantern.getGripPosition() : undefined
-      );
-    }
-  } catch (err) {
-    errors.push(err instanceof Error ? err.message : String(err));
+    for (const _frame of replay.steps()) { /* drain without rendering */ }
+    return replay.report();
+  } catch (error) {
+    return replay.report(0, [error instanceof Error ? error.message : String(error)]);
+  } finally {
+    replay.dispose();
   }
-
-  let brokenProps = 0;
-  for (const nid of visited) {
-    brokenProps += Object.keys(director.getNodeState(nid).brokenIds).length;
-  }
-  const mechanismProgress: Record<string, number> = {};
-  for (const [k, v] of director.wallProgress) {
-    mechanismProgress[k] = Math.round(v * 1000) / 1000;
-  }
-
-  const report: ReplayReport = {
-    frames,
-    duration: Math.round(duration * 1000) / 1000,
-    mode: director.mode,
-    startNodeId,
-    finalNodeId: guard.getActiveNodeId(),
-    visitedNodes: [...visited],
-    coins: props.getTotalCoins(),
-    brokenProps,
-    offPathFrames,
-    blackoutFrames,
-    mechanismProgress,
-    extraGpuBuffers: 0,
-    errors,
-  };
-
-  props.dispose();
-  reconciler.clear();
-  mats.dispose();
-  return report;
 }
 
-/**
- * Deterministic visual replay for `test/replay.html`:
- * Renders either a single labeled 4x3 Contact-Sheet PNG of high-signal timestamps
- * (bookmarks, perf spikes, key events) or a single full-res inspection frame at `inspectTime`.
- */
-export async function replayClipVisual(
+/** One recorded simulation tick per step. Consumers choose when to submit a render. */
+export async function createReplay(
   clip: InputClip,
-  options: VisualReplayOptions
-): Promise<VisualReplayResult> {
-  const {
-    renderer,
-    cameraMode = "pov",
-    studioLight = false,
-    showPhysics = false,
-    textureSize = 512,
-    inspectTime,
-    maxKeyframes = 12,
-    onProgress,
-  } = options;
-
-  const gl = renderer.getContext();
-  let bufferAllocCount = 0;
-  const origBufferData = gl.bufferData.bind(gl) as (...args: unknown[]) => void;
-  gl.bufferData = ((...args: unknown[]) => {
-    bufferAllocCount++;
-    return origBufferData(...args);
-  }) as typeof gl.bufferData;
-
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false }: Partial<VisualReplayOptions> = {}
+) {
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 40);
   const physics = await PhysicsWorld.create();
   const sound = createSilentSound();
   const mats = new MaterialLibrary(renderer, textureSize);
-  mats.ensureFloorReady();
-  const lighting = new LightingRig(scene, renderer);
+  if (renderer) mats.ensureFloorReady();
+  const lighting = renderer && new LightingRig(scene, renderer);
   const fit = buildReplayFit(clip);
   const director = new DungeonDirector(fit, clip.fixture.seed, clip.fixture.mode);
   const reconciler = new TileReconciler(physics, mats);
@@ -288,14 +147,16 @@ export async function replayClipVisual(
   const startNode = director.session.getNodes()[startNodeId]!;
   const startOrigin = gridToWorld(startNode.tile, director.transform, 0);
 
-  // Warmup props and tiles identically to DescentController so we detect cold GPU allocations
-  const warmup = new GeometryWarmup(renderer);
-  for (const batch of props.warmup()) warmup.draw(batch);
-  reconciler.queueNearby(director, startNodeId, undefined, 24);
-  while (reconciler.stepWarmup((g) => warmup.draw([g]))) {
-    // warm all reachable tiles
+  if (renderer) {
+    // Warmup props and tiles identically to DescentController so we detect cold GPU allocations
+    const warmup = new GeometryWarmup(renderer);
+    for (const batch of props.warmup()) warmup.draw(batch);
+    reconciler.queueNearby(director, startNodeId, undefined, 24);
+    while (reconciler.stepWarmup((g) => warmup.draw([g]))) {
+      // warm all reachable tiles
+    }
+    warmup.dispose();
   }
-  warmup.dispose();
 
   guard.reset(startNodeId, fit.tileSize);
   carry.reset(startOrigin);
@@ -310,68 +171,17 @@ export async function replayClipVisual(
     (nid) => reconciler.getTileMountAnchors(nid),
     (nid) => reconciler.getSuspension(nid)
   );
-  lighting.applyDungeonMode(fit.tileSize, studioLight);
+  lighting?.applyDungeonMode(fit.tileSize, studioLight);
 
-  const totalDuration = clip.frames.reduce((acc, f) => acc + f.dt, 0);
-  const isSingleFrame = inspectTime !== undefined;
-  const keyframes: KeyframeTarget[] = isSingleFrame
-    ? [{ t: Math.max(0, Math.min(totalDuration, inspectTime)), label: `T=${inspectTime.toFixed(2)}s`, reason: "inspect" }]
-    : selectKeyframeTimestamps(clip, maxKeyframes);
-
-  const tileW = isSingleFrame ? 1280 : 480;
-  const tileH = isSingleFrame ? 720 : 270;
-  const cols = isSingleFrame ? 1 : Math.min(4, Math.max(1, keyframes.length));
-  const rows = isSingleFrame ? 1 : Math.max(1, Math.ceil(keyframes.length / cols));
-
-  renderer.setSize(tileW, tileH, false);
-  camera.aspect = tileW / tileH;
-  camera.updateProjectionMatrix();
-
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = cols * tileW;
-  outCanvas.height = rows * tileH;
-  const ctx = outCanvas.getContext("2d")!;
-  ctx.fillStyle = "#0b0c10";
-  ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
-
-  // Render first frame before counting extra GPU buffers
-  const buffersAfterWarmup = bufferAllocCount;
   const visited = new Set<number>([startNodeId]);
   const noopHaptics = { pulseLeftHaptic: () => {}, pulseRightHaptic: () => {} };
-  const errors: string[] = [];
   let frames = 0;
   let elapsed = 0;
   let offPathFrames = 0;
   let blackoutFrames = 0;
-  let nextKeyIdx = 0;
 
-  const stampFrame = (slotIdx: number, target: KeyframeTarget, nodeId: number) => {
-    renderer.render(scene, camera);
-    const col = slotIdx % cols;
-    const row = Math.floor(slotIdx / cols);
-    const ox = col * tileW;
-    const oy = row * tileH;
-    ctx.drawImage(renderer.domElement, ox, oy, tileW, tileH);
-
-    // Subtle crisp dark caption ribbon at top of each tile
-    const barH = isSingleFrame ? 34 : 24;
-    ctx.fillStyle = "rgba(10, 12, 18, 0.78)";
-    ctx.fillRect(ox, oy, tileW, barH);
-    ctx.strokeStyle = target.label.startsWith("BM") ? "#f0c264" : "rgba(255,255,255,0.18)";
-    ctx.lineWidth = target.label.startsWith("BM") ? 2 : 1;
-    ctx.strokeRect(ox + 0.5, oy + 0.5, tileW - 1, tileH - 1);
-
-    ctx.fillStyle = target.label.startsWith("BM") ? "#ffd67a" : "#e8ecf2";
-    ctx.font = isSingleFrame ? "600 15px monospace" : "600 12px monospace";
-    ctx.fillText(
-      `${target.t.toFixed(2)}s · ${target.label} · Node #${nodeId} · ${cameraMode.toUpperCase()}${showPhysics ? " · PHYS" : ""}`,
-      ox + 8,
-      oy + (isSingleFrame ? 22 : 16)
-    );
-  };
-
-  try {
-    for (const { dt, input } of replayInputs(clip, startOrigin, 0)) {
+  function* steps() {
+    for (const { dt, input } of replayInputs(clip, startOrigin)) {
       frames++;
       elapsed += dt;
       mats.setFogTime(elapsed);
@@ -425,6 +235,132 @@ export async function replayClipVisual(
         carry.owner ? lantern.getGripPosition() : undefined
       );
 
+      yield { dt, input, headFwd, lanternPos, nodeId: guardRes.activeNodeId, elapsed, frames };
+    }
+  }
+
+  function report(extraGpuBuffers = 0, errors: string[] = []): ReplayReport {
+    let brokenProps = 0;
+    for (const nid of visited) {
+      brokenProps += Object.keys(director.getNodeState(nid).brokenIds).length;
+    }
+    const mechanismProgress: Record<string, number> = {};
+    for (const [k, v] of director.wallProgress) {
+      mechanismProgress[k] = Math.round(v * 1000) / 1000;
+    }
+
+    return {
+      frames,
+      duration: Math.round(elapsed * 1000) / 1000,
+      mode: director.mode,
+      startNodeId,
+      finalNodeId: guard.getActiveNodeId(),
+      visitedNodes: [...visited],
+      coins: props.getTotalCoins(),
+      brokenProps,
+      offPathFrames,
+      blackoutFrames,
+      mechanismProgress,
+      extraGpuBuffers,
+      errors,
+    };
+  }
+
+  function dispose() {
+    props.dispose();
+    reconciler.clear();
+    mats.dispose();
+    physics.world.free();
+  }
+
+  return { scene, lantern, mats, reconciler, steps, report, dispose };
+}
+
+/**
+ * Deterministic visual replay for `test/replay.html`:
+ * Renders either a single labeled 4x3 Contact-Sheet PNG of high-signal timestamps
+ * (bookmarks, perf spikes, key events) or a single full-res inspection frame at `inspectTime`.
+ */
+export async function replayClipVisual(
+  clip: InputClip,
+  options: VisualReplayOptions
+): Promise<VisualReplayResult> {
+  const {
+    renderer,
+    cameraMode = "pov",
+    studioLight = false,
+    showPhysics = false,
+    textureSize = 512,
+    inspectTime,
+    maxKeyframes = 12,
+    onProgress,
+  } = options;
+
+  const gl = renderer.getContext();
+  let bufferAllocCount = 0;
+  const origBufferData = gl.bufferData.bind(gl) as (...args: unknown[]) => void;
+  gl.bufferData = ((...args: unknown[]) => {
+    bufferAllocCount++;
+    return origBufferData(...args);
+  }) as typeof gl.bufferData;
+
+  const camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.05, 40);
+  const replay = await createReplay(clip, { renderer, textureSize, studioLight, showPhysics });
+  const { scene } = replay;
+  const totalDuration = clip.frames.reduce((acc, f) => acc + f.dt, 0);
+  const isSingleFrame = inspectTime !== undefined;
+  const keyframes: KeyframeTarget[] = isSingleFrame
+    ? [{ t: Math.max(0, Math.min(totalDuration, inspectTime)), label: `T=${inspectTime.toFixed(2)}s`, reason: "inspect" }]
+    : selectKeyframeTimestamps(clip, maxKeyframes);
+
+  const tileW = isSingleFrame ? 1280 : 480;
+  const tileH = isSingleFrame ? 720 : 270;
+  const cols = isSingleFrame ? 1 : Math.min(4, Math.max(1, keyframes.length));
+  const rows = isSingleFrame ? 1 : Math.max(1, Math.ceil(keyframes.length / cols));
+
+  renderer.setSize(tileW, tileH, false);
+  camera.aspect = tileW / tileH;
+  camera.updateProjectionMatrix();
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = cols * tileW;
+  outCanvas.height = rows * tileH;
+  const ctx = outCanvas.getContext("2d")!;
+  ctx.fillStyle = "#0b0c10";
+  ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+  // Render first frame before counting extra GPU buffers
+  const buffersAfterWarmup = bufferAllocCount;
+  const errors: string[] = [];
+  let nextKeyIdx = 0;
+
+  const stampFrame = (slotIdx: number, target: KeyframeTarget, nodeId: number) => {
+    renderer.render(scene, camera);
+    const col = slotIdx % cols;
+    const row = Math.floor(slotIdx / cols);
+    const ox = col * tileW;
+    const oy = row * tileH;
+    ctx.drawImage(renderer.domElement, ox, oy, tileW, tileH);
+
+    // Subtle crisp dark caption ribbon at top of each tile
+    const barH = isSingleFrame ? 34 : 24;
+    ctx.fillStyle = "rgba(10, 12, 18, 0.78)";
+    ctx.fillRect(ox, oy, tileW, barH);
+    ctx.strokeStyle = target.label.startsWith("BM") ? "#f0c264" : "rgba(255,255,255,0.18)";
+    ctx.lineWidth = target.label.startsWith("BM") ? 2 : 1;
+    ctx.strokeRect(ox + 0.5, oy + 0.5, tileW - 1, tileH - 1);
+
+    ctx.fillStyle = target.label.startsWith("BM") ? "#ffd67a" : "#e8ecf2";
+    ctx.font = isSingleFrame ? "600 15px monospace" : "600 12px monospace";
+    ctx.fillText(
+      `${target.t.toFixed(2)}s · ${target.label} · Node #${nodeId} · ${cameraMode.toUpperCase()}${showPhysics ? " · PHYS" : ""}`,
+      ox + 8,
+      oy + (isSingleFrame ? 22 : 16)
+    );
+  };
+
+  try {
+    for (const { input, headFwd, lanternPos, nodeId, elapsed, frames } of replay.steps()) {
       if (nextKeyIdx < keyframes.length && elapsed + 1e-4 >= keyframes[nextKeyIdx]!.t) {
         if (cameraMode === "pov") {
           camera.position.copy(input.headPos);
@@ -440,7 +376,7 @@ export async function replayClipVisual(
           camera.lookAt(focus);
         }
         while (nextKeyIdx < keyframes.length && elapsed + 1e-4 >= keyframes[nextKeyIdx]!.t) {
-          stampFrame(nextKeyIdx, keyframes[nextKeyIdx]!, guardRes.activeNodeId);
+          stampFrame(nextKeyIdx, keyframes[nextKeyIdx]!, nodeId);
           nextKeyIdx++;
         }
         if (isSingleFrame && nextKeyIdx >= keyframes.length) break;
@@ -456,34 +392,7 @@ export async function replayClipVisual(
 
   gl.bufferData = origBufferData;
 
-  let brokenProps = 0;
-  for (const nid of visited) {
-    brokenProps += Object.keys(director.getNodeState(nid).brokenIds).length;
-  }
-  const mechanismProgress: Record<string, number> = {};
-  for (const [k, v] of director.wallProgress) {
-    mechanismProgress[k] = Math.round(v * 1000) / 1000;
-  }
-
-  const report: ReplayReport = {
-    frames,
-    duration: Math.round(elapsed * 1000) / 1000,
-    mode: director.mode,
-    startNodeId,
-    finalNodeId: guard.getActiveNodeId(),
-    visitedNodes: [...visited],
-    coins: props.getTotalCoins(),
-    brokenProps,
-    offPathFrames,
-    blackoutFrames,
-    mechanismProgress,
-    extraGpuBuffers: Math.max(0, bufferAllocCount - buffersAfterWarmup),
-    errors,
-  };
-
-  props.dispose();
-  reconciler.clear();
-  mats.dispose();
-
+  const report = replay.report(Math.max(0, bufferAllocCount - buffersAfterWarmup), errors);
+  replay.dispose();
   return { report, canvas: outCanvas, keyframes };
 }

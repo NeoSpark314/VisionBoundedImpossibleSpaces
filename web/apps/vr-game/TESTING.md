@@ -12,6 +12,17 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 | Perf & replay | [renderQuality.test.ts](test/renderQuality.test.ts), [recordingAndCourse.test.ts](test/recordingAndCourse.test.ts) | [gpuWarmup.html?full](http://localhost:5174/test/gpuWarmup.html?full), [replay.html](http://localhost:5174/test/replay.html), headset frame meter |
 | Boundaries | [architecture.test.ts](test/architecture.test.ts) | Verify game and studio separately |
 
+## Quest stereo replay benchmark
+
+1. With one authorized headset connected, run `npm run dev:game -- --host 127.0.0.1 --port 5175` from `web/` (plain HTTP). Use Developer Hub's ADB to run `adb reverse tcp:5175 tcp:5175`.
+2. Open [the benchmark](http://127.0.0.1:5175/test/xrBenchmark.html?shadow=1024) in Quest Browser, for example via MCP device `open_url`. The default recording is the checked-in 3,575-frame Quest course. Use `&clip=NAME.rec.json` for a local Course or Lab clip with head rotations in `recordings/`. Pin the same `hz` (default 72), `shadow` (0/256/512/1024, default 512), and `strength` (default 0.78) across runs.
+3. Stay seated, select **Start benchmark**, and grant VR access. A stationary progress bar covers the replay in both eyes. Keep the headset awake until automatic exit. Interrupted measurements are discarded. Select **Prepare another run** to reload a clean world. Remove the mapping with `adb reverse --remove tcp:5175` when done.
+4. Compare at least three runs per revision at comparable headset temperature. Check clip creation time, settings, framebuffer, visited nodes, final node and interaction counts in `recordings/*.benchmark.json` before comparing median results. Record the Git revision alongside each file. Run traces separately to isolate profiler overhead.
+
+After 90 unmeasured stereo callbacks, each XR callback consumes one input at the recorded simulation delta. Slow runs take longer and never skip input. Each sample records the interval to the **next** XR callback, including the last frame. FPS and estimated missed refresh slots describe callback cadence, not compositor drops. Simulation and render submission times are CPU wall times, not GPU timings. Draw and triangle counts include shadows and both eyes but exclude the progress overlay. Submission timing includes that overlay. This silent replay exercises fixture physics, interactions, fog, shadows, dust and drips. It excludes live input, audio, menus and passthrough. Use real gameplay to confirm optimizations.
+
+From this directory, run `node test/compareBenchmarks.mjs (Get-ChildItem recordings/*.benchmark.json).FullName` in PowerShell, or pass specific files as arguments. The table shows milliseconds, FPS and estimated missed refresh slots. Check warnings for mismatched settings or replay divergence. The 90 warmup frames render the initial scene before input begins. The first simulation step can still incur shader compilation and other first-use costs, so the table separates it from the worst later frame.
+
 ## Manual Spot-Checks
 
 - **Lobby lift**: Desktop `?debug=1` -> **Go to lift** -> hold mouse on wooden handle (latches on pull, starts on release); check both piers recede, blackout reaches 100%, chime coincides with fade-in, `V` grabs lamp, and a second ride works cleanly. On Quest, test both hands, compact grids, stepping off before pulling, overhead passthrough aperture, and persisted totals across reload.
