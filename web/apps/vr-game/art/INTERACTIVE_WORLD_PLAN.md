@@ -52,4 +52,4 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 ## Tuning, Diagnostics & Quest 3 Replay
 
 - **Pause (`M` / left face button)**: **Reset Room/Course** resets props/controls while keeping tuning (**Haptics** 0/50/100/140%, **Pull** 0.7×/1×/1.4×, **Prop catches** ratio). **Pause > Lab tools** toggles spawns, grip strength, studio light, and physics overlay (amber target/COM crosses; red impulse bars at 10 cm/N·s capped at 20 cm). Disable overlays during [rendering cost checks](ASSET_HANDOFF_CHECKLIST.md#compare-rendering-cost).
-- **Recording & replay**: **Pause > Record (90s)** -> Left Thumbstick (`B` desktop) bookmarks -> **Save** writes `.rec.json` + `.summary.md` to `recordings/` via `/__dev/recordings`. Run headless regression via `replayClipHeadless` ([recordingAndCourse.test.ts](../test/recordingAndCourse.test.ts)) and visual `4×3` contact sheets via [test/replay.html](http://localhost:5174/test/replay.html).
+- See [recording controls](../TESTING.md#manual-spot-checks) and [Quest performance investigations](../PERFORMANCE.md) for replay and profiling.
