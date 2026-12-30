@@ -1,9 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { XrGpuTimer } from "./xrGpuTimer.js";
-import { replayTransform, summarize, type Sample } from "./xrMetrics.js";
+import { replayDisplay, replayTransform, summarize, type Sample } from "./xrMetrics.js";
 
 describe("Quest benchmark", () => {
+  it("only removes the comfort screen on explicit unattended starts", () => {
+    expect(replayDisplay(true)).toBe("masked");
+    expect(replayDisplay(true, "unmasked")).toBe("masked");
+    expect(replayDisplay(false)).toBe("masked");
+    expect(replayDisplay(false, "masked")).toBe("masked");
+    expect(replayDisplay(false, "unmasked")).toBe("unmasked");
+  });
+
   it("measures callback cadence and counts multiple missed slots per stall", () => {
     const samples = [10, 10, 30, 10].map((intervalMs, frame) => ({
       frame, intervalMs, clipSeconds: frame / 72, node: 1,

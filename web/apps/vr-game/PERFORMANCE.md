@@ -29,7 +29,7 @@ $serial = '<serial from device list>'
 & $adb -s $serial reverse --no-rebind tcp:5175 tcp:5175
 ```
 
-4. For unattended runs, leave the headset stationary with its tracking cameras unobstructed. If proximity sensing was enabled, temporarily use `proximity_set` with `enable=false`, verify with `proximity_get`, then use `wake`. This keeps the headset awake off-head. Check power and temperature between batches.
+4. **Remote starts display recorded camera motion by default. Keep the headset off your head during unattended runs.** Leave it stationary with its tracking cameras unobstructed. If proximity sensing was enabled, temporarily use `proximity_set` with `enable=false`, verify with `proximity_get`, then use `wake`. This keeps the headset awake off-head. Check power and temperature between batches.
 5. Use `open_url` with [the benchmark URL](http://127.0.0.1:5175/test/xrBenchmark.html?shadow=1024). Keep exactly one such tab open in Quest Browser. The URL selects the checked-in 3,575-frame Quest course and Ultra shadows. The page defaults to 90 Hz, 512 shadows and 0.78 strength without overrides. Use `hz=72` to reproduce older runs, `shadow` (0/256/512/1024), `strength` (0.6/0.78/1), or `clip=NAME.rec.json` for a [local Lab or Course recording](TESTING.md#manual-spot-checks) with head rotations.
 6. Connect [the remote helper](test/questBenchmark.mjs) to the browser. This forward lets the host control the local benchmark tab.
 
@@ -43,7 +43,7 @@ node test/questBenchmark.mjs $port run
 
 Wait for a visible, enabled **Start benchmark** before starting. The helper activates the existing button, disconnects DevTools, and streams only Quest Browser's VrApi metrics via ADB. It cannot grant permissions. Use `start` instead of `run` for a clean replay without the host GPU collector. **Requesting VR** only means a request was sent. Check for **Measuring** if needed, then wait for the command to print the paired GPU summary (about a minute). Avoid polling DevTools during measurement. Run `node test/questBenchmark.mjs $port prepare` after completion, wait for the page to reload, and repeat `status` and `run`. Avoid editing files during a run because Vite can reload the page.
 
-For manual runs, stay seated and use the same buttons. The head-relative stereo bar masks recorded camera movement. The session exits automatically. Exit VR to cancel. A loss of visibility or stereo tracking during measurement invalidates the run.
+For a remote control run with the overlay, append `--masked` to `run` or `start`. The selection applies to one click only. For manual runs, stay seated and use **Start benchmark** on the page. The head-relative stereo bar masks recorded camera movement. The session exits automatically. Exit VR to cancel. A loss of visibility or stereo tracking during measurement invalidates the run.
 
 **Cleanup even after errors.** Close only the test tab, remove only mappings created here, stop the temporary Vite process and restore the original proximity setting with `proximity_set` (`enable=true` if originally enabled). Verify with `proximity_get`. Leave the user's boundary settings unchanged.
 
@@ -74,11 +74,13 @@ $run.samples | Where-Object { $_.frame -ge 120 -and $_.frame -le 128 } |
     Format-Table frame, clipSeconds, node, intervalMs, simulationMs, submitMs, draws, triangles
 ```
 
+Use unmasked reports for unattended baselines. Both reports record `display`. The comparison tool treats earlier reports as masked. To measure overlay cost, alternate both modes with identical settings, compare medians separately and check GPU clocks. Expect a settings warning when mixing modes.
+
 Resolve [comparison warnings](test/compareBenchmarks.mjs) before attributing changes to an optimization. Verify the same recording, frame count, node timeline, interactions, two views, framebuffer, foveation and quality settings. For an intentional quality sweep, change one setting at a time and label each group.
 
 - After 90 unmeasured stereo callbacks, [replay](src/development/replayRunner.ts) consumes one recorded input per callback at the recorded simulation delta. Slow runs take longer. Use the one-based frame number for alignment and `clipSeconds` for visual inspection.
 - [Metrics](test/xrMetrics.ts) assign the interval until the next XR callback to the work just submitted. Estimated missed slots describe callback cadence. Only independent runtime data can establish compositor drops.
-- `simulationMs` and `submitMs` are CPU wall times. Submission includes the progress overlay and can include driver waits. Draws and triangles include both eyes and shadows but exclude the overlay. Use the separate GPU measurements below for rendering cost.
+- `simulationMs` and `submitMs` are CPU wall times. Submission includes the overlay only in masked mode and can include driver waits. Draws and triangles include both eyes and shadows but exclude the overlay. Use the separate GPU measurements below for rendering cost.
 - Keep frame 1 separate from steady play. Initial simulation work can still trigger first-use costs. Report startup and warmup duration separately when shifting work earlier. The silent fixture omits live input processing, audio, menus and passthrough. Confirm changes in live gameplay.
 
 ## Diagnose a repeatable hitch
@@ -98,7 +100,7 @@ The display budget is `1000 / Hz` milliseconds (13.89 at 72 Hz, 11.11 at 90 Hz).
 
 - **Quest runtime**. The [collector](test/questGpu.mjs) pairs each `*.benchmark.json` with `*.gpu.json` using a unique run ID. It filters by browser PID and refresh rate, and uses the headset clock to associate consecutive readings with approximate replay frame ranges. It drops incomplete windows and gaps. The raw device log stays in memory. Collect during replay because logcat history rolls over. Older reports alone cannot recover GPU timings.
 - **Compact analysis**. Use `--gpu` above. The table shows coverage, application GPU milliseconds (p50, p95 and max), windows above the refresh budget, and the peak range with node IDs and GPU frequency. Inspect the paired `windows` only if needed. [Meta's logcat definitions](https://developers.meta.com/vr/documentation/native/android/ts-logcat-stats/) describe `App` (app GPU time), `TW` (timewarp) and `GPU%` (utilization). The runtime reports roughly once per second. Percentiles summarize these readings. A single-frame spike may be invisible. Do not equate the difference between the budget and app time to guaranteed spare capacity.
-- **Optional WebGL queries**. Append `&gpu=1` for an instrumented pass. [XrGpuTimer](test/xrGpuTimer.ts) attempts a nonblocking query every tenth frame around the scene and mask, with at most one outstanding. Results attach to the submitting frame. Disjoint and unfinished samples are omitted. Inspect `webglTimer` and `summary.gpuMs` for availability and coverage. The tested Quest Browser did not expose the extension. Keep these samples separate from runtime data. The live [FrameMeter](src/graphics/frameMeter.ts) also samples where supported.
+- **Optional WebGL queries**. Append `&gpu=1` for an instrumented pass. [XrGpuTimer](test/xrGpuTimer.ts) attempts a nonblocking query every tenth frame around the scene and any enabled mask, with at most one outstanding. Results attach to the submitting frame. Disjoint and unfinished samples are omitted. Inspect `webglTimer` and `summary.gpuMs` for availability and coverage. The tested Quest Browser did not expose the extension. Keep these samples separate from runtime data. The live [FrameMeter](src/graphics/frameMeter.ts) also samples where supported.
 - **Trace analysis**. For separate profiling passes, target `com.oculus.browser` with MCP `perf_trace_capture` or the bundled CLI below. Capture while the replay is measuring. Verify that the trace actually contains relevant renderer threads, GPU counters and XR tracks before interpreting it. A sleeping-headset trace only validates connectivity.
 
 ```powershell

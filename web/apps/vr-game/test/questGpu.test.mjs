@@ -21,6 +21,8 @@ describe("Quest runtime GPU timing", () => {
 
   it("excludes partial windows and gaps and maps the remaining windows to replay frames", () => {
     const report = gpuReport(run, [line(1, 50), line(2, 20), line(3, 8), line(5, 9), line(6, 12), line(7, 42)], 123);
+    expect(report.display).toBe("masked");
+    expect(gpuReport({ ...run, display: "unmasked" }, [], 123).display).toBe("unmasked");
     expect(report.summary).toEqual({ count: 2, coverage: .4, p50: 8, p95: 12, max: 12, overBudget: 1 });
     expect(report.windows[0]).toMatchObject({ first: 51, last: 150, nodes: [0, 1] });
     expect(report.windows[1]).toMatchObject({ first: 351, last: 450 });

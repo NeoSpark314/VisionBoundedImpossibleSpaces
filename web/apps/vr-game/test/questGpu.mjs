@@ -56,7 +56,7 @@ export function gpuReport(run, lines, pid) {
   }
   const sorted = windows.map(w => w.appMs).sort((a, b) => a - b);
   const at = p => sorted[Math.ceil(sorted.length * p) - 1] ?? null;
-  return { source: "VrApi", runId, hz, startEpochMs, windows, summary: {
+  return { source: "VrApi", display: run.display ?? "masked", runId, hz, startEpochMs, windows, summary: {
     count: windows.length, coverage: coveredMs / elapsed,
     p50: at(.5), p95: at(.95), max: at(1),
     overBudget: windows.filter(w => w.appMs > 1000 / hz).length,

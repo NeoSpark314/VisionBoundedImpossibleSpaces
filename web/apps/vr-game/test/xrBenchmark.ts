@@ -4,7 +4,7 @@ import { createReplay } from "../src/development/replayRunner.js";
 import { AmbientDust, AmbientWaterDrips } from "../src/graphics/atmosphere.js";
 import { RenderQuality } from "../src/graphics/renderQuality.js";
 import { XrGpuTimer } from "./xrGpuTimer.js";
-import { replayTransform, summarize, type Sample } from "./xrMetrics.js";
+import { replayDisplay, replayTransform, summarize, type Sample } from "./xrMetrics.js";
 
 const status = document.querySelector("pre")!;
 const button = document.querySelector("button")!;
@@ -86,14 +86,15 @@ async function prepare() {
   const parent = new THREE.Group();
   parent.matrixAutoUpdate = false;
   parent.add(camera);
-  const mask = progressScreen();
   const steps = replay.steps();
   const samples: Sample[] = [];
   if (!await navigator.xr?.isSessionSupported("immersive-vr")) throw new Error("Immersive VR unavailable");
   status.textContent = [clipName ?? "Quest 3 course sample", clip.frames.length + " frames",
     hz + " Hz", quality.label("shadow")].join(" · ");
   button.disabled = false;
-  button.onclick = async () => {
+  button.onclick = async event => {
+    const display = replayDisplay(event.isTrusted, button.dataset.remoteDisplay);
+    const mask = display === "masked" ? progressScreen() : null;
     button.disabled = true;
     let session: XRSession | undefined;
     let finished = false;
@@ -136,11 +137,11 @@ async function prepare() {
         if (!frame || finished) return;
         try {
           const pose = frame.getViewerPose(renderer.xr.getReferenceSpace()!);
-          if (pose) mask.viewer.matrix.fromArray(pose.transform.matrix);
+          if (pose && mask) mask.viewer.matrix.fromArray(pose.transform.matrix);
           if (!pose || pose.views.length !== 2 || xr.visibilityState !== "visible") {
             if (started) throw new Error("Stereo tracking interrupted. Run discarded.");
             status.textContent = "Waiting for tracking: " + xr.visibilityState + ", views " + pose?.views.length;
-            if (pose) renderer.render(mask.scene, mask.camera);
+            if (pose && mask) renderer.render(mask.scene, mask.camera);
             return;
           }
           if (remaining === warmup) status.textContent = "Warming up at " + xr.frameRate + " Hz";
@@ -156,7 +157,7 @@ async function prepare() {
             const size = renderer.getDrawingBufferSize(new THREE.Vector2());
             const summary = summarize(samples, hz);
             const result = {
-              version: 1, webglTimer: timer?.report(), runId: button.dataset.runId, startedAt, timing, clip: clipName ?? "quest3_course_sample.rec.json.gz",
+              version: 1, display, webglTimer: timer?.report(), runId: button.dataset.runId, startedAt, timing, clip: clipName ?? "quest3_course_sample.rec.json.gz",
               createdAt: clip.createdAt, fixture: clip.fixture, userAgent: navigator.userAgent,
               hz, warmup, shadow: quality.size, strength: quality.strength, textureSize: 1024,
               foveation: renderer.xr.getFoveation(), buffer: size.toArray(), views: pose.views.length,
@@ -174,7 +175,7 @@ async function prepare() {
             firstCallback = now;
             started = true;
             window.clearTimeout(watchdog);
-            status.textContent = "Measuring…";
+            status.textContent = "Measuring " + display + "…";
           }
           const step = remaining ? undefined : steps.next().value;
           if (step) {
@@ -190,10 +191,12 @@ async function prepare() {
           renderer.info.reset();
           renderer.render(replay.scene, camera);
           const { calls, triangles } = renderer.info.render;
-          mask.progress.value = samples.length / clip.frames.length;
-          renderer.autoClear = false;
-          renderer.render(mask.scene, mask.camera);
-          renderer.autoClear = true;
+          if (mask) {
+            mask.progress.value = samples.length / clip.frames.length;
+            renderer.autoClear = false;
+            renderer.render(mask.scene, mask.camera);
+            renderer.autoClear = true;
+          }
           if (sample) {
             timer?.end();
             sample.submitMs = performance.now() - t1;
@@ -207,13 +210,13 @@ async function prepare() {
   };
 }
 
-async function save(result: { summary: ReturnType<typeof summarize> }) {
+async function save(result: { display: string; summary: ReturnType<typeof summarize> }) {
   const response = await fetch(endpoint + "/benchmark", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify(result) });
   if (!response.ok) throw new Error("Could not save benchmark: " + response.status);
   const { file } = await response.json();
   const { fps, intervalMs, estimatedMissedSlots } = result.summary;
-  done(`${fps.toFixed(2)} fps · p95 ${intervalMs.p95.toFixed(2)} ms · ${estimatedMissedSlots} estimated missed slots\nSaved ${file}`);
+  done(`${result.display} · ${fps.toFixed(2)} fps · p95 ${intervalMs.p95.toFixed(2)} ms · ${estimatedMissedSlots} estimated missed slots\nSaved ${file}`);
 }
 
 void prepare().catch(done);

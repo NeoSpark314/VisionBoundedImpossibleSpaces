@@ -10,7 +10,8 @@ const rows = paths.map(path => {
   const run = JSON.parse(readFileSync(path, "utf8"));
   const { version, clip, createdAt, fixture, hz, warmup, shadow, strength, textureSize,
     foveation, buffer, views, userAgent, replay, samples, summary } = run;
-  const settings = { version, clip, createdAt, fixture, hz, warmup, shadow, strength,
+  const display = run.display ?? "masked"; // Older benchmark builds always drew the overlay.
+  const settings = { display, version, clip, createdAt, fixture, hz, warmup, shadow, strength,
     textureSize, foveation, buffer, views, userAgent, timer: run.webglTimer?.status };
   if (version !== 1 || samples.length !== replay.frames || samples.length !== summary.frames ||
       !samples.length || replay.errors.length || views !== 2) throw new Error("Incomplete run: " + path);
@@ -28,19 +29,20 @@ const rows = paths.map(path => {
   if (gpuOnly) {
     const gpuPath = path.replace(/\.benchmark\.json$/, ".gpu.json");
     const file = basename(path);
-    if (!run.runId || !existsSync(gpuPath)) return { file, status: "No VrApi capture" };
+    if (!run.runId || !existsSync(gpuPath)) return { file, display, status: "No VrApi capture" };
     const gpu = JSON.parse(readFileSync(gpuPath, "utf8"));
-    if (gpu.runId !== run.runId || gpu.hz !== hz || gpu.startEpochMs !== run.timing.startEpochMs) {
+    if (gpu.runId !== run.runId || gpu.hz !== hz || gpu.startEpochMs !== run.timing.startEpochMs ||
+        (gpu.display ?? "masked") !== display) {
       throw new Error("Unmatched GPU report: " + gpuPath);
     }
     const { count, coverage, p50, p95, max, overBudget } = gpu.summary;
     const peak = gpu.windows.reduce((a, b) => !a || b.appMs > a.appMs ? b : a, null);
-    return { file, hz, budgetMs: ms(1000 / hz), windows: count, coveragePct: ms(coverage * 100),
+    return { file, display, hz, budgetMs: ms(1000 / hz), windows: count, coveragePct: ms(coverage * 100),
       p50, p95, max, overBudget, peakFrames: peak && [peak.first, peak.last].join("-"),
       nodes: peak?.nodes.join(","), MHz: peak?.gpuMHz };
   }
   return {
-    file: basename(path), hz, shadow, fps: ms(summary.fps),
+    file: basename(path), display, hz, shadow, fps: ms(summary.fps),
     p95: ms(summary.intervalMs.p95), p99: ms(summary.intervalMs.p99),
     missedSlots: summary.estimatedMissedSlots, firstMs: ms(samples[0].intervalMs),
     laterMaxMs: worst && ms(worst.intervalMs), laterFrame: worst?.frame,

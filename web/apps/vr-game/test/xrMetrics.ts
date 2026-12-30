@@ -1,5 +1,11 @@
 import { Matrix4, Quaternion, Vector3 } from "three";
 
+// A manual click always gets the comfort screen. The helper supplies a
+// one-click override instead of leaving an unsafe setting in the URL.
+export function replayDisplay(trustedClick: boolean, remoteDisplay?: string) {
+  return !trustedClick && remoteDisplay === "unmasked" ? "unmasked" : "masked";
+}
+
 export interface Sample {
   frame: number;
   clipSeconds: number;

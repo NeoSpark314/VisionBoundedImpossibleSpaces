@@ -2,9 +2,13 @@
 // Disconnect immediately so profiling and polling stay outside measured frames.
 import { startGpuCapture } from "./questGpu.mjs";
 
-const [, , port, action = "status"] = process.argv;
+const [, , port, action = "status", flag, ...extra] = process.argv;
+const starting = action === "run" || action === "start";
+if (extra.length || (flag !== undefined && (!starting || flag !== "--masked"))) {
+  throw new Error("Only start and run accept the optional --masked flag");
+}
 if (!/^\d+$/.test(port) || !["status", "prepare", "start", "run"].includes(action)) {
-  throw new Error("Usage: node test/questBenchmark.mjs <forwarded-port> [status|prepare|start|run]");
+  throw new Error("Usage: node test/questBenchmark.mjs <forwarded-port> [status|prepare|start|run] [--masked]");
 }
 const host = "127.0.0.1:" + port;
 const page = "http://127.0.0.1:5175/test/xrBenchmark.html";
@@ -15,7 +19,7 @@ const tab = matches[0];
 const socket = new URL(tab.webSocketDebuggerUrl);
 if (socket.protocol !== "ws:" || socket.host !== host) throw new Error("Unexpected DevTools endpoint");
 
-function control(expected, action, runId) {
+function control(expected, action, runId, display) {
   if (location.href !== expected) throw new Error("Benchmark tab navigated");
   const button = document.querySelector("button");
   const status = document.querySelector("pre");
@@ -26,11 +30,18 @@ function control(expected, action, runId) {
       throw new Error("Cannot " + action + " while " + document.visibilityState + ": " + status.textContent);
     }
     if (runId) button.dataset.runId = runId;
-    button.click();
+    if (action === "start") button.dataset.remoteDisplay = display;
+    try {
+      button.click();
+    } finally {
+      delete button.dataset.remoteDisplay;
+    }
   }
   return { visibility: document.visibilityState, status: status.textContent, button: button.textContent, disabled: button.disabled };
 }
 
+const display = flag === "--masked" ? "masked" : "unmasked";
+if (starting && display === "unmasked") console.log("Unattended replay. Keep the headset off your head.");
 const capture = action === "run" ? startGpuCapture() : undefined;
 const command = capture ? "start" : action;
 const ws = new WebSocket(socket);
@@ -41,7 +52,7 @@ try {
     ws.onerror = () => reject(new Error("DevTools connection failed"));
     ws.onopen = () => ws.send(JSON.stringify({
       id: 1, method: "Runtime.evaluate", params: {
-        expression: `(${control})(${JSON.stringify(tab.url)}, ${JSON.stringify(command)}, ${JSON.stringify(capture?.runId)})`,
+        expression: `(${control})(${JSON.stringify(tab.url)}, ${JSON.stringify(command)}, ${JSON.stringify(capture?.runId)}, ${JSON.stringify(display)})`,
         userGesture: command === "start", returnByValue: true,
       },
     }));
