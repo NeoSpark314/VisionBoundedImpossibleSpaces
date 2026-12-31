@@ -81,6 +81,16 @@ export class AudioMixer {
     }
   }
 
+  /**
+   * Create a voice that starts at `start` shortly before it is heard, so that a rattle of many voices does not
+   * hold up one frame. Rendering to a file has no frames and creates everything at once.
+   */
+  later(start: number, voice: (start: number) => void): void {
+    const ahead = start - this.ctx.currentTime;
+    if (ahead < 0.01 || "startRendering" in this.ctx) voice(start);
+    else setTimeout(() => voice(Math.max(start, this.ctx.currentTime)), Math.max(0, ahead * 1000 - 12));
+  }
+
   /** Set shared stone-chamber reverb wet level (`0` in open lobby, `~0.22` in dungeon). */
   setReverbLevel(level: number): void {
     if (!this.hasReverb) return;

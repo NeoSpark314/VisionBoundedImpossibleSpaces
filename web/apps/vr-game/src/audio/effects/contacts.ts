@@ -54,6 +54,10 @@ export class Contacts {
     strength: number,
     opts?: ImpactOptions
   ): void {
+    this.mixer.later(this.mixer.ctx.currentTime + (opts?.delay ?? 0), start => this.impactAt(start, matA, matB, strength, opts));
+  }
+
+  private impactAt(start: number, matA: AcousticMaterial, matB: AcousticMaterial, strength: number, opts?: ImpactOptions): void {
     const ctx = this.mixer.ctx;
     const energy = Math.min(1, Math.max(0.04, strength));
     const spatial = this.mixer.spatialize(opts?.pos, opts?.pan ?? 0);
@@ -64,7 +68,6 @@ export class Contacts {
     const profB = MATERIAL_PROFILES[matB];
     const hardness = Math.min(profA.hardness, profB.hardness);
     const bright = 0.32 + 0.68 * Math.pow(energy, 0.65);
-    const start = ctx.currentTime + (opts?.delay ?? 0);
 
     const maxDecay = Math.max(
       profA.modes[0]?.decay ?? 0.08,
@@ -243,21 +246,21 @@ export class Contacts {
 
     if (resolvedMode === "hook") {
       this.playImpact("brass", "iron", energy * 0.85, { pan: spatial.pan, pos, massA: 0.6 });
-      this.playMetallicLink(now + 0.012, level * 0.68, spatial.pan + 0.04, 1.08, spatial.reverbScale, false);
-      this.playMetallicLink(now + 0.036, level * 0.42, spatial.pan - 0.04, 0.94, spatial.reverbScale, false);
+      this.link(now + 0.012, level * 0.68, spatial.pan + 0.04, 1.08, spatial.reverbScale, false);
+      this.link(now + 0.036, level * 0.42, spatial.pan - 0.04, 0.94, spatial.reverbScale, false);
       return;
     }
 
     if (resolvedMode === "strike") {
       // Heavy iron-against-stone wall whack + bright forged-steel clang + cascading link rattle
       this.playImpact("iron", "stone", energy * 0.92, { pan: spatial.pan, pos, massA: 0.9 });
-      this.playMetallicLink(now + 0.004, level * 0.95, spatial.pan, 0.92, spatial.reverbScale, true);
+      this.link(now + 0.004, level * 0.95, spatial.pan, 0.92, spatial.reverbScale, true);
       let delay = 0.018;
       const rattleCount = energy > 0.45 ? 5 : 3;
       for (let i = 0; i < rattleCount; i++) {
         const spread = (Math.random() - 0.5) * 0.16;
         const pitch = 0.86 + Math.random() * 0.34;
-        this.playMetallicLink(
+        this.link(
           now + delay,
           level * Math.pow(0.68, i + 1),
           spatial.pan + spread,
@@ -272,10 +275,10 @@ export class Contacts {
 
     if (resolvedMode === "tug") {
       // Tight metallic double-clack as links lock taut + bright tension shimmer
-      this.playMetallicLink(now, level * 0.9, spatial.pan, 0.88, spatial.reverbScale, true);
-      this.playMetallicLink(now + 0.016, level * 0.72, spatial.pan + 0.05, 1.12, spatial.reverbScale, true);
-      this.playMetallicLink(now + 0.042, level * 0.44, spatial.pan - 0.05, 1.03, spatial.reverbScale, false);
-      this.playMetallicLink(now + 0.074, level * 0.26, spatial.pan, 0.95, spatial.reverbScale, false);
+      this.link(now, level * 0.9, spatial.pan, 0.88, spatial.reverbScale, true);
+      this.link(now + 0.016, level * 0.72, spatial.pan + 0.05, 1.12, spatial.reverbScale, true);
+      this.link(now + 0.042, level * 0.44, spatial.pan - 0.05, 1.03, spatial.reverbScale, false);
+      this.link(now + 0.074, level * 0.26, spatial.pan, 0.95, spatial.reverbScale, false);
       return;
     }
 
@@ -286,7 +289,7 @@ export class Contacts {
       const spread = (Math.random() - 0.5) * 0.16;
       const pitch = 0.85 + Math.random() * 0.36;
       const amp = level * (i === 0 ? 0.82 : Math.pow(0.74, i));
-      this.playMetallicLink(
+      this.link(
         now + delay,
         amp,
         spatial.pan + spread,
@@ -296,6 +299,10 @@ export class Contacts {
       );
       delay += 0.01 + Math.random() * 0.02;
     }
+  }
+
+  private link(start: number, ...rest: [level: number, pan: number, pitchScale: number, reverbScale: number, heavy: boolean]): void {
+    this.mixer.later(start, at => this.playMetallicLink(at, ...rest));
   }
 
   /** Single forged-steel chain link clink: crisp high-passed click + dense beating steel modes. */

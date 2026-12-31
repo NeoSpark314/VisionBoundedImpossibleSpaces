@@ -4,6 +4,7 @@ import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import * as THREE from "three";
 import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { HandState } from "../core/types.js";
 import type { MechanismPart } from "../generators/core/types.js";
@@ -15,11 +16,10 @@ export function foleyToAcoustic(foley: ItemFoleyKind): AcousticMaterial {
 }
 
 export class ContactFeedback {
-  constructor(private mats: MaterialLibrary, private sound: SoundEngine, private architecture?: THREE.Group) {}
+  constructor(private mats: MaterialLibrary, private sound: SoundEngine, private physics: PhysicsWorld) {}
   private tapDelay = 0;
   private shakeDelay = 0;
   private readonly lastVelocity = new THREE.Vector3();
-  private readonly knockRay = new THREE.Raycaster();
 
   reset() {
     this.tapDelay = this.shakeDelay = 0;
@@ -73,21 +73,19 @@ export class ContactFeedback {
     }
     this.lastVelocity.copy(hand.linearVel);
     // Explicit assisted knock. Ordinary touches come from the physical palm.
-    if (held || !hand.triggerPressed || !hand.aimDir || this.tapDelay > 0 || !this.architecture) return;
-    const ray = this.knockRay;
+    if (held || !hand.triggerPressed || !hand.aimDir || this.tapDelay > 0) return;
     const dir = hand.aimDir;
-    ray.set(pos.clone().addScaledVector(dir, -.14), dir);
-    ray.far = .46;
-    const hit = ray.intersectObject(this.architecture, true).find(h => h.object instanceof THREE.Mesh && h.object.visible);
+    const origin = pos.clone().addScaledVector(dir, -.14);
+    const { rapier, world, surfaces } = this.physics;
+    const hit = world.castRay(new rapier.Ray(origin, dir), .46, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, groups.occupied);
     if (!hit) return;
+    const point = origin.addScaledVector(dir, hit.timeOfImpact);
     const fog = this.mats.lanternXZUniform.value;
-    if (Math.hypot(hit.point.x - fog.x, hit.point.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) return;
-    const mat = (hit.object as THREE.Mesh).material;
-    const hollow = this.hollowAt(hit.point, parts, director);
-    const kind: AcousticMaterial = hollow ? "hollow" : mat === this.mats.timberWood ? "wood" :
-      mat === this.mats.ironGrate || mat === this.mats.brass ? "iron" : "stone";
+    if (Math.hypot(point.x - fog.x, point.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) return;
+    const hollow = this.hollowAt(point, parts, director);
+    const kind: AcousticMaterial = hollow ? "hollow" : surfaces.get(hit.collider.handle) ?? "stone";
     const energy = Math.min(.85, .21 + hand.linearVel.length() * .28);
-    this.sound.playImpact("glove", kind, energy, { pos: hit.point });
+    this.sound.playImpact("glove", kind, energy, { pos: point });
     haptics(energy * (kind === "wood" ? .55 : .8), kind === "wood" ? 33 : hollow ? 25 : 16);
     this.tapDelay = .16;
   }

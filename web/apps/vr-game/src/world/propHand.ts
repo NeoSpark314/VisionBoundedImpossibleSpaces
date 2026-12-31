@@ -31,12 +31,12 @@ export class PropHand {
   private readonly comScratch = new THREE.Vector3();
   private readonly anchorScratch = new THREE.Vector3();
 
-  constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, architecture?: THREE.Group) {
+  constructor(readonly side: HandSide, root: THREE.Group, physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine) {
     this.guide = new PickupGuide(root,mats,physics);
     this.visual = new HandVisual(side, root, mats, physics);
     this.grip = new PhysicalGrab(physics);
     this.palm = new PhysicalPalm(physics, side);
-    this.feedback = new ContactFeedback(mats, sound, architecture);
+    this.feedback = new ContactFeedback(mats, sound, physics);
   }
 
   present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3) {

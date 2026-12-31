@@ -140,8 +140,8 @@ export class WorldPropManager {
     this.physics = physics;
     this.controls = new MechanismSystem(physics);
     this.hands = {
-      left: new PropHand("left", this.root, physics, mats, sound, architecture),
-      right: new PropHand("right", this.root, physics, mats, sound, architecture),
+      left: new PropHand("left", this.root, physics, mats, sound),
+      right: new PropHand("right", this.root, physics, mats, sound),
     };
     this.handList = [this.hands.right, this.hands.left];
     this.coins = new CoinSystem(this.root, mats, sound, this.space, physics);
@@ -175,6 +175,9 @@ export class WorldPropManager {
   getCoinPositions(): THREE.Vector3[] {
     return this.coins.getPositions();
   }
+
+  /** Moving parts of free-standing things such as the chest. */
+  get standingParts() { return this.fixtureParts; }
 
   busy(side: HandSide) {
     const hand = this.hands[side];

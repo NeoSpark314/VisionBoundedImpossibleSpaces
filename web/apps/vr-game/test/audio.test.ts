@@ -124,6 +124,7 @@ it("unlocks one mix per session, enables stone reverb with ambience, and stays s
 it("synthesizes high-frequency metallic chain modes and two-body mass-scaled impacts", () => {
   const { Context, oscillators, buffersStarted } = makeAudioContextStub();
   vi.stubGlobal("window", { AudioContext: Context });
+  vi.useFakeTimers();
   try {
     expect(massPitchScale(0.18)).toBeGreaterThan(massPitchScale(1.35));
     expect(MATERIAL_PROFILES.glove.hardness).toBeLessThan(MATERIAL_PROFILES.iron.hardness);
@@ -135,7 +136,12 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
 
     const beforeChain = oscillators.length;
     sound.playChainClank(0.75, 0.2, false, "brush", { x: 0.4, y: 1.5, z: -0.6 });
+    // One frame creates only the first link. The rest of the rattle follows link by link.
+    const atOnce = oscillators.length - beforeChain;
+    expect(atOnce).toBeGreaterThan(0);
+    vi.runAllTimers();
     const chainOscs = oscillators.slice(beforeChain);
+    expect(chainOscs.length).toBeGreaterThan(2 * atOnce);
     // Forged chain brush produces rich high-frequency (> 1.5 kHz) metallic partials & clicks
     expect(chainOscs.length).toBeGreaterThan(15);
     expect(chainOscs.some(o => o.freq > 3000)).toBe(true);
@@ -179,6 +185,7 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     expect(oscillators.length).toBeGreaterThan(beforeTraceOsc + 20);
     expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeTraceBuf + 4);
   } finally {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

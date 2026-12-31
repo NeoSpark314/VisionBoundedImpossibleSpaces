@@ -241,9 +241,7 @@ export class BreakEffects {
     clone.position.set(0, 0, 0);
     clone.quaternion.identity();
     clone.scale.copy(worldScale);
-    clone.traverse(obj => {
-      if (obj instanceof THREE.Mesh) obj.geometry = obj.geometry.clone();
-    });
+    // It keeps the geometry of the hidden original, which is on the GPU already.
     clone.updateMatrixWorld(true);
 
     const localBounds = new THREE.Box3().setFromObject(clone);
