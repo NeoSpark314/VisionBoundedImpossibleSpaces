@@ -39,7 +39,12 @@ export class ContactSpace {
     this.range = director.transform.tileSize * FOG_FAR_RATIO;
     if (this.active === active) return;
     this.active = active;
-    this.visits = new Set(active === undefined ? [] : [active, ...director.session.getNeighbors(active)]);
+    this.visits = new Set(active === undefined ? [] : [active]);
+    if (active === undefined) return;
+    // Two connected steps also cover the far tile of a room when standing near its middle.
+    const mounted = new Set(director.getVisibleWorld(active).cells.map(c => c.virtualNodeId));
+    for (let step = 0; step < 2; step++) for (const id of [...this.visits])
+      for (const next of director.session.getNeighbors(id)) if (mounted.has(next)) this.visits.add(next);
   }
 
   visible(id: number, p: THREE.Vector3) {

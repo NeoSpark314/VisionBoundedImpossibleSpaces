@@ -6,7 +6,7 @@ import {
   type Tile,
   type VisibleWorld,
 } from "@vision-spaces/engine";
-import type { Cardinal } from "../generators/core/types.js";
+import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
 import {
   DELVER_LORE_PLATES,
   selectLorePlateIndex,
@@ -32,6 +32,17 @@ export interface SavedPotionSplat {
   readonly scale: number;
 }
 
+/** A loose item left on another spot than planned, with its world pose. */
+export interface LeftItem {
+  readonly id: string;
+  readonly propId: string;
+  readonly variantSeed: number;
+  readonly originNode: number;
+  readonly urn?: WallMountAnchor["urn"];
+  readonly position: readonly [number, number, number];
+  readonly quaternion: readonly [number, number, number, number];
+}
+
 /** Mutable per-virtualNodeId gameplay state (extension point for doors, levers, caches, loot). */
 export interface NodeGameplayState {
   visited: boolean;
@@ -40,6 +51,10 @@ export interface NodeGameplayState {
   collectedIds: Record<string, boolean>;
   /** Instance IDs of shattered vases/vials/crates/burned cobwebs on this tile. */
   brokenIds: Record<string, boolean>;
+  /** Instance IDs of items moved from their planned place on this tile. */
+  takenIds: Record<string, boolean>;
+  /** Moved items lying on this tile while it is out of sight. */
+  leftItems: LeftItem[];
   /** Instance IDs of opened chests/doors/alcove shutters on this tile. */
   openedIds: Record<string, boolean>;
   /** Instance IDs of pulled levers/chains/pressed bricks on this tile. */
@@ -373,6 +388,8 @@ export class DungeonDirector {
         discoveredAtMs: null,
         collectedIds: {},
         brokenIds: {},
+        takenIds: {},
+        leftItems: [],
         openedIds: {},
         triggeredIds: {},
         splats: [],

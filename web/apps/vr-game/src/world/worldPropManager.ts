@@ -1,3 +1,4 @@
+import { ItemHomes } from "./itemHomes.js";
 import { LiveItems } from "./liveItems.js";
 import { instance, PropTemplates } from "./propTemplates.js";
 import { PropHand, type LiveGrabbable } from "./propHand.js";
@@ -13,7 +14,7 @@ import type { AcousticMaterial } from "../audio/soundEngine.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
-import { gridToWorld, rotateLocalXZ, worldToTile, type FrameInput, type HandSide, type HandState } from "../core/types.js";
+import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
 import { WallInteractions } from "./wallInteractions.js";
 import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -70,6 +71,7 @@ export class WorldPropManager {
   private readonly mountedNodes = new Set<number>();
   private readonly coins: CoinSystem;
   private readonly items: LiveItems;
+  private readonly homes: ItemHomes;
   private readonly chains: ChainSystem;
   private readonly mountedHooks: LiveHook[] = [];
   private readonly effects: BreakEffects;
@@ -142,6 +144,7 @@ export class WorldPropManager {
     this.templates = new PropTemplates(mats);
     this.shaderProbes = mats.createShaderWarmupProbes();
     this.items = new LiveItems(this.root, physics, this.templates);
+    this.homes = new ItemHomes(this.items);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates);
     this.slosh = new PotionSlosh(mats);
     this.mats = mats;
@@ -220,11 +223,14 @@ export class WorldPropManager {
 
     this.space.sync(director, activeNodeId);
     const vis = director.getVisibleWorld(activeNodeId);
+    // Settle items while the departing visits still say which floor they lie on.
+    this.homes.track(director);
+    this.homes.sync(director, activeNodeId);
     // Return departing chain buffers before acquiring any for new cells.
     const visibleNodeIds = new Set(vis.cells.map(c => c.virtualNodeId));
     for (const nid of [...this.mountedNodes]) {
       if (visibleNodeIds.has(nid)) continue;
-      this.unmountNodeProps(nid);
+      this.unmountNodeProps(nid, director);
       this.mountedNodes.delete(nid);
     }
 
@@ -238,6 +244,7 @@ export class WorldPropManager {
       const anchorProps =
         this.planner.planAnchorProps(director.worldSeed, nid, anchors);
       this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps], getSuspension?.(nid));
+      this.homes.restore(nid, director);
       this.effects.mountNodeSplats(nid, cell.tile, director.transform, director.getNodeState(nid).splats);
       this.mountedNodes.add(nid);
     }
@@ -294,7 +301,8 @@ export class WorldPropManager {
     this.highlights.clear();
     this.focusedCoinIds.clear();
     this.syncBodies(stepDt);
-    const dualActive = this.stepDualHold(available, haptics, activeNodeId);
+    this.homes.track(director);
+    const dualActive = this.stepDualHold(available, haptics);
     const obstacles: THREE.Vector3[] = [];
     for (const slot of this.handList) {
       const dropped = slot.heldPropId && this.items.byId.get(slot.heldPropId);
@@ -303,7 +311,7 @@ export class WorldPropManager {
         if (lanternOwner === slot.side && !lanternGrip && tracked?.pos)
           slot.palm.update(this.space.eye, tracked.pos, true, stepDt, tracked.quat);
         else slot.palm.clear();
-        if (dropped && this.dualPropId !== dropped.id) this.releaseHeldProp(slot, dropped, haptics, activeNodeId);
+        if (dropped && this.dualPropId !== dropped.id) this.releaseHeldProp(slot, dropped, haptics);
         if (this.chains.heldBy(slot.side)) this.chains.release();
         this.cancelFlight(slot);
         slot.aimed = "";
@@ -375,7 +383,7 @@ export class WorldPropManager {
     }
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
-    this.resolveImpacts(director, haptics, activeNodeId);
+    this.resolveImpacts(director, haptics);
     this.slosh.update(
       stepDt,
       this.items.byId,
@@ -518,12 +526,13 @@ export class WorldPropManager {
     }
   }
 
-  private unmountNodeProps(nodeId: number): void {
+  private unmountNodeProps(nodeId: number, director: DungeonDirector): void {
     this.coins.unmount(nodeId);
     this.effects.unmountNodeSplats(nodeId);
     for (const g of this.items.byId.values()) {
       if (g.ownerNodeId === nodeId && !g.held) {
         for (const slot of this.handList) if (slot.flight?.prop === g) this.cancelFlight(slot);
+        this.homes.save(g, director);
         this.items.remove(g);
       }
     }
@@ -564,7 +573,7 @@ export class WorldPropManager {
       } else {
         const toss = hand.triggerPressed && aimDir ? aimDir : undefined;
         if (toss || hand.gripReleased || !hand.gripDown || !slot.grip.follow(handPos, hand.quat))
-          this.releaseHeldProp(slot, prop, haptics, activeNodeId, toss);
+          this.releaseHeldProp(slot, prop, haptics, toss);
         return;
       }
     }
@@ -588,7 +597,7 @@ export class WorldPropManager {
         if (dist < 0.095 && this.space.clear(handPos, center)) {
           const handGap = otherHand.pos.distanceTo(handPos);
           if (handGap < 0.055 && offered.behavior.massKg < 2.0) {
-            this.releaseHeldProp(other, offered, haptics, activeNodeId);
+            this.releaseHeldProp(other, offered, haptics);
             this.grabProp(slot, offered, haptics, hand.quat, handPos);
             return;
           }
@@ -693,8 +702,7 @@ export class WorldPropManager {
 
   private stepDualHold(
     available: Partial<Record<HandSide, HandState>>,
-    haptics: PropHapticCallbacks,
-    activeNodeId?: number
+    haptics: PropHapticCallbacks
   ): boolean {
     if (!this.dualPropId) return false;
     const prop = this.items.byId.get(this.dualPropId);
@@ -722,7 +730,6 @@ export class WorldPropManager {
       primary.heldPropId = secondary.heldPropId = null;
       primary.hasHoldPoint = secondary.hasHoldPoint = false;
       prop.held = false;
-      if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
       this.dualPropId = null;
       this.sound.playGrabPop(false);
       actuator(haptics, primary.side)(0.22, 18);
@@ -896,13 +903,12 @@ export class WorldPropManager {
 
   private releaseHeldProp(slot: PropHand,
     prop: LiveGrabbable,
-    haptics: PropHapticCallbacks, activeNodeId?: number, aim?: THREE.Vector3
+    haptics: PropHapticCallbacks, aim?: THREE.Vector3
   ): void {
     slot.grip.release(aim);
     slot.heldPropId = null;
     slot.hasHoldPoint = false;
     prop.held = false;
-    if (activeNodeId !== undefined) prop.ownerNodeId = activeNodeId;
     this.sound.playGrabPop(false);
     actuator(haptics, slot.side)(0.22, 18);
   }
@@ -922,7 +928,7 @@ export class WorldPropManager {
     }
   }
 
-  private resolveImpacts(director: DungeonDirector, haptics: PropHapticCallbacks, activeNodeId?: number) {
+  private resolveImpacts(director: DungeonDirector, haptics: PropHapticCallbacks) {
     if (this.pendingImpacts.length > 0) {
       const impacts = this.pendingImpacts;
       this.pendingImpacts = [];
@@ -942,7 +948,7 @@ export class WorldPropManager {
         const onset = this.elapsed - prop.lastImpact > .12;
         if (impulse > .15) prop.lastImpact = this.elapsed;
         if (shouldBreak) {
-          this.breakItem(prop, director, haptics, activeNodeId);
+          this.breakItem(prop, director, haptics);
         } else if (onset && impulse > .15) {
           const otherItem = this.items.byCollider.get(otherHandle);
           const otherSurface = this.physics.surfaces.get(otherHandle);
@@ -981,8 +987,7 @@ export class WorldPropManager {
   private breakItem(
     prop: LiveGrabbable,
     director: DungeonDirector,
-    haptics: PropHapticCallbacks,
-    activeNodeId?: number
+    haptics: PropHapticCallbacks
   ): void {
     if (prop.broken || prop.disposed) return;
     const owner = this.handList.find(h => h.heldPropId === prop.id || h.flight?.prop === prop);
@@ -1015,17 +1020,7 @@ export class WorldPropManager {
 
     // Resolve the actual visible visit where the item shattered so thrown potion splats
     // persist on the tile they landed in, not only where the bottle originated.
-    let landingNodeId = prop.ownerNodeId;
-    const hitTile = worldToTile(popOrigin, director.transform)?.tile;
-    if (hitTile && activeNodeId !== undefined) {
-      const vis = director.getVisibleWorld(activeNodeId);
-      const cell = vis.cells.find(
-        (c) => c.virtualNodeId !== null && c.tile[0] === hitTile[0] && c.tile[1] === hitTile[1]
-      );
-      if (cell?.virtualNodeId !== null && cell?.virtualNodeId !== undefined) {
-        landingNodeId = cell.virtualNodeId;
-      }
-    }
+    this.homes.trackItem(prop, director);
 
     director.getNodeState(prop.originNode).brokenIds[prop.id] = true;
     this.items.remove(prop);
@@ -1040,7 +1035,7 @@ export class WorldPropManager {
       worldQuat,
       inheritVel,
       prop.urn,
-      landingNodeId,
+      prop.ownerNodeId,
       director
     );
 

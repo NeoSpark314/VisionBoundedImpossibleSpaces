@@ -3,6 +3,7 @@ import { getItemBehavior } from "../generators/props/items.js";
 import type { WallMountAnchor } from "../generators/core/types.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import type { LeftItem, NodeGameplayState } from "./dungeonDirector.js";
 import type { LiveGrabbable } from "./propHand.js";
 import type { PropTemplates } from "./propTemplates.js";
 
@@ -20,15 +21,27 @@ export class LiveItems {
     ownerNodeId: number,
     worldPos: THREE.Vector3,
     rotY: number,
-    state: { brokenIds: Record<string, boolean> },
+    state: Pick<NodeGameplayState, "brokenIds" | "takenIds">,
     onShelf = false, urn?: WallMountAnchor["urn"]
   ): void {
-    if (state.brokenIds[id] || this.byId.has(id)) return;
+    if (state.brokenIds[id] || state.takenIds[id]) return;
+    const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+    this.create({ id, propId, variantSeed, originNode: ownerNodeId, urn }, ownerNodeId, worldPos, quat, onShelf);
+  }
+
+  restore(item: LeftItem, ownerNodeId: number): void {
+    this.create(item, ownerNodeId, new THREE.Vector3(...item.position), new THREE.Quaternion(...item.quaternion));
+  }
+
+  private create(
+    { id, propId, variantSeed, originNode, urn }: Omit<LeftItem, "position" | "quaternion">,
+    ownerNodeId: number, worldPos: THREE.Vector3, quat: THREE.Quaternion, onShelf = false
+  ): void {
+    if (this.byId.has(id)) return;
     const behavior = getItemBehavior(propId);
     if (!behavior) return;
 
     const built = this.templates.spawn(propId,variantSeed,urn);
-    const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
     built.root.position.copy(worldPos);
     built.root.quaternion.copy(quat);
     this.root.add(built.root);
@@ -58,7 +71,8 @@ export class LiveItems {
       armTimer: 0.45,
       broken: false,
       disposed: false,
-      grabLocalOffset, originNode: ownerNodeId, urn,
+      grabLocalOffset, originNode, urn,
+      spawnPose: { position: worldPos.clone(), quaternion: quat },
       shelfNormal: onShelf ? new THREE.Vector3(0, 0, 1).applyQuaternion(quat) : undefined,
     };
     this.byId.set(id, live);
