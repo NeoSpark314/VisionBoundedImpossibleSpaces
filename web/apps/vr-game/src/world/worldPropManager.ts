@@ -62,6 +62,7 @@ export class WorldPropManager {
     // compiles the unmapped DoubleSide distanceRGBA variant during warmup.
     yield [this.shaderProbes.probes[2]!];
     yield* this.effects.warmup();
+    yield this.handList.flatMap(hand => hand.visual.warmup());
   }
 
 

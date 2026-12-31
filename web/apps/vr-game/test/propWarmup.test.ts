@@ -209,6 +209,11 @@ it("yields only detached objects from WorldPropManager.warmup() and draws every 
     batches++;
   }
   expect(probes.some(p => p.material === mats.ironGrate && p.castShadow)).toBe(true);
+  // The ring that shows a hand lagging behind its controller.
+  const rings: THREE.Mesh[] = [];
+  manager.root.traverse(o => { if (o instanceof THREE.Mesh && o.geometry instanceof THREE.TorusGeometry && o.material instanceof THREE.MeshBasicMaterial) rings.push(o); });
+  expect(rings.length).toBeGreaterThanOrEqual(2);
+  for (const ring of rings) expect(warmed.some(w => w.geometry === ring.geometry && w.material === ring.material)).toBe(true);
   for (const name of ["impact_dust_motes", "potion_splash_drops"]) {
     const live = manager.root.getObjectByName(name) as THREE.InstancedMesh;
     const probe = probes.find(p => p.geometry === live.geometry);

@@ -32,6 +32,9 @@ export class HandVisual {
     this.nearProbe = new physics.rapier.Ball(.13);
   }
 
+  /** A detached twin of the marker, which first appears only when a hand lags behind. */
+  warmup(): THREE.Object3D[] { return [new THREE.Mesh(this.marker.geometry, this.marker.material)]; }
+
   update(dt: number, hand: HandState | undefined, palm: PhysicalPalm, grip?: GripPose) {
     const mesh = this.glove.mesh;
     mesh.visible = !!hand?.pos && (this.showDesktop || hand.source !== "desktop");
