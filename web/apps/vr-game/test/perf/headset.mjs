@@ -8,6 +8,9 @@ import { promisify } from "node:util";
 export const BROWSER = "com.oculus.browser";
 const BUNDLED_ADB = "C:\\Program Files\\Meta VR Developer Hub\\resources\\bin\\adb.exe";
 
+/** Battery degrees. Play adds almost 2 a minute, and the slow cooling takes four times as long. */
+export const START_BELOW = 39, STOP_AT = 45;
+
 /** GPU level 4 is the highest one without charging boost or traded CPU time. */
 export const PINNED = { cpuLevel: 4, gpuLevel: 4, gpuMHz: 545 };
 
@@ -76,8 +79,15 @@ export class Headset {
     const problems = [];
     if (!state.browser) problems.push("Quest Browser is not installed.");
     if (state.battery !== null && state.battery < 25) problems.push(`Battery is at ${state.battery}%. Charge it to at least 25%.`);
-    if (state.thermal > 0 || state.celsius >= 42) problems.push("The headset is hot. Let it cool down first.");
+    if (state.thermal > 0 || state.celsius >= START_BELOW)
+      problems.push(`The headset is warm (${state.celsius} °C). Let it sleep until it is below ${START_BELOW} °C, about two minutes per degree.`);
     return { ...state, problems };
+  }
+
+  /** For checks during a run. */
+  async tooHot() {
+    const celsius = Number((await this.shell("dumpsys battery")).match(/^\s*temperature: (\d+)/m)?.[1]) / 10;
+    return celsius >= STOP_AT;
   }
 
   async properties(names = Object.keys(UNSET)) {

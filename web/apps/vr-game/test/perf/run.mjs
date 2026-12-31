@@ -19,7 +19,8 @@ const STATE = join(RECORDINGS, "quest-settings-to-restore.json");
 const HELP = `npm run quest -- <what> [options]
 
   quick             the heavy moments and the recorded walk, about 3 minutes
-  full              every object, the heavy moments, the recorded walk and a whole expedition, about 15 minutes
+  objects           every wall, floor, ceiling, item and big object, about 6 minutes
+  expedition        lobby, lifts and all three floors through the real game, about 4 minutes
   <case> ...        single cases or groups, such as wall/winch_gate, moment or walk
   list              names of all cases
   check             look at the headset without changing anything
@@ -162,13 +163,14 @@ async function main() {
   const stopped = new Promise((_, reject) => stop.signal.addEventListener("abort", () => reject(stop.signal.reason)));
   stopped.catch(() => {});
   const orStop = promise => { stop.signal.throwIfAborted(); return Promise.race([promise, stopped]); };
-  let headset, log, tab;
+  let headset, log, tab, heat;
   try {
-    const { replayCases, HZ } = await server.ssrLoadModule("/test/perf/cases.ts");
+    const { catalogue, replayCases, HZ } = await server.ssrLoadModule("/test/perf/cases.ts");
     const { EXPEDITION_CASES } = await server.ssrLoadModule("/test/perf/expedition.ts");
     const replays = replayCases(), names = replays.map(c => c.id), all = [...names, ...EXPEDITION_CASES];
     if (what === "list") return say(all.join("\n"));
-    let chosen = what === "full" ? all : what === "quick" ? select(all, ["moment", "recorded"]) : select(all, positionals);
+    let chosen = positionals.flatMap(name => name === "quick" ? select(all, ["moment", "recorded"])
+      : name === "objects" ? catalogue().map(c => c.id) : name === "expedition" ? EXPEDITION_CASES : select(all, [name]));
     // Costs are read against the plain passage, so it always comes along.
     const plain = new Set(replays.filter(c => chosen.includes(c.id)).map(c => c.plain).filter(Boolean));
     chosen = [...new Set([...plain, ...chosen])];
@@ -208,6 +210,9 @@ async function main() {
       if (!values.worn) say("Leave the headset off your head, still, and with its cameras free.");
       await headset.map(PORT);
       await headset.hold();
+      heat = setInterval(() => void headset.tooHot().then(hot => {
+        if (hot) stop.abort(new Error("Stopped, because the headset got too hot. Let it cool down and play fewer cases at once."));
+      }, () => {}), 20000);
     }
 
     const visits = [], liveVisits = [];
@@ -261,6 +266,7 @@ async function main() {
     }
     if (visits.some(v => v.errors.length)) process.exitCode = 1;
   } finally {
+    clearInterval(heat);
     log?.stop();
     if (headset) {
       await tab?.close();

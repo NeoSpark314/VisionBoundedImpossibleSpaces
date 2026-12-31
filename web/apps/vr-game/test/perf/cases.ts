@@ -112,18 +112,21 @@ function script(room: PassageRoom, seconds: number, pose: (t: number) => Pose): 
     fixture: { mode: "course", seed: 42, width: room.width, height: room.height, tileSize: TILE, origin: room.origin, startNodeId: start, tile: room.walk[start]! } };
 }
 
+/** Long enough for one look from top to bottom, and for about four GPU readings. */
+const SECONDS = 5;
+const SWEEP = Math.PI / SECONDS;
+
 /** Close to the west wall, from the ceiling down to the floor and across. */
 const wallView = (t: number): Pose => ({
-  head: [0.1, 1.6, 0], yaw: 90 + 32 * Math.sin(t * 1.6), pitch: -14 + 46 * Math.cos(t * 0.8),
+  head: [0.1, 1.6, 0], yaw: 90 + 32 * Math.sin(t * 1.6), pitch: -14 + 46 * Math.cos(t * SWEEP),
   lamp: [-0.02, 1.32, 0.13], hand: { at: [0, 1.15, -0.16] },
 });
 /** Looking north at something in the next tile, with the lantern held out towards it. */
 const aheadView = (t: number): Pose => ({
-  head: [0, 1.6, 0.05], yaw: 12 * Math.sin(t * 1.6), pitch: -36 + 32 * Math.cos(t * 0.8),
+  head: [0, 1.6, 0.05], yaw: 12 * Math.sin(t * 1.6), pitch: -36 + 32 * Math.cos(t * SWEEP),
   lamp: [-0.16, 1.2, -0.2], hand: { at: [0.16, 1.1, -0.1] },
 });
 
-const SECONDS = 8;
 function still(id: string, plan: RoomPlan, view = wallView, plain = "plain/wall"): PerfCase {
   const room = new PassageRoom({ ...plan, start: view === aheadView ? 0 : 1 });
   return { id, plain, room, load: () => script(room, SECONDS, view) };
@@ -237,7 +240,7 @@ function openingChest(): PerfCase {
 
 function balconyView(): PerfCase {
   const room = new PassageRoom({ column: 0, bottom: 2, start: 2, walls: node => node === 2 ? { N: "cliff_parapet", W: "cliff_parapet" } : {} });
-  return { id: "moment/balcony_view", plain: "plain/wall", room, load: () => script(room, SECONDS, t => (
+  return { id: "moment/balcony_view", plain: "plain/wall", room, load: () => script(room, 8, t => (
     { ...wallView(t), head: [0.05, 1.6, 0.05], yaw: 45 + 50 * Math.sin(t * 0.9), pitch: -8 + 14 * Math.cos(t * 1.3), lamp: [0.1, 1.1, 0.1] })) };
 }
 

@@ -11,19 +11,22 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 | Command | What it plays |
 | --- | --- |
 | `quick` | The heavy moments and the recorded walk, about 3 minutes. For every session |
-| `full` | Every wall, floor, ceiling, item and big object, then the heavy moments, the recorded walk and a whole expedition with lobby and lifts, about 15 minutes. For a new baseline or before a release |
-| `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 11 seconds each. `list` prints all names |
+| `objects` | Every wall, floor, ceiling, item and big object, about 6 minutes. For a new baseline or before a release |
+| `expedition` | The real game from the lobby through three floors and back up, about 4 minutes. For the same occasions |
+| `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
 | `restore` | Puts headset settings back after a run that was cut off |
 
 ## Before a run
 
-1. Connect the Quest by USB and accept USB debugging in the headset. Charge it to at least 25% and let it cool down.
+1. Connect the Quest by USB and accept USB debugging in the headset. Charge it to at least 25%.
 2. Start the browser once in the headset, and answer any question about the boundary or about entering VR and AR.
 3. Take the headset off and leave it still, with its cameras free. **The picture moves on its own during a run, so nobody should wear it.** With `--worn` the wearer sees a calm screen, which costs some GPU time.
 4. Close other heavy apps. Do not open the test page in a second tab.
 
 The runner then starts its own server on port 5175, opens the page in Quest Browser, starts it, and closes it at the end. If several devices are connected, set `ANDROID_SERIAL`. If ADB is not found, set `HZDB_ADB_PATH`.
+
+**Mind the heat.** Play warms the battery by almost 2 °C a minute, and a sleeping headset needs about two minutes to lose one. That is why there is no single run for everything. The runner starts below 39 °C and stops at 45 °C, so let the headset rest between runs.
 
 ## What makes runs comparable
 
