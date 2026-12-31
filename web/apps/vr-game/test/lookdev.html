@@ -42,6 +42,8 @@
     import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
     import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
     import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+    import { Glove } from "../src/hands/glove.js";
+    import { buildUrn } from "../src/generators/props/dynamic/clayVase.js";
     import { prepareCasters } from "../src/graphics/renderQuality.js";
     import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
     import { AmbientWaterDrips } from "../src/graphics/atmosphere.js";
@@ -691,7 +693,14 @@
     ];
 
     function makePropPanels(propId) {
-      const spec = getPropGenerator(propId);
+      // Shelf urns use mount dimensions instead of a standalone prop generator.
+      const spec = propId === "shelf_urn" ? {
+        variantCount: 4, artStatus: "shelf",
+        build(mats, _params, seed) {
+          const height = seed & 2 ? .234 : .165;
+          return buildUrn(mats, { height, radius: .052, jade: !!(seed & 1) });
+        },
+      } : getPropGenerator(propId);
       const variantCount = Math.max(1, spec.variantCount ?? 1);
 
       const addPlinth = (scene, radius) => {
@@ -732,7 +741,9 @@
         camera.lookAt(center);
 
         if (opts.lighting === "lantern") {
-          const lPos = center.clone().add(new THREE.Vector3(maxDim * 1.35, maxDim * 0.9, maxDim * 1.25));
+          // Keep the subject inside the live lantern's horizontal fog radius.
+          const offset = new THREE.Vector3(1.35, .9, 1.25).multiplyScalar(Math.min(maxDim, .15));
+          const lPos = center.clone().add(offset);
           mats.setLanternFogPosition(lPos);
           scene.fog = new THREE.Fog(0x050608, 0.5 * FOG_NEAR_RATIO, 0.5 * FOG_FAR_RATIO);
           scene.add(makeLanternLight(lPos, 4.8, true));
@@ -743,6 +754,12 @@
           const key = new THREE.DirectionalLight(0xfff5e4, 2.2);
           key.position.set(center.x + 1.2, center.y + 1.8, center.z + 1.4);
           key.castShadow = true;
+          const extent = maxDim * 1.5;
+          Object.assign(key.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent });
+          key.shadow.camera.updateProjectionMatrix();
+          key.shadow.normalBias = maxDim * .006;
+          key.target.position.copy(center);
+          scene.add(key.target);
           const rim = new THREE.DirectionalLight(0x9ec0f5, 0.95);
           rim.position.set(center.x - 1.4, center.y + 0.8, center.z - 1.2);
           scene.add(key, rim);
@@ -868,14 +885,15 @@
         // 1. 25 cm close-up (Lantern + Fog)
         (scene, s, seed) => {
           const res = buildWallScene(scene, s, seed);
-          const lPos = new THREE.Vector3(0.08, 1.28, -0.02);
+          const wallX = isMulti ? 0 : -s / 2;
+          const lPos = new THREE.Vector3(wallX + .08, 1.28, -s + .25);
           mats.setLanternFogPosition(lPos);
           scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
           scene.add(makeLanternLight(lPos, 5.4, true));
           addAmbientFill(scene, 0.12);
           const camera = new THREE.PerspectiveCamera(62, CELL_W / CELL_H, 0.02, 15);
-          camera.position.set(0.0, 1.25, 0.16);
-          camera.lookAt(0.0, 1.22, -s);
+          camera.position.set(wallX, 1.25, -s + .25);
+          camera.lookAt(wallX, 1.22, -s);
           return { title: `1. ${wallId} — 25 cm Close-Up`, subtitle: "Lantern + r=1 fog @ 50 cm tile", camera, ...res };
         },
         // 2. Full Elevation (Studio + Lantern)
@@ -1668,6 +1686,38 @@
       },
     ];
 
+    function glovePanel(side, view, curl, x, y, z, focusZ = -.012) {
+      return (scene, s) => {
+        const glove = new Glove(side, mats);
+        glove.mesh.visible = true;
+        glove.pose(Array(5).fill(curl), 1);
+        scene.add(glove.mesh);
+        const sign = side === "left" ? 1 : -1;
+        const camera = new THREE.PerspectiveCamera(33, CELL_W / CELL_H, .01, 3);
+        camera.position.set(sign * x, y, z);
+        camera.lookAt(0, 0, focusZ);
+        camera.setViewOffset(CELL_W, CELL_H, 0, 21, CELL_W, CELL_H);
+        const light = camera.position.clone().normalize().multiplyScalar(.18);
+        light.y += .18;
+        scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        mats.setLanternFogPosition(light);
+        const lamp = makeLanternLight(light, 1.5);
+        scene.add(lamp);
+        addAmbientFill(scene, .6);
+        return {
+          title: `${side} glove / ${view}`, subtitle: `Finger curl ${Math.round(curl * 100)}%`,
+          camera, draws: 1, tris: glove.mesh.geometry.attributes.position.count / 3,
+          dispose() { glove.dispose(); lamp.dispose(); },
+        };
+      };
+    }
+
+    const GLOVE_PANELS = ["left", "right"].flatMap(side => [
+      glovePanel(side, "back", .15, -.31, .06, .08),
+      glovePanel(side, "palm", .93, .32, .09, -.12),
+      glovePanel(side, "wrist", .5, -.083, .032, .265, .065),
+    ]);
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1675,6 +1725,7 @@
         ? makePropPanels(propParam)
         : wallParam
           ? makeWallPanels(wallParam)
+          : modeParam === "hands" ? GLOVE_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
             : modeParam === "quarry"

@@ -14,6 +14,10 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 
 ## Manual Spot-Checks
 
+- **Shelf urns** — [Terracotta](http://localhost:5174/test/lookdev.html?prop=shelf_urn&seed=42) and [jade](http://localhost:5174/test/lookdev.html?prop=shelf_urn&seed=43) use the shelf builder. The last panel compares both sizes and glazes. Use [Gallery of Ashes](http://localhost:5174/test/lookdev.html?wall=urn_gallery) to inspect shelf placement.
+
+- **Gloves** — [Hand contact sheet](http://localhost:5174/test/lookdev.html?mode=hands) renders both runtime gloves from the back, palm and wrist. Check the recessed cuff for flicker and the curled fingers for clipping. [glove.test.ts](test/glove.test.ts) checks both cuffs for coplanar faces.
+
 - **Lobby lift**: Desktop `?debug=1` -> **Go to lift** -> hold mouse on wooden handle (latches on pull, starts on release); check both piers recede, blackout reaches 100%, chime coincides with fade-in, `V` grabs lamp, and a second ride works cleanly. On Quest, test both hands, compact grids, stepping off before pulling, overhead passthrough aperture, and persisted totals across reload.
 - **Mid-dungeon Quarry Cableway & balconies**: `?debug=1` -> **Depth lift** -> pull `depth_lift_brake` and verify all 3 acts (vertical breakout, overhead-cable glide into the vaulted Gatehouse, span-fitted dock apron, opening/closing oak-and-iron hatch, zero vista bleed through doorways). On a `balcony_door`, confirm zero vista leak while closed and 100% brightness once raised.
 - **3-floor expedition & Surface Return**: Ride Quarry Cableway from Floor 1 → 2 → 3; confirm Floor 3 Final Vault spawns its celebratory hoard + votive alcoves, increments Runs on first entry, and pulling the iron brake ascends smoothly back into the Lobby with updated tablet counters and a fresh seed.

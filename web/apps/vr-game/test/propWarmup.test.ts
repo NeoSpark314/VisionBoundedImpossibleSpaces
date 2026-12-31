@@ -95,13 +95,14 @@ it("reuses every warmed item variant with independent transforms and sockets", (
   mats.dispose();
 });
 
-it("fits reusable urns, metal bands and fragments to generated shelf dimensions", () => {
+it("fits single-draw glazed urns and fragments to generated shelf dimensions", () => {
   const mats = new MaterialLibrary(undefined,128);
   const library = new PropTemplates(mats);
   const warmed = new Set([...library.warmup()].flat().flatMap(meshes).map(m => m.geometry));
   for (const jade of [false,true]) for (const height of [.137,.2,.234]) {
     const shape = {height,radius:.041,jade};
     const direct = [buildUrn(mats,shape),...buildClayVaseShards(mats,0,shape)];
+    expect(direct[0]!.stats.drawCalls).toBe(1);
     const fitted = [library.spawn("clay_vase",77,shape),...library.shards(77,shape)];
     for (const [i,model] of fitted.entries()) {
       const original = direct[i]!;

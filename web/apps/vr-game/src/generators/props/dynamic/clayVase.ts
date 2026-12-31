@@ -11,7 +11,7 @@ export interface ClayVaseSockets extends Record<string, unknown> {
 
 // Radius, height (mm), and baked shading. Follow the outside up over the
 // rolled lip, then return down the interior to the raised floor.
-type Row = readonly [number, number, number];
+type Row = readonly [radius: number, height: number, shade: number, slip?: boolean];
 const profiles: readonly (readonly Row[])[] = [
   [
     [0,0,.5], [44,0,.6], [50,4,.9], [50,10,1], [43,15,.64],
@@ -45,9 +45,9 @@ const segments = 20;
 function pottery(mats: MaterialLibrary, seed: number, piece?: number, urn?: UrnShape): PropBuildResult<ClayVaseSockets> {
   const variant = urn ? 0 : Math.abs(Math.trunc(seed)) % profiles.length;
   const rows: readonly Row[] = urn
-    ? urnProfile(urn.jade).map(([r,t]) => [urn.radius*r*1000, urn.height*t*1000, 1])
+    ? urnProfile(urn.jade).map(([r,t,ao,slip]) => [urn.radius*r*1000, urn.height*t*1000, ao, slip])
     : profiles[variant]!;
-  const tone = urn ? urnTone(urn.jade) : tones[variant]!;
+  const tone = urn ? undefined : tones[variant]!;
   const material = urn || variant === 1 ? mats.glazedClay : mats.firedClay;
   const batch = new GeometryBatcher();
   const arc = 2 * Math.PI / shardCount;
@@ -66,12 +66,16 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number, urn?: UrnS
   const pos = body.getAttribute("position");
   const colors: number[] = [];
   for (let i = 0; i < pos.count; i++) {
-    const [r, y, ao] = rows[i % rows.length]!;
+    const [r, y, ao, slip] = rows[i % rows.length]!;
     const angle = start + Math.floor(i / rows.length) * 2 * Math.PI / segments;
     const v = point(r, y, angle);
     pos.setXYZ(i, v.x, v.y, v.z);
-    const shade = ao * (0.97 + 0.03 * Math.cos(angle * 3 + y / 80));
-    colors.push(shade, shade, shade);
+    if (urn) {
+      glaze(colors, urn.jade, angle, y / (1000 * urn.height), ao, slip);
+    } else {
+      const shade = ao * (0.97 + 0.03 * Math.cos(angle * 3 + y / 80));
+      colors.push(shade, shade, shade);
+    }
   }
   body.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   batch.addBufferGeometry(material, body.scale(.001, .001, .001), { tone });
@@ -136,30 +140,39 @@ function pottery(mats: MaterialLibrary, seed: number, piece?: number, urn?: UrnS
 
 export interface UrnShape { height: number; radius: number; jade: boolean }
 
-function urnTone(jade: boolean) {
-  return jade ? [0.073, 0.35, 0.31] as const : [0.58, 0.17, 0.066] as const;
+// Normalized courses shared by shelf models and their fragments.
+function urnProfile(jade: boolean): readonly Row[] {
+  const belly = jade ? .42 : .63;
+  return [[0,0,.32], [.56,0,.52], [.59,.055,1], [.49,.085,.38],
+    [.92,belly-.14,.8], [.99,belly-.04,.26], [1,belly-.025,.78,true], [1,belly+.015,1,true],
+    [.99,belly+.03,.28], [.86,belly+.11,1.12], [jade ? .32 : .43,.82,.62],
+    [.46,.9,.36], [.59,.925,.9], [.55,.965,1.12,true],
+    // End horizontally so every copy of the lid center has an upward normal.
+    [.42,1,.92,true], [0,1,.92,true]];
 }
 
-export const urnBelly = (jade:boolean) => jade ? .42 : .63;
-
-function urnProfile(jade: boolean) {
-  const belly = urnBelly(jade);
-  return [[0, 0], [0.56, 0], [0.58, 0.07], [0.48, 0.11], [0.96, belly - 0.12], [1, belly],
-    [0.84, belly + 0.1], [jade ? 0.27 : 0.46, 0.81], [0.46, 0.9], [0.58, 0.92], [0.56, 0.96], [0, 1]] as const;
+// Vary the glaze in vessel coordinates so adjoining shards agree along a break.
+function glaze(colors: number[], jade: boolean, angle: number, t: number, ao: number, slip = false) {
+  // The axis has no unique angle. Keep the flat lid a single glaze color.
+  const shade = t >= .999 ? ao : ao * (1 + .07 * Math.cos(3 * angle + t * 6));
+  if (slip) colors.push(.94*shade, .57*shade, .23*shade);
+  else if (jade) colors.push(.038*shade, .31*shade, .29*shade);
+  else colors.push(.49*shade, .108*shade, .052*shade);
 }
 
 export function emitUrn(batch: GeometryBatcher, m: MaterialLibrary, x: number, y: number, z: number,
                         { height: h, radius, jade }: UrnShape) {
-  const belly = urnBelly(jade);
   const profile = urnProfile(jade);
   const segments = h > 0.2 ? 10 : 8;
   const jar = new THREE.LatheGeometry(profile.map(([r, t]) => new THREE.Vector2(radius * r, h * t)), segments);
 
-  batch.addBufferGeometry(m.glazedClay, jar.translate(x, y, z), {
-    tone: urnTone(jade),
-  });
-  const band = new THREE.CylinderGeometry(radius * 1.012, radius, 0.011, segments, 1, true);
-  batch.addBufferGeometry(m.collectibleMetal, band.translate(x, y + h * belly - 0.005, z), { tone: [0.83, 0.43, 0.13] });
+  const colors: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const angle = i * 2 * Math.PI / segments;
+    for (const [, t, ao, slip] of profile) glaze(colors, jade, angle, t, ao, slip);
+  }
+  jar.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  batch.addBufferGeometry(m.glazedClay, jar.translate(x, y, z));
 }
 
 export function buildUrn(mats: MaterialLibrary, shape: UrnShape): PropBuildResult<ClayVaseSockets> {

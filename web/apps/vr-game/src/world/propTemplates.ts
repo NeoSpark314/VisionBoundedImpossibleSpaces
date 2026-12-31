@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getPropGenerator } from "../generators/core/registry.js";
 import type { PropBuildResult } from "../generators/core/types.js";
-import { buildClayVaseShards, buildUrn, urnBelly, type UrnShape } from "../generators/props/dynamic/clayVase.js";
+import { buildClayVaseShards, buildUrn, type UrnShape } from "../generators/props/dynamic/clayVase.js";
 import { buildPotionGlassShards } from "../generators/props/dynamic/potionVial.js";
 import { buildSplinters } from "../generators/props/dynamic/smallCrate.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
@@ -139,12 +139,9 @@ export class PropTemplates {
     const result = instance(this.jar(urn));
     const base = reference(urn.jade,urn.height > referenceHeight);
     const radial = urn.radius / base.radius;
-    // Keep the metal band 11 mm high while moving it to the new belly.
     for (const child of result.root.children) {
       if (!(child instanceof THREE.Mesh)) continue;
-      const band = child.material === this.mats.collectibleMetal;
-      child.scale.set(radial,band ? 1 : urn.height / base.height,radial);
-      if (band) child.position.y = (urn.height-base.height)*urnBelly(urn.jade);
+      child.scale.set(radial,urn.height / base.height,radial);
     }
     (result.sockets.centerOfMass as THREE.Object3D).position.y = urn.height/2;
     return { ...result, bounds:new THREE.Box3().setFromObject(result.root),
