@@ -1,5 +1,4 @@
 import { emitLorePlate } from "../core/guildMarks.js";
-import { QUARRY_SETBACK } from "../core/masonryRelief.js";
 import type { WallKitSpec } from "../core/registry.js";
 import {
   slotKeepOutRect,
@@ -8,6 +7,7 @@ import {
 import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   collectWallKeepOuts,
+  emitMortarBed,
   emitWallMasonryShell,
   wallRelief,
   emitSocketTrimBands,
@@ -58,21 +58,22 @@ export const romanPlaqueKit: WallKitSpec = {
       centerY: slabY,
     };
 
+    const bed = slotKeepOutRect(slot, 0.02)!;
     const deep = emitWallMasonryShell(batcher, ctx, {
       style: wallRelief(ctx),
       worldU0,
-      keepOuts: collectWallKeepOuts(ctx, [slotKeepOutRect(slot, 0.02)!]),
+      keepOuts: collectWallKeepOuts(ctx, [bed]),
     });
+    emitMortarBed(batcher, ctx, deep, bed);
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
     const hw = slabW * 0.5;
     const hh = slabH * 0.5;
-    const backSeat = deep ? Math.max(0, Math.min(QUARRY_SETBACK, s * 0.5 - (hw + 0.016) - 0.02)) : 0;
 
     // Rough-hewn dressed limestone survey stone embedded into deep masonry (front at zFace + 0.014)
     batcher.addBeveledStone(ctx.mats.trimStone, {
       x0: -hw - 0.012, x1: hw + 0.012, y0: slabY - hh - 0.012, y1: slabY + hh + 0.012,
-      zBase: zFace - backSeat, depth: 0.014 + backSeat, bevel: 0.008,
+      zBase: zFace, depth: 0.014, bevel: 0.008,
       uvPhaseX: worldU0 + s * 0.5, uvPhaseY: slabY,
       tone: [0.84, 0.81, 0.75], aoBase: 0.38, aoFace: 0.88,
     });
@@ -184,11 +185,13 @@ export const delverSlateKit: WallKitSpec = {
       centerY: slabY,
     };
 
-    emitWallMasonryShell(batcher, ctx, {
+    const bed = slotKeepOutRect(slot, 0.018)!;
+    const deep = emitWallMasonryShell(batcher, ctx, {
       style: wallRelief(ctx),
       worldU0,
-      keepOuts: collectWallKeepOuts(ctx, [slotKeepOutRect(slot, 0.018)!]),
+      keepOuts: collectWallKeepOuts(ctx, [bed]),
     });
+    emitMortarBed(batcher, ctx, deep, bed);
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
     batcher.withTransform(0, 0, slabY, zFace, () => {

@@ -67,13 +67,19 @@ float hash2(vec2 p, float seed) {
   return fract((p3.x + p3.y) * p3.z);
 }
 
+// Mobile GPUs may round mod(n, n) up to n instead of 0, which leaves a hard seam where the texture
+// repeats. Taking the remainder half a cell further in keeps every lattice index exact.
+vec2 wrapCell(vec2 cell, vec2 period) {
+  return floor(mod(cell + 0.5, period));
+}
+
 float periodicNoise(vec2 uv, vec2 period, float seed) {
   vec2 g = uv * period;
   vec2 i = floor(g);
   vec2 f = fract(g);
   vec2 s = f * f * (3.0 - 2.0 * f);
-  vec2 i0 = mod(i, period);
-  vec2 i1 = mod(i + 1.0, period);
+  vec2 i0 = wrapCell(i, period);
+  vec2 i1 = wrapCell(i + 1.0, period);
   float a = hash2(vec2(i0.x, i0.y), seed);
   float b = hash2(vec2(i1.x, i0.y), seed);
   float c = hash2(vec2(i0.x, i1.y), seed);
@@ -103,7 +109,7 @@ vec4 periodicCell(vec2 uv, vec2 period, float seed) {
   vec3 best = vec3(0.0);
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     vec2 o = vec2(float(x), float(y));
-    vec2 id = mod(i + o, period);
+    vec2 id = wrapCell(i + o, period);
     vec2 r = f - o - vec2(hash2(id, seed), hash2(id, seed + 41.0));
     float d = dot(r, r);
     if (d < d1) { d2 = d1; d1 = d; best = vec3(r, hash2(id, seed + 83.0)); }
@@ -213,9 +219,13 @@ void main() {
   float coarse = periodicFbm3(uv, vec2(14.0, 14.0), uSeed);
   float grit = periodicFbm3(uv, vec2(64.0, 64.0), uSeed + 47.0);
   float sand = periodicNoise(uv, vec2(192.0, 192.0), uSeed + 89.0);
-  float h = 0.42 + (coarse - 0.5) * 0.16 + (grit - 0.5) * 0.14 + (sand - 0.5) * 0.06;
-  float base = 68.0 + (coarse - 0.5) * 16.0 + (grit - 0.5) * 14.0 + (sand - 0.5) * 8.0;
-  vec3 col = vec3(base + 3.0, base, base - 4.0);
+  float dust = periodicNoise(uv, vec2(420.0), uSeed + 173.0);
+  // Crumbly lime mortar with small stones showing through.
+  vec4 pebble = periodicCell(uv + 0.008 * (grit - 0.5), vec2(44.0), uSeed + 131.0);
+  float stone = step(0.62, pebble.z) * (1.0 - smoothstep(0.16, 0.34, length(pebble.xy)));
+  float h = 0.36 + (coarse - 0.5) * 0.22 + (grit - 0.5) * 0.24 + (sand - 0.5) * 0.10 + (dust - 0.5) * 0.08 + stone * 0.16;
+  float base = 57.0 + (coarse - 0.5) * 34.0 + (grit - 0.5) * 52.0 + (sand - 0.5) * 34.0 + (dust - 0.5) * 36.0 + stone * 19.0;
+  vec3 col = vec3(base + 2.0, base, base - 4.0);
 
   if (uMode < 0.5) {
     gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
@@ -240,12 +250,12 @@ uniform float uRoughBase;
 void main() {
   vec2 uv = vUv;
   float rowF = uv.y * uRows;
-  float row = mod(floor(rowF), uRows);
+  float row = wrapCell(vec2(floor(rowF)), vec2(uRows)).x;
   float localY = fract(rowF);
-  float xShift = mod(row, 2.0) * 0.5;
+  float xShift = step(0.5, fract(row * 0.5 + 0.25)) * 0.5;
 
   float colF = uv.x * uCols + xShift;
-  float colIdx = mod(floor(colF), uCols);
+  float colIdx = wrapCell(vec2(floor(colF)), vec2(uCols)).x;
   float localX = fract(colF);
 
   float wobbleX = (periodicFbm3(uv, vec2(10.0, 10.0), uSeed + 19.0) - 0.5) * 0.011;

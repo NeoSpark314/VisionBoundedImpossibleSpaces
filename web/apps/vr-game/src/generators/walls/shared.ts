@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
-import { emitMasonryRelief, emitQuarryBacking, emitWallBaseShell, type WallLineEnd } from "../core/masonryRelief.js";
+import { emitMasonryRelief, emitQuarryBacking, emitWallBaseShell, QUARRY_SETBACK, type WallLineEnd } from "../core/masonryRelief.js";
 import type { WallBuildContext } from "../core/registry.js";
 import {
   CORNICE_DEPTH,
@@ -59,6 +59,35 @@ export function collectWallKeepOuts(
   const slotRect = slotKeepOutRect(ctx.slot, slotPadding);
   if (slotRect) out.push(slotRect);
   return out;
+}
+
+/** Mortar bed between cut stones and whatever is set into the wall. It fills `area`, leaves
+ * `opening` free and stands `proud` of the wall face. */
+export function emitMortarBed(
+  batcher: GeometryBatcher,
+  ctx: WallBuildContext,
+  deep: boolean,
+  area: WallKeepOutRect,
+  opening?: WallKeepOutRect,
+  proud = 0.006
+): void {
+  const half = ctx.tileSize / 2;
+  // Seat it on the recessed backing without reaching into the wall around the corner.
+  const seat = deep ? Math.max(0, Math.min(QUARRY_SETBACK, half - Math.max(-area.minX, area.maxX) - 0.02)) : 0;
+  const { minX, maxX, minY, maxY } = area;
+  const pieces: WallKeepOutRect[] = opening ? [
+    { minX, maxX, minY, maxY: opening.minY },
+    { minX, maxX, minY: opening.maxY, maxY },
+    { minX, maxX: opening.minX, minY: opening.minY, maxY: opening.maxY },
+    { minX: opening.maxX, maxX, minY: opening.minY, maxY: opening.maxY },
+  ] : [area];
+  for (const p of pieces) {
+    batcher.addBox(ctx.mats.stoneMortarBed, {
+      cx: (p.minX + p.maxX) / 2, cy: (p.minY + p.maxY) / 2, cz: -half + (proud - seat) / 2,
+      sx: p.maxX - p.minX, sy: p.maxY - p.minY, sz: proud + seat,
+      omitBack: true, uvPhaseX: p.minX, uvPhaseY: p.minY, aoFront: 0.66, aoSide: 0.5,
+    });
+  }
 }
 
 /** Emit 5 strictly inward-facing cavity planes for any rectangular recessed wall opening. */

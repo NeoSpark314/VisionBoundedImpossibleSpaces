@@ -201,7 +201,6 @@ export class MaterialLibrary {
 
     this.stoneMortarBed = this.createFoggedShell({
       color: 0x48474a,
-      metalness: 0.84, // suppress dielectric highlights in occluded joints
       roughness: 0.96,
       normalScale: 0.65,
       vertexColors: true,
@@ -644,7 +643,7 @@ diffuseColor.a = arcAlpha;`
     if (mat.userData.stoneArray) return;
     mat.userData.stoneArray = true;
     const fog = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "quarry-array-v2-" + (layer ?? "mesh");
+    mat.customProgramCacheKey = () => "quarry-array-v3-" + (layer ?? "mesh");
     mat.color.setHex(0xffffff);
     mat.onBeforeCompile = (shader, renderer) => {
       fog.call(mat, shader, renderer);
@@ -675,7 +674,6 @@ diffuseColor.a = arcAlpha;`
           float layerId = floor(quarryUV.z + 0.5);
           vec4 grain = texture(quarryColor, quarryUV);
           diffuseColor.rgb *= grain.rgb;
-          if (layerId == 1.0) diffuseColor.rgb *= vec3(0.0648, 0.0630, 0.0685);
         `)
         // The grain in alpha breaks up moss and edge wear, which vertices only place roughly.
         .replace("#include <color_fragment>", `
@@ -687,7 +685,7 @@ diffuseColor.a = arcAlpha;`
             * (0.3 + 0.7 * min(1.0, vColor.g * 1.5)), moss);
         `)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(surface.a, 0.96, moss);")
-        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = layerId == 1.0 ? 0.84 : 0.0;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = 0.0;")
         .replace("#include <normal_fragment_maps>", `
           vec3 relief = surface.xyz * 2.0 - 1.0;
           relief.xy *= layerId == 0.0 ? 0.64 : (layerId == 1.0 ? 0.65 : (layerId == 2.0 ? 0.70 : 0.72));

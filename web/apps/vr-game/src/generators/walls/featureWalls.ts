@@ -9,6 +9,7 @@ import {
   cornerLegs,
   emitWallMasonryShell,
   wallRelief,
+  emitMortarBed,
   emitRecessedCavity,
   emitSocketTrimBands,
 } from "./shared.js";
@@ -45,7 +46,7 @@ export const drainageVentKit: WallKitSpec = {
     ];
     const brickKeepOuts: WallKeepOutRect[] = [
       { minX: -grateHw - 0.018, maxX: grateHw + 0.018, minY: grateBot - 0.018, maxY: grateTop + 0.018 },
-      { minX: -ventHw - 0.01, maxX: ventHw + 0.01, minY: ventBot - 0.008, maxY: ventTop + 0.008 },
+      { minX: -ventHw - 0.014, maxX: ventHw + 0.014, minY: ventBot - 0.014, maxY: ventTop + 0.014 },
     ];
 
     const deep = emitWallMasonryShell(batcher, ctx, {
@@ -54,6 +55,10 @@ export const drainageVentKit: WallKitSpec = {
       cutouts,
       keepOuts: collectWallKeepOuts(ctx, brickKeepOuts),
     });
+    // The grate brings its own frame. The vent sits in mortar, just clear of its cavity walls.
+    const rim = 0.0015;
+    emitMortarBed(batcher, ctx, deep, brickKeepOuts[1]!,
+      { minX: -ventHw - rim, maxX: ventHw + rim, minY: ventBot - rim, maxY: ventTop + rim });
     emitSocketTrimBands(batcher, ctx, worldU0, false);
 
     const stoneMat = ctx.mats.stoneBlock;
@@ -221,7 +226,7 @@ export const timberBracedKit: WallKitSpec = {
       style: "cracked_bond",
       worldU0,
       keepOuts: collectWallKeepOuts(ctx, stiles.map(x0 =>
-        ({ minX: x0, maxX: x0 + stileW, minY: frameBot, maxY: frameTop }))),
+        ({ minX: x0, maxX: x0 + stileW, minY: frameBot, maxY: frameTop, filled: true }))),
     });
     emitSocketTrimBands(batcher, ctx, worldU0, true);
 

@@ -1,5 +1,4 @@
-import type * as THREE from "three";
-import type { GeometryBatcher, MeshVertex, RgbColor } from "./geometryBatcher.js";
+import type { MeshVertex, RgbColor } from "./geometryBatcher.js";
 import { CORNER_ARC, cornerEdgeNormal, type CornerCourse } from "./wallCorners.js";
 
 export function hashStone(a: number, b: number, seed: number): number {
@@ -117,9 +116,14 @@ function rockTriangles(openL: boolean, openR: boolean): readonly number[] {
 const ROCK_TRIANGLES = [false, true].map(l => [false, true].map(r => rockTriangles(l, r)));
 const RIM_CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
+export interface RockMesh {
+  readonly vertices: readonly MeshVertex[];
+  readonly triangles: readonly number[];
+}
+
 /** Uneven arrises around a few broad cleaved planes with steeply shadowed roots. All samples
  * belong to the quarry block, never to the tile that happens to contain a fragment. */
-export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOptions): void {
+export function rockMesh(o: RockOptions): RockMesh {
   const { x0, x1, y0, y1, depth, zBase, phase, tone, cornerL, cornerR, leanL, leanR } = o;
   const w = x1 - x0, h = y1 - y0, mx = x0 + w / 2, my = y0 + h / 2;
   const rand = (i: number) => hashStone(i, 61, o.seed);
@@ -164,7 +168,7 @@ export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOpt
         // Keep the outer shoulder (layer 2) proud & crisp while plunging layer 0/1 deep into mortar.
         const z = layer === 0 ? 0 : depth * (layer === 1 ? 0.34 + rand(40 + k) * 0.26
           : Math.min(1, 0.68 + rand(60 + k) * 0.3 + (sx - 0.5) * tipX * 0.5 + (sy - 0.5) * tipY * 0.5));
-        const ao = layer === 0 ? 0.042 : layer === 1 ? 0.23 + rand(k) * 0.24 : 0.86 + rand(32 + k) * 0.22;
+        const ao = layer === 0 ? 0.2 : layer === 1 ? 0.36 + rand(k) * 0.24 : 0.86 + rand(32 + k) * 0.22;
         // Moss roots in the joints and spills onto the ledge along the top.
         const moss = layer === 2 ? (sy ? 0.72 : 0.3) : sy ? 1 : 0.8;
         push(mx + (sx ? 1 : -1) * (w / 2 - a) * (1 - t), my + (sy ? 1 : -1) * (h / 2 - b) * (1 - t),
@@ -221,5 +225,5 @@ export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOpt
       n[0] += nx; n[1] += ny; n[2] += nz;
     }
   }
-  batch.addMesh(mat, vertices, triangles);
+  return { vertices, triangles };
 }

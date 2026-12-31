@@ -98,6 +98,7 @@ export const buttressWallKit: WallKitSpec = {
       maxX: centerX + colW * 0.5 + 0.006,
       minY: PLINTH_HEIGHT,
       maxY: h - CORNICE_HEIGHT,
+      filled: true,
     };
 
     const deep = emitWallMasonryShell(batcher, ctx, {

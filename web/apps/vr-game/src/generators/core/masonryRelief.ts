@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { ClipWindow, EdgeFinish, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
-import { bedWarp, emitRock, hashStone, stoneTone, type RockOptions } from "./quarryRock.js";
+import { bedWarp, hashStone, rockMesh, stoneTone, STONE_UV_SCALE, type RockMesh, type RockOptions } from "./quarryRock.js";
 import {
   CORNICE_DEPTH, CORNICE_HEIGHT, PLINTH_DEPTH, PLINTH_HEIGHT,
   type MasonryReliefStyle, type WallKeepOutRect,
@@ -154,7 +154,7 @@ export function emitQuarryBacking(
   const { cuts, deform } = quarryProfile(s, deepEdgeL, deepEdgeR);
   const at = (x: number, y: number) => deform([x, y, -s / 2]);
   const uv = (x: number, y: number) => [u + x + s / 2, y] as const;
-  const dark: RgbColor = [0.34, 0.34, 0.35];
+  const dark: RgbColor = [0.5, 0.5, 0.5];
 
   // Collect all X breakpoints (profile cuts + cutout vertical edges) and Y bands
   const xSet = new Set<number>(cuts);
@@ -234,6 +234,49 @@ const MIN_CORNER_LEG = 0.11;
 /** Distance over which a wall's own undulation settles onto the shared corner height. */
 const CORNER_BLEND = 0.26;
 
+/** Close the hollow cross-section of a stone where a keep-out cuts through it. Every cut triangle
+ * hangs a strip from its cut line down to the mortar. */
+function emitCutFaces(batch: GeometryBatcher, mat: THREE.Material, mesh: RockMesh, zBase: number,
+  hole: WallKeepOutRect, bounds: WallKeepOutRect, deform: (p: RgbColor) => RgbColor): void {
+  const { vertices, triangles } = mesh;
+  const lo = [hole.minX, hole.minY], hi = [hole.maxX, hole.maxY];
+  const from = [Math.max(hole.minX, bounds.minX), Math.max(hole.minY, bounds.minY)];
+  const to = [Math.min(hole.maxX, bounds.maxX), Math.min(hole.maxY, bounds.maxY)];
+  for (const axis of [0, 1] as const) {
+    const along = axis === 0 ? 1 : 0;
+    for (const side of [-1, 1] as const) {
+      const limit = side < 0 ? lo[axis]! : hi[axis]!;
+      // A side on the edge of the tile or trim band has no stone beyond it.
+      if (side < 0 ? limit <= [bounds.minX, bounds.minY][axis]! : limit >= [bounds.maxX, bounds.maxY][axis]!) continue;
+      for (let t = 0; t < triangles.length; t += 3) {
+        const cut: { s: number; z: number; c: RgbColor }[] = [];
+        for (let k = 0; k < 3; k++) {
+          const a = vertices[triangles[t + k]!]!, b = vertices[triangles[t + (k + 1) % 3]!]!;
+          const da = a.p[axis] - limit, db = b.p[axis] - limit;
+          if (da < 0 === db < 0) continue;
+          const f = da / (da - db), mix = (i: 0 | 1 | 2, key: "p" | "c") => a[key][i] + (b[key][i] - a[key][i]) * f;
+          cut.push({ s: mix(along, "p"), z: mix(2, "p"), c: [mix(0, "c"), mix(1, "c"), mix(2, "c")] });
+        }
+        if (cut.length !== 2) continue;
+        const [a, b] = cut[0]!.s < cut[1]!.s ? [cut[0]!, cut[1]!] : [cut[1]!, cut[0]!];
+        const s0 = Math.max(a.s, from[along]!), s1 = Math.min(b.s, to[along]!);
+        if (s1 - s0 < 1e-5) continue;
+        const corner = (s: number, top: boolean) => {
+          const f = (s - a.s) / (b.s - a.s), z = top ? a.z + (b.z - a.z) * f : zBase;
+          const shade = top ? 0.72 : 0.3;
+          const p: RgbColor = axis === 0 ? [limit, s, z] : [s, limit, z];
+          return {
+            p: deform(p), uv: [(s + limit) * STONE_UV_SCALE, z * STONE_UV_SCALE] as const,
+            c: [0, 1, 2].map(i => (a.c[i]! + (b.c[i]! - a.c[i]!) * f) * shade) as unknown as RgbColor,
+          };
+        };
+        const quad = [corner(s0, false), corner(s1, false), corner(s1, true), corner(s0, true)];
+        batch.addPolygon(mat, (axis === 0) === (side < 0) ? quad : quad.reverse());
+      }
+    }
+  }
+}
+
 /** Build in wall-line coordinates, then clip to independently streamed slices.
  * Only whole, unshared blocks may use local overrides. */
 export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary, input: MasonryReliefInput): void {
@@ -309,7 +352,14 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
         { ...rock, x1: split, leanR: leanM },
         { ...rock, x0: split, leanL: leanM, depth: rock.depth * 0.8, seed: rock.seed + 13 },
       ] : [rock];
-      batch.withClipWindows(relevant, () => pieces.forEach(piece => emitRock(batch, mats.stoneBlock, piece)));
+      const meshes = pieces.map(rockMesh);
+      batch.withClipWindows(relevant, () =>
+        meshes.forEach(({ vertices, triangles }) => batch.addMesh(mats.stoneBlock, vertices, triangles)));
+      for (const hole of keepOuts) {
+        if (hole.filled || hole.minX > x1 + 0.055 || hole.maxX < x0 - 0.055 || hole.minY > y1 + 0.027 || hole.maxY < y0 - 0.027) continue;
+        for (const mesh of meshes) emitCutFaces(batch, mats.stoneBlock, mesh, -half, hole,
+          { minX: left, maxX: right, minY: yMin, maxY: yMax }, profile?.deform ?? (p => p));
+      }
     }
   }
 }

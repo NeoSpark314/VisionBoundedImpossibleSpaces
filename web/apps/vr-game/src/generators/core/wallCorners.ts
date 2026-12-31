@@ -74,7 +74,7 @@ export function cornerCourse(corner: OutsideCorner, row: number, y0: number, y1:
     0.93 - 0.07 * rand(5), 0.97 - 0.03 * rand(6), 1];
   const out = [0, 0.36 + 0.24 * rand(7), 0.78 + 0.2 * rand(8), 0.9 + 0.1 * rand(9),
     0.78 + 0.2 * rand(10), 0.36 + 0.24 * rand(11), 0];
-  const shade = [0.042, 0.34, 0.92, 1, 0.96, 0.36, 0.042];
+  const shade = [0.2, 0.46, 0.92, 1, 0.96, 0.48, 0.2];
   const base = heights.map((t, i) => {
     const y = y0 + h * t;
     return { y: y + corner.bed(y), z: depth * out[i]!, ao: shade[i]! };

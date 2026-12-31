@@ -156,6 +156,8 @@ export interface WallKeepOutRect {
   readonly maxX: number;
   readonly minY: number;
   readonly maxY: number;
+  /** The kit fills this area up to its edge, so stones cut here need no visible end faces. */
+  readonly filled?: boolean;
 }
 
 /**
