@@ -19,6 +19,7 @@ const brassCap: RgbColor = [1.04, 0.92, 0.72];
  */
 export const depthLiftBrakeKit: WallKitSpec = {
   id: "depth_lift_brake",
+  clearFoot: true,
   label: "Depth Lift Winch Brake",
   artStatus: "polished",
   artBrief: "Heavy forged-iron vertical brake housing bolted into quarry masonry with brass-capped turned oak pull bar and twin iron guide tracks.",

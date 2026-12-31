@@ -6,7 +6,8 @@ import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
 import { emitOutsideCorner } from "../generators/core/masonryRelief.js";
-import { hashInt } from "../generators/core/uvTools.js";
+import { emitWallRubble } from "../generators/core/rubble.js";
+import { hashInt, wallWorldUOrigin } from "../generators/core/uvTools.js";
 import { turnCorner } from "../generators/core/wallCorners.js";
 import { IRON_GRATE_WATER_Y } from "../generators/floors/ironGrateFloor.js";
 import type { WaterDripSite } from "./atmosphere.js";
@@ -323,6 +324,13 @@ export function buildTileAssembly(
     });
     if (propHost.children.length > 0) {
       group.add(propHost);
+    }
+    if (!input.deck && !kit.clearFoot && deco.floorKit !== "iron_grate") {
+      batcher.withTransform(f.angleY, 0, 0, 0, () => emitWallRubble(batcher, mats.stoneBlock, {
+        tileSize: s, insetL: visibleWalls[f.leftDir] ? pilasterSize : 0, insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
+        phase: wallWorldUOrigin(virtualCoord, f.dir, s) + s / 2,
+        seed: worldSeed * 23 + cell.virtualNodeId! * 7 + f.salt,
+      }));
     }
   }
 

@@ -10,7 +10,8 @@ export interface MicroStoneRecipe {
   readonly kind: "micro_stone";
   readonly seed: number;
   readonly baseRgb: readonly [number, number, number];
-  readonly mossAmount: number;
+  /** Strength of glossy mineral runoff. */
+  readonly damp: number;
   readonly roughnessBase: number;
   readonly normalStrength: number;
 }
@@ -34,12 +35,6 @@ export interface MasonryGridRecipe {
   readonly normalStrength: number;
 }
 
-export interface TrimStoneRecipe {
-  readonly kind: "trim_stone";
-  readonly seed: number;
-  readonly normalStrength: number;
-}
-
 export interface TimberWoodRecipe {
   readonly kind: "timber_wood";
   readonly seed: number;
@@ -50,7 +45,6 @@ export type ProceduralTextureRecipe =
   | MicroStoneRecipe
   | MortarBedRecipe
   | MasonryGridRecipe
-  | TrimStoneRecipe
   | TimberWoodRecipe
   | { readonly kind: "forged_iron"; readonly seed: number; readonly normalStrength: number };
 
@@ -101,6 +95,23 @@ float periodicFbm3(vec2 uv, vec2 baseP, float seed) {
   return sum / norm;
 }
 
+// Nearest cell of a jittered lattice: offset to its center in xy, a random value in z, and the
+// margin to the next cell in w.
+vec4 periodicCell(vec2 uv, vec2 period, float seed) {
+  vec2 g = uv * period, i = floor(g), f = fract(g);
+  float d1 = 9.0, d2 = 9.0;
+  vec3 best = vec3(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(float(x), float(y));
+    vec2 id = mod(i + o, period);
+    vec2 r = f - o - vec2(hash2(id, seed), hash2(id, seed + 41.0));
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; best = vec3(r, hash2(id, seed + 83.0)); }
+    else d2 = min(d2, d);
+  }
+  return vec4(best, sqrt(d2) - sqrt(d1));
+}
+
 float periodicFbm4(vec2 uv, vec2 baseP, float seed) {
   float sum = 0.0;
   float amp = 0.5;
@@ -143,7 +154,14 @@ void main() {
   float cleft = abs(cleavage - 0.43 + 0.12 * (fine - 0.5));
   float vein = 1.0 - smoothstep(0.0, 0.021, cleft);
   float tooth = periodicNoise(uv, vec2(384.0), uSeed + 287.0);
-  float h = 0.55 + (tooth - 0.5) * 0.06 - vein * 0.052
+  // Broken quarry faces are made of small tilted planes with ragged ridges between them.
+  vec2 bent = uv + 0.03 * vec2(medium - 0.5, periodicFbm3(uv, vec2(20.0), uSeed + 401.0) - 0.5);
+  vec4 plane = periodicCell(bent, vec2(11.0, 13.0), uSeed + 421.0);
+  vec4 flake = periodicCell(bent + 0.012 * (fine - 0.5), vec2(37.0, 41.0), uSeed + 463.0);
+  float cleaved = dot(plane.xy, vec2(cos(plane.z * 6.2832), sin(plane.z * 6.2832))) * 0.15
+    + dot(flake.xy, vec2(cos(flake.z * 6.2832), sin(flake.z * 6.2832))) * 0.07;
+  float ridge = 1.0 - smoothstep(0.0, 0.12, plane.w);
+  float h = 0.55 + cleaved + (tooth - 0.5) * 0.06 - vein * 0.052
     + (macro - 0.5) * 0.10
     + (medium - 0.5) * 0.12
     + (fine - 0.5) * 0.08
@@ -161,27 +179,24 @@ void main() {
     + vec3(11.0, 10.0, 9.0) * (strata - 0.5)
     - vec3(22.0, 21.0, 19.0) * pit
     - vec3(24.0, 22.0, 20.0) * microPit
-    - vec3(26.0) * vein + vec3(31.0) * (tooth - 0.5);
+    - vec3(26.0) * vein + vec3(31.0) * (tooth - 0.5)
+    + vec3(26.0, 25.0, 23.0) * cleaved * 4.0 + vec3(15.0, 14.0, 12.0) * ridge * fine;
 
   float rough = uRoughBase + (fine - 0.5) * 0.10 + (ultra - 0.5) * 0.04 + pit * 0.08;
 
   if (uMoss > 0.001) {
-    float patchN = periodicFbm4(uv, vec2(3.0, 3.0), uSeed + 241.0);
-    float mask = clamp((patchN - (0.68 - uMoss * 0.22)) / 0.24, 0.0, 1.0);
-    // Mineral runoff collects in broken damp patches & streaks with wet specular sheen. Moss stays matte.
-    float runoff = periodicFbm4(uv + vec2(0.05 * (macro - 0.5), 0.0), vec2(10.0, 2.0), uSeed + 251.0);
-    float wet = smoothstep(0.50, 0.72, runoff + 0.16 * (medium - 0.5)) * (1.0 - mask);
-    col *= 1.0 - 0.22 * wet;
-    rough = mix(rough, 0.15 + fine * 0.09, wet);
-    float mixM = smoothstep(0.22, 0.64, mask + 0.48 * (ultra - 0.5) + 0.35 * (fine - 0.5)) * 0.84;
-    h += mixM * (0.045 + fine * 0.08);
-    vec3 mossCol = vec3(38.0 + fine * 22.0, 54.0 + medium * 32.0, 24.0 + fine * 14.0);
-    col = mix(col, mossCol, mixM);
-    rough = min(0.98, rough + mixM * 0.24);
+    // Mineral runoff leaves thin broken streaks with a wet sheen.
+    float runoff = periodicFbm4(uv + vec2(0.05 * (macro - 0.5), 0.0), vec2(15.0, 2.0), uSeed + 251.0);
+    float wet = smoothstep(0.71 - uMoss * 0.28, 0.82 - uMoss * 0.18, runoff + 0.2 * (medium - 0.5) + 0.12 * (fine - 0.5));
+    col *= 1.0 - 0.3 * wet;
+    rough = mix(rough, 0.30 + fine * 0.34, wet);
   }
 
   if (uMode < 0.5) {
-    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
+    // Alpha holds tufts and crumbs. The stone shader uses them to break up moss and worn edges.
+    float tuft = 0.5 + (periodicFbm3(uv, vec2(26.0), uSeed + 509.0) - 0.5) * 1.2
+      + (periodicFbm3(uv, vec2(120.0), uSeed + 541.0) - 0.5) * 1.3;
+    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), clamp(tuft, 0.0, 1.0));
   } else {
     gl_FragColor = vec4(clamp(h, 0.0, 1.0), clamp(rough, 0.16, 0.98), 0.0, 1.0);
   }
@@ -311,45 +326,26 @@ void main() {
 }
 `;
 
-const TRIM_STONE_FRAG = /* glsl */ `
-${NOISE_GLSL}
-uniform float uMode;
-uniform float uSeed;
-
-void main() {
-  vec2 uv = vUv;
-  float macro = periodicFbm3(uv, vec2(9.0), uSeed);
-  float grain = periodicFbm3(uv, vec2(56.0), uSeed + 31.0);
-  float chisel = periodicFbm3(uv + vec2(0.026 * macro, 0.0), vec2(93.0, 29.0), uSeed + 67.0);
-  float grit = periodicNoise(uv, vec2(347.0), uSeed + 83.0);
-  float pit = 1.0 - smoothstep(0.18, 0.32, grain + 0.17 * (grit - 0.5));
-  float h = 0.44 + macro * 0.1 + grain * 0.14 + chisel * 0.13 + grit * 0.065 - pit * 0.084;
-  float base = 78.0 + (macro - 0.5) * 48.0 + (grain - 0.5) * 38.0
-    + (chisel - 0.5) * 30.0 + (grit - 0.5) * 48.0 - pit * 22.0;
-  vec3 col = vec3(base + 3.0, base, base - 4.0);
-
-  if (uMode < 0.5) {
-    gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
-  } else {
-    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.82 - macro * 0.14, 0.0, 1.0);
-  }
-}
-`;
-
 const FORGED_IRON_FRAG = /* glsl */ `
 ${NOISE_GLSL}
 uniform float uMode;
 uniform float uSeed;
 void main() {
-  float scale = periodicFbm3(vUv, vec2(23.0), uSeed);
+  float scale = periodicFbm3(vUv, vec2(17.0), uSeed);
   float tooth = periodicFbm3(vUv, vec2(103.0), uSeed + 74.0);
   float pores = periodicNoise(vUv, vec2(372.0), uSeed + 131.0);
-  float oxide = smoothstep(0.55, 0.73, scale + 0.28 * (tooth - 0.5));
-  float wear = 0.68 + tooth * 0.45 + pores * 0.24;
-  vec3 iron = mix(vec3(0.31, 0.305, 0.30), vec3(0.39, 0.265, 0.18), oxide) * wear;
-  float h = 0.27 + 0.22 * scale + 0.13 * tooth + 0.047 * pores - oxide * 0.06;
+  // Overlapping hammer strikes about 2 cm wide, each a shallow dish with a raised lip.
+  vec4 blow = periodicCell(vUv + 0.006 * (tooth - 0.5), vec2(46.0), uSeed + 211.0);
+  float dish = min(1.0, dot(blow.xy, blow.xy) * 1.7);
+  // Rust starts in pits and spreads as mottled brown scale.
+  float oxide = smoothstep(0.40, 0.68, scale + 0.45 * (tooth - 0.5) + 0.18 * (pores - 0.5));
+  float bloom = smoothstep(0.60, 0.80, scale + 0.6 * (tooth - 0.5));
+  float worn = 0.70 + 0.34 * dish + 0.26 * (tooth - 0.5) + 0.3 * (pores - 0.5) + 0.14 * (blow.z - 0.5);
+  vec3 iron = mix(vec3(0.255, 0.25, 0.25), vec3(0.285, 0.215, 0.17), oxide);
+  iron = mix(iron, vec3(0.33, 0.215, 0.145), bloom * 0.7) * worn;
+  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.05 * pores;
   gl_FragColor = uMode < 0.5 ? vec4(pow(iron, vec3(2.2)), 1.0)
-    : vec4(h, 0.45 + oxide * 0.39 + 0.16 * tooth, 0.0, 1.0);
+    : vec4(h, 0.42 + oxide * 0.30 + bloom * 0.12 + 0.14 * tooth, 0.0, 1.0);
 }
 `;
 
@@ -358,25 +354,41 @@ ${NOISE_GLSL}
 uniform float uMode;
 uniform float uSeed;
 
+// Long drying cracks that wander with the grain. Returns the depth of the nearest one.
+float checks(vec2 g, vec2 period, float width, float seed) {
+  float line = abs(periodicNoise(g, period, seed) - 0.5);
+  float run = smoothstep(0.38, 0.56, periodicNoise(g, vec2(period.x, period.y * 2.0), seed + 29.0));
+  return (1.0 - smoothstep(0.0, width, line)) * run;
+}
+
 void main() {
   vec2 uv = vUv;
-  float warp = periodicFbm3(uv, vec2(8.0, 3.0), uSeed);
-  vec2 knot = (fract(uv + vec2(0.23, 0.12)) - 0.5) * vec2(22.0, 13.0);
-  float burl = exp(-dot(knot, knot));
-  vec2 grain = uv + vec2(0.026 * warp + 0.042 * burl, 0.0);
-  float ring = sin((grain.x * 47.0 + warp * 1.7) * 6.2831853) * 0.5 + 0.5;
-  float fiber = periodicFbm3(grain, vec2(129.0, 9.0), uSeed + 17.0);
-  float fine = periodicNoise(grain, vec2(391.0, 49.0), uSeed + 53.0);
-  float check = periodicNoise(grain, vec2(85.0, 4.0), uSeed + 91.0);
-  float split = smoothstep(0.77, 0.92, check + (fine - 0.5) * 0.16);
-  float h = 0.32 + ring * 0.052 + fiber * 0.16 + fine * 0.064 - split * 0.095;
-  float lightness = 0.42 + ring * 0.13 + fiber * 0.42 + fine * 0.36 + (warp - 0.5) * 0.34;
-  vec3 col = vec3(80.0, 60.0, 44.0) * lightness * (1.0 - split * 0.62 - burl * 0.34);
+  float warp = periodicFbm3(uv, vec2(5.0, 2.0), uSeed);
+  // One knot per repeat, with the grain flowing around it.
+  vec2 knot = (fract(uv + vec2(0.23, 0.12)) - 0.5) * vec2(17.0, 15.0);
+  float away = length(knot);
+  float burl = exp(-away * away * 0.5);
+  vec2 grain = uv + vec2(0.05 * (warp - 0.5) + 0.05 * burl * sign(knot.x) * min(1.0, abs(knot.x)), 0.0);
+  float ring = sin((grain.x * 31.0 + warp * 2.6) * 6.2831853) * 0.5 + 0.5;
+  float swirl = sin(away * 13.0 + warp * 5.0) * 0.5 + 0.5;
+  ring = mix(ring * ring, swirl, smoothstep(1.35, 0.7, away));
+  float fiber = periodicFbm3(grain, vec2(129.0, 6.0), uSeed + 17.0);
+  float fine = periodicNoise(grain, vec2(391.0, 24.0), uSeed + 53.0);
+  float split = max(checks(grain, vec2(13.0, 1.0), 0.034, uSeed + 91.0),
+    0.7 * checks(grain, vec2(31.0, 3.0), 0.055, uSeed + 137.0));
+  float heart = smoothstep(0.62, 0.28, away);
+  // Shallow scallops left by the adze run across the beam.
+  float adze = periodicFbm3(uv, vec2(3.0, 11.0), uSeed + 173.0);
+  float h = 0.36 + ring * 0.035 + fiber * 0.13 + fine * 0.04 + adze * 0.13 - split * 0.24 - heart * 0.05;
+  float lightness = 0.36 + (0.5 - ring) * 0.20 + fiber * 0.44 + fine * 0.20 + (adze - 0.5) * 0.30;
+  // Handled ridges bleach grey-brown while the hollows stay dark and warm.
+  vec3 tone = mix(vec3(77.0, 60.0, 46.0), vec3(90.0, 80.0, 68.0), smoothstep(0.35, 0.75, fiber + 0.4 * (adze - 0.5)));
+  vec3 col = tone * lightness * (1.0 - split * 0.78) * (1.0 - burl * 0.25 - heart * 0.35);
 
   if (uMode < 0.5) {
     gl_FragColor = vec4(pow(clamp(col / 255.0, 0.0, 1.0), vec3(2.2)), 1.0);
   } else {
-    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.74 + split * 0.22 - ring * 0.06, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(h, 0.0, 1.0), 0.76 + split * 0.2 - ring * 0.05, 0.0, 1.0);
   }
 }
 `;
@@ -523,7 +535,6 @@ export class GpuTextureBaker {
       micro_stone: MICRO_STONE_FRAG,
       mortar_bed: MORTAR_BED_FRAG,
       masonry_grid: MASONRY_GRID_FRAG,
-      trim_stone: TRIM_STONE_FRAG,
       timber_wood: TIMBER_WOOD_FRAG,
       forged_iron: FORGED_IRON_FRAG,
     };
@@ -578,7 +589,7 @@ export class GpuTextureBaker {
         recipe.baseRgb[1],
         recipe.baseRgb[2]
       );
-      mat.uniforms.uMoss!.value = recipe.mossAmount;
+      mat.uniforms.uMoss!.value = recipe.damp;
       mat.uniforms.uRoughBase!.value = recipe.roughnessBase;
     } else if (recipe.kind === "masonry_grid") {
       mat.uniforms.uRows!.value = recipe.rows;

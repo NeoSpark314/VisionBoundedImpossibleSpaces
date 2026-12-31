@@ -8,6 +8,9 @@ export interface MeshVertex {
   readonly uv: readonly [number, number];
   readonly c: RgbColor;
   readonly n: RgbColor;
+  /** 0..1 moss cover and edge wear, shown on stone layers only. The texture breaks up both. */
+  readonly moss?: number;
+  readonly wear?: number;
 }
 
 /** Local x and y (or z) limits, with an optional displacement applied after cutting. */
@@ -39,7 +42,8 @@ function clipPlane(poly: MeshVertex[], axis: 0 | 1 | 2, limit: number, sign: num
       p[axis] = limit;
       // Keep normal interpolation strictly linear through intermediate cuts so
       // multi-window clipping matches single-window clipping bit-for-bit; normalize at emit.
-      out.push({ p, c: lerp(a.c, b.c), n: lerp(a.n, b.n), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])] });
+      out.push({ p, c: lerp(a.c, b.c), n: lerp(a.n, b.n), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])],
+        moss: mix(a.moss ?? 0, b.moss ?? 0), wear: mix(a.wear ?? 0, b.wear ?? 0) });
     }
     if (db >= 0) out.push(b);
     a = b;
@@ -95,23 +99,6 @@ export interface BeveledStoneOptions {
   ];
 }
 
-export interface BeveledFloorSlabOptions {
-  readonly x0: number;
-  readonly x1: number;
-  readonly z0: number;
-  readonly z1: number;
-  readonly yBase: number;
-  readonly thickness: number;
-  readonly bevel: number;
-  readonly uvPhaseX: number;
-  readonly uvPhaseZ: number;
-  readonly metersPerRepeat?: number;
-  readonly tone?: RgbColor;
-  readonly aoBase?: number;
-  readonly aoTop?: number;
-  readonly cornerTilt?: readonly [number, number, number, number];
-}
-
 export interface BatchedBoxOptions {
   readonly cx: number;
   readonly cy: number;
@@ -131,6 +118,16 @@ export interface BatchedBoxOptions {
   readonly aoFront?: number;
   readonly aoSide?: number;
   readonly aoBack?: number;
+  /** Set to `false` to keep sharp edges where boxes must join invisibly. */
+  readonly chamfer?: false;
+}
+
+/** Default worn edge of boxes, stored in `material.userData` so every kit finishes a material alike. */
+export interface EdgeFinish {
+  /** Width in metres of the bevel around the front and back faces. */
+  readonly chamfer?: number;
+  /** Brightness of the bevel relative to its face. */
+  readonly edgeShade?: number;
 }
 
 export interface BatchBuildStats {
@@ -148,6 +145,7 @@ export interface BatchBuildStats {
 export class GeometryBatcher {
   // Tile generators append directly to the final quarry bucket. This avoids
   // copying four sets of vertex arrays and rebasing their indices at flush.
+  // Each vertex holds its texture layer, moss and wear as bytes.
   private readonly stoneLayer: number[] = [];
   constructor(private readonly stone?: {
     quarry: THREE.Material;
@@ -265,7 +263,7 @@ export class GeometryBatcher {
       const [x, y, z] = warp ? warp.deform(v.p) : v.p;
       const [nx, ny, nz] = warp ? warp.deformNormal(v.p, v.n) : v.n;
       const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
-      if (layer >= 0) this.stoneLayer.push(layer);
+      if (layer >= 0) this.stoneLayer.push(layer, Math.round((v.moss ?? 0) * 255), Math.round((v.wear ?? 0) * 255));
       b.positions.push(x * cosY + z * sinY + tx, y + ty, -x * sinY + z * cosY + tz);
       b.normals.push((nx * cosY + nz * sinY) * inv, ny * inv, (-nx * sinY + nz * cosY) * inv);
       b.uvs.push(v.uv[0], v.uv[1]);
@@ -544,314 +542,59 @@ export class GeometryBatcher {
   }
 
   /**
-   * Append a 5-sided chamfered 3D floor flagstone protruding upward (+Y) from `yBase` to `yBase + thickness`.
-   * Zero bottom face -> zero overlap with the mortar bed.
-   */
-  addBeveledFloorSlab(mat: THREE.Material, opts: BeveledFloorSlabOptions): void {
-    const w = opts.x1 - opts.x0;
-    const d = opts.z1 - opts.z0;
-    if (w <= 0.008 || d <= 0.008 || opts.thickness <= 1e-4) return;
-
-    const bx = Math.min(opts.bevel, w * 0.22), bz = Math.min(opts.bevel, d * 0.22);
-
-    const y0 = opts.yBase;
-    const y1 = opts.yBase + opts.thickness;
-    const [dySW, dySE, dyNE, dyNW] = opts.cornerTilt ?? [0, 0, 0, 0];
-
-    const tx0 = opts.x0 + bx;
-    const tx1 = opts.x1 - bx;
-    const tz0 = opts.z0 + bz;
-    const tz1 = opts.z1 - bz;
-
-    const pSW: readonly [number, number, number] = [tx0, y1 + dySW, tz1];
-    const pSE: readonly [number, number, number] = [tx1, y1 + dySE, tz1];
-    const pNE: readonly [number, number, number] = [tx1, y1 + dyNE, tz0];
-    const pNW: readonly [number, number, number] = [tx0, y1 + dyNW, tz0];
-
-    const inv = 1 / (opts.metersPerRepeat ?? 1.0);
-    const u = (x: number) => (x + opts.uvPhaseX) * inv;
-    const v = (z: number) => (z + opts.uvPhaseZ) * inv;
-
-    const tone = opts.tone ?? WHITE;
-    const aoB = opts.aoBase ?? 0.62;
-    const aoT = opts.aoTop ?? 1.0;
-    const aoE = aoB * 0.28 + aoT * 0.72;
-    const cB: RgbColor = [tone[0] * aoB, tone[1] * aoB, tone[2] * aoB];
-    const cT: RgbColor = [tone[0] * aoT, tone[1] * aoT, tone[2] * aoT];
-    const cE: RgbColor = [tone[0] * aoE, tone[1] * aoE, tone[2] * aoE];
-
-    // 1. Top surface (+Y)
-    this.addQuad(
-      mat,
-      pSW,
-      pSE,
-      pNE,
-      pNW,
-      [u(tx0), v(tz1)],
-      [u(tx1), v(tz1)],
-      [u(tx1), v(tz0)],
-      [u(tx0), v(tz0)],
-      cT,
-      cT,
-      cT,
-      cT
-    );
-
-    // 2. South bevel (+Z / +Y)
-    this.addQuad(
-      mat,
-      [opts.x0, y0, opts.z1],
-      [opts.x1, y0, opts.z1],
-      pSE,
-      pSW,
-      [u(opts.x0), v(opts.z1)],
-      [u(opts.x1), v(opts.z1)],
-      [u(tx1), v(tz1)],
-      [u(tx0), v(tz1)],
-      cB,
-      cB,
-      cE,
-      cE
-    );
-
-    // 3. North bevel (-Z / +Y)
-    this.addQuad(
-      mat,
-      [opts.x1, y0, opts.z0],
-      [opts.x0, y0, opts.z0],
-      pNW,
-      pNE,
-      [u(opts.x1), v(opts.z0)],
-      [u(opts.x0), v(opts.z0)],
-      [u(tx0), v(tz0)],
-      [u(tx1), v(tz0)],
-      cB,
-      cB,
-      cE,
-      cE
-    );
-
-    // 4. West bevel (-X / +Y)
-    this.addQuad(
-      mat,
-      [opts.x0, y0, opts.z0],
-      [opts.x0, y0, opts.z1],
-      pSW,
-      pNW,
-      [u(opts.x0), v(opts.z0)],
-      [u(opts.x0), v(opts.z1)],
-      [u(tx0), v(tz1)],
-      [u(tx0), v(tz0)],
-      cB,
-      cB,
-      cE,
-      cE
-    );
-
-    // 5. East bevel (+X / +Y)
-    this.addQuad(
-      mat,
-      [opts.x1, y0, opts.z1],
-      [opts.x1, y0, opts.z0],
-      pNE,
-      pSE,
-      [u(opts.x1), v(opts.z1)],
-      [u(opts.x1), v(opts.z0)],
-      [u(tx1), v(tz0)],
-      [u(tx1), v(tz1)],
-      cB,
-      cB,
-      cE,
-      cE
-    );
-  }
-
-  /**
    * Append a world-metric UV-mapped box (optionally omitting `-Z` back face and rotating around Z).
    */
   addBox(mat: THREE.Material, opts: BatchedBoxOptions): void {
-    const hx = opts.sx * 0.5;
-    const hy = opts.sy * 0.5;
-    const hz = opts.sz * 0.5;
-    const rotZ = opts.rotZ ?? 0;
-    const czRot = Math.cos(rotZ);
-    const szRot = Math.sin(rotZ);
+    const { cx, cy, cz, sx, sy, sz, rotZ = 0, tone = WHITE, omitBack = false } = opts;
+    const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+    const cos = Math.cos(rotZ), sin = Math.sin(rotZ);
+    const inv = 1 / (opts.metersPerRepeat ?? 1);
+    const phX = (opts.uvPhaseX ?? 0) * inv, phY = (opts.uvPhaseY ?? 0) * inv;
+    const shade = (ao: number): RgbColor => [tone[0] * ao, tone[1] * ao, tone[2] * ao];
+    const cF = shade(opts.aoFront ?? 1), cS = shade(opts.aoSide ?? 0.92), cB = shade(opts.aoBack ?? 0.72);
+    const { chamfer: size = 0, edgeShade = 1 } = mat.userData as EdgeFinish;
+    const e = opts.chamfer === false ? 0 : Math.min(size, sx * 0.22, sy * 0.22, sz * 0.4);
 
-    const pt = (lx: number, ly: number, lz: number): readonly [number, number, number] => [
-      opts.cx + lx * czRot - ly * szRot,
-      opts.cy + lx * szRot + ly * czRot,
-      opts.cz + lz,
-    ];
-
-    const inv = 1 / (opts.metersPerRepeat ?? 1.0);
-    const phX = (opts.uvPhaseX ?? 0) * inv;
-    const phY = (opts.uvPhaseY ?? 0) * inv;
-    const align = opts.alignVToLongest ?? false;
-
-    const makeUvs = (
-      fw: number,
-      fh: number
-    ): readonly [
-      readonly [number, number],
-      readonly [number, number],
-      readonly [number, number],
-      readonly [number, number],
-    ] => {
-      const rot = align && fw > fh;
-      const ru = (rot ? fh : fw) * inv;
-      const rv = (rot ? fw : fh) * inv;
-      if (rot) {
-        return [
-          [phX, phY],
-          [phX, rv + phY],
-          [ru + phX, rv + phY],
-          [ru + phX, phY],
-        ];
-      }
-      return [
-        [phX, phY],
-        [ru + phX, phY],
-        [ru + phX, rv + phY],
-        [phX, rv + phY],
-      ];
+    type P = readonly [number, number, number];
+    // `u` and `v` are local coordinates measured from the lower left of a `w` by `h` face.
+    const quad = (w: number, h: number, corners: readonly [P, number, number, RgbColor][], wear = 0) => {
+      const rot = Boolean(opts.alignVToLongest) && w > h;
+      const [a, b, , d] = corners.map(t => t[0]) as [P, P, P, P];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const n = [nx * cos - ny * sin, nx * sin + ny * cos, nz] as const;
+      this.addMesh(mat, corners.map(([p, u, v, c]) => ({
+        p: [cx + p[0] * cos - p[1] * sin, cy + p[0] * sin + p[1] * cos, cz + p[2]] as const,
+        uv: [(rot ? v : u) * inv + phX, (rot ? u : v) * inv + phY] as const, c, n, wear,
+      })), QUAD_TRIANGLES);
     };
 
-    const tone = opts.tone ?? WHITE;
-    const cF: RgbColor = [
-      tone[0] * (opts.aoFront ?? 1.0),
-      tone[1] * (opts.aoFront ?? 1.0),
-      tone[2] * (opts.aoFront ?? 1.0),
-    ];
-    const cS: RgbColor = [
-      tone[0] * (opts.aoSide ?? 0.92),
-      tone[1] * (opts.aoSide ?? 0.92),
-      tone[2] * (opts.aoSide ?? 0.92),
-    ];
-    const cB: RgbColor = [
-      tone[0] * (opts.aoBack ?? 0.72),
-      tone[1] * (opts.aoBack ?? 0.72),
-      tone[2] * (opts.aoBack ?? 0.72),
-    ];
-
-    // +Z (Front)
-    {
-      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sy);
-      this.addQuad(
-        mat,
-        pt(-hx, -hy, hz),
-        pt(hx, -hy, hz),
-        pt(hx, hy, hz),
-        pt(-hx, hy, hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cF,
-        cF,
-        cF,
-        cF
-      );
+    const zF = hz - e, zB = e && !omitBack ? e - hz : -hz;
+    for (const side of omitBack ? [1] : [1, -1]) {
+      // Mirror x for the back so both ends wind counterclockwise from outside.
+      const at = (x: number, y: number, z: number): P => [x * side, y, z * side];
+      const c = side > 0 ? cF : cB, ix = hx - e, iy = hy - e;
+      quad(sx, sy, [
+        [at(-ix, -iy, hz), e, e, c], [at(ix, -iy, hz), sx - e, e, c],
+        [at(ix, iy, hz), sx - e, sy - e, c], [at(-ix, iy, hz), e, sy - e, c],
+      ]);
+      if (!e) continue;
+      const lit = [c[0] * edgeShade, c[1] * edgeShade, c[2] * edgeShade] as const;
+      const outer = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]] as const;
+      const inner = [[-ix, -iy], [ix, -iy], [ix, iy], [-ix, iy]] as const;
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        const point = ([x, y]: readonly [number, number], z: number): [P, number, number, RgbColor] =>
+          [at(x, y, z), x + hx, y + hy, lit];
+        quad(sx, sy, [point(outer[i]!, zF), point(outer[j]!, zF), point(inner[j]!, hz), point(inner[i]!, hz)], 1);
+      }
     }
-
-    // -Z (Back, optional)
-    if (!opts.omitBack) {
-      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sy);
-      this.addQuad(
-        mat,
-        pt(hx, -hy, -hz),
-        pt(-hx, -hy, -hz),
-        pt(-hx, hy, -hz),
-        pt(hx, hy, -hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cB,
-        cB,
-        cB,
-        cB
-      );
-    }
-
-    // +X (Right)
-    {
-      const [u0, u1, u2, u3] = makeUvs(opts.sz, opts.sy);
-      this.addQuad(
-        mat,
-        pt(hx, -hy, hz),
-        pt(hx, -hy, -hz),
-        pt(hx, hy, -hz),
-        pt(hx, hy, hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cS,
-        cB,
-        cB,
-        cS
-      );
-    }
-
-    // -X (Left)
-    {
-      const [u0, u1, u2, u3] = makeUvs(opts.sz, opts.sy);
-      this.addQuad(
-        mat,
-        pt(-hx, -hy, -hz),
-        pt(-hx, -hy, hz),
-        pt(-hx, hy, hz),
-        pt(-hx, hy, -hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cB,
-        cS,
-        cS,
-        cB
-      );
-    }
-
-    // +Y (Top)
-    {
-      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sz);
-      this.addQuad(
-        mat,
-        pt(-hx, hy, hz),
-        pt(hx, hy, hz),
-        pt(hx, hy, -hz),
-        pt(-hx, hy, -hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cS,
-        cS,
-        cB,
-        cB
-      );
-    }
-
-    // -Y (Bottom)
-    {
-      const [u0, u1, u2, u3] = makeUvs(opts.sx, opts.sz);
-      this.addQuad(
-        mat,
-        pt(-hx, -hy, -hz),
-        pt(hx, -hy, -hz),
-        pt(hx, -hy, hz),
-        pt(-hx, -hy, hz),
-        u0,
-        u1,
-        u2,
-        u3,
-        cB,
-        cB,
-        cS,
-        cS
-      );
-    }
+    const d = zF - zB;
+    quad(sz, sy, [[[hx, -hy, zF], 0, 0, cS], [[hx, -hy, zB], d, 0, cB], [[hx, hy, zB], d, sy, cB], [[hx, hy, zF], 0, sy, cS]]);
+    quad(sz, sy, [[[-hx, -hy, zB], 0, 0, cB], [[-hx, -hy, zF], d, 0, cS], [[-hx, hy, zF], d, sy, cS], [[-hx, hy, zB], 0, sy, cB]]);
+    quad(sx, sz, [[[-hx, hy, zF], 0, 0, cS], [[hx, hy, zF], sx, 0, cS], [[hx, hy, zB], sx, d, cB], [[-hx, hy, zB], 0, d, cB]]);
+    quad(sx, sz, [[[-hx, -hy, zB], 0, 0, cB], [[hx, -hy, zB], sx, 0, cB], [[hx, -hy, zF], sx, d, cS], [[-hx, -hy, zF], 0, d, cS]]);
   }
 
   /**
@@ -912,7 +655,7 @@ export class GeometryBatcher {
       const ny = vNorm.y;
       const nz = -vNorm.x * t.sinY + vNorm.z * t.cosY;
 
-      if (layer >= 0) this.stoneLayer.push(layer);
+      if (layer >= 0) this.stoneLayer.push(layer, 0, 0);
       b.positions.push(wx, wy, wz);
       b.normals.push(nx, ny, nz);
       if (uvAttr) {
@@ -961,7 +704,7 @@ export class GeometryBatcher {
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(b.normals, 3));
       geo.setAttribute("uv", new THREE.Float32BufferAttribute(b.uvs, 2));
       geo.setAttribute("color", new THREE.Float32BufferAttribute(b.colors, 3));
-      if (mat === this.stone?.quarry) geo.setAttribute("stoneLayer", new THREE.Uint8BufferAttribute(this.stoneLayer, 1));
+      if (mat === this.stone?.quarry) geo.setAttribute("stoneLayer", new THREE.Uint8BufferAttribute(this.stoneLayer, 3));
       geo.setIndex(b.indices);
       geo.computeBoundingSphere();
 

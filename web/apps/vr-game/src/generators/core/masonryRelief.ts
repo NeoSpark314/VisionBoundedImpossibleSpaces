@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
-import type { ClipWindow, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
-import { bedWarp, emitFracture, emitRock, hashStone, stoneTone, type RockOptions } from "./quarryRock.js";
+import type { ClipWindow, EdgeFinish, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
+import { bedWarp, emitRock, hashStone, stoneTone, type RockOptions } from "./quarryRock.js";
 import {
   CORNICE_DEPTH, CORNICE_HEIGHT, PLINTH_DEPTH, PLINTH_HEIGHT,
   type MasonryReliefStyle, type WallKeepOutRect,
@@ -235,7 +235,7 @@ const MIN_CORNER_LEG = 0.11;
 const CORNER_BLEND = 0.26;
 
 /** Build in wall-line coordinates, then clip to independently streamed slices.
- * Only whole, unshared blocks may use the local fracture overrides. */
+ * Only whole, unshared blocks may use local overrides. */
 export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary, input: MasonryReliefInput): void {
   const { tileSize, seed, worldU0, worldSeed, yMin, yMax, keepOuts, endL, endR } = input;
   const half = tileSize / 2, phase = worldU0 + half;
@@ -267,6 +267,8 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
     const joint = (col: number) =>
       col * PITCH + stagger + (hashStone(col, row, seed + 53) - 0.5) * JOINT_JITTER - phase;
     // Joints crowding an outside corner are dropped so its stone keeps a solid leg on both walls.
+    // Leaning joints turn blocks into wedges instead of rectangles.
+    const lean = (c: number) => (hashStone(c, row, seed + 59) - 0.5) * 0.07;
     const joints: { x: number; col: number }[] = [];
     let col = Math.floor((phase + (endL ? lineL : left) - stagger) / PITCH) - 2;
     if (endL) joints.push({ x: lineL, col: col - 1 });
@@ -288,18 +290,26 @@ export function emitMasonryRelief(batch: GeometryBatcher, mats: MaterialLibrary,
       const cornerR = endR && b.x === lineR ? cornerCourse(endR.corner, row, y0, y1) : undefined;
       const x0 = cornerL ? a.x : a.x + 0.002, x1 = cornerR ? b.x : b.x - 0.002;
       const relevant = windows.filter(w => w.bottom < y1 + 0.027 && w.top > y0 - 0.027
-        && w.left < x1 + 0.019 && w.right > x0 - 0.019);
+        && w.left < x1 + 0.055 && w.right > x0 - 0.055);
       if (!relevant.length) continue;
       const corner = cornerL ?? cornerR;
       const rock: RockOptions = {
         x0, x1, y0, y1, zBase: -half, phase, bed, cornerL, cornerR,
         depth: corner?.depth ?? 0.013 + 0.009 * hashStone(a.col, row, seed + 71),
         tone: corner?.tone ?? stoneTone(a.col, row, seed, (y0 + y1) / 2),
-        seed: seed + row * 137 + a.col * 27,
+        seed: seed + row * 137 + a.col * 27, wallSeed: seed,
+        leanL: cornerL ? 0 : lean(a.col), leanR: cornerR ? 0 : lean(b.col),
       };
-      const whole = x0 > -half + 0.02 && x1 < half - 0.02;
-      const fracture = whole && input.style === "cracked_bond" && hashStone(a.col, row, seed + 131) < 0.5;
-      batch.withClipWindows(relevant, () => (fracture ? emitFracture : emitRock)(batch, mats.stoneBlock, rock));
+      // A cracked block has split into two pieces that still share their tone and joint.
+      const whole = x0 > -half + 0.055 && x1 < half - 0.055;
+      const cracked = whole && input.style === "cracked_bond" && hashStone(a.col, row, seed + 131) < 0.5;
+      const split = x0 + (x1 - x0) * (0.36 + hashStone(rock.seed, 9, 0) * 0.28);
+      const leanM = (hashStone(rock.seed, 3, 5) > 0.5 ? 1 : -1) * 0.03;
+      const pieces: RockOptions[] = cracked ? [
+        { ...rock, x1: split, leanR: leanM },
+        { ...rock, x0: split, leanL: leanM, depth: rock.depth * 0.8, seed: rock.seed + 13 },
+      ] : [rock];
+      batch.withClipWindows(relevant, () => pieces.forEach(piece => emitRock(batch, mats.stoneBlock, piece)));
     }
   }
 }
@@ -319,19 +329,33 @@ export function emitOutsideCorner(batch: GeometryBatcher, mats: MaterialLibrary,
       emitCornerEdge(batch, mats.stoneBlock, half, corner, cornerCourse(corner, row, y0, y1), row);
     }
   });
-  // Square off the plinth and cornice bands, showing only their two outer faces and ledge.
-  const band = (y0: number, y1: number, d: number, ledge: number) => {
-    const a = -half, b = -half + d;
-    const c: RgbColor = [0.92, 0.92, 0.92];
-    const face = (p: readonly [number, number], q: readonly [number, number], u: number) =>
-      batch.addQuad(mats.trimStone, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]],
-        [u, y0], [u + d, y0], [u + d, y1], [u, y1], c, c, c, c);
-    face([a, b], [b, b], 0);
-    face([b, b], [b, a], d);
-    const up = ledge === y1 ? [[a, b], [b, b], [b, a], [a, a]] : [[a, a], [b, a], [b, b], [a, b]];
-    const [p0, p1, p2, p3] = up.map(([x, z]) => [x!, ledge, z!] as const);
-    batch.addQuad(mats.trimStone, p0!, p1!, p2!, p3!, [0, 0], [d, 0], [d, d], [0, d], c, c, c, c);
+  // Carry the plinth and cornice profile round the edge, matching the bevel of the wall bands.
+  const e = (mats.trimStone.userData as EdgeFinish).chamfer ?? 0;
+  const band = (y0: number, y1: number, d: number, plinth: boolean) => {
+    const bevel = Math.min(e, (y1 - y0) * 0.22, d * 0.4);
+    const profile = [
+      ...(plinth ? [] : [[0, y0]]),
+      [d - bevel, y0], [d, y0 + bevel], [d, y1 - bevel], [d - bevel, y1],
+      ...(plinth ? [[0, y1]] : []),
+    ] as [number, number][];
+    const c: RgbColor = [0.86, 0.86, 0.86];
+    let run = 0;
+    for (let i = 1; i < profile.length; i++) {
+      const [o0, a0] = profile[i - 1]!, [o1, a1] = profile[i]!;
+      const next = run + Math.hypot(o1 - o0, a1 - a0);
+      const wear = o0 !== o1 && a0 !== a1 ? 1 : 0;
+      const at = (o: number, y: number, corner: boolean, first: boolean) =>
+        [corner || !first ? -half + o : -half, y, corner || first ? -half + o : -half] as const;
+      for (const first of [true, false]) {
+        const p = first
+          ? [at(o0, a0, false, true), at(o0, a0, true, true), at(o1, a1, true, true), at(o1, a1, false, true)]
+          : [at(o0, a0, true, false), at(o0, a0, false, false), at(o1, a1, false, false), at(o1, a1, true, false)];
+        const u = first ? [0, o0, o1, 0] : [d - o0, d, d, d - o1];
+        batch.addPolygon(mats.trimStone, p.map((q, k) => ({ p: q, uv: [u[k]!, k < 2 ? run : next] as const, c, wear })));
+      }
+      run = next;
+    }
   };
-  band(0, PLINTH_HEIGHT, PLINTH_DEPTH, PLINTH_HEIGHT);
-  band(yMax, h, CORNICE_DEPTH, yMax);
+  band(0, PLINTH_HEIGHT, PLINTH_DEPTH, true);
+  band(yMax, h, CORNICE_DEPTH, false);
 }

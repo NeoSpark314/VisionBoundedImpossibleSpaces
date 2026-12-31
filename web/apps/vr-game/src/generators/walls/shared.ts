@@ -11,6 +11,7 @@ import {
   type MasonryReliefStyle,
   type WallKeepOutRect,
 } from "../core/types.js";
+import { hashStone } from "../core/quarryRock.js";
 import { FACE_RIGHT, wallEndCorner } from "../core/wallCorners.js";
 
 const CORNER_LEG = 0.075;
@@ -191,49 +192,40 @@ export function emitWallMasonryShell(
   return deepStone;
 }
 
-/** Pass 3 — Plinth & cornice trimmed cleanly by `insetL`/`insetR` with omitted back-faces. */
+/** Pass 3: plinth and cornice laid as separate worn blocks along the wall line. */
 export function emitSocketTrimBands(
   batcher: GeometryBatcher,
   ctx: WallBuildContext,
   worldU0: number,
   useTimberCornice: boolean
 ): void {
-  const s = ctx.tileSize;
-  const h = ctx.wallHeight;
-  const zFace = -s / 2;
-  const { width, centerX } = clearSpan(ctx);
-  const uvX = worldU0 + ctx.insetL;
-
-  batcher.addBox(ctx.mats.trimStone, {
-    cx: centerX,
-    cy: PLINTH_HEIGHT * 0.5,
-    cz: zFace + PLINTH_DEPTH / 2,
-    sx: width,
-    sy: PLINTH_HEIGHT,
-    sz: PLINTH_DEPTH,
-    metersPerRepeat: 1.0,
-    uvPhaseX: uvX,
-    uvPhaseY: 0,
-    omitBack: true,
-    aoFront: 0.92,
-    aoSide: 0.84,
-    aoBack: 0.64,
-  });
-
-  batcher.addBox(useTimberCornice ? ctx.mats.timberWood : ctx.mats.trimStone, {
-    cx: centerX,
-    cy: h - CORNICE_HEIGHT * 0.5,
-    cz: zFace + CORNICE_DEPTH / 2,
-    sx: width,
-    sy: CORNICE_HEIGHT,
-    sz: CORNICE_DEPTH,
-    metersPerRepeat: 1.0,
-    uvPhaseX: uvX,
-    uvPhaseY: 0,
-    alignVToLongest: useTimberCornice,
-    omitBack: true,
-    aoFront: 0.94,
-    aoSide: 0.85,
-    aoBack: 0.65,
-  });
+  const h = ctx.wallHeight, half = ctx.tileSize / 2, zFace = -half;
+  const left = -half + ctx.insetL, right = half - ctx.insetR;
+  const phase = worldU0 + half, seed = wallLineSeed(ctx);
+  // A corner is a joint too, so its blocks end there and the turn tile caps them.
+  const lineL = ctx.lineEnds?.[0] === undefined ? -Infinity : -half - ctx.lineEnds[0] * ctx.tileSize;
+  const lineR = ctx.lineEnds?.[1] === undefined ? Infinity : half + ctx.lineEnds[1] * ctx.tileSize;
+  const band = (y0: number, y1: number, depth: number, timber: boolean, salt: number) => {
+    const pitch = timber ? 1.1 : 0.37;
+    const joint = (i: number) => (i + (hashStone(i, salt, seed) - 0.5) * 0.5) * pitch - phase;
+    batcher.withClipWindows([{ left, right, bottom: y0, top: y1, axis: 1 }], () => {
+      for (let i = Math.floor((left + phase) / pitch) - 1; joint(i) < right; i++) {
+        const x0 = Math.max(lineL, joint(i)), x1 = Math.min(lineR, joint(i + 1));
+        if (x1 <= left || x1 - x0 < 1e-4) continue;
+        // Blocks have settled unevenly, except where a corner piece has to meet them.
+        const settled = timber || x0 === lineL || x1 === lineR ? 0 : hashStone(i, salt + 3, seed);
+        const drop = settled * 0.011 * (y0 === 0 ? 1 : 0), sz = depth - settled * 0.005;
+        const shade = 0.86 + hashStone(i, salt + 1, seed) * 0.2;
+        batcher.addBox(timber ? ctx.mats.timberWood : ctx.mats.trimStone, {
+          cx: (x0 + x1) / 2, cy: (y0 + y1 - drop) / 2, cz: zFace + sz / 2,
+          sx: x1 - x0, sy: y1 - y0 - drop, sz,
+          uvPhaseX: x0 + phase + hashStone(i, salt + 2, seed), uvPhaseY: 0,
+          alignVToLongest: timber, omitBack: true, tone: [shade, shade, shade],
+          aoFront: 0.93, aoSide: 0.7, aoBack: 0.5,
+        });
+      }
+    });
+  };
+  band(0, PLINTH_HEIGHT, PLINTH_DEPTH, false, 301);
+  band(h - CORNICE_HEIGHT, h, CORNICE_DEPTH, useTimberCornice, 311);
 }

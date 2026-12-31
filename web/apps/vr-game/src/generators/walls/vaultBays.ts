@@ -333,7 +333,7 @@ export const urnGalleryKit: WallKitSpec = {
 };
 
 export const sluiceKit: WallKitSpec = {
-  id: "sluice_works", label: "Sealed Sluice Works", artStatus: "polished",
+  id: "sluice_works", clearFoot: true, label: "Sealed Sluice Works", artStatus: "polished",
   supportedSpanLengths: [2, 3], ...recess,
   emit(ctx, batch) {
     const bay = buildBay(ctx, batch, 0.61, 1.77, false, recess, true);

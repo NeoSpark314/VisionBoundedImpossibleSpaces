@@ -10,7 +10,8 @@ export const ironGrateFloorKit: FloorKitSpec = {
     const s = ctx.tileSize;
     const mats = ctx.mats;
     const halfS = s * 0.5;
-    // The stone frame owns the first section of the opening on all four sides.
+    // The stone frame owns the first section of the opening on all four sides. Its edges stay
+    // sharp to meet the pit lining.
     const frameHeight = 0.05;
     const pitDepth = 0.36;
     const border = Math.max(0.045, s * 0.11);
@@ -26,6 +27,7 @@ export const ironGrateFloorKit: FloorKitSpec = {
       sy: frameHeight,
       sz: border,
       tone: wetRim,
+      chamfer: false,
     });
     batcher.addBox(mats.trimStone, {
       cx: 0,
@@ -35,6 +37,7 @@ export const ironGrateFloorKit: FloorKitSpec = {
       sy: frameHeight,
       sz: border,
       tone: wetRim,
+      chamfer: false,
     });
     batcher.addBox(mats.trimStone, {
       cx: -halfS + border * 0.5,
@@ -44,6 +47,7 @@ export const ironGrateFloorKit: FloorKitSpec = {
       sy: frameHeight,
       sz: inner,
       tone: wetRim,
+      chamfer: false,
     });
     batcher.addBox(mats.trimStone, {
       cx: halfS - border * 0.5,
@@ -53,6 +57,7 @@ export const ironGrateFloorKit: FloorKitSpec = {
       sy: frameHeight,
       sz: inner,
       tone: wetRim,
+      chamfer: false,
     });
 
     // Dark culvert bed & wet stone pit walls

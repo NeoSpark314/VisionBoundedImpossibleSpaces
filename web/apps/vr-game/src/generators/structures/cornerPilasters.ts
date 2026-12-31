@@ -4,6 +4,7 @@ import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import { hashStone } from "../core/quarryRock.js";
+import { emitWornBlock } from "../core/wornBlock.js";
 import { CORNER_POST_SIZE, type CornerStyle } from "../core/types.js";
 
 /** Emit sculpted stone quoins or iron-collared hewn oak posts ONLY at concave 90-degree corners. */
@@ -41,19 +42,9 @@ export function emitCornerPilasters(
       const shaftCx = c.sx * (s * 0.5 - shaftS * 0.5 - 0.002);
       const shaftCz = c.sz * (s * 0.5 - shaftS * 0.5 - 0.002);
 
-      // Stone base block + bevel cap
-      batcher.addBox(mats.trimStone, {
-        cx,
-        cy: plinthH * 0.5,
-        cz,
-        sx: size,
-        sy: plinthH,
-        sz: size,
-        metersPerRepeat: 0.75,
-        tone: [0.84, 0.81, 0.76],
-        aoFront: 0.94,
-        aoSide: 0.86,
-        aoBack: 0.62,
+      // Stone base block
+      emitWornBlock(batcher, mats.trimStone, {
+        cx, cz, y0: 0, y1: plinthH, size, tone: [0.84, 0.81, 0.76], seed: seed + c.idx, moss: 0.7,
       });
 
       // Hewn oak timber shaft above stone base
@@ -119,7 +110,7 @@ export function emitCornerPilasters(
 }
 
 /**
- * Sculpted concave 90-degree corner quoin stack (alternating beveled limestone blocks)
+ * Sculpted concave 90-degree corner quoin stack (worn limestone blocks)
  * seated strictly inside `[cx - size/2, cx + size/2] x [cz - size/2, cz + size/2]`.
  */
 function emitCornerQuoinColumn(
@@ -141,23 +132,11 @@ function emitCornerQuoinColumn(
     if (height - nextY < courseH * 0.45) nextY = height;
     const blockH = nextY - y - gap;
     if (blockH > 0.02) {
-      const shrink = idx % 2 === 0 ? 0 : 0.004;
-      const sBlock = size - shrink;
-      const shade = 0.9 + hashStone(idx, seed, 511) * 0.14;
-      batcher.addBox(mat, {
-        cx,
-        cy: y + blockH * 0.5 + gap * 0.5,
-        cz,
-        sx: sBlock,
-        sy: blockH,
-        sz: sBlock,
-        metersPerRepeat: 0.85,
-        uvPhaseX: 0,
-        uvPhaseY: y,
-        tone: [shade, shade, shade],
-        aoFront: 1.0,
-        aoSide: 0.92,
-        aoBack: 0.7,
+      const shade = 0.86 + hashStone(idx, seed, 511) * 0.18;
+      emitWornBlock(batcher, mat, {
+        cx, cz, y0: y + gap / 2, y1: y + gap / 2 + blockH,
+        size: size - hashStone(idx, seed, 517) * 0.005, tone: [shade, shade, shade],
+        seed: seed * 7 + idx, moss: Math.max(0, 0.75 - y),
       });
     }
     y = nextY;

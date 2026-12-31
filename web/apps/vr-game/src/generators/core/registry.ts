@@ -100,6 +100,8 @@ export interface WallKitSpec {
   readonly recessDepthRatio: number;
   /** Maximum inward protrusion at chest height (0.8..1.8 m) as a fraction of tileSize. */
   readonly maxChestProtrusionRatio: number;
+  /** Keep fallen rubble away from the foot of this wall, for water channels and lift machinery. */
+  readonly clearFoot?: boolean;
   /** Emit this wall face's composable layers into a shared GeometryBatcher. */
   readonly emit: (ctx: WallBuildContext, batcher: GeometryBatcher, propHost: THREE.Group) => void;
 }

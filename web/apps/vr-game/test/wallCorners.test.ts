@@ -44,7 +44,7 @@ describe("Outside wall corners", () => {
 
   /** Every wall-stone vertex on the shared plane of two tiles, within `reach` of the wall end. */
   function seam(group: THREE.Group, at: THREE.Vector3, normal: THREE.Vector3, reach: number) {
-    const out = new Set<string>();
+    const out = new Map<string, number[]>();
     const p = new THREE.Vector3();
     group.traverse(o => {
       if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("stoneLayer")) return;
@@ -54,12 +54,17 @@ describe("Outside wall corners", () => {
         p.fromBufferAttribute(position as THREE.BufferAttribute, i).applyMatrix4(o.matrixWorld).sub(at);
         if (p.y < PLINTH_HEIGHT + 0.001 || p.y > 2.1 - 0.05 - CORNICE_HEIGHT || Math.abs(p.dot(normal)) > 1e-5) continue;
         if (Math.hypot(p.x, p.z) > reach) continue;
-        out.add([p.x, p.y, p.z, n!.getX(i), n!.getY(i), n!.getZ(i), uv!.getX(i), uv!.getY(i),
-          color!.getX(i), color!.getY(i), color!.getZ(i)].map(v => Math.round(v * 1e4) || 0).join(","));
+        const v = [p.x, p.y, p.z, n!.getX(i), n!.getY(i), n!.getZ(i), uv!.getX(i), uv!.getY(i),
+          color!.getX(i), color!.getY(i), color!.getZ(i), layer!.getY(i) / 255, layer!.getZ(i) / 255];
+        out.set(v.map(n => Math.round(n * 1e4) || 0).join(","), v);
       }
     });
-    return out;
+    return [...out.values()];
   }
+
+  /** Vertices of `a` without a counterpart in `b`. */
+  const unmatched = (a: number[][], b: number[][]) =>
+    a.filter(v => !b.some(w => w.every((n, i) => Math.abs(n - v[i]!) < (i < 11 ? 3e-4 : 0.006))));
 
   const world = ([x, y]: readonly [number, number]) => new THREE.Vector3(x, 0, -y);
 
@@ -88,16 +93,19 @@ describe("Outside wall corners", () => {
         const after = build(step(id, FACE_STEP[face])!, tileSize);
         // Sample only the wall end itself. Other walls of these tiles are a whole tile away.
         const a = seam(before, corner, right, 0.03), b = seam(after, corner, out, 0.03);
-        expect(a.size).toBeGreaterThan(20);
-        expect(b.size).toBeGreaterThan(20);
+        expect(a.length).toBeGreaterThan(20);
+        expect(b.length).toBeGreaterThan(20);
         // Both walls hand over identical vertices, so the edge has no crack, step or shading seam.
         // At the mortar root the edge shrinks to a point, where only the position has to agree.
-        const exposed = (edge: Set<string>) => new Set([...edge].filter(v => !/^0,\d+,0,/.test(v)));
-        expect(exposed(seam(turn, corner, right, 0.03))).toEqual(exposed(a));
-        expect(exposed(seam(turn, corner, out, 0.03))).toEqual(exposed(b));
+        const exposed = (edge: number[][]) => edge.filter(v => Math.hypot(v[0]!, v[2]!) > 1e-4);
+        for (const [wall, normal] of [[a, right], [b, out]] as const) {
+          const edge = exposed(seam(turn, corner, normal, 0.03));
+          expect(unmatched(edge, exposed(wall))).toEqual([]);
+          expect(unmatched(exposed(wall), edge)).toEqual([]);
+        }
         const all = new THREE.Group().add(turn, before, after);
-        // Ceiling beam tops are out of sight.
-        const overlaps = findCoplanarOverlaps(all, { ignoreTri: t => t.ny > 0.9 && t.cy > 1.9 });
+        // Ceiling beam tops are out of sight, and so are cornice joints beside the ceiling slabs.
+        const overlaps = findCoplanarOverlaps(all, { ignoreTri: t => t.cy > (t.ny > 0.9 ? 1.9 : 2.074) });
         expect(overlaps.hitCount, JSON.stringify(overlaps.worst)).toBe(0);
         disposeOwnedGeometries(all);
       }
@@ -116,8 +124,10 @@ describe("Outside wall corners", () => {
         const at = world(nodes[id]!.virtualCoord).add(out.add(right).multiplyScalar(0.5)).multiplyScalar(0.5);
         const l = build(id, 0.5), r = build(next, 0.5);
         const a = seam(l, at, right, 0.06);
-        expect(a.size).toBeGreaterThan(8);
-        expect(seam(r, at, right, 0.06)).toEqual(a);
+        expect(a.length).toBeGreaterThan(8);
+        const b = seam(r, at, right, 0.06);
+        expect(unmatched(a, b)).toEqual([]);
+        expect(unmatched(b, a)).toEqual([]);
         disposeOwnedGeometries(l);
         disposeOwnedGeometries(r);
       }

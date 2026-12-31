@@ -19,7 +19,7 @@ import {
 function quarry(id: string, label: string, style: MasonryReliefStyle): WallKitSpec {
   return {
     id, label, artStatus: "polished",
-    recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.048,
+    recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.06,
     emit(ctx, batch) {
       const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, ctx.tileSize);
       emitWallMasonryShell(batch, ctx, { style, worldU0 });

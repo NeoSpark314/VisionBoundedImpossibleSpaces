@@ -2,7 +2,7 @@ import type { Tile } from "@vision-spaces/engine";
 import type { GeometryBatcher, RgbColor } from "./geometryBatcher.js";
 import type * as THREE from "three";
 import type { Cardinal } from "./types.js";
-import { bedWarp, hashStone, stoneTone, STONE_UV_SCALE } from "./quarryRock.js";
+import { bedWarp, hashStone, mossField, stoneTone, STONE_UV_SCALE, unrolledDepth } from "./quarryRock.js";
 
 /** Grid step out through a face (`+gy` is north). */
 export const FACE_STEP: Readonly<Record<Cardinal, Tile>> = { N: [0, 1], E: [1, 0], S: [0, -1], W: [-1, 0] };
@@ -51,7 +51,11 @@ export function turnCorner(coord: Tile, face: Cardinal, tileSize: number, worldS
 
 /** Silhouette of one corner stone where it crosses the wall end, listed from bottom to top. */
 export interface CornerCourse {
-  readonly points: readonly { y: number; z: number; ny: number; nz: number; ao: number }[];
+  readonly points: readonly {
+    y: number; z: number; ny: number; nz: number; ao: number; moss: number; wear: number;
+    /** Height with the top and bottom sides unrolled, for texture mapping. */
+    v: number;
+  }[];
   readonly tone: RgbColor;
   readonly depth: number;
   /** Texture origin at the right end of the first wall. */
@@ -75,11 +79,22 @@ export function cornerCourse(corner: OutsideCorner, row: number, y0: number, y1:
     const y = y0 + h * t;
     return { y: y + corner.bed(y), z: depth * out[i]!, ao: shade[i]! };
   });
+  const v = base.map(p => p.y);
+  for (const step of [-1, 1]) {
+    for (let i = 3 + step * 2; i >= 0 && i < 7; i += step) {
+      const p = base[i]!, q = base[i - step]!;
+      v[i] = v[i - step]! + step * Math.hypot(p.y - q.y, unrolledDepth(p.z) - unrolledDepth(q.z));
+    }
+  }
+  const spill = [0.8, 0.8, 0.3, 0, 0.72, 1, 1];
   return {
     points: base.map((p, i) => {
       const a = base[Math.max(0, i - 1)]!, b = base[Math.min(6, i + 1)]!;
       const dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dy, dz);
-      return { ...p, ny: -dz / len, nz: dy / len };
+      return {
+        ...p, ny: -dz / len, nz: dy / len, v: v[i]!, wear: i > 1 && i < 5 ? 0.92 : 0,
+        moss: spill[i]! * mossField(0, p.y, corner.seed),
+      };
     }),
     tone: stoneTone(row, row, corner.seed, (y0 + y1) / 2), depth, uv: [rand(12), rand(13)],
   };
@@ -101,11 +116,11 @@ export function emitCornerEdge(batch: GeometryBatcher, mat: THREE.Material, half
   const vertices = columns.flatMap(([a, b, t]) => {
     const nx = EDGE_LEAN + (1 - EDGE_LEAN) * t, nz = 1 - (1 - EDGE_LEAN) * t;
     const k = Math.hypot(nx, nz);
-    return points.map(({ y, z, ny, nz: out, ao }) => ({
+    return points.map(({ y, z, ny, nz: out, ao, v, moss, wear }) => ({
       p: [-half + a * z, y, -half + b * z] as const,
-      uv: [uv[0] + t * CORNER_ARC * STONE_UV_SCALE, uv[1] + y * STONE_UV_SCALE] as const,
+      uv: [uv[0] + t * CORNER_ARC * STONE_UV_SCALE, uv[1] + v * STONE_UV_SCALE] as const,
       c: [tone[0] * ao, tone[1] * ao, tone[2] * ao] as const,
-      n: [nx / k * out, ny, nz / k * out] as const,
+      n: [nx / k * out, ny, nz / k * out] as const, moss, wear,
     }));
   });
   const triangles: number[] = [];

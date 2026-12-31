@@ -228,6 +228,10 @@ export class MaterialLibrary {
     });
 
     this.quarry = this.createFoggedShell({ color: 0xffffff, roughness: 1, vertexColors: true });
+    // Boxes in these materials get worn edges instead of razor-sharp ones.
+    this.trimStone.userData.chamfer = 0.006;
+    this.timberWood.userData.chamfer = 0.004;
+    this.timberWood.userData.edgeShade = 1.2;
     this.stoneLayers = [this.stoneBlock, this.stoneMortarBed, this.trimStone, this.ceilingStone];
 
     this.pitDarkStone = this.createFoggedShell({
@@ -237,11 +241,14 @@ export class MaterialLibrary {
     });
 
     this.ironGrate = this.createFoggedShell({
-      color: 0x877666,
+      color: 0xffffff,
       roughness: 0.58,
-      metalness: 0.44,
+      metalness: 0.5,
       vertexColors: true,
     });
+
+    this.ironGrate.userData.chamfer = 0.0028;
+    this.ironGrate.userData.edgeShade = 1.45;
 
     this.brass = this.createFoggedShell({
       color: 0xc2984b,
@@ -637,35 +644,54 @@ diffuseColor.a = arcAlpha;`
     if (mat.userData.stoneArray) return;
     mat.userData.stoneArray = true;
     const fog = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "quarry-array-v1-" + (layer ?? "mesh");
+    mat.customProgramCacheKey = () => "quarry-array-v2-" + (layer ?? "mesh");
     mat.color.setHex(0xffffff);
     mat.onBeforeCompile = (shader, renderer) => {
       fog.call(mat, shader, renderer);
       shader.uniforms.quarryColor = { value: maps.map };
       shader.uniforms.quarrySurface = { value: maps.normalMap };
       shader.vertexShader = `
-        ${layer === undefined ? "attribute float stoneLayer;" : ""}
+        ${layer === undefined ? "attribute vec3 stoneLayer; varying vec2 stoneWeather;" : ""}
         varying vec3 quarryUV;
       ` + shader.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
-        quarryUV = vec3(uv, ${layer === undefined ? "stoneLayer" : layer.toFixed(1)});`);
+        quarryUV = vec3(uv, ${layer === undefined ? "stoneLayer.x" : layer.toFixed(1)});
+        ${layer === undefined ? "stoneWeather = stoneLayer.yz / 255.0;" : ""}`);
       shader.fragmentShader = `
         #define USE_NORMALMAP_TANGENTSPACE
         varying vec3 quarryUV;
+        ${layer === undefined ? "varying vec2 stoneWeather;" : "const vec2 stoneWeather = vec2(0.0);"}
         uniform highp sampler2DArray quarryColor;
         uniform highp sampler2DArray quarrySurface;
       ` + shader.fragmentShader
-        .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("vUv", "quarryUV.xy"))
+        .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin
+          .replace("vUv", "quarryUV.xy")
+          // Quarry blocks keep some of each triangle's own plane, so cleaved faces stay crisp
+          // without duplicating vertices.
+          .replace("vec3 normal = normalize( vNormal );", `vec3 normal = normalize( vNormal );
+            vec3 facet = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
+            if (layerId == 0.0) normal = normalize( mix( normal, facet, 0.74 ) );`))
         .replace("#include <map_fragment>", `
           vec4 surface = texture(quarrySurface, quarryUV);
           float layerId = floor(quarryUV.z + 0.5);
-          diffuseColor.rgb *= texture(quarryColor, quarryUV).rgb;
+          vec4 grain = texture(quarryColor, quarryUV);
+          diffuseColor.rgb *= grain.rgb;
           if (layerId == 1.0) diffuseColor.rgb *= vec3(0.0648, 0.0630, 0.0685);
         `)
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = surface.a;")
+        // The grain in alpha breaks up moss and edge wear, which vertices only place roughly.
+        .replace("#include <color_fragment>", `
+          #include <color_fragment>
+          float moss = smoothstep(0.44, 0.78, stoneWeather.x * 1.1 + (grain.a - 0.5) * 0.85);
+          float chipped = smoothstep(0.58, 0.92, stoneWeather.y + (grain.a - 0.5) * 0.6) * (1.0 - moss);
+          diffuseColor.rgb = diffuseColor.rgb * (1.0 + 1.1 * chipped) + 0.016 * chipped;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.006, 0.010, 0.002), vec3(0.056, 0.070, 0.015), grain.a * grain.a * 1.4)
+            * (0.3 + 0.7 * min(1.0, vColor.g * 1.5)), moss);
+        `)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(surface.a, 0.96, moss);")
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = layerId == 1.0 ? 0.84 : 0.0;")
         .replace("#include <normal_fragment_maps>", `
           vec3 relief = surface.xyz * 2.0 - 1.0;
           relief.xy *= layerId == 0.0 ? 0.64 : (layerId == 1.0 ? 0.65 : (layerId == 2.0 ? 0.70 : 0.72));
+          relief.xy *= 1.0 + 1.3 * moss;
           normal = normalize(tbn * relief);
         `);
     };
@@ -727,7 +753,7 @@ diffuseColor.a = arcAlpha;`
     const seedShift = (floorIndex - 1) * 97;
 
     // Six floor materials share the same maps across all streamed tiles.
-    // Local dampness and moss patina are driven smoothly via vertex colors on `stoneBlock`.
+    // Moss and edge wear are placed per vertex and broken up by the grain in the stone alpha.
     const specs: Array<{
       readonly label: string;
       readonly mat: THREE.MeshStandardMaterial;
@@ -740,8 +766,8 @@ diffuseColor.a = arcAlpha;`
         recipe: {
           kind: "micro_stone",
           seed: 1011 + seedShift,
-          baseRgb: [94, 93, 90],
-          mossAmount: 0.51,
+          baseRgb: [84, 83, 81],
+          damp: 0.51,
           roughnessBase: 0.9,
           normalStrength: 1.85,
         },
@@ -761,11 +787,14 @@ diffuseColor.a = arcAlpha;`
         label: "trimStone",
         mat: this.trimStone,
         recipe: {
-          kind: "trim_stone",
+          kind: "micro_stone",
           seed: 641 + seedShift,
-          normalStrength: 1.1,
+          baseRgb: [82, 80, 76],
+          damp: 0.1,
+          roughnessBase: 0.88,
+          normalStrength: 1.6,
         },
-        roughMap: false,
+        roughMap: true,
       },
       {
         label: "ceilingStone",
@@ -774,7 +803,7 @@ diffuseColor.a = arcAlpha;`
           kind: "micro_stone",
           seed: 707 + seedShift,
           baseRgb: [72, 69, 66],
-          mossAmount: 0.16,
+          damp: 0.16,
           roughnessBase: 0.9,
           normalStrength: 1.75,
         },
@@ -952,10 +981,10 @@ diffuseColor.a = arcAlpha;`
     waterProbe.receiveShadow = true;
     waterProbe.castShadow = true;
 
-    // 3. quarry — layered stone array shader with `stoneLayer` attribute
+    // 3. quarry — layered stone array shader with its `stoneLayer` attribute
     this.quarry.shadowSide = THREE.DoubleSide;
     const quarryGeo = makeColoredQuad(0.05);
-    quarryGeo.setAttribute("stoneLayer", new THREE.BufferAttribute(new Float32Array(4), 1));
+    quarryGeo.setAttribute("stoneLayer", new THREE.BufferAttribute(new Uint8Array(12), 3));
     const quarryProbe = new THREE.Mesh(quarryGeo, this.quarry);
     quarryProbe.receiveShadow = true;
     quarryProbe.castShadow = true;

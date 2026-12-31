@@ -20,9 +20,25 @@ export function bedWarp(u: number, y: number): number {
   return 0.016 * Math.sin(u * 6 + y * 13) + 0.008 * Math.cos(u * 11 - y * 7);
 }
 
+/** Smooth 0..1 noise on a 45 cm lattice. Moss grows in patches that ignore stone and tile bounds. */
+export function mossField(u: number, y: number, seed: number): number {
+  const a = u / 0.45, b = y / 0.45, i = Math.floor(a), j = Math.floor(b);
+  const s = (a - i) ** 2 * (3 - 2 * (a - i)), t = (b - j) ** 2 * (3 - 2 * (b - j));
+  const at = (x: number, z: number) => hashStone(i + x, j + z, seed + 907);
+  const n = (at(0, 0) * (1 - s) + at(1, 0) * s) * (1 - t) + (at(0, 1) * (1 - s) + at(1, 1) * s) * t;
+  // Damp gathers low on the wall.
+  return Math.max(0, Math.min(1, (n - 0.44 + 0.2 * Math.max(0, 1 - y / 1.3)) * 3.4));
+}
+
+/** Depth to which joints are drawn when unrolling the texture over a stone's sides. Kept the
+ * same for shallow walls so neighboring tiles agree. */
+const JOINT_DEPTH = 0.048;
+/** Distance out of the joint at height `z` above the mortar, for texture mapping only. */
+export const unrolledDepth = (z: number) => z - JOINT_DEPTH * (1 - Math.min(1, z / 0.017)) ** 1.85;
+
 /**
  * Weathered quarry limestone tonal variation: natural spread of dark damp slate, weathered
- * umber, and muted warm limestone, plus organic damp grime & mossy crevices along lower courses.
+ * umber, and muted warm limestone, with damp grime along lower courses.
  */
 export function stoneTone(col: number, row: number, seed: number, yCenter: number): RgbColor {
   const moisture = hashStone(col, row, seed + 76);
@@ -33,14 +49,13 @@ export function stoneTone(col: number, row: number, seed: number, yCenter: numbe
   let g = luma + temp * 0.18;
   let b = luma - temp * 0.72;
 
-  // Ground-contact dampness & subtle muted olive moss along lower courses
+  // Ground-contact dampness along lower courses
   const dampReach = 0.52 + moisture * 1.25;
   if (yCenter < dampReach) {
     const t = 1 - yCenter / dampReach;
-    const mossRoll = hashStone(col, row, seed + 29);
     const grime = t * t * (0.18 + 0.42 * moisture);
     r *= 1 - grime * 0.88;
-    g *= 1 - grime * (mossRoll > 0.36 ? 0.24 : 0.72);
+    g *= 1 - grime * 0.8;
     b *= 1 - grime * 0.92;
   }
 
@@ -59,6 +74,11 @@ export interface RockOptions {
   readonly phase: number;
   readonly tone: RgbColor;
   readonly seed: number;
+  /** Seed of the whole wall line, for features that cross from stone to stone. */
+  readonly wallSeed: number;
+  /** Sideways lean of the left and right joints: offset at the top edge, mirrored at the bottom. */
+  readonly leanL: number;
+  readonly leanR: number;
   /** Height offset of the bed joints, common to every course so neighbors stay parallel. */
   readonly bed: (x: number, y: number) => number;
   /** Set when the block runs into an outside corner instead of ending in a mortar joint. */
@@ -66,40 +86,43 @@ export interface RockOptions {
   readonly cornerR?: CornerCourse;
 }
 
-// Three rings of twelve rim points run counterclockwise from the lower left, then the crown.
-const RIM = 12, CROWN = RIM * 3;
+// Three rings of twelve rim points run counterclockwise from the lower left. Four face points,
+// one per quadrant, then break the front into broad planes.
+const RIM = 12, FACE = RIM * 3;
 // Rim points on the left and right ends, listed bottom, middle, top.
 const LEFT_END = [0, 11, 10] as const, RIGHT_END = [4, 5, 6] as const;
 
 /** Ends that continue round a corner have no side wall, so skip triangles lying in that end. */
 function rockTriangles(openL: boolean, openR: boolean): readonly number[] {
   const inEnd = (end: readonly number[], tri: readonly number[]) =>
-    tri.every(i => i < CROWN && end.includes(i % RIM));
+    tri.every(i => i < FACE && end.includes(i % RIM));
   const out: number[] = [];
   const add = (...tri: [number, number, number]) => {
     if (!(openL && inEnd(LEFT_END, tri)) && !(openR && inEnd(RIGHT_END, tri))) out.push(...tri);
   };
   for (let i = 0; i < RIM; i++) {
     const j = (i + 1) % RIM;
-    for (let k = 0; k < CROWN - RIM; k += RIM) {
+    for (let k = 0; k < FACE - RIM; k += RIM) {
       add(k + i, k + j, k + RIM + i);
       add(k + RIM + i, k + j, k + RIM + j);
     }
-    add(2 * RIM + i, 2 * RIM + j, CROWN);
+    const near = Math.floor(i / 3), next = (near + 1) % 4;
+    add(2 * RIM + i, 2 * RIM + j, FACE + near);
+    if (i % 3 === 2) add(2 * RIM + j, FACE + next, FACE + near);
   }
+  add(FACE, FACE + 1, FACE + 2);
+  add(FACE, FACE + 2, FACE + 3);
   return out;
 }
 const ROCK_TRIANGLES = [false, true].map(l => [false, true].map(r => rockTriangles(l, r)));
 const RIM_CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
 
-/** Uneven arrises and a broad chiseled crown with steeply shadowed roots. All samples belong
- * to the quarry block, never to the tile that happens to contain a fragment. */
+/** Uneven arrises around a few broad cleaved planes with steeply shadowed roots. All samples
+ * belong to the quarry block, never to the tile that happens to contain a fragment. */
 export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOptions): void {
-  const { x0, x1, y0, y1, depth, zBase, phase, tone, cornerL, cornerR } = o;
+  const { x0, x1, y0, y1, depth, zBase, phase, tone, cornerL, cornerR, leanL, leanR } = o;
   const w = x1 - x0, h = y1 - y0, mx = x0 + w / 2, my = y0 + h / 2;
   const rand = (i: number) => hashStone(i, 61, o.seed);
-  const dampBand = Math.max(0, 1 - my / 1.35);
-  const moss = dampBand > 0.08 && rand(91) < 0.65 ? dampBand : 0;
   // Corner blocks carry the grain across the edge instead of drawing their own offset.
   const uvX = cornerR ? cornerR.uv[0] - x1 * STONE_UV_SCALE
     : cornerL ? cornerL.uv[0] + (CORNER_ARC - x0) * STONE_UV_SCALE
@@ -109,47 +132,74 @@ export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOpt
 
   const vertices: MeshVertex[] = [];
   const normals: [number, number, number][] = [];
-  const push = (px: number, py: number, z: number, ao: number, mossHint: number) => {
+  const push = (px: number, py: number, z: number, ao: number, moss: number, wear: number) => {
     const y = py + o.bed(px, py);
-    const x = Math.max(minX, Math.min(maxX, px + 0.018 * Math.sin((px + phase) * 9 + py * 9)));
-    const m = moss * mossHint, n: [number, number, number] = [0, 0, 0];
+    const lean = (leanL + (leanR - leanL) * (px - x0) / w) * ((py - y0) / h * 2 - 1);
+    const x = Math.max(minX, Math.min(maxX, px + lean + 0.018 * Math.sin((px + phase) * 9 + py * 9)));
+    const n: [number, number, number] = [0, 0, 0];
     normals.push(n);
     vertices.push({
       p: [x, y, zBase + z], uv: [x * STONE_UV_SCALE + uvX, y * STONE_UV_SCALE + uvY], n,
-      c: [tone[0] * (1 - m * 0.46) * ao, tone[1] * (1 + m * 0.16) * ao, tone[2] * (1 - m * 0.58) * ao],
+      c: [tone[0] * ao, tone[1] * ao, tone[2] * ao],
+      moss: moss && moss * mossField(x + phase, y, o.wallSeed), wear,
     });
   };
+  // The face tips one way as a whole. Often one corner has broken away.
+  const tipX = (rand(94) - 0.5) * 0.7, tipY = (rand(95) - 0.5) * 0.55;
+  const broken = rand(96) < 0.55 ? Math.floor(rand(97) * 4) : -1;
   for (let layer = 0; layer < 3; layer++) {
     for (let i = 0; i < 4; i++) {
       const [sx, sy] = RIM_CORNERS[i]!;
-      const dx = (0.032 + rand(4 + i) * 0.098) * w;
-      const dy = (0.036 + rand(8 + i) * 0.122) * h;
+      const chip = i === broken ? 1.9 : 1;
+      const dx = (0.032 + rand(4 + i) * 0.098) * chip * w;
+      const dy = (0.036 + rand(8 + i) * 0.122) * chip * h;
       for (let j = 0; j < 3; j++) {
         const k = i * 3 + j;
         const a = sx === sy ? [0, dx, w / 2][j]! : [dx, 0, 0][j]!;
         const b = sx === sy ? [dy, 0, 0][j]! : [0, dy, h / 2][j]!;
         // Contract along rays toward one interior point so an unusually deep
         // chip cannot fold the adjacent corner back over the front face.
-        const bite = 0.095 + rand(20 + k) * 0.235;
+        const bite = 0.05 + rand(20 + k) * (i === broken ? 0.3 : 0.17);
         const t = layer === 0 ? 0 : layer === 1 ? bite * 0.46 : bite;
         // Keep the outer shoulder (layer 2) proud & crisp while plunging layer 0/1 deep into mortar.
-        const z = layer === 0 ? 0 : depth * (layer === 1 ? 0.34 + rand(40 + k) * 0.26 : 0.74 + rand(60 + k) * 0.26);
+        const z = layer === 0 ? 0 : depth * (layer === 1 ? 0.34 + rand(40 + k) * 0.26
+          : Math.min(1, 0.68 + rand(60 + k) * 0.3 + (sx - 0.5) * tipX * 0.5 + (sy - 0.5) * tipY * 0.5));
         const ao = layer === 0 ? 0.042 : layer === 1 ? 0.23 + rand(k) * 0.24 : 0.86 + rand(32 + k) * 0.22;
-        // Moss clings to the top horizontal ledge of shadowed crevices.
-        const mossHint = sy === 0 || layer === 0 ? 0 : layer === 1 ? 0.72 : 0.28;
-        push(mx + (sx ? 1 : -1) * (w / 2 - a) * (1 - t), my + (sy ? 1 : -1) * (h / 2 - b) * (1 - t), z, ao, mossHint);
+        // Moss roots in the joints and spills onto the ledge along the top.
+        const moss = layer === 2 ? (sy ? 0.72 : 0.3) : sy ? 1 : 0.8;
+        push(mx + (sx ? 1 : -1) * (w / 2 - a) * (1 - t), my + (sy ? 1 : -1) * (h / 2 - b) * (1 - t),
+          z, ao, moss, layer === 2 ? 0.8 + rand(110 + k) * 0.2 : 0);
       }
     }
   }
-  push(mx + (rand(94) - 0.5) * w * 0.16, my + (rand(95) - 0.5) * h * 0.16, depth * (0.94 + rand(96) * 0.08), 1.02, 0);
+  for (let i = 0; i < 4; i++) {
+    const [sx, sy] = RIM_CORNERS[i]!;
+    const u = (sx - 0.5) * (0.34 + rand(70 + i) * 0.32), v = (sy - 0.5) * (0.3 + rand(74 + i) * 0.36);
+    const z = 1.06 + u * 2 * tipX + v * 2 * tipY + (rand(78 + i) - 0.5) * 0.85;
+    push(mx + u * w, my + v * h, depth * Math.max(0.7, Math.min(1.34, z)), 0.94 + rand(82 + i) * 0.12, 0, 0.3);
+  }
+  // Unroll the texture over the sides. A flat projection would smear it into the joint.
+  for (let k = 0; k < RIM; k++) {
+    const shoulder = vertices[2 * RIM + k]!.p, root = vertices[k]!.p;
+    const ox = root[0] - shoulder[0], oy = root[1] - shoulder[1], len = Math.hypot(ox, oy) || 1;
+    let run = 0, from = shoulder;
+    for (const at of [RIM + k, k]) {
+      const p = vertices[at]!.p;
+      run += Math.hypot(p[0] - from[0], p[1] - from[1], unrolledDepth(p[2] - zBase) - unrolledDepth(from[2] - zBase));
+      vertices[at] = { ...vertices[at]!, uv: [
+        (shoulder[0] + ox / len * run) * STONE_UV_SCALE + uvX, (shoulder[1] + oy / len * run) * STONE_UV_SCALE + uvY] };
+      from = p;
+    }
+  }
 
   const shareEnd = (course: CornerCourse, end: readonly [number, number, number], x: number, side: -1 | 1) => {
     for (let layer = 0; layer < 3; layer++) {
       [layer, 3, 6 - layer].forEach((at, i) => {
         const q = course.points[at]!, index = layer * RIM + end[i]!;
         vertices[index] = {
-          p: [x, q.y, zBase + q.z], uv: [x * STONE_UV_SCALE + uvX, q.y * STONE_UV_SCALE + uvY],
+          p: [x, q.y, zBase + q.z], uv: [x * STONE_UV_SCALE + uvX, q.v * STONE_UV_SCALE + uvY],
           c: [tone[0] * q.ao, tone[1] * q.ao, tone[2] * q.ao], n: cornerEdgeNormal(q, side),
+          moss: q.moss, wear: q.wear,
         };
       });
     }
@@ -172,44 +222,4 @@ export function emitRock(batch: GeometryBatcher, mat: THREE.Material, o: RockOpt
     }
   }
   batch.addMesh(mat, vertices, triangles);
-}
-
-/** Two fracture faces follow the same stepped break down to the mortar.
- * Work inside a single unobstructed block so the crack cannot cross a slot. */
-export function emitFracture(batch: GeometryBatcher, mat: THREE.Material, o: RockOptions): void {
-  const { x0, x1, y0, y1, depth, zBase, tone, seed } = o;
-  const bevel = 0.014;
-  const w = x1 - x0;
-  const split = x0 + w * (0.36 + hashStone(seed, 9, 0) * 0.28);
-  const tilt = (hashStone(seed, 3, 5) > 0.5 ? 1 : -1) * Math.min(0.024, w * 0.15);
-  const edge: RgbColor = [tone[0] * 0.43, tone[1] * 0.43, tone[2] * 0.43];
-  const point = (x: number, y: number, z: number) => [x, y, z] as const;
-  type P = ReturnType<typeof point>;
-  const uv = ([x, y]: P) => [x + o.phase, y] as const;
-  const quad = (a: P, b: P, c: P, d: P, shade = tone) =>
-    batch.addQuad(mat, a, b, c, d, uv(a), uv(b), uv(c), uv(d), shade, shade, tone, tone);
-  for (const sign of [-1, 1]) {
-    const z = zBase + depth * (sign < 0 ? 1 : 0.76);
-    const rows = [0, 0.4, 0.57, 1].map((t, i) => {
-      const cut = split + tilt * [-1, 0.36, -0.29, 1][i]!;
-      const y = y0 + (y1 - y0) * t;
-      const frontY = y + (i === 0 ? bevel : i === 3 ? -bevel : 0);
-      const left = sign < 0 ? x0 : cut + 0.001;
-      const right = sign < 0 ? cut - 0.001 : x1;
-      return {
-        l: point(left, y, zBase), r: point(right, y, zBase),
-        a: point(left + (sign < 0 ? bevel : 0.002), frontY, z),
-        b: point(right - (sign < 0 ? 0.002 : bevel), frontY, z),
-      };
-    });
-    const first = rows[0]!, last = rows[3]!;
-    quad(first.l, first.r, first.b, first.a, edge);
-    quad(last.r, last.l, last.a, last.b, edge);
-    for (let i = 0; i < 3; i++) {
-      const p = rows[i]!, q = rows[i + 1]!;
-      quad(p.a, p.b, q.b, q.a);
-      quad(p.r, q.r, q.b, p.b, edge);
-      quad(q.l, p.l, p.a, q.a, edge);
-    }
-  }
 }

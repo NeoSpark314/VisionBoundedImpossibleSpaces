@@ -42,7 +42,7 @@ export function buildPortcullisGateProp(
     const x = -w * 0.36 + (i / (bars - 1)) * (w * 0.72);
     batcher.addBeveledStone(mats.ironGrate, {
       x0: x - 0.019, x1: x + 0.019, y0: 0, y1: h, zBase: -0.018, depth: 0.036,
-      bevel: 0.005, uvPhaseX: x, uvPhaseY: 0, tone: [1.12, 0.9, 0.76],
+      bevel: 0.005, uvPhaseX: x, uvPhaseY: 0, tone: [1.05, 0.96, 0.88],
     });
   }
   // Horizontal riveted iron cross-rails
@@ -54,7 +54,7 @@ export function buildPortcullisGateProp(
     for (const x of [-0.36, -0.12, 0.12, 0.36]) {
       const stud = new THREE.CylinderGeometry(0.01, 0.015, 0.009, 6).rotateX(Math.PI / 2);
       batcher.addBufferGeometry(mats.ironGrate, stud.translate(x * w, h * yRatio, 0.028),
-        { tone: [1.6, 0.83, 0.46] });
+        { tone: [1.3, 1.04, 0.86] });
     }
   }
   const stats = batcher.flushToGroup(gateLeaf);

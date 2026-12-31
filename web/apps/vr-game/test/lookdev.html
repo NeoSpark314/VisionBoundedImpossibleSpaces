@@ -1760,6 +1760,16 @@
       return { camera, subtitle: `kit=${kit}`, ...res };
     }
 
+    // Arm's-length material check of stone, moss, rubble, floor, oak and iron (`?mode=surfaces`)
+    const SURFACE_PANELS = [
+      ["1. Wall stone and joints", { cam: [0.1, 1.36, -0.2], look: [0.2, 1.24, -0.5], light: [0.0, 1.5, -0.24], fov: 66 }],
+      ["2. Mossy lower courses", { cam: [0.2, 0.66, -0.16], look: [0.2, 0.46, -0.5], light: [0.08, 0.78, -0.2], fov: 66 }],
+      ["3. Rubble at the wall foot", { cam: [0.14, 0.4, -0.14], look: [0.24, 0.0, -0.46], light: [0.1, 0.42, -0.2], fov: 62 }],
+      ["4. Worn flagstones", { cam: [0.25, 0.7, 0.3], look: [0.25, 0.0, 0.05], light: [0.12, 0.45, 0.1], fov: 60 }],
+      ["5. Oak and iron", { kit: "timber_braced", style: "timber_post", cam: [0.3, 1.52, 0.1], look: [0.0, 1.34, 0.2], light: [0.3, 1.62, 0.3], fov: 62 }],
+      ["6. Corner post", { kit: "timber_braced", style: "timber_post", cam: [0.18, 0.62, -0.2], look: [0.5, 0.3, -0.5], light: [0.2, 0.72, -0.28], fov: 60 }],
+    ].map(([title, opts]) => (scene, s, seed) => ({ title, ...buildTurn(scene, s, seed, opts) }));
+
     const CORNER_PANELS = [
       ["1. Approach, corner ahead left", { cam: [0.27, 1.5, 0.34], look: [0.0, 1.2, -0.06], fov: 68 }],
       ["2. Leaning around the edge", { cam: [0.24, 1.42, -0.2], look: [0.0, 1.22, 0.0] }],
@@ -1778,6 +1788,7 @@
           ? makeWallPanels(wallParam)
           : modeParam === "hands" ? GLOVE_PANELS
           : modeParam === "corners" ? CORNER_PANELS
+          : modeParam === "surfaces" ? SURFACE_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
             : modeParam === "quarry"

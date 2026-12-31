@@ -15,6 +15,7 @@ import {
 
 export const drainageVentKit: WallKitSpec = {
   id: "drainage_vent",
+  clearFoot: true,
   artStatus: "polished",
   label: "Drainage Grate & Air Vent",
   recessHalfWidthRatio: 0.19,

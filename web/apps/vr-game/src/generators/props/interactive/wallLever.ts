@@ -54,7 +54,7 @@ export function buildWallLeverProp(mats: MaterialLibrary): PropBuildResult<WallL
   // Forged lever arm + chunky brass/oak grip bar
   handleBatch.addBufferGeometry(mats.ironGrate, new THREE.CylinderGeometry(0.018, 0.024, 0.136, 8).translate(0, 0.068, 0));
   const boss = new THREE.CylinderGeometry(0.034, 0.045, 0.052, 8).rotateX(Math.PI / 2);
-  handleBatch.addBufferGeometry(mats.ironGrate, boss, { tone: [1.4, 0.74, 0.45] });
+  handleBatch.addBufferGeometry(mats.ironGrate, boss, { tone: [1.2, 0.96, 0.8] });
   const grip = new THREE.CylinderGeometry(0.026, 0.032, 0.085, 10).rotateX(Math.PI / 2);
   handleBatch.addBufferGeometry(mats.timberWood, grip.translate(0, 0.136, 0.025));
   for (const z of [-0.014, 0.061]) {
