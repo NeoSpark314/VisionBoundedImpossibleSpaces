@@ -14,7 +14,6 @@ import { woodCrankSpec } from "./interactive/woodCrank.js";
 import { wallLeverPropSpec } from "./interactive/wallLever.js";
 // Dynamic physics toys & breakables
 import { hangingChainPropSpec } from "./dynamic/hangingChain.js";
-import { oakBarrelPropSpec } from "./dynamic/oakBarrel.js";
 // Collectibles & quarry slate lore
 import { goldCoinPropSpec } from "./collectibles/goldCoin.js";
 import { lorePlatePropSpec } from "./decor/lorePlate.js";
@@ -48,7 +47,6 @@ export function registerBuiltinProps(): void {
 
   // Dynamic
   registerPropGenerator(hangingChainPropSpec);
-  registerPropGenerator(oakBarrelPropSpec);
   for (const {model} of listItemBehaviors()) registerPropGenerator(model);
 
   // Collectibles & Quarry Slate

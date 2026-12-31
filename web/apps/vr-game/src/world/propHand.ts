@@ -83,7 +83,7 @@ export interface LiveGrabbable {
   ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
   readonly body: RAPIER.RigidBody;
-  readonly colliderHandle: number;
+  readonly colliderHandles: readonly number[];
   readonly spawnPose: { readonly position: THREE.Vector3; readonly quaternion: THREE.Quaternion };
   shelfOrigin?: THREE.Vector3;
   lastImpact: number;

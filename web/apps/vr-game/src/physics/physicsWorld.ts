@@ -42,6 +42,8 @@ export interface DynamicPropBodyOptions {
 export interface DynamicPropBodyHandle {
   readonly body: RAPIER.RigidBody;
   readonly collider: RAPIER.Collider;
+  /** Weightless parts of the same body that touch things on their own. */
+  readonly extras: readonly RAPIER.Collider[];
 }
 
 export interface KinematicBoxHandle {
@@ -154,7 +156,22 @@ export class PhysicsWorld {
       .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS);
 
     const collider = this.world.createCollider(colDesc, body);
-    return { body, collider };
+    const extras: RAPIER.Collider[] = [];
+    if (hint.kind === "cylinder" && hint.rim) {
+      const { height, thickness } = hint.rim, sides = 10, r = hint.radius - thickness / 2;
+      const [cx, cy, cz] = hint.center;
+      for (let i = 0; i < sides; i++) {
+        const a = i / sides * 2 * Math.PI;
+        extras.push(this.world.createCollider(this.rapier.ColliderDesc
+          .cuboid(hint.radius * Math.tan(Math.PI / sides), height / 2, thickness / 2)
+          .setTranslation(cx + Math.sin(a) * r, cy + hint.halfHeight + height / 2, cz + Math.cos(a) * r)
+          .setRotation({ x: 0, y: Math.sin(a / 2), z: 0, w: Math.cos(a / 2) })
+          .setMass(0).setRestitution(opts?.restitution ?? 0.25).setFriction(opts?.friction ?? 0.65)
+          .setCollisionGroups(opts?.collisionGroups ?? groups.prop)
+          .setActiveEvents(this.rapier.ActiveEvents.CONTACT_FORCE_EVENTS), body));
+      }
+    }
+    return { body, collider, extras };
   }
 
   /** Safely remove a dynamic rigidbody and all of its attached colliders. */

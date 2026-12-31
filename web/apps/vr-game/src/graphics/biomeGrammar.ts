@@ -141,6 +141,9 @@ export interface NodeDecorationContext {
   readonly resolveLoreIndex?: (tag: LoreContextTag, seed: number) => number;
 }
 
+/** A dead end with a wall on the edge of the play area opens it as a cliff balcony this often. */
+export const rollsBalcony = (worldSeed: number, nodeId: number) => hashInt(worldSeed, nodeId, 91) < 0.65;
+
 /**
  * Deterministic visual biome & architectural style grammar.
  * Maps pure engine semantics `(worldSeed, virtualNodeId, kind, backboneIndex, walls)` to
@@ -298,7 +301,7 @@ export function computeNodeDecoration(
   // 4. Vistas (Cliff Overlook Balconies & Barred Quarry Windows) + Shuttered Votive Niches
   const outerList = CARDINALS.filter((f) => walls[f] && outerFaces?.[f]);
   const isCliffBalcony =
-    kind === "spur" && outerList.length > 0 && hashInt(worldSeed, virtualNodeId, 91) < 0.65;
+    kind === "spur" && outerList.length > 0 && rollsBalcony(worldSeed, virtualNodeId);
   const nicheProb = kind === "spur" ? 0.36 : kind === "room" ? 0.20 : zone === "deep_masonry" ? 0.20 : 0.14;
   for (let i = 0; i < CARDINALS.length; i++) {
     const f = CARDINALS[i]!;

@@ -5,6 +5,7 @@ import { potionVialPropSpec } from "./dynamic/potionVial.js";
 import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
 import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
+import { oakBarrelPropSpec } from "./dynamic/oakBarrel.js";
 import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
@@ -98,6 +99,18 @@ registerBehavior({
   breakSpeed: null,
   breakEffect: "none",
   foley: "stone",
+});
+
+// One hand can tip or drag it, two can just lift it.
+registerBehavior({
+  model: oakBarrelPropSpec,
+  massKg: 9,
+  restitution: 0.04,
+  friction: 0.5,
+  breakImpulse: null,
+  breakSpeed: null,
+  breakEffect: "none",
+  foley: "wood",
 });
 
 for (const model of blockSpecs) {

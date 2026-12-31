@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { GeometryBatcher, type RgbColor } from "../core/geometryBatcher.js";
+import { POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
 import { bindPose } from "../core/mechanismPose.js";
 import type { WallMechanism } from "../core/types.js";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 
 const ironDark: RgbColor = [0.82, 0.78, 0.74];
 const oakDark: RgbColor = [0.88, 0.80, 0.70];
-const brassBar: RgbColor = [1.04, 0.92, 0.72];
 
 /**
  * Pure procedural builder for the heavy counterweighted telescoping oak-and-iron quarry shutter
@@ -110,7 +110,7 @@ export function emitBalconyDoor(
       sz: 0.0024,
       tone: [0.24, 0.22, 0.20],
     });
-    // On the waist-height outer slat (i === 1), mount a proud two-sided brass pull-lift crossbar
+    // On the waist-height outer slat (i === 1), mount a proud two-sided pull-lift crossbar of worn oak
     // (cz = ±0.031 keeps 2 mm clearance from the overhead pocket housing faces at t = 1)
     if (i === 1) {
       sb.addBox(mats.timberWood, {
@@ -120,7 +120,7 @@ export function emitBalconyDoor(
         sx: Math.min(0.22, openW * 0.62),
         sy: 0.024,
         sz: 0.010,
-        tone: brassBar,
+        tone: WORN_OAK,
       });
       sb.addBox(mats.timberWood, {
         cx: 0,
@@ -129,10 +129,10 @@ export function emitBalconyDoor(
         sx: Math.min(0.22, openW * 0.62),
         sy: 0.024,
         sz: 0.010,
-        tone: brassBar,
+        tone: WORN_OAK,
       });
     }
-    // On slat 2, hang a forged-iron pull-rod & warm brass pull-ring beside the right jamb:
+    // On slat 2, hang a forged-iron pull-rod and bright-worn pull plate beside the right jamb:
     // - At t = 0 (closed): ring sits at ~0.80 m (hip height, well clear of the floor).
     // - At t = 1 (retracted overhead): ring hangs at ~1.55 m right within reach from either side!
     if (i === 2) {
@@ -148,14 +148,14 @@ export function emitBalconyDoor(
         sz: 0.008,
         tone: ironDark,
       });
-      sb.addBox(mats.timberWood, {
+      sb.addBox(mats.ironGrate, {
         cx: pullX,
         cy: rodTop - rodLen - 0.026,
         cz: 0.034,
         sx: 0.048,
         sy: 0.048,
         sz: 0.012,
-        tone: brassBar,
+        tone: POLISHED_IRON,
       });
     }
     sb.flushToGroup(sg);

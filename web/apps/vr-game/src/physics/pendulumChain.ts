@@ -81,7 +81,7 @@ export class PendulumChainController {
     );
   }
 
-  private planes: { center: THREE.Vector3; normal: THREE.Vector3; half: number }[] = [];
+  private planes: { center: THREE.Vector3; normal: THREE.Vector3; half: number; faced: boolean }[] = [];
   private floor = -Infinity;
   private tension = 0;
 
@@ -91,12 +91,18 @@ export class PendulumChainController {
     this.floor = new THREE.Vector3().applyMatrix4(inverse).y + .073;
     const reach = this.segLengths.reduce((a,b) => a+b, .12);
     this.planes = walls.map(w => ({ half: w.half, center: w.center.clone().applyMatrix4(inverse),
-      normal: w.normal.clone().transformDirection(inverse) }))
+      normal: w.normal.clone().transformDirection(inverse), faced: false }))
       .filter(w => Math.hypot(w.center.x, w.center.z) < reach + w.half);
+    for (const w of this.planes) {
+      const x = this.anchorLocal.x - w.center.x, z = this.anchorLocal.z - w.center.z;
+      w.faced = x * w.normal.x + z * w.normal.z > 0 && Math.abs(x * w.normal.z - z * w.normal.x) <= w.half;
+    }
   }
 
   // Swept link centers against finite wall segments. Use the previous side to
   // handle opposite-facing copies of a closed wall and high-speed throws.
+  // A wall right beside the hanging point holds past its ends too. A chain
+  // pushed around a corner would otherwise stay hooked behind the wall.
   private contain(i: number, dt: number) {
     const p = this.pos[i]!, prev = this.prev[i]!;
     let hit = 0;
@@ -122,15 +128,15 @@ export class PendulumChainController {
       hit = Math.max(0, prev.y - p.y) / dt;
       prev.y = p.y = bottom;
     }
-    for (const { center: c, normal: n, half } of this.planes) {
+    for (const { center: c, normal: n, half, faced } of this.planes) {
       const d0 = (prev.x - c.x) * n.x + (prev.z - c.z) * n.z;
       const d1 = (p.x - c.x) * n.x + (p.z - c.z) * n.z;
-      const side = d0 >= 0 ? 1 : -1;
+      const side = faced || d0 >= 0 ? 1 : -1;
       if (d1 * side >= radius) continue;
       const t = Math.abs(d1 - d0) < 1e-6 ? 1 : THREE.MathUtils.clamp((radius * side - d0) / (d1 - d0), 0, 1);
       const along = (p.x - c.x) * n.z - (p.z - c.z) * n.x;
       const before = (prev.x - c.x) * n.z - (prev.z - c.z) * n.x;
-      if (Math.abs(along) > half + radius && Math.abs(before + (along - before) * t) > half + radius) continue;
+      if (!faced && Math.abs(along) > half + radius && Math.abs(before + (along - before) * t) > half + radius) continue;
       hit = Math.max(hit, (Math.abs(d0) - radius) / dt);
       p.addScaledVector(n, side * radius - d1);
       prev.addScaledVector(n, side * radius - d0).lerp(p, .16);

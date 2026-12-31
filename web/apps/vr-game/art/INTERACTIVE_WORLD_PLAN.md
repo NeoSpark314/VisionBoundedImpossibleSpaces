@@ -47,6 +47,8 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 | Lever | Sweep upper-right -> upper-left | Linked 3-tile controls drive shared gate. |
 | Bolt | Grip crossbar, slide vertically | Snaps to nearer stop on release. |
 | Chain | Brush, grip, twist, swing | Distinct contact, tension, twist, and settling cues. |
+| Barrel (Course end; dead ends) | Pull the far rim, or grip with both hands and lift | One hand tips and drags it, two lift its 9 kg. The lantern stands inside the raised rim. Coins lie in front. |
+| Chain curtain (Course `#12`; straight passages) | Walk through, or part it by hand | Three long chains swing aside, clank, and settle quietly behind you. |
 | Coins | Touch or aimed hold-grip | Staggered cluster flight with rising collection tones. |
 
 ## Tuning, Diagnostics & Quest 3 Replay

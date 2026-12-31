@@ -268,6 +268,8 @@ export type PropColliderHint =
       readonly center: readonly [number, number, number];
       readonly radius: number;
       readonly halfHeight: number;
+      /** Raised edge standing on the top face, so things set down there stay on. */
+      readonly rim?: { readonly height: number; readonly thickness: number };
     }
   | {
       readonly kind: "sphere";

@@ -199,6 +199,8 @@ export class TestCourse implements AuthoredFixture {
         localPos: [-s * 0.2, 0.004, s * 0.2],
         localYaw: 0,
       });
+    } else if (id === 12) {
+      props.push({ id: "course_curtain", role: "curtain", localPos: [0, ceiling, 0], localYaw: Math.PI / 2 });
     } else if (id === 14) {
       props.push({
         id: "course_chain_center",
@@ -210,21 +212,15 @@ export class TestCourse implements AuthoredFixture {
       });
     } else if (id === 15) {
       for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2;
+        const a = (i + 0.5) / 4 * Math.PI * 2;
         props.push({
           id: `course_end_coin_${i}`,
           role: "coin",
-          localPos: [Math.cos(a) * 0.08, 0.004, Math.sin(a) * 0.08],
+          localPos: [Math.cos(a) * s * 0.42, 0.004, Math.sin(a) * s * 0.42],
         });
       }
-      props.push({
-        id: "course_end_vase",
-        role: "grabbable",
-        propId: "clay_vase",
-        variantSeed: 15,
-        localPos: [s * 0.22, 0.004, -s * 0.22],
-        localYaw: 0.7,
-      });
+      props.push({ id: "course_end_barrel", role: "grabbable", propId: "oak_barrel", variantSeed: 0,
+        localPos: [0, 0.002, 0], localYaw: 0.7 });
     }
 
     return props;

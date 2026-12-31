@@ -1,5 +1,6 @@
 import type { TileWalls, VirtualNodeKind } from "@vision-spaces/engine";
-import { computeArchitecturalZone } from "../graphics/biomeGrammar.js";
+import { computeArchitecturalZone, rollsBalcony } from "../graphics/biomeGrammar.js";
+import { hasInteriorBacking } from "../graphics/wallSpanPlanner.js";
 import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -32,6 +33,13 @@ export type PlannedProp =
   | {
       readonly id: string;
       readonly role: "hook";
+      readonly localPos: readonly [number, number, number];
+      readonly localYaw: number;
+    }
+  | {
+      readonly id: string;
+      /** Beam with three long chains across the passage. `localYaw` 0 spans along x. */
+      readonly role: "curtain";
       readonly localPos: readonly [number, number, number];
       readonly localYaw: number;
     }
@@ -387,6 +395,23 @@ export class DungeonContentPlanner {
 
     // 2. Dead-End Spurs — rewarding gold hoards & breakables (gems are reserved for trace_tablet puzzles)
     if (kind === "spur") {
+      const openings = CARDINALS.filter(d => !walls[d]);
+      const { tile } = director.session.getNodes()[nodeId]!;
+      const balcony = rollsBalcony(director.worldSeed, nodeId)
+        && CARDINALS.some(d => walls[d] && !hasInteriorBacking(director.fit.mask, tile, d));
+      if (r3 >= 0.35 && openings.length === 1 && !balcony) {
+        // A barrel fills the closed end instead, with a few coins on the floor before it.
+        props.push({ id: `n${nodeId}_spur_barrel`, role: "grabbable", propId: "oak_barrel", variantSeed: nodeId,
+          localPos: [0, 0.002, 0], localYaw: r0 * Math.PI * 2 });
+        const yaw = -CARDINALS.indexOf(openings[0]!) * Math.PI / 2;
+        for (const [i, x] of [-0.29, 0.26, 0.33].entries()) {
+          const z = -s * (0.36 - i * 0.02);
+          props.push({ id: `n${nodeId}_spur_coin_${i}`, role: "coin",
+            localPos: [(x * s * Math.cos(yaw) + z * Math.sin(yaw)), 0.002, (-x * s * Math.sin(yaw) + z * Math.cos(yaw))],
+            localRot: [0, hashInt(tileSeed, i, 343) * Math.PI * 2, 0] });
+        }
+        return { nodeId, props };
+      }
       const containerId = zone === "timber_shoring" && r3 < 0.45 ? "small_crate" : "clay_vase";
       props.push({
         id: `n${nodeId}_spur_vase`,
@@ -532,7 +557,11 @@ export class DungeonContentPlanner {
     }
 
     // 4. Corridors — hanging chains, organic coin spills/mini-stacks & zone-coherent breakables
-    if (r0 < 0.22) {
+    const alongX = walls.N && walls.S && !walls.E && !walls.W;
+    const alongZ = walls.E && walls.W && !walls.N && !walls.S;
+    if (r0 < 0.22 && r3 >= 0.45 && (alongX || alongZ)) {
+      props.push({ id: `n${nodeId}_corr_curtain`, role: "curtain", localPos: [0, h, 0], localYaw: alongX ? Math.PI / 2 : 0 });
+    } else if (r0 < 0.22) {
       const sideX = walls.E ? s * 0.28 : walls.W ? -s * 0.28 : (r1 - 0.5) * s * 0.3;
       const sideZ = walls.S ? s * 0.28 : walls.N ? -s * 0.28 : (r2 - 0.5) * s * 0.3;
       props.push({

@@ -4,6 +4,7 @@ import type { PropBuildResult } from "../generators/core/types.js";
 import { buildClayVaseShards, buildUrn, type UrnShape } from "../generators/props/dynamic/clayVase.js";
 import { buildPotionGlassShards } from "../generators/props/dynamic/potionVial.js";
 import { buildSplinters } from "../generators/props/dynamic/smallCrate.js";
+import { buildCurtainBeam } from "../generators/props/interactive/chainCurtain.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { listItemBehaviors } from "../generators/props/items.js";
@@ -121,17 +122,22 @@ export class PropTemplates {
       yield this.fragments(0,reference(jade)).map(p => p.root);
     }
     yield [this.wallHook().root];
+    yield [this.curtainBeam(.5).root];
   }
 
   /** The finite item and urn catalogue populated by warmup(), excluding debris and hardware. */
   *pickupRoots() {
     for (const [key, model] of this.models) {
-      if (key !== "wallHook") yield model.root;
+      if (key !== "wallHook" && !key.startsWith("curtain:")) yield model.root;
     }
   }
 
   wallHook() {
     return this.model("wallHook", () => buildHook(this.mats,true));
+  }
+
+  curtainBeam(width: number) {
+    return this.model("curtain:" + width, () => buildCurtainBeam(this.mats, width));
   }
 
   spawn(id: string, seed: number, urn?: UrnShape): Template {

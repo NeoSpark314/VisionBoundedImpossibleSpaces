@@ -96,6 +96,15 @@ export class PhysicalGrab {
     return drive.position;
   }
 
+  /** Drag a big body by one point on its surface, given relative to its center of mass. */
+  holdPoint(body: RAPIER.RigidBody, point: THREE.Vector3) {
+    const drive = new PoseDrive(body, this.limits);
+    drive.point = point.clone();
+    drive.position.copy(point).applyQuaternion(new THREE.Quaternion().copy(body.rotation())).add(body.worldCom());
+    this.restSpan = 0;
+    this.attach(drive);
+  }
+
   hold(body: RAPIER.RigidBody, rotation: THREE.Quaternion | null | undefined, handPos?: THREE.Vector3) {
     this.attach(new PoseDrive(body, this.limits));
     this.restSpan = 0;
@@ -128,7 +137,7 @@ export class PhysicalGrab {
     this.offset.copy(this.frameQ).invert().multiply(bodyRot);
     this.mid.addVectors(posA, posB).multiplyScalar(0.5);
     const invBody = bodyRot.clone().invert();
-    this.localAnchor.copy(this.mid).sub(body.worldCom()).applyQuaternion(invBody).clampLength(0, 0.12);
+    this.localAnchor.copy(this.mid).sub(body.worldCom()).applyQuaternion(invBody).clampLength(0, 0.4);
     this.restSpan = posA.distanceTo(posB);
   }
 

@@ -76,13 +76,14 @@ export function buildOakBarrelProp(mats: MaterialLibrary, seed = 0): PropBuildRe
 
   const centerOfMass = new THREE.Object3D(), tabletop = new THREE.Object3D();
   centerOfMass.name = "socket_centerOfMass";
-  centerOfMass.position.y = HEIGHT * 0.42;
+  centerOfMass.position.y = y / 2;
   tabletop.name = "socket_tabletop";
   tabletop.position.y = y;
   root.add(centerOfMass, tabletop);
   return {
     root, sockets: { centerOfMass, tabletop }, stats, bounds: new THREE.Box3().setFromObject(root),
-    colliderHint: { kind: "cylinder", center: [0, HEIGHT / 2, 0], radius: BELLY, halfHeight: HEIGHT / 2 },
+    colliderHint: { kind: "cylinder", center: [0, y / 2, 0], radius: BELLY, halfHeight: y / 2,
+      rim: { height: LID_DROP, thickness: BELLY - END + 0.03 } },
     dispose: () => disposeOwnedGeometries(root),
   };
 }

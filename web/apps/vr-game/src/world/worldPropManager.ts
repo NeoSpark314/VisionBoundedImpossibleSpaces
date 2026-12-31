@@ -1,3 +1,4 @@
+import { CURTAIN_CHAINS, CURTAIN_DROP } from "../generators/props/interactive/chainCurtain.js";
 import { ItemHomes } from "./itemHomes.js";
 import { LiveItems } from "./liveItems.js";
 import { instance, PropTemplates } from "./propTemplates.js";
@@ -24,7 +25,7 @@ import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import { getItemBehavior } from "../generators/props/items.js";
 
-interface LiveHook {
+interface LiveFixture {
   readonly ownerNodeId: number;
   readonly built: PropBuildResult<Record<string, unknown>>;
 }
@@ -73,7 +74,7 @@ export class WorldPropManager {
   private readonly items: LiveItems;
   private readonly homes: ItemHomes;
   private readonly chains: ChainSystem;
-  private readonly mountedHooks: LiveHook[] = [];
+  private readonly mountedFixtures: LiveFixture[] = [];
   private readonly effects: BreakEffects;
   private readonly slosh: PotionSlosh;
 
@@ -186,7 +187,7 @@ export class WorldPropManager {
 
   *hooks() {
     yield* this.chains.hooks();
-    for (const d of this.mountedHooks) {
+    for (const d of this.mountedFixtures) {
       const saddle = d.built.sockets.saddle;
       if (saddle instanceof THREE.Object3D) yield saddle;
     }
@@ -445,11 +446,11 @@ export class WorldPropManager {
 
     this.chains.clear();
 
-    for (const d of this.mountedHooks) {
+    for (const d of this.mountedFixtures) {
       this.root.remove(d.built.root);
       d.built.dispose();
     }
-    this.mountedHooks.length = 0;
+    this.mountedFixtures.length = 0;
 
     this.effects.clear();
     this.slosh.clear();
@@ -515,13 +516,27 @@ export class WorldPropManager {
         this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
         this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
+      } else if (item.role === "curtain") {
+        const angle = yaw + item.localYaw;
+        // Just below whatever holds the ceiling up here.
+        wp.y = Math.min(wp.y - .06, suspension?.(0, 0)[1] ?? Infinity);
+        const built = instance(this.templates.curtainBeam(tf.tileSize));
+        built.root.position.copy(wp);
+        built.root.rotation.y = angle;
+        this.root.add(built.root);
+        prepareCasters(built.root);
+        this.mountedFixtures.push({ ownerNodeId: nodeId, built });
+        for (const [i, [x, z, links]] of CURTAIN_CHAINS.entries()) {
+          const r = rotateLocalXZ(x, z, angle);
+          this.chains.spawn(item.id + "_" + i, nodeId, new THREE.Vector3(wp.x + r.x, wp.y + CURTAIN_DROP, wp.z + r.z), links, angle);
+        }
       } else {
         const built = instance(this.templates.wallHook());
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
         this.root.add(built.root);
         prepareCasters(built.root);
-        this.mountedHooks.push({ ownerNodeId: nodeId, built });
+        this.mountedFixtures.push({ ownerNodeId: nodeId, built });
       }
     }
   }
@@ -540,12 +555,12 @@ export class WorldPropManager {
       this.pendingImpacts = this.pendingImpacts.filter((e) => !e.prop.disposed && !e.prop.broken);
     }
     this.chains.unmount(nodeId);
-    for (let i = this.mountedHooks.length - 1; i >= 0; i--) {
-      const d = this.mountedHooks[i]!;
+    for (let i = this.mountedFixtures.length - 1; i >= 0; i--) {
+      const d = this.mountedFixtures[i]!;
       if (d.ownerNodeId === nodeId) {
         this.root.remove(d.built.root);
         d.built.dispose();
-        this.mountedHooks.splice(i, 1);
+        this.mountedFixtures.splice(i, 1);
       }
     }
   }
@@ -742,14 +757,7 @@ export class WorldPropManager {
       released.heldPropId = null;
       released.hasHoldPoint = false;
       this.dualPropId = null;
-      const heavy = prop.behavior.massKg >= 2.0;
-      remaining.grip.hold(prop.body, remHand.quat, heavy ? remHand.pos! : undefined);
-      if (heavy) {
-        remaining.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, remHand.pos!).localPoint);
-        remaining.hasHoldPoint = true;
-      } else {
-        remaining.hasHoldPoint = false;
-      }
+      this.holdWith(remaining, prop, remHand.quat, remHand.pos!);
       prop.held = true;
       actuator(haptics, released.side)(0.14, 14);
     };
@@ -888,17 +896,20 @@ export class WorldPropManager {
     prop.held = true;
     prop.shelfNormal = undefined;
     slot.aimed = "";
-    const heavy = prop.behavior.massKg >= 2.0 && !!handPos;
-    slot.grip.hold(prop.body, rotation, heavy ? handPos : undefined);
-    if (heavy && handPos) {
-      slot.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, handPos).localPoint);
-      slot.hasHoldPoint = true;
-    } else {
-      slot.hasHoldPoint = false;
-    }
+    this.holdWith(slot, prop, rotation, handPos);
     prop.armTimer = 0;
     this.sound.playGrabPop(true);
     actuator(haptics, slot.side)(Math.min(.55, .19 + prop.behavior.massKg * .31), 23);
+  }
+
+  /** Small things settle into the palm. Heavy ones are held where they were touched. */
+  private holdWith(slot: PropHand, prop: LiveGrabbable, rotation?: THREE.Quaternion | null, handPos?: THREE.Vector3) {
+    slot.hasHoldPoint = prop.behavior.massKg >= 2 && !!handPos;
+    if (!slot.hasHoldPoint) return slot.grip.hold(prop.body, rotation);
+    slot.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, handPos!).localPoint);
+    const hint = prop.built.colliderHint;
+    if (hint?.kind === "cylinder" && hint.halfHeight > .25) slot.grip.holdPoint(prop.body, slot.holdLocalPoint);
+    else slot.grip.hold(prop.body, rotation, handPos);
   }
 
   private releaseHeldProp(slot: PropHand,
@@ -1061,6 +1072,9 @@ export class WorldPropManager {
     const disturbers: ChainBrushDisturber[] = [
       { worldPos: lanternWorldPos, radius: 0.095, handSide: owner },
       { worldPos: headPos, radius: 0.14 },
+      // Untracked shoulders and chest, so walking through a chain parts it below the head too.
+      { worldPos: new THREE.Vector3(headPos.x, headPos.y - .3, headPos.z), radius: .13 },
+      { worldPos: new THREE.Vector3(headPos.x, headPos.y - .55, headPos.z), radius: .13 },
     ];
     for (const {side, palm} of this.handList) if (available[side])
       disturbers.push({ worldPos: palm.position, worldVel: palm.velocity, radius: .055, handSide: side });

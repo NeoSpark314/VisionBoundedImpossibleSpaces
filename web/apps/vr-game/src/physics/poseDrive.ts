@@ -22,13 +22,35 @@ export class PoseDrive {
   private readonly axes = new THREE.Quaternion();
   private readonly inertia = new THREE.Vector3();
   private readonly velocity = new THREE.Vector3();
+  private readonly arm = new THREE.Vector3();
+  private readonly lever = new THREE.Vector3();
+  /** Pull at this body point, relative to the center of mass, and let the body turn freely under it. */
+  point?: THREE.Vector3;
 
   constructor(readonly body: RAPIER.RigidBody, public limits: DriveLimits) {
     this.position.copy(body.worldCom());
     this.rotation.copy(body.rotation());
   }
 
+  /** One hand on something big: it drags and tips by the spot that was grabbed, at its full weight. */
+  private stepPoint(dt: number, point: THREE.Vector3) {
+    const b = this.body, { frequency: w, force, speed } = this.limits;
+    const gain = dt / (1 + w * dt) ** 2, damping = (2 * w + dt * w * w) * gain;
+    this.arm.copy(point).applyQuaternion(this.axes.copy(b.rotation()));
+    const impulse = this.delta.copy(this.position).sub(b.worldCom()).sub(this.arm);
+    const distance = impulse.length();
+    this.velocity.copy(b.angvel()).cross(this.arm).add(b.linvel());
+    impulse.multiplyScalar(w * w * gain).clampLength(0, speed * damping).addScaledVector(this.velocity, -damping);
+    // The point moves more easily than the whole body, because pulling on it also turns the body.
+    const { x, y, z } = b.principalInertia();
+    this.lever.crossVectors(this.arm, impulse).divideScalar(impulse.length() || 1);
+    impulse.divideScalar(1 / b.mass() + this.lever.lengthSq() / Math.min(x, y, z)).clampLength(0, force * dt);
+    b.applyImpulseAtPoint(impulse, this.arm.add(b.worldCom()), true);
+    return distance;
+  }
+
   step(dt: number) {
+    if (this.point) return this.stepPoint(dt, this.point);
     const b = this.body;
     const { frequency: w, force, torque, speed } = this.limits;
     // Implicit PD: solve a = w² (e - dt v') - 2w v', v' = v + dt a.

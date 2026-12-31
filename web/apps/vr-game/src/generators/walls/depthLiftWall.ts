@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { GeometryBatcher, type RgbColor } from "../core/geometryBatcher.js";
 import { bindPose } from "../core/mechanismPose.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
+import { POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
 import { brickPlainKit } from "./stoneWalls.js";
 
 const ironPlate: RgbColor = [0.84, 0.80, 0.76];
 const ironBright: RgbColor = [1.08, 1.00, 0.90];
-const brassCap: RgbColor = [1.04, 0.92, 0.72];
 
 /**
  * Wall-mounted cast-iron Depth Lift winch brake installed inside each floor's
@@ -22,7 +22,7 @@ export const depthLiftBrakeKit: WallKitSpec = {
   clearFoot: true,
   label: "Depth Lift Winch Brake",
   artStatus: "polished",
-  artBrief: "Heavy forged-iron vertical brake housing bolted into quarry masonry with brass-capped turned oak pull bar and twin iron guide tracks.",
+  artBrief: "Heavy forged-iron vertical brake housing bolted into quarry masonry with turned oak pull bar and twin iron guide tracks.",
   recessHalfWidthRatio: 0,
   recessDepthRatio: 0,
   maxChestProtrusionRatio: 0.07,
@@ -81,14 +81,14 @@ export const depthLiftBrakeKit: WallKitSpec = {
     });
     for (let i = 0; i < 4; i++) {
       const ny = cy - 0.02 - i * 0.052;
-      batch.addBox(m.brass, {
+      batch.addBox(m.ironGrate, {
         cx: 0,
         cy: ny,
         cz: face + 0.0145,
         sx: 0.064,
         sy: 0.007,
         sz: 0.003,
-        tone: brassCap,
+        tone: POLISHED_IRON,
       });
     }
 
@@ -103,7 +103,7 @@ export const depthLiftBrakeKit: WallKitSpec = {
       tone: ironPlate,
     });
 
-    // 5. Animated vertical-pull oak & brass brake bar mounted in `propHost` (slides down 0.18 m!)
+    // 5. Animated vertical-pull oak and iron brake bar mounted in `propHost` (slides down 0.18 m!)
     const root = new THREE.Group();
     root.name = "depth_lift_brake_root";
     root.position.set(0, cy, face + 0.013);
@@ -112,7 +112,6 @@ export const depthLiftBrakeKit: WallKitSpec = {
     const handleGroup = new THREE.Group();
     handleGroup.name = "depth_lift_brake_handle";
     const hb = new GeometryBatcher();
-    // Single-draw moving oak brake bar & carriage (keeps Quest 3 draw calls minimal!)
     hb.addBox(m.timberWood, {
       cx: 0,
       cy: 0,
@@ -124,7 +123,7 @@ export const depthLiftBrakeKit: WallKitSpec = {
     });
     // Turned oak pull bar proud of the carriage (front reaches face + 0.032 <= 0.035!)
     hb.addBox(m.timberWood, { cx: 0, cy: 0, cz: 0.0145, sx: 0.132, sy: 0.024, sz: 0.011, alignVToLongest: true });
-    // Chunky flared oak end pommels butt-jointed cleanly at |x| = 0.066 .. 0.080 (zero coplanar overlap)
+    // Worn oak end caps butt-jointed cleanly at |x| = 0.066 .. 0.080 (zero coplanar overlap)
     for (const sx of [-1, 1]) {
       hb.addBox(m.timberWood, {
         cx: sx * 0.073,
@@ -133,7 +132,7 @@ export const depthLiftBrakeKit: WallKitSpec = {
         sx: 0.014,
         sy: 0.030,
         sz: 0.013,
-        tone: brassCap,
+        tone: WORN_OAK,
       });
     }
     hb.flushToGroup(handleGroup);

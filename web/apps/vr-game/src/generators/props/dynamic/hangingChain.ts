@@ -118,8 +118,8 @@ export function createChainStock(mats: MaterialLibrary) {
   return {
     bracket, mountStats,
     warmup() {
-      // Up to one chain per cell in the 3 x 3 visible neighbourhood.
-      while (available.length < 9) available.push(create());
+      // One chain per cell in the 3 x 3 visible neighbourhood, and one of those a full curtain.
+      while (available.length < 11) available.push(create());
       return [bracket, ...available];
     },
     acquire(count:number) {

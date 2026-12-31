@@ -48,7 +48,7 @@ export class LiveItems {
 
     prepareCasters(built.root);
     const hint = built.colliderHint ?? { kind: "sphere" as const, center: [0, 0.08, 0] as const, radius: 0.08 };
-    const { body, collider } = this.physics.createDynamicPropBody(hint, worldPos, quat, {
+    const { body, collider, extras } = this.physics.createDynamicPropBody(hint, worldPos, quat, {
       mass: behavior.massKg,
       restitution: behavior.restitution,
       friction: behavior.friction,
@@ -65,7 +65,7 @@ export class LiveItems {
       ownerNodeId,
       built,
       body,
-      colliderHandle: collider.handle,
+      colliderHandles: [collider, ...extras].map(c => c.handle),
       shelfOrigin: onShelf ? worldPos.clone() : undefined, lastImpact: -1,
       held: false,
       armTimer: 0.45,
@@ -76,14 +76,14 @@ export class LiveItems {
       shelfNormal: onShelf ? new THREE.Vector3(0, 0, 1).applyQuaternion(quat) : undefined,
     };
     this.byId.set(id, live);
-    this.byCollider.set(collider.handle, live);
+    for (const handle of live.colliderHandles) this.byCollider.set(handle, live);
   }
 
   remove(item: LiveGrabbable) {
     if (item.disposed) return;
     item.disposed = true;
     this.byId.delete(item.id);
-    this.byCollider.delete(item.colliderHandle);
+    for (const handle of item.colliderHandles) this.byCollider.delete(handle);
     this.root.remove(item.built.root);
     this.physics.removeDynamicBody(item.body);
     item.built.dispose();
