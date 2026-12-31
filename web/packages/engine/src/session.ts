@@ -186,6 +186,60 @@ export class SpaceSession {
     this.timeline.push(ids[tiles.findIndex(t => tileEq(t, start))]!);
   }
 
+  /** Fixed, finite scene with branches and rooms. IDs follow graph order, not visit order. */
+  loadFixedLayout(plan: FloorPlanGraph, route: readonly number[], rooms: readonly PlacedRoom[]): void {
+    const { width, height, pos, edges } = plan;
+    if (width !== this.playArea.width || height !== this.playArea.height ||
+        pos.some(t => !t.every(Number.isInteger) || this.blockedSet.has(tileKey(t))) ||
+        edges.some(edge => edge.some(id => !Number.isInteger(id) || !pos[id])) ||
+        !checkFloorPlan(plan, "box").valid) throw new RangeError("Invalid fixed floor plan");
+    const adjacent = (a: number, b: number) =>
+      edges.some(([u,v]) => (u === a && v === b) || (v === a && u === b));
+    if (!route.length || route.some((id,i) => !pos[id] || (i > 0 && !adjacent(route[i-1]!,id))))
+      throw new RangeError("Invalid fixed route");
+    const owners = new Map<number, number>();
+    for (const [index, room] of rooms.entries()) {
+      if (![room.width, room.height].every(n => Number.isInteger(n) && n > 0) ||
+          room.width > width || room.height > height) throw new RangeError("Invalid fixed room extent");
+      const tiles = roomTiles(room.origin, room.width, room.height);
+      if (room.id !== index || room.nodeIds.length !== tiles.length ||
+          !room.doorNodeIds.every(id => room.nodeIds.includes(id)) ||
+          !tiles.every(t => room.nodeIds.some(id => pos[id] && tileEq(pos[id]!, t))))
+        throw new RangeError("Invalid fixed room");
+      for (const id of room.nodeIds) {
+        if (owners.has(id)) throw new RangeError("Duplicate room node");
+        const hasExit = edges.some(([a,b]) =>
+          (a === id && !room.nodeIds.includes(b)) || (b === id && !room.nodeIds.includes(a)));
+        if (hasExit !== room.doorNodeIds.includes(id)) throw new RangeError("Invalid room doorway");
+        for (const other of room.nodeIds) {
+          if (d1(pos[id]!,pos[other]!) === 1 && !adjacent(id,other))
+            throw new RangeError("Missing room edge");
+        }
+        owners.set(id, index);
+      }
+    }
+    const connected = new Set([route[0]!]);
+    for (const id of connected) {
+      for (const [a,b] of edges) {
+        if (a === id) connected.add(b);
+        if (b === id) connected.add(a);
+      }
+    }
+    if (connected.size !== pos.length) throw new RangeError("Disconnected fixed layout");
+    this.resetGraph();
+    const start = pos[route[0]!]!;
+    const visited = new Set(route);
+    pos.forEach(([x,y],id) => {
+      const room = owners.get(id) ?? null;
+      this.addNode([x,y], [x-start[0], y-start[1]], room !== null ? "room" :
+        visited.has(id) ? "corridor" : "spur", room, null);
+    });
+    for (const [a,b] of edges) this.addEdge(a,b);
+    this.rooms.push(...rooms);
+    this.timeline.push(...route);
+    this.finalized = true;
+  }
+
   /** Reset and load an explicit corridor walk (for Paper 1-3 canonical demos). */
   loadFixedWalk(walk: readonly Tile[]): void {
     this.resetGraph();

@@ -128,7 +128,8 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, studioLight = false, showPhysics = false }: Partial<VisualReplayOptions> = {}
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false }: Partial<VisualReplayOptions> = {},
+  directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
   const physics = await PhysicsWorld.create();
@@ -137,7 +138,7 @@ export async function createReplay(
   if (renderer) mats.ensureFloorReady();
   const lighting = renderer && new LightingRig(scene, renderer);
   const fit = buildReplayFit(clip);
-  const director = new DungeonDirector(fit, clip.fixture.seed, clip.fixture.mode);
+  const director = new DungeonDirector(fit, clip.fixture.seed, clip.fixture.mode, directorOptions);
   const reconciler = new TileReconciler(physics, mats);
   const props = new WorldPropManager(physics, mats, sound, reconciler.root);
   const lantern = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, fit.tileSize);

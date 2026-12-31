@@ -230,6 +230,7 @@ export class DungeonDirector {
     seed = 42,
     requestedMode: DungeonMode | boolean = "dungeon",
     opts?: {
+      readonly fixed?: AuthoredFixture & { load(session: SpaceSession): void };
       readonly depth?: number;
       readonly anchor?: StartAnchor;
       readonly usedLoreIndices?: Set<number>;
@@ -274,6 +275,15 @@ export class DungeonDirector {
     const targetMode: DungeonMode =
       requestedMode === true ? "lab" : requestedMode === false ? "dungeon" : requestedMode;
 
+    if (opts?.fixed) {
+      this.fixture = opts.fixed;
+      this.mode = opts.fixed.mode;
+      opts.fixed.load(this.session);
+      this.startNodeId = this.session.getTimeline()[0]!;
+      this.startTile = this.session.getNodes()[this.startNodeId]!.tile;
+      this.markVisited(this.startNodeId);
+      return;
+    }
     if (targetMode === "lab") {
       this.lab = InteractionRoom.fit(fit.mask);
       if (this.lab) {
