@@ -20,14 +20,6 @@
    "draws": 67,
    "triangles": 203110
   },
-  "moment/opening_chest": {
-   "commit": "e873d3e",
-   "gpuMs": 8.11,
-   "gpuPeak": 8.22,
-   "cpuMs": 2.5,
-   "draws": 75,
-   "triangles": 194508
-  },
   "moment/potions_on_one_wall": {
    "commit": "e873d3e",
    "gpuMs": 8.88,
@@ -35,14 +27,6 @@
    "cpuMs": 3,
    "draws": 67,
    "triangles": 208032
-  },
-  "moment/rising_gate": {
-   "commit": "e873d3e",
-   "gpuMs": 9.12,
-   "gpuPeak": 10.56,
-   "cpuMs": 2.7,
-   "draws": 82,
-   "triangles": 217110
   },
   "moment/shattering_urns": {
    "commit": "e873d3e",
@@ -475,14 +459,6 @@
    "cpuMs": 1.7,
    "draws": 46,
    "triangles": 166288
-  },
-  "lift/from_lobby": {
-   "commit": "6ed8b53",
-   "gpuMs": 2.72,
-   "gpuPeak": 5.46,
-   "cpuMs": 2,
-   "draws": 22,
-   "triangles": 46692
   },
   "lobby/looking_around": {
    "commit": "6ed8b53",

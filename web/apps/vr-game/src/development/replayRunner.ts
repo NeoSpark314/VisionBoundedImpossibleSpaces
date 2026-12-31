@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { FrameInput } from "../core/types.js";
+import type { MechanismPart } from "../generators/core/types.js";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, type PlayAreaFit } from "../core/types.js";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
@@ -127,19 +129,20 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
 }
 
 export interface ReplayOptions extends Partial<VisualReplayOptions> {
-  /** Runs before each tick, for events that no recorded hand causes. */
-  readonly act?: (elapsed: number, world: { readonly director: DungeonDirector; readonly mechanisms: TileReconciler["mechanisms"] }) => void;
+  /** Runs before each tick, for events that no recorded hand causes. It may also change the input. */
+  readonly act?: (elapsed: number, world: { readonly director: DungeonDirector; readonly mechanisms: readonly MechanismPart[]; readonly dt: number; readonly input: FrameInput }) => void;
+  /** Silent unless given. */
+  readonly sound?: SoundEngine;
 }
 
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act }: ReplayOptions = {},
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act, sound = createSilentSound() }: ReplayOptions = {},
   directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
   const physics = await PhysicsWorld.create();
-  const sound = createSilentSound();
   const mats = new MaterialLibrary(renderer, textureSize);
   if (renderer) mats.ensureFloorReady();
   const lighting = renderer && new LightingRig(scene, renderer);
@@ -199,7 +202,7 @@ export async function createReplay(
 
   function* steps() {
     for (const { dt, input } of replayInputs(clip, startOrigin)) {
-      act?.(elapsed, { director, mechanisms: reconciler.mechanisms });
+      act?.(elapsed, { director, mechanisms: [...reconciler.mechanisms, ...props.standingParts], dt, input });
       frames++;
       elapsed += dt;
       mats.setFogTime(elapsed);
@@ -295,7 +298,7 @@ export async function createReplay(
     physics.world.free();
   }
 
-  return { scene, lantern, carry, mats, reconciler, steps, report, dispose };
+  return { scene, lantern, carry, mats, props, reconciler, steps, report, dispose };
 }
 
 /**

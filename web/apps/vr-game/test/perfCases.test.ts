@@ -8,7 +8,7 @@ import { listPropGenerators } from "../src/generators/core/registry.js";
 import { gateKey } from "../src/generators/walls/passageGate.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
-import { MODEL_CASES, PLACEMENT_CASES, replayCases, SETTLE } from "./perf/cases.js";
+import { HAND_CASES, MODEL_CASES, PLACEMENT_CASES, replayCases, SETTLE } from "./perf/cases.js";
 import { EXPEDITION_CASES, EXPEDITION_ROOM, EXPEDITION_SEED, FLOORS_WALKED, goalOf, openGate, route } from "./perf/expedition.js";
 import { replayDisplay, replayTransform, summarizeFrames } from "./perf/metrics.js";
 
@@ -19,22 +19,31 @@ describe("Quest performance cases", () => {
     const items = new Set(listItemBehaviors().map(b => b.model.id));
     const missing = listPropGenerators().map(p => p.id).filter(id => !items.has(id) && !(id in MODEL_CASES));
     expect(missing).toEqual([]);
-    for (const id of [...Object.values(MODEL_CASES).filter(id => id !== null), ...Object.values(PLACEMENT_CASES), ...cases.flatMap(c => c.plain ?? [])]) expect(ids).toContain(id);
+    for (const id of [...Object.values(MODEL_CASES).filter(id => id !== null), ...Object.values(PLACEMENT_CASES), ...Object.values(HAND_CASES).filter(id => id !== null), ...cases.flatMap(c => c.plain ?? [])]) expect(ids).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it.each(cases.filter(c => c.room))("$id plays without a headset", async test => {
     const replay = await createReplay(await test.load(), { act: test.act }, { fixed: test.room! });
     try {
-      for (const _ of replay.steps()) { /* only simulate */ }
+      const worked = new Set<string>();
+      for (const _ of replay.steps()) {
+        if (!test.id.startsWith("hand/")) continue;
+        if (replay.props.busy("right")) worked.add("busy");
+        for (const [key, progress] of Object.entries(replay.report().mechanismProgress)) if (progress === 1) worked.add(key);
+      }
       const { duration, offPathFrames, brokenProps, mechanismProgress } = replay.report();
       expect(duration).toBeGreaterThan(SETTLE + 4);
       expect(offPathFrames).toBe(0);
       expect(replay.carry.owner).toBe("left");
       const broken = { "moment/potions_on_one_wall": 3, "moment/shattering_urns": 2, "moment/breaking_crates": 2 }[test.id] ?? 0;
       expect(brokenProps).toBe(broken);
-      if (test.id === "moment/opening_chest") expect(mechanismProgress["chest:1:lid"]).toBe(1);
-      if (test.id === "moment/rising_gate") expect(mechanismProgress[gateKey(1)]).toBeGreaterThan(0.5);
+      if (test.id.startsWith("hand/")) {
+        expect(worked).toContain("busy");
+        for (const key of Object.keys(mechanismProgress)) expect(worked).toContain(key);
+      }
+      if (test.id === "hand/chest") expect(mechanismProgress["chest:1:lid"]).toBe(1);
+      if (test.id === "hand/push_stone") expect(mechanismProgress[gateKey(1)]).toBeGreaterThan(0.5);
     } finally { replay.dispose(); }
   });
 

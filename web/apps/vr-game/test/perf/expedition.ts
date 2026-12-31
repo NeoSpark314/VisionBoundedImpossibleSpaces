@@ -16,10 +16,13 @@ export const FLOORS_WALKED = 2;
 /** On purpose, new shaders appear only behind the scenery of the lifts. */
 export const loadsShaders = (id: string) => id.startsWith("lift/");
 export const EXPEDITION_CASES: readonly string[] = [
-  "lobby/looking_around", "lift/from_lobby",
+  "lobby/looking_around", "lift/from_lobby", "lift/in_the_dark", "lift/into_dungeon",
   ...Array.from({ length: FLOORS_WALKED }, (_, i) => i + 1).flatMap(n => [`arrival/floor_${n}`, `walk/floor_${n}`, `lift/cableway_${n}`]),
   `arrival/floor_${FLOORS_WALKED + 1}`,
 ];
+
+/** Follows the part before it without a break, so its first frames count too. */
+export const continues = (id: string) => id === "lift/in_the_dark" || id === "lift/into_dungeon";
 
 /** The real game builds the tiles ahead of the player, so new buffers are normal there. */
 export const buildsTiles = (id: string) => EXPEDITION_CASES.includes(id);
@@ -167,9 +170,14 @@ export class ExpeditionPlayer implements IXrRuntime {
     if (phase === "lobby") {
       this.lobby(dt);
     } else if (phase === "descending") {
-      if (!this.segment.startsWith("lift/")) this.enter(this.segment.startsWith("lobby") ? "lift/from_lobby" : `lift/cableway_${floor}`);
+      const { segment } = this;
+      if (segment.startsWith("walk/")) this.enter(`lift/cableway_${floor}`);
+      // The game loads while everything is black. Slow frames there must not hide the visible ones.
+      else if (this.app.services.elevator.dark) this.enter("lift/in_the_dark");
+      else if (segment === "lift/in_the_dark") this.enter("lift/into_dungeon");
+      else if (segment.startsWith("lobby/")) this.enter("lift/from_lobby");
       this.look(dt, this.yaw + 0.6 * dt * Math.cos(this.age * 0.5), -0.12);
-      if (this.segment === "lift/from_lobby") this.toward(this.left, this.rest("left", 0.15, 1), 1.5 * dt);
+      if (!this.segment.startsWith("lift/cableway")) this.toward(this.left, this.rest("left", 0.15, 1), 1.5 * dt);
       this.toward(this.right, this.rest("right", 0.1, 1), 1.5 * dt);
     } else {
       if (this.segment.startsWith("lift/")) this.enter(`arrival/floor_${floor}`);

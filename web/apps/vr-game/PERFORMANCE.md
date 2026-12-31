@@ -10,11 +10,11 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 
 | Command | What it plays |
 | --- | --- |
-| `quick` | The heavy moments and the recorded walk, about 3 minutes. For every session |
+| `quick` | Heavy moments, every interaction played by hand, and the recorded walk, about 4 minutes. For every session |
 | `new` | Whatever has no baseline yet, such as the object you just added |
 | `objects` | Every wall, floor, ceiling, item and big object, about 6 minutes, usually in two parts because of the heat. For a new baseline or before a release |
 | `expedition` | The real game from the lobby through two floors, about 4 minutes. For the same occasions |
-| `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
+| `wall/winch_gate`, `hand`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
 | `restore` | Puts headset settings back after a run that was cut off |
 
@@ -47,6 +47,14 @@ With `--save-baseline` the result also goes to `test/perf/baseline.json`. That n
 
 GPU times come from the headset's own log, about one reading per second. A single long frame is invisible there. Look at **Worst ms** and **Late frames** for those. At 90 Hz a frame has 11.1 ms, but the difference to the GPU time is not all free, because the headset also needs the GPU to correct each picture.
 
+## After working on features
+
+1. `npx vitest run test/perfCases.test.ts`. It names objects and mechanisms that have no case yet.
+2. `npm run quest -- hand moment --desktop`. Check the pictures, and look for shaders or buffers that are created during play.
+3. `npm run quest -- quick`. Read **What stands out**, and **Worst ms** and **Late frames** of the `hand` cases. A hitch while touching something breaks the illusion more than a slightly lower frame rate.
+4. `npm run quest -- new --save-baseline`, and commit the baseline.
+5. Before a release also `expedition`, for hitches while walking, and `objects`.
+
 ## New objects and features
 
 | You add | You do |
@@ -54,18 +62,19 @@ GPU times come from the headset's own log, about one reading per second. A singl
 | Wall, floor or ceiling kit, or an item | Nothing. It gets a case from the registry |
 | A new role for planned props, a kind of big object or a break effect | The code does not compile until [cases.ts](test/perf/cases.ts) has an entry for it |
 | Another model | [perfCases.test.ts](test/perfCases.test.ts) fails until `MODEL_CASES` says where it is seen |
-| An effect or mechanism that is expensive only while it moves | Add a heavy moment to [cases.ts](test/perf/cases.ts). `act` triggers things that no hand causes |
+| A new kind of mechanism | The code does not compile until `HAND_CASES` in [cases.ts](test/perf/cases.ts) names its case and `STROKES` in [handwork.ts](test/perf/handwork.ts) says how a hand moves it. A test checks that the hand really completes it |
+| Another effect that is expensive only while it happens | Add a heavy moment to [cases.ts](test/perf/cases.ts). `act` triggers things that no hand causes |
 
 Check a new case on the computer before connecting the headset. `npm run quest -- moment --desktop` prints an address for a browser on this computer. It saves one picture per case to `recordings/perf_replays.png` and reports draws, triangles and late loading, but no GPU times.
 
-The expedition is played by a script through the real game ([expedition.ts](test/perf/expedition.ts)). Its seed passes every kind of big object, which a test checks. For a recording of your own, use `npm run quest -- recorded/NAME.rec.json` ([how to record](TESTING.md#manual-spot-checks)).
+The expedition is played by a script through the real game ([expedition.ts](test/perf/expedition.ts)). Its seed passes every kind of big object, which a test checks. The game loads while the lift is completely dark. Slow frames of that part count as `lift/in_the_dark` and do not matter to the player. For a recording of your own, use `npm run quest -- recorded/NAME.rec.json` ([how to record](TESTING.md#manual-spot-checks)).
 
 ## Find the cause of a slow case
 
 1. Repeat only that case, such as `npm run quest -- wall/winch_gate --passes 3`.
 2. **GPU time is up.** Compare draws and triangles with the baseline. If they are the same, look at shader cost, overlapping transparent surfaces and shadows. `--shadow 0` shows how much the shadows cost.
 3. **Something loads during play.** Match [warmup](src/graphics/geometryWarmup.ts) to the real pass: output color space, tone mapping, lights, shadow type, instancing, transparency and shader cache keys. Use detached probes with the actual materials and buffers, and check that loading still fits the [descent budget](ARCHITECTURE.md#streaming--gpu-warmup). `test/gpuWarmup.html?full` checks the same on the computer.
-4. **Single long frames.** Play the same case in a desktop browser with its profiler. For recordings, [replay.html](test/replay.html) shows the moment. In the bundled walk, frame 106 first showed prop highlights, frame 124 the lantern's brass and glass highlights, frame 262 a chain shadow, and frame 314 the buffers of a potion splash.
+4. **Single long frames.** Play the same case in a desktop browser with its profiler. For recordings, [replay.html](test/replay.html) shows the moment. In the bundled walk, frame 106 first showed prop highlights, frame 124 the lantern's brass and glass highlights, frame 262 a chain shadow, and frame 314 the buffers of a potion splash. Usual causes are work that can be split over several frames (`TileReconciler.stream`), sounds that create many voices at once (`AudioMixer.later`), and rays against drawn triangles instead of physics shapes.
 5. **Still unclear.** Record a trace while the case runs, in a separate run, because tracing costs time itself.
 
 ```powershell

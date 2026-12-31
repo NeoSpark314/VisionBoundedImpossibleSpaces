@@ -6,12 +6,13 @@ import { listCeilingKits, listFloorKits, listWallKits } from "../../src/generato
 import type { Cardinal } from "../../src/generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../../src/generators/index.js";
 import { listItemBehaviors, type ItemBreakEffect } from "../../src/generators/props/items.js";
-import { gateKey } from "../../src/generators/walls/passageGate.js";
+import type { MechanismKind } from "../../src/mechanisms/registry.js";
 import type { NodeDecoration } from "../../src/graphics/biomeGrammar.js";
 import type { WallSpanAssignment } from "../../src/graphics/wallSpanPlanner.js";
 import type { PlannedProp } from "../../src/world/contentPlanner.js";
 import type { AuthoredFixture } from "../../src/world/interactionRoom.js";
 import type { Placement } from "../../src/world/placementPlanner.js";
+import { HandWork } from "./handwork.js";
 
 /** Seconds at the start of every case that do not count, until clocks and physics are steady. */
 export const SETTLE = 2;
@@ -214,29 +215,67 @@ function curtainWalk(): PerfCase {
   }) };
 }
 
-function risingGate(): PerfCase {
-  const room = new PassageRoom({ gateNode: 2 });
-  let raised = 0;
-  return { id: "moment/rising_gate", plain: "plain/ahead", room,
-    load: () => { raised = 0; return script(room, 10, t => ({ ...aheadView(t), head: [0, 1.6, 0.16], lamp: [-0.1, 1.15, -0.02], hand: { at: [0.16, 1.1, 0.1] } })); },
-    act: (elapsed, { director }) => {
-      if (elapsed < SETTLE + raised * 5) return;
-      raised++;
-      director.mechanismProgress.set("push_stone:1", 1);
-      director.mechanismProgress.set(gateKey(1), 1e-3);
-    } };
+/** The scripted right hand works the parts of these kinds, in this order. */
+function byHand(name: string, kinds: readonly MechanismKind[], plan: RoomPlan, view: (t: number) => Pose, plain: string, after = 2): PerfCase {
+  const room = new PassageRoom(plan);
+  let work: HandWork;
+  return { id: "hand/" + name, plain, room, load: () => {
+    work = new HandWork(kinds, SETTLE);
+    return script(room, HandWork.seconds(kinds) + after, view);
+  }, act: (elapsed, { dt, input, mechanisms }) => work.play(elapsed, dt, input, mechanisms) };
 }
 
-function openingChest(): PerfCase {
-  const room = new PassageRoom({ start: 0, props: inNext(OBJECTS.chest) });
-  return { id: "moment/opening_chest", plain: "plain/ahead", room,
-    load: () => script(room, 8, t => ({ ...aheadView(t), yaw: 0, pitch: -58 })),
-    act: (elapsed, { director }) => {
-      const t = elapsed - SETTLE;
-      for (const [part, from, length] of [["left", 0, 0.3], ["right", 0.4, 0.3], ["lid", 1, 1.4]] as const)
-        director.mechanismProgress.set("chest:1:" + part, Math.min(1, Math.max(0, (t - from) / length)));
-    } };
+const atWall = (_t: number): Pose => ({ ...wallView(0), head: [0.12, 1.6, 0], pitch: -15 });
+const atNext = (_t: number): Pose => ({ ...aheadView(0), pitch: -35 });
+
+/** Which case works each kind of part by hand, or null when it only follows another part. A new kind does not compile without its entry. */
+export const HAND_CASES: Record<MechanismKind, string | null> = {
+  bolt: "hand/bolt", pull: "hand/stones", fracture: "hand/stones", crank: "hand/winch", lever: "hand/winch",
+  push: "hand/push_stone", trace: "hand/trace", brake: "hand/brake", balcony_door: "hand/balcony_door",
+  clamp: "hand/chest", lid: "hand/chest", gate: null, rising_gate: null,
+};
+
+function handCases(): PerfCase[] {
+  const wall = (id: string, east?: string): RoomPlan => ({ walls: node => node === 1 ? { W: id, ...east && { E: east } } : {} });
+  return [
+    byHand("bolt", ["bolt"], wall("sliding_bolt"), atWall, "plain/wall", 3),
+    byHand("stones", ["pull", "fracture"], wall("loose_stone", "fractured_cache"), t => ({ ...atWall(t), head: [0, 1.6, 0.05] }), "plain/wall"),
+    byHand("winch", ["crank", "lever"], { spans: node => ({ W: { kitId: "winch_gate", index: node, length: 3, spanSeed: 106, isRoomWall: false } }) }, atWall, "plain/wall"),
+    byHand("push_stone", ["push"], { gateNode: 2 }, t => ({ ...atNext(t), head: [0, 1.6, 0.1], lamp: [-0.1, 1.15, 0.1] }), "plain/ahead", 7),
+    byHand("trace", ["trace"], wall("trace_tablet"), atWall, "plain/wall"),
+    byHand("brake", ["brake"], wall("depth_lift_brake"), atWall, "plain/wall", 3),
+    byHand("balcony_door", ["balcony_door"], { column: 0, bottom: 2, start: 1, walls: node => node === 2 ? { N: "cliff_parapet", W: "cliff_parapet" } : {} },
+      t => ({ ...atNext(t), pitch: -10 }), "plain/ahead", 3),
+    byHand("chest", ["clamp", "clamp", "lid"], { start: 0, props: inNext(OBJECTS.chest) },
+      // The lid hinges at the far side, and nothing moves beyond the light.
+      t => ({ ...atNext(t), pitch: -50, lamp: [-0.05, 1.15, -0.22] }), "plain/ahead", 3),
+    tippingBarrel(), swingingChain(),
+  ];
 }
+
+/** Pull the rim of the barrel over, let it rock back, and do it again. */
+function tippingBarrel(): PerfCase {
+  const room = new PassageRoom({ start: 0, props: inNext(() => [
+    { id: "barrel", role: "grabbable", propId: "oak_barrel", variantSeed: 0, localPos: [0, 0.002, 0], localYaw: 0.4 }]) });
+  return { id: "hand/barrel", plain: "plain/ahead", room, load: () => script(room, 6, t => {
+    const u = t < 0 ? 0 : t % 3;
+    const near: Point = [0, 0.7, -TILE + 0.19], pulled: Point = [0, 0.68, -TILE + 0.37], rest = atNext(0).hand.at;
+    const at = u < 0.5 ? mix(rest, near, smooth(u / 0.45)) : u < 1.8 ? mix(near, pulled, smooth((u - 0.6) / 1.1)) : mix(pulled, rest, smooth((u - 1.8) / 0.5));
+    return { ...atNext(t), pitch: -45, hand: { at, grip: u >= 0.5 && u < 1.8 } };
+  }) };
+}
+
+/** Take the hanging chain, swing it around and let it fly. */
+function swingingChain(): PerfCase {
+  const room = new PassageRoom({ start: 0, props: inNext(OBJECTS.chain) });
+  return { id: "hand/chain", plain: "plain/ahead", room, load: () => script(room, 6, t => {
+    const u = t < 0 ? 0 : t % 3, still: Point = [0.05, CHAIN_GRIP, -TILE], rest = atNext(0).hand.at;
+    const swung = (v: number): Point => [still[0] + 0.12 * Math.sin(v * 5), still[1] + 0.04, still[2] + 0.12 * Math.sin(v * 3.2)];
+    const at = u < 0.6 ? mix(rest, still, smooth(u / 0.45)) : u < 2 ? mix(still, swung(u - 0.6), (u - 0.6) / 0.3) : mix(swung(1.4), rest, smooth((u - 2) / 0.5));
+    return { ...atNext(t), pitch: -10, hand: { at, grip: u >= 0.55 && u < 2 } };
+  }) };
+}
+const CHAIN_GRIP = 1.6;
 
 function balconyView(): PerfCase {
   const room = new PassageRoom({ column: 0, bottom: 2, start: 2, walls: node => node === 2 ? { N: "cliff_parapet", W: "cliff_parapet" } : {} });
@@ -245,12 +284,12 @@ function balconyView(): PerfCase {
 }
 
 export const moments = (): PerfCase[] =>
-  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), risingGate(), openingChest(), balconyView()];
+  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), balconyView(), ...handCases()];
 
 /** Where each big object of the dungeon is measured. A new kind does not compile without its entry. */
 export const PLACEMENT_CASES: Record<Placement["kind"], string> = {
-  gate: "moment/rising_gate", gate_stone: "wall/push_stone", balcony: "moment/balcony_view",
-  barrel: "item/oak_barrel", chest: "moment/opening_chest", curtain: "moment/through_the_curtain",
+  gate: "hand/push_stone", gate_stone: "wall/push_stone", balcony: "moment/balcony_view",
+  barrel: "hand/barrel", chest: "hand/chest", curtain: "moment/through_the_curtain",
 };
 
 export const RECORDED = "recorded/quest3_course_sample.rec.json.gz";
@@ -285,7 +324,7 @@ export function findCase(id: string): PerfCase {
  */
 export const MODEL_CASES: Record<string, string | null> = {
   lantern: "plain/wall", gold_coin: "object/coin", hanging_chain: "object/chain", ceiling_handle: "object/hook",
-  chain_curtain: "object/curtain", oak_chest: "object/chest", barred_gate: "moment/rising_gate", push_stone: "wall/push_stone",
+  chain_curtain: "object/curtain", oak_chest: "object/chest", barred_gate: "hand/push_stone", push_stone: "wall/push_stone",
   elevator_pedestal: "lobby/looking_around",
   portcullis_gate: "wall/winch_gate", wall_lever: "wall/winch_gate", wood_crank: "wall/winch_gate",
   // Only while adjusting the play area, and a tablet that no wall uses any more.

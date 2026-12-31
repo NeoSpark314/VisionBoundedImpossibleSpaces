@@ -43,7 +43,7 @@ export function summarize(visits, windows, pinnedMHz) {
     return {
       id, plain: visits[0].plain, visits: visits.length, windows, dropped,
       gpuMs: round(gpuMs), gpuPeak: gpuMs === null ? null : round(Math.max(...gpu)),
-      overPlain: gpuMs === null || over === null || over === undefined || /^(plain|moment)\//.test(id) ? null : round(gpuMs - over),
+      overPlain: gpuMs === null || over === null || over === undefined || /^(plain|moment|hand)\//.test(id) ? null : round(gpuMs - over),
       cpuMs: round(of("cpuP50")), cpuP95: round(of("cpuP95")),
       draws: Math.round(of("draws")), triangles: Math.round(of("triangles")),
       late: visits.reduce((n, v) => n + v.missedSlots, 0), frames: visits.reduce((n, v) => n + v.frames, 0),

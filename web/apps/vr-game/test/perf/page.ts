@@ -1,10 +1,11 @@
 import * as THREE from "three";
+import { SoundEngine } from "../../src/audio/soundEngine.js";
 import { GameApp } from "../../src/core/gameApp.js";
 import { createReplay } from "../../src/development/replayRunner.js";
 import { AmbientDust, AmbientWaterDrips } from "../../src/graphics/atmosphere.js";
 import { RenderQuality } from "../../src/graphics/renderQuality.js";
 import { findCase, HZ, SETTLE, type PerfCase } from "./cases.js";
-import { buildsTiles, EXPEDITION_CASES, ExpeditionPlayer, loadsShaders } from "./expedition.js";
+import { buildsTiles, continues, EXPEDITION_CASES, ExpeditionPlayer, loadsShaders } from "./expedition.js";
 import { FirstUse, replayDisplay, replayTransform, summarizeFrames, type FrameSample, type Visit } from "./metrics.js";
 
 /** One page load runs one batch in one immersive session. */
@@ -32,6 +33,9 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
 const firstUse = new FirstUse(() => renderer.info.programs ?? [], renderer.getContext() as WebGL2RenderingContext);
+
+/** Real sounds, because creating them takes time too. */
+const sound = new SoundEngine();
 
 /** 2.5 seconds after settling, when thrown potions have hit the wall and the gate is halfway up. */
 const SHOT_FRAME = 225;
@@ -84,10 +88,13 @@ class Recorder {
   private lastNow = 0;
   private readonly from = Date.now();
   private measuredFrom = 0;
-  private settling = SETTLE * HZ;
+  private settling: number;
 
   /** A `fresh` scene uploads itself with its first picture, which is loading and not play. */
-  constructor(readonly id: string, private readonly fresh: boolean, private readonly plain?: string) { firstUse.mark(); }
+  constructor(readonly id: string, private readonly fresh: boolean, private readonly plain?: string) {
+    this.settling = continues(id) ? 0 : SETTLE * HZ;
+    firstUse.mark();
+  }
 
   /** `work` simulates and draws one frame. */
   frame(now: number, work: () => void) {
@@ -119,15 +126,16 @@ type Stage = Draw extends (...args: infer A) => void ? (...args: A) => boolean :
 
 async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
   const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 180);
+  sound.unlock();
   let index = 0, loading = false;
   let current: { replay: Awaited<ReturnType<typeof createReplay>>; frames: Iterator<unknown>; draw: Draw; recorder?: Recorder; test: PerfCase } | undefined;
 
   async function load(test: PerfCase) {
     renderer.shadowMap.enabled = quality.size > 0;
     const { room } = test, clip = await test.load();
-    const replay = await createReplay(clip, { renderer, textureSize: 1024, act: (elapsed, world) => {
+    const replay = await createReplay(clip, { renderer, sound, textureSize: 1024, act: (elapsed, world) => {
       // A closed balcony door hides the view, which is the expensive part.
-      for (const part of world.mechanisms) if (part.kind === "balcony_door") world.director.mechanismProgress.set(part.key, 1);
+      for (const part of world.mechanisms) if (part.kind === "balcony_door" && !test.id.startsWith("hand/")) world.director.mechanismProgress.set(part.key, 1);
       test.act?.(elapsed, world);
     } }, room && { fixed: room });
     quality.apply(replay.lantern.light);
@@ -306,6 +314,7 @@ async function prepare() {
 
   const start = async (remote?: string) => {
     button.disabled = true;
+    if (plan.kind === "replays") sound.unlock();
     try {
       if (plan.desktop) await runOnDesktop(stage);
       else {

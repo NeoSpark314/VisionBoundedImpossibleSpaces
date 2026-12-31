@@ -292,6 +292,9 @@ export class ElevatorRig {
     };
   }
 
+  /** Nothing but black is visible, so slow frames do not matter. */
+  get dark() { return this.veil.material.uniforms.fade!.value >= 1; }
+
   /** Advance seamless descent animation and return synchronized lighting/vection milestones. */
   update(dt: number, readyToLand = true): ElevatorUpdateResult {
     if (!this.active) {

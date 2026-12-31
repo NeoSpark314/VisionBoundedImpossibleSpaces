@@ -18,11 +18,11 @@ const BASELINE = join(ROOT, "test/perf/baseline.json");
 const STATE = join(RECORDINGS, "quest-settings-to-restore.json");
 const HELP = `npm run quest -- <what> [options]
 
-  quick             the heavy moments and the recorded walk, about 3 minutes
+  quick             heavy moments, every interaction by hand and the recorded walk, about 4 minutes
   new               whatever has no baseline yet, such as an object you just added
   objects           every wall, floor, ceiling, item and big object, about 6 minutes
   expedition        lobby, lifts and two floors through the real game, about 4 minutes
-  <case> ...        single cases or groups, such as wall/winch_gate, moment or walk
+  <case> ...        single cases or groups, such as wall/winch_gate, hand or walk
   list              names of all cases
   check             look at the headset without changing anything
   restore           put back headset settings after a run that was cut off
@@ -171,7 +171,7 @@ async function main() {
     const { EXPEDITION_CASES } = await server.ssrLoadModule("/test/perf/expedition.ts");
     const replays = replayCases(), names = replays.map(c => c.id), all = [...names, ...EXPEDITION_CASES];
     if (what === "list") return say(all.join("\n"));
-    let chosen = positionals.flatMap(name => name === "quick" ? select(all, ["moment", "recorded"])
+    let chosen = positionals.flatMap(name => name === "quick" ? select(all, ["moment", "hand", "recorded"])
       : name === "new" ? names.filter(id => stored?.cases[id]?.gpuMs == null)
       : name === "objects" ? catalogue().map(c => c.id) : name === "expedition" ? EXPEDITION_CASES : select(all, [name]));
     if (!chosen.length) return say("Everything has a baseline.");
@@ -191,7 +191,7 @@ async function main() {
     const runId = randomUUID(), base = `http://127.0.0.1:${PORT}/test/perf/index.html`;
     const batches = [];
     const add = (pass, live) => {
-      if (inReplays.length) batches.push({ pass, live, kind: "replays", cases: live ? inReplays.filter(id => /^(moment|recorded)\//.test(id) || inReplays.length < 8) : planPass(inReplays, pass) });
+      if (inReplays.length) batches.push({ pass, live, kind: "replays", cases: live ? inReplays.filter(id => /^(moment|hand|recorded)\//.test(id) || inReplays.length < 8) : planPass(inReplays, pass) });
       if (expedition) batches.push({ pass, live, kind: "expedition", cases: EXPEDITION_CASES });
     };
     for (let pass = 1; pass <= passes; pass++) add(pass, false);
