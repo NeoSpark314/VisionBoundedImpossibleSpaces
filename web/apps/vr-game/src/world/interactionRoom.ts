@@ -11,6 +11,8 @@ export interface AuthoredFixture {
   readonly width: number;
   readonly height: number;
   readonly start: Tile;
+  /** Node behind a barred gate. The node before it on the walk holds the push stone. */
+  readonly gateNode?: number;
   fixtures(node: VirtualNode): {
     decoration: NodeDecoration;
     spans: Partial<Record<Cardinal, WallSpanAssignment>>;

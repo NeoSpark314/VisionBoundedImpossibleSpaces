@@ -1,6 +1,6 @@
 # Tactile Exploration — QA & Playtest Plan
 
-Every discovery is optional; pockets remain sealed (even behind open grilles) and ordinary controls never change traversal or extend lantern visibility.
+Every discovery is optional except the barred gates on the main path, whose push stone always sits on the tile before them. Pockets remain sealed (even behind open grilles), and no control extends lantern visibility.
 
 ## Test Fixtures (`Lab` & `4×4 Test Course`)
 
@@ -49,6 +49,7 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 | Chain | Brush, grip, twist, swing | Distinct contact, tension, twist, and settling cues. |
 | Barrel (Course end; dead ends) | Pull the far rim, or grip with both hands and lift | One hand tips and drags it, two lift its 9 kg. The lantern stands inside the raised rim. Coins lie in front. |
 | Chain curtain (Course `#12`; straight passages) | Walk through, or part it by hand | Three long chains swing aside, clank, and settle quietly behind you. |
+| Barred gate (Course `#13`; about two per floor) | Find the odd stone on a wall of the tile before the gate and shove it with a palm. Desktop: aim at it and hold `F` | It sticks, grinds in and clicks. A half push slides back. The gate then rises tooth by tooth and stays open. |
 | Coins | Touch or aimed hold-grip | Staggered cluster flight with rising collection tones. |
 
 ## Tuning, Diagnostics & Quest 3 Replay

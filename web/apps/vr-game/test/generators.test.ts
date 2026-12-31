@@ -871,7 +871,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
   });
 
   it("ensures every non-sealed recessed wall kit automatically emits a physical opening and interactive shelves declare closures", () => {
-    const sealedDecorative = new Set(["sluice_works", "drainage_vent", "quarry_window"]);
+    const sealedDecorative = new Set(["sluice_works", "drainage_vent", "quarry_window", "push_stone"]);
     for (const kit of listWallKits()) {
       if (kit.recessDepthRatio <= 0 || sealedDecorative.has(kit.id)) continue;
       const spanLen = kit.supportedSpanLengths?.length ? Math.max(...kit.supportedSpanLengths) : 1;

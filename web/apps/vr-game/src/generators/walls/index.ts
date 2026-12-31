@@ -8,6 +8,7 @@ import { concaveNicheKit, delverSlateKit, romanPlaqueKit } from "./slotWalls.js"
 import { quarryWindowKit } from "./windowWalls.js";
 import { cliffParapetKit } from "./balconyWalls.js";
 import { depthLiftBrakeKit } from "./depthLiftWall.js";
+import { pushStoneKit } from "./passageGate.js";
 import {
   brickCrackedKit,
   brickPlainKit,
@@ -51,4 +52,5 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(reserveMount(quarryWindowKit));
   registerWallKit(reserveMount(cliffParapetKit));
   registerWallKit(reserveMount(depthLiftBrakeKit));
+  registerWallKit(pushStoneKit);
 }

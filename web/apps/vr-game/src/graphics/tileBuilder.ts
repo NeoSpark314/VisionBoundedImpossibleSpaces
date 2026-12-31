@@ -1,5 +1,6 @@
 import { emitDeckFloor, type DeckSlice } from "../generators/props/hero/liftDeck.js";
 import { emitBalconyDoor } from "../generators/walls/balconyDoor.js";
+import { emitPassageGate } from "../generators/walls/passageGate.js";
 import * as THREE from "three";
 import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
@@ -24,6 +25,7 @@ import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js
 import { emitDoorwayArchLintel, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import {
   computeNodeDecoration,
+  withPushStone,
   type DecorationOverrides,
   type NodeDecoration,
 } from "./biomeGrammar.js";
@@ -77,6 +79,10 @@ export interface TileBuildInput {
   readonly vistaSafe?: Partial<Record<Cardinal, boolean>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
   readonly cutaway?: TileCutawayOptions;
+  /** This tile holds the push stone of the barred gate ahead. */
+  readonly pushStone?: boolean;
+  /** A barred gate closes the open face `side`, and `stoneNode` holds its push stone. */
+  readonly gate?: { readonly side: Cardinal; readonly stoneNode: number };
   /** Explicit room or fixture palette. */
   readonly forcedDecoration?: NodeDecoration;
   /** 1-indexed floor depth passed into `computeNodeDecoration` and wall kits. */
@@ -170,7 +176,7 @@ export function buildTileAssembly(
       }
     : undefined;
 
-  const deco =
+  const palette =
     forcedDecoration ??
     computeNodeDecoration(
       worldSeed,
@@ -186,6 +192,7 @@ export function buildTileAssembly(
         resolveLoreIndex: input.resolveLoreIndex,
       }
     );
+  const deco = input.pushStone ? withPushStone(palette, cell.walls, worldSeed, cell.virtualNodeId) : palette;
   const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
   const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
 
@@ -379,6 +386,10 @@ export function buildTileAssembly(
       emitBalconyDoor(mats, s, h, cell.virtualNodeId, entryFace.angleY, batcher, group, addMechanism);
     }
   }
+
+  // 5c. Barred gate across the passage, raised by a push stone on the tile before it
+  const gateFace = input.gate && WALL_FACES.find(f => f.dir === input.gate!.side);
+  if (gateFace) emitPassageGate(mats, s, h, cell.virtualNodeId, input.gate!.stoneNode, gateFace.angleY, batcher, group, input.addMechanism);
 
   // Separately movable wall parts are outside the static material batches.
   let draws = 0, triangles = 0;

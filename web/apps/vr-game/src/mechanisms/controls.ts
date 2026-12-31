@@ -168,3 +168,55 @@ export const balcony_door: Mechanism = {
     }
   },
 };
+
+const STONE_TRAVEL = 0.035, PALM = 0.055;
+
+/** A heavy stone that a palm shoves into the wall. It resists, lags behind the hand and locks with a click. */
+export const push: Mechanism = {
+  // A real hand meets no wall, so it may run ahead of the stone.
+  through: 0.25,
+  idle: (old, dt, _blocked, motion) => (motion.grace -= dt) > 0 ? old : Math.max(0, old - dt * 1.4),
+  begin(start) {
+    const wanted = (c: Contact) => c.desktop
+      ? c.gripDown || c.triggerDown ? 1 : 0
+      : (STONE_TRAVEL + PALM - c.point.z) / STONE_TRAVEL;
+    const over = (c: Contact, reach: number) => Math.abs(c.point.x) <= reach && Math.abs(c.point.y) <= reach;
+    if (start.progress === 1 || !over(start, 0.105) || start.point.z < -0.06 || wanted(start) <= start.progress) return;
+    return {
+      step(c) {
+        const { progress: old, sound, pulse } = c, target = wanted(c);
+        if (old === 1 || !over(c, 0.15) || target < old - 0.2) return;
+        // It sticks at first, then grinds in.
+        const next = Math.min(1, Math.max(old, Math.min(target, old + c.dt * (old < 0.2 ? 0.8 : 2.2))));
+        if (next === 1) {
+          sound.playContact("stone", 0.95);
+          sound.playContact("iron", 0.6, 0, 0.07);
+          pulse(0.85, 45);
+          c.afterClick();
+        } else if (Math.floor(old * 7) !== Math.floor(next * 7)) {
+          sound.playContact("scrape", 0.34);
+          pulse(0.3, 18);
+        }
+        return next;
+      },
+    };
+  },
+};
+
+/** Barred passage gate. Its push stone starts it, then a hidden winch raises it tooth by tooth for good. */
+export const rising_gate: Mechanism = {
+  idle(old, dt, _blocked, motion, sound) {
+    // The counterweight takes a moment to fall.
+    if (old < 0.02) return old + dt * 0.04;
+    motion.speed += (0.36 - motion.speed) * Math.min(1, dt * 3);
+    const next = Math.min(1, old + dt * motion.speed);
+    if (next === 1) {
+      sound.playContact("wood", 0.9);
+      sound.playContact("iron", 0.8, 0, 0.05);
+    } else if (Math.floor(old * 9) !== Math.floor(next * 9)) {
+      sound.playContact("iron", 0.5);
+      sound.playContact("scrape", 0.4, 0, 0.04);
+    }
+    return next;
+  },
+};

@@ -556,9 +556,17 @@ export class DungeonContentPlanner {
       return { nodeId, props };
     }
 
+    // A few coins shine through the bars. Nothing may stand or hang in the way of the gate or its stone.
+    const gate = director.gateBetween(nodeId);
+    if (gate?.gateNode === nodeId) {
+      pushScatteredCoins(props, `n${nodeId}_gate_coin`, 0, 0.002, 0, 3, 0.10, [-s * 0.2, s * 0.2, -s * 0.2, s * 0.2], tileSeed + 29, []);
+      return { nodeId, props };
+    }
+
     // 4. Corridors — hanging chains, organic coin spills/mini-stacks & zone-coherent breakables
     const alongX = walls.N && walls.S && !walls.E && !walls.W;
     const alongZ = walls.E && walls.W && !walls.N && !walls.S;
+    if (gate && r0 < 0.22) return { nodeId, props };
     if (r0 < 0.22 && r3 >= 0.45 && (alongX || alongZ)) {
       props.push({ id: `n${nodeId}_corr_curtain`, role: "curtain", localPos: [0, h, 0], localYaw: alongX ? Math.PI / 2 : 0 });
     } else if (r0 < 0.22) {

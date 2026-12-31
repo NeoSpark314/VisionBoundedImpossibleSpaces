@@ -254,7 +254,8 @@ export class WallSpanPlanner {
     }
   >();
 
-  constructor(worldSeed: number) {
+  /** `keepSingle` names tiles whose walls stay out of every span. */
+  constructor(worldSeed: number, private readonly keepSingle: (nodeId: number) => boolean = () => false) {
     this.worldSeed = worldSeed;
   }
 
@@ -390,7 +391,7 @@ export class WallSpanPlanner {
 
     const canJoinRun = (candidateId: number): boolean => {
       const cand = nodes[candidateId];
-      if (!cand) return false;
+      if (!cand || this.keepSingle(candidateId)) return false;
       if (cand.kind !== seedNode.kind || cand.roomId !== seedNode.roomId) return false;
       if (!hasClosedWall(session, nodes, candidateId, dir)) return false;
       if (this.frozen.has(faceKey(candidateId, dir))) return false;

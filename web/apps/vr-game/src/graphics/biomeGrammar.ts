@@ -360,3 +360,14 @@ export function computeNodeDecoration(
     roomCornerPillar,
   };
 }
+
+const KEEP_WALL_KITS = new Set<WallKitId>(["trace_tablet", "roman_plaque", "delver_slate", "cliff_parapet", "quarry_window"]);
+
+/** Put the push stone of a barred gate on one of this tile's walls, if possible not on one that shows something else. */
+export function withPushStone(deco: NodeDecoration, walls: TileWalls, seed: number, nodeId: number): NodeDecoration {
+  const closed = CARDINALS.filter(f => walls[f]);
+  const free = closed.filter(f => !KEEP_WALL_KITS.has(deco.wallKits[f]));
+  const faces = free.length ? free : closed;
+  const face = faces[Math.floor(hashInt(seed, nodeId, 403) * faces.length)];
+  return face ? { ...deco, wallKits: { ...deco.wallKits, [face]: "push_stone" } } : deco;
+}

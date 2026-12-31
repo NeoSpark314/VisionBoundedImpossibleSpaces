@@ -30,8 +30,8 @@ export const TEST_COURSE_LOCAL_WALK: readonly Tile[] = [
   [0, 1], // 10: E trace_gauge
   [0, 0], // 11: SW corner turn E + potion vial
   [1, 0], // 12: revisit start (W now open)
-  [2, 0], // 13: revisit tile 1 (impossible-space wall flip: N open, E closed)
-  [2, 1], // 14: interior corridor — W urn_gallery (0/2) + chain
+  [2, 0], // 13: revisit tile 1 (impossible-space wall flip: N open, E closed) + push stone of the gate
+  [2, 1], // 14: barred gate, then interior corridor — W urn_gallery (0/2) + chain
   [2, 2], // 15: final center alcove — W urn_gallery (1/2) + N concave_niche + loot
 ];
 
@@ -43,6 +43,7 @@ export class TestCourse implements AuthoredFixture {
   readonly mode = "course" as const;
   readonly width = 4;
   readonly height = 4;
+  readonly gateNode = 14;
   readonly walk: readonly Tile[];
 
   private constructor(readonly origin: Tile) {

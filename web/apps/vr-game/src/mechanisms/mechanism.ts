@@ -58,6 +58,8 @@ export interface Mechanism {
   /** Maximum local XY radius while dragging tall vertical controls (default 0.34 m). */
   readonly maxHoldRadius?: number;
   readonly cooldown?: number;
+  /** How far a hand may pass through the wall face while working this part (default 45 mm). */
+  readonly through?: number;
   /** Undefined misses, a number is instantaneous, a gesture captures the hand. */
   begin?(contact: Contact): Gesture | number | undefined;
   idle?(progress: number, dt: number, blocked: boolean, motion: Motion, sound: Cues): number;

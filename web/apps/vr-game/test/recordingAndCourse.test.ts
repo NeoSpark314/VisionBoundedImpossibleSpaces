@@ -116,7 +116,7 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
       reconciler.sync(director, node.id);
       for (const m of reconciler.mechanisms) seenMechanisms.add(m.kind);
     }
-    expect([...seenMechanisms].sort()).toEqual(["bolt", "fracture", "gate", "lever", "pull", "trace"]);
+    expect([...seenMechanisms].sort()).toEqual(["bolt", "fracture", "gate", "lever", "pull", "push", "rising_gate", "trace"]);
     reconciler.clear();
     mats.dispose();
   });

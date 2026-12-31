@@ -7,6 +7,8 @@ import {
   type VisibleWorld,
 } from "@vision-spaces/engine";
 import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
+import { hashInt } from "../generators/core/uvTools.js";
+import { GATE_PASSABLE, gateKey } from "../generators/walls/passageGate.js";
 import {
   DELVER_LORE_PLATES,
   selectLorePlateIndex,
@@ -72,6 +74,16 @@ export interface NodeGameplayState {
   flags: Record<string, boolean>;
 }
 
+/** A barred gate on the edge between two passage tiles of the main path. */
+export interface PassageGate {
+  /** Tile before the gate, with the push stone on one of its walls. */
+  readonly stoneNode: number;
+  /** Tile the gate stands on, just past the edge. */
+  readonly gateNode: number;
+  /** Open face of `gateNode` that the gate closes. */
+  readonly side: Cardinal;
+}
+
 /** Number of strata in a standard expedition before ascending home from the Final Vault. */
 export const EXPEDITION_FLOORS = 3;
 
@@ -96,6 +108,8 @@ export class DungeonDirector {
 
   private readonly nodeStates = new Map<number, NodeGameplayState>();
   private readonly blockedEdges = new Set<string>();
+  private gates = new Map<number, PassageGate>();
+  private gatesVersion = -1;
   private readonly usedLoreIndices: Set<number>;
   private readonly recentLoreConcepts: LoreConcept[];
   private readonly nodeLoreIndices = new Map<number, number>();
@@ -411,12 +425,68 @@ export class DungeonDirector {
   markVisited(nodeId: number): void {
     const st = this.getNodeState(nodeId);
     if (!st.visited) {
+      // Whoever arrives behind a gate without its stone must still be able to walk back.
+      const gate = this.gateBetween(nodeId);
+      if (gate?.gateNode === nodeId && !this.wallProgress.get(gateKey(gate.stoneNode))) {
+        this.wallProgress.set(gateKey(gate.stoneNode), 1);
+        this.wallProgress.set(`push_stone:${gate.stoneNode}`, 1);
+      }
       st.visited = true;
       st.discoveredAtMs = performance.now();
     }
   }
 
-  /** Extension hook for locked doors / barred gates (future Milestone 2). */
+  /**
+   * The barred gate that `nodeId` belongs to, as its stone tile or as its gate tile.
+   * Gates stand about every 10 to 16 steps on straight passages of the main path. The choice depends only
+   * on tiles up to one step ahead, so it never changes near the player.
+   */
+  gateBetween(nodeId: number): PassageGate | undefined {
+    const version = this.session.getGraphVersion();
+    if (version !== this.gatesVersion) {
+      this.gatesVersion = version;
+      this.gates = this.planGates();
+    }
+    return this.gates.get(nodeId);
+  }
+
+  private planGates() {
+    const gates = new Map<number, PassageGate>();
+    const nodes = this.session.getNodes(), path = this.session.getTimeline();
+    const add = (stoneNode: number, gateNode: number) => {
+      const [ax, ay] = nodes[stoneNode]!.tile, [bx, by] = nodes[gateNode]!.tile;
+      const side = ay > by ? "N" : ay < by ? "S" : ax > bx ? "E" : "W";
+      const gate = { stoneNode, gateNode, side } as const;
+      gates.set(stoneNode, gate);
+      gates.set(gateNode, gate);
+    };
+    if (this.fixture) {
+      const at = this.fixture.gateNode;
+      if (at !== undefined) add(path[at - 1]!, path[at]!);
+      return gates;
+    }
+    let last = -2;
+    for (let i = 4; i + 1 < path.length; i++) {
+      const [before, at, after] = [nodes[path[i - 1]!]!, nodes[path[i]!]!, nodes[path[i + 1]!]!];
+      const straight = after.tile[0] - at.tile[0] === at.tile[0] - before.tile[0]
+        && after.tile[1] - at.tile[1] === at.tile[1] - before.tile[1];
+      if (i - last < 10 || !straight || before.kind !== "corridor" || at.kind !== "corridor" || after.kind !== "corridor"
+        || this.isLanding(before.id) || this.session.getNeighbors(at.id).length !== 2
+        || this.session.getNeighbors(before.id).length > 3) continue;
+      if (hashInt(this.worldSeed, at.id, 407) > 0.25 && i - last < 16) continue;
+      add(before.id, at.id);
+      last = i;
+    }
+    return gates;
+  }
+
+  private isGateClosed(u: number, v: number) {
+    const gate = this.gateBetween(u);
+    return gate !== undefined && gate === this.gateBetween(v) &&
+      (this.wallProgress.get(gateKey(gate.stoneNode)) ?? 0) < GATE_PASSABLE;
+  }
+
+  /** Extension hook for doors whose state lives outside `wallProgress`. */
   setEdgeBlocked(u: number, v: number, blocked: boolean): void {
     const key = `${Math.min(u, v)}:${Math.max(u, v)}`;
     if (blocked) this.blockedEdges.add(key);
@@ -424,7 +494,7 @@ export class DungeonDirector {
   }
 
   isEdgeBlocked(u: number, v: number): boolean {
-    return this.blockedEdges.has(`${Math.min(u, v)}:${Math.max(u, v)}`);
+    return this.isGateClosed(u, v) || this.blockedEdges.has(`${Math.min(u, v)}:${Math.max(u, v)}`);
   }
 
   /**

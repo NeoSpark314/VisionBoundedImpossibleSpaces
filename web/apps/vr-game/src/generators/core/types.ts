@@ -47,6 +47,8 @@ export interface WallMechanism {
   readonly nodeId: number;
   /** Shared by all slices of one winch, independent of physical tile reuse. */
   readonly key: string;
+  /** Key of another mechanism that starts to move once this one is complete. */
+  readonly opens?: string;
 }
 
 export type Cardinal = "N" | "E" | "S" | "W";
@@ -75,6 +77,7 @@ export type BuiltinWallKitId =
   | "brick_plain"
   | "sliding_bolt"
   | "loose_stone"
+  | "push_stone"
   | "fractured_cache"
   | "winch_gate"
   | "brick_cracked"

@@ -118,7 +118,7 @@ export class TileReconciler {
     if (director !== this.director) {
       this.clear();
       this.director = director;
-      this.spanPlanner = new WallSpanPlanner(director.worldSeed);
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.gateBetween(id) !== undefined);
     }
     this.overrides = overrides;
   }
@@ -182,7 +182,8 @@ export class TileReconciler {
           return { ...liftLanding, floorDepth: director.depth, wallKits };
         })()
       : fixture?.decoration;
-    const wallSpans = isLiftTile ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
+    const gate = director.gateBetween(id);
+    const wallSpans = isLiftTile || (gate && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
     const topology = isLiftTile
@@ -211,8 +212,9 @@ export class TileReconciler {
       : "";
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
+    const gateTag = gate ? gate.stoneNode === id ? "s" : "g" + gate.side : "";
     const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
-    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
+    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
     const cached = this.spare.get(sig);
@@ -228,6 +230,8 @@ export class TileReconciler {
         playArea: director.fit.mask,
         liveShelves: true,
         forcedDecoration,
+        pushStone: gate?.stoneNode === id,
+        gate: gate?.gateNode === id ? gate : undefined,
         floorDepth: director.depth,
         resolveLoreIndex: (tag, seed) => director.allocateLoreIndex(id, tag, seed),
         addMechanism: part => mechanisms.push(part),

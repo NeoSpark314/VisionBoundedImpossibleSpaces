@@ -39,6 +39,7 @@ import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { buildTileColliders } from "../src/physics/tileColliders.js";
 import { computeElevatorTravelFraction, ElevatorRig } from "../src/scenes/elevatorRig.js";
 import { DungeonContentPlanner } from "../src/world/contentPlanner.js";
+import { gateKey } from "../src/generators/walls/passageGate.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import {
   HEAD_FADE_FULL,
@@ -282,6 +283,12 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
 
       const worldPos = gridToWorld(nxtNode.tile, director.transform, 1.2);
       const headPos = new THREE.Vector3(worldPos.x, 1.62, worldPos.z);
+      const gate = director.gateBetween(targetNodeId);
+      if (gate?.gateNode === targetNodeId) {
+        // A closed gate holds the lantern back until its stone has been pushed.
+        expect(guard.update(director, headPos, worldPos, 1 / 60).activeNodeChanged).toBe(false);
+        director.wallProgress.set(gateKey(gate.stoneNode), 1);
+      }
       const res = guard.update(director, headPos, worldPos, 1 / 60);
       expect(res.activeNodeChanged).toBe(true);
       expect(res.activeNodeId).toBe(targetNodeId);

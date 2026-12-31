@@ -194,7 +194,7 @@ export class WallInteractions {
         p.copy(eye).addScaledVector(ray, -eye.z / ray.z);
       } else if (behavior.twoSided) {
         if (Math.abs(p.z) > (this.hold ? 0.29 : 0.19)) continue;
-      } else if (p.z < -0.045 || p.z > (this.hold ? 0.29 : 0.17)) continue;
+      } else if (p.z < -(behavior.through ?? 0.045) || p.z > (this.hold ? 0.29 : 0.17)) continue;
 
       if (this.hold && Math.hypot(p.x, p.y) > (behavior.maxHoldRadius ?? 0.34)) continue;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
@@ -223,6 +223,7 @@ export class WallInteractions {
       director.autoClosingDoors.delete(key);
       this.impactDelay = behavior.cooldown ?? 0;
       progress.set(key, next);
+      if (next === 1 && part.opens && !progress.get(part.opens)) progress.set(part.opens, 1e-3);
       used = true;
       break;
     }
