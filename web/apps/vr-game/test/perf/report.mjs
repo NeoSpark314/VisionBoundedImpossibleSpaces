@@ -64,7 +64,7 @@ export function summarize(visits, windows, pinnedMHz) {
 /** Small and free of anything about the device, so it can live in the repository. */
 export function toBaseline(summary, { browser, shadow, commit, date }) {
   return { date, browser, shadow, gpuMHz: summary.gpuMHz, cases: Object.fromEntries(summary.cases
-    .filter(c => !c.errors.length).sort((a, b) => a.id < b.id ? -1 : 1)
+    .filter(c => !c.errors.length && c.gpuMs !== null).sort((a, b) => a.id < b.id ? -1 : 1)
     .map(({ id, gpuMs, gpuPeak, cpuMs, draws, triangles }) => [id, { commit, gpuMs, gpuPeak, cpuMs, draws, triangles }])) };
 }
 

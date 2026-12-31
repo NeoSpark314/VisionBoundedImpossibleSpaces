@@ -11,7 +11,8 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 | Command | What it plays |
 | --- | --- |
 | `quick` | The heavy moments and the recorded walk, about 3 minutes. For every session |
-| `objects` | Every wall, floor, ceiling, item and big object, about 6 minutes. For a new baseline or before a release |
+| `new` | Whatever has no baseline yet, such as the object you just added |
+| `objects` | Every wall, floor, ceiling, item and big object, about 6 minutes, usually in two parts because of the heat. For a new baseline or before a release |
 | `expedition` | The real game from the lobby through three floors and back up, about 4 minutes. For the same occasions |
 | `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
@@ -26,7 +27,7 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 
 The runner then starts its own server on port 5175, opens the page in Quest Browser, starts it, and closes it at the end. If several devices are connected, set `ANDROID_SERIAL`. If ADB is not found, set `HZDB_ADB_PATH`.
 
-**Mind the heat.** Play warms the battery by almost 2 °C a minute, and a sleeping headset needs about two minutes to lose one. That is why there is no single run for everything. The runner starts below 39 °C and stops at 45 °C, so let the headset rest between runs.
+**Mind the heat.** Play warms the battery by 2 to 3 °C a minute, and a sleeping headset needs about two minutes to lose one. That is why there is no single run for everything. The runner starts below 39 °C and stops at 45 °C. A stopped run still reports what it measured. Let the headset rest, and play the remaining cases with `new`.
 
 ## What makes runs comparable
 
@@ -42,7 +43,7 @@ The runner then starts its own server on port 5175, opens the page in Quest Brow
 
 Each run writes a readable `.perf.md` and a `.perf.json` with all readings to `recordings/`, which Git ignores. Read **What stands out** first. It lists failures, slower cases, cases whose worst second does not fit into a frame, and shaders or buffers that were created during play instead of while loading.
 
-With `--save-baseline` the result also goes to `test/perf/baseline.json`. That needs committed code. Runs of a few cases update only those cases. Commit the file, which holds nothing about the device. Make a new baseline after a browser update or an intended change of quality.
+With `--save-baseline` the result also goes to `test/perf/baseline.json`. That needs committed code. Runs of a few cases update only those cases, so `new --save-baseline` completes it. Commit the file, which holds nothing about the device. Make a new baseline after a browser update or an intended change of quality.
 
 GPU times come from the headset's own log, about one reading per second. A single long frame is invisible there. Look at **Worst ms** and **Late frames** for those. At 90 Hz a frame has 11.1 ms, but the difference to the GPU time is not all free, because the headset also needs the GPU to correct each picture.
 

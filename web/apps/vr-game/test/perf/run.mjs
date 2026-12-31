@@ -19,6 +19,7 @@ const STATE = join(RECORDINGS, "quest-settings-to-restore.json");
 const HELP = `npm run quest -- <what> [options]
 
   quick             the heavy moments and the recorded walk, about 3 minutes
+  new               whatever has no baseline yet, such as an object you just added
   objects           every wall, floor, ceiling, item and big object, about 6 minutes
   expedition        lobby, lifts and all three floors through the real game, about 4 minutes
   <case> ...        single cases or groups, such as wall/winch_gate, moment or walk
@@ -166,11 +167,14 @@ async function main() {
   let headset, log, tab, heat;
   try {
     const { catalogue, replayCases, HZ } = await server.ssrLoadModule("/test/perf/cases.ts");
+    const stored = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : undefined;
     const { EXPEDITION_CASES } = await server.ssrLoadModule("/test/perf/expedition.ts");
     const replays = replayCases(), names = replays.map(c => c.id), all = [...names, ...EXPEDITION_CASES];
     if (what === "list") return say(all.join("\n"));
     let chosen = positionals.flatMap(name => name === "quick" ? select(all, ["moment", "recorded"])
+      : name === "new" ? names.filter(id => stored?.cases[id]?.gpuMs == null)
       : name === "objects" ? catalogue().map(c => c.id) : name === "expedition" ? EXPEDITION_CASES : select(all, [name]));
+    if (!chosen.length) return say("Everything has a baseline.");
     // Costs are read against the plain passage, so it always comes along.
     const plain = new Set(replays.filter(c => chosen.includes(c.id)).map(c => c.plain).filter(Boolean));
     chosen = [...new Set([...plain, ...chosen])];
@@ -211,7 +215,7 @@ async function main() {
       await headset.map(PORT);
       await headset.hold();
       heat = setInterval(() => void headset.tooHot().then(hot => {
-        if (hot) stop.abort(new Error("Stopped, because the headset got too hot. Let it cool down and play fewer cases at once."));
+        if (hot) stop.abort(Object.assign(new Error("Stopped, because the headset got too hot. Let it cool down first."), { hot: true }));
       }, () => {}), 20000);
     }
 
@@ -239,6 +243,11 @@ async function main() {
           expression: `void startPerformanceRun(${JSON.stringify(values.worn ? "masked" : "unmasked")})` });
         await orStop(page.until("done", 60000 + (batch.kind === "expedition" ? 600000 : batch.cases.length * 60000)));
         if (log?.ended) throw new Error("The headset stopped sending its log. Check the cable.");
+      } catch (error) {
+        if (!error.hot || !visits.length) throw error;
+        // What was measured until now is still good.
+        facts.push(`**${error.message}** ${chosen.filter(id => !visits.some(v => v.id === id)).length} cases are missing`);
+        break;
       } finally { page.stop(); }
     }
 
@@ -247,12 +256,11 @@ async function main() {
     if (log && !windows.length) throw new Error("The headset's log has no GPU times for the browser.");
     const summary = summarize(visits, windows, PINNED.gpuMHz);
     const live = liveVisits.length ? summarize(liveVisits, windows, null) : undefined;
-    const stored = !values.desktop && existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : undefined;
-    const baseline = stored?.shadow === values.shadow ? stored : undefined;
+    const baseline = !values.desktop && stored?.shadow === values.shadow ? stored : undefined;
     const now = new Date(), date = now.toISOString().slice(0, 10);
     facts = [`${commit}${dirty ? " with local changes" : ""}, ${passes} ${passes === 1 ? "pass" : "passes"}, shadows ${values.shadow}`, ...facts];
     if (baseline) facts.push(`Compared with the baseline of ${baseline.date}`);
-    else if (stored) facts.push(`Not compared, because the baseline used shadows ${stored.shadow}`);
+    else if (stored && !values.desktop) facts.push(`Not compared, because the baseline used shadows ${stored.shadow}`);
     const report = toMarkdown({ title: `${values.desktop ? "Desktop" : "Quest"} performance, ${now.toISOString().slice(0, 16).replace("T", " ")} UTC`, hz: HZ, facts, summary, baseline, live });
     const file = join(RECORDINGS, `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}_${values.desktop ? "desktop" : "quest"}.perf`);
     writeFileSync(file + ".md", report);

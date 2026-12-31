@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 export const BROWSER = "com.oculus.browser";
 const BUNDLED_ADB = "C:\\Program Files\\Meta VR Developer Hub\\resources\\bin\\adb.exe";
 
-/** Battery degrees. Play adds almost 2 a minute, and the slow cooling takes four times as long. */
+/** Battery degrees. Play adds 2 to 3 a minute, and cooling takes about four times as long. */
 export const START_BELOW = 39, STOP_AT = 45;
 
 /** GPU level 4 is the highest one without charging boost or traded CPU time. */
