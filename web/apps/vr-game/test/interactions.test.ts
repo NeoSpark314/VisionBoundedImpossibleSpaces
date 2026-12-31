@@ -1,6 +1,5 @@
 import { liftLanding } from "../src/graphics/biomeGrammar.js";
 import { DungeonContentPlanner, type PlannedProp } from "../src/world/contentPlanner.js";
-import { tracePath } from "../src/mechanisms/tracePath.js";
 import { generateEulerPuzzle, verifyEulerPuzzle } from "../src/mechanisms/eulerGraph.js";
 import { InputRecording, replayInputs } from "../src/development/inputRecording.js";
 import { ElevatorPedestal } from "../src/scenes/elevatorPedestal.js";
@@ -25,7 +24,7 @@ import { buildHangingChainProp } from "../src/generators/props/dynamic/hangingCh
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { AmbientDust } from "../src/graphics/atmosphere.js";
 import { makeCell, makeDeco } from "../src/preview/fixtures.js";
-import type { WallMechanism } from "../src/generators/core/types.js";
+import type { MechanismPart } from "../src/generators/core/types.js";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { PendulumChainController } from "../src/physics/pendulumChain.js";
@@ -37,6 +36,8 @@ import { ProgressionGuard } from "../src/world/progressionGuard.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
 import { WorldPropManager } from "../src/world/worldPropManager.js";
 
+/** The classic M of the trace gauge, in metres from the plaque centre. */
+const tracePath = [[-.094, -.086], [-.094, .086], [0, -.012], [.094, .086], [.094, -.086]] as const;
 function createMockSound(): SoundEngine & {
   readonly plings: number[];
   readonly shatters: number[];
@@ -688,10 +689,10 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       physics.removeDynamicBody(body);
       fixture.dispose();
     }
-    director.wallProgress.set("test", 1);
+    director.mechanismProgress.set("test", 1);
     director.getNodeState(id).collectedIds.test = true;
     director.resetLab();
-    expect(director.wallProgress.size).toBe(0);
+    expect(director.mechanismProgress.size).toBe(0);
     expect(director.getNodeState(id).collectedIds.test).toBeUndefined();
     manager.dispose();
     tiles.clear();
@@ -725,7 +726,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       manager.update(1/72, source === "desktop" ? {...input, rightHandPos:null} : input,
         head, director, pulses, false, part.nodeId, tiles.mechanisms);
     }
-    const progress = () => director.wallProgress.get(part.key) ?? 0;
+    const progress = () => director.mechanismProgress.get(part.key) ?? 0;
     // Every node is startable (including the far-right stud), while touching without moving stays at 0
     frame(.094,-.086);
     expect(progress()).toBe(0);
@@ -794,7 +795,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const nodeId = director.startNodeId;
     const cell = director.getVisibleWorld(nodeId).cells.find((c) => c.virtualNodeId === nodeId)!;
     const wallDir = (["N", "E", "S", "W"] as const).find((d) => cell.walls[d])!;
-    const parts: WallMechanism[] = [];
+    const parts: MechanismPart[] = [];
     const built = buildTileAssembly(
       {
         cell,
@@ -842,12 +843,12 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
         frame(ax + ((bx - ax) * k) / 10, ay + ((by - ay) * k) / 10, true);
       }
     }
-    expect(director.wallProgress.get(part.key)).toBeGreaterThanOrEqual(0.85);
+    expect(director.mechanismProgress.get(part.key)).toBeGreaterThanOrEqual(0.85);
     expect(sound.plings).toContain(4);
 
     // Release finger: shutter smoothly glides open from 0.85 -> 1.0!
     for (let i = 0; i < 40; i++) frame(0, 0, false);
-    expect(director.wallProgress.get(part.key)).toBe(1);
+    expect(director.mechanismProgress.get(part.key)).toBe(1);
     const shutter = part.root.getObjectByName("socket_trace_shutter")!;
     expect(shutter.visible).toBe(false);
 
@@ -883,7 +884,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
       });
       manager.update(1 / 72, makeInput(head, hand), head, director, pulses, false, part.nodeId, tiles.mechanisms);
     };
-    const progress = () => director.wallProgress.get(part.key) ?? 0;
+    const progress = () => director.mechanismProgress.get(part.key) ?? 0;
 
     // 1. Start from the MIDDLE node (index 2: [0, -0.012]) and drift 5.0 cm sideways off the line
     //    (previously failed at 3.0 cm!), pull slightly back to z = 0.08 m (previously failed at 3.7 cm!),
@@ -1438,7 +1439,7 @@ describe("Recessed exploration mechanisms", () => {
     const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42);
     const manager = new WorldPropManager(physics, mats, sound);
     const nodeId = director.startNodeId;
-    const parts: WallMechanism[] = [];
+    const parts: MechanismPart[] = [];
     const span = kind === "crank" || kind === "lever";
     const kitId = span ? "winch_gate" : kind === "bolt" ? "sliding_bolt" : kind === "pull" ? "loose_stone" : "fractured_cache";
     const mount = () => {
@@ -1472,24 +1473,24 @@ describe("Recessed exploration mechanisms", () => {
     frame(point(0), grip);
     mats.setLanternFogPosition(center);
     frame(point(0), grip, true);
-    expect(director.wallProgress.size).toBe(0);
+    expect(director.mechanismProgress.size).toBe(0);
     frame(point(0), grip);
     if (kind === "crank") {
       for (let i = 1; i <= 8; i++) frame(point(i/16), { gripDown: true });
       frame(point(.5), {});
-      expect(director.wallProgress.get(part.key)).toBeCloseTo(.5);
+      expect(director.mechanismProgress.get(part.key)).toBeCloseTo(.5);
       for (let i = 0; i < 21; i++) frame(point(.5), {});
-      expect(director.wallProgress.get(part.key)).toBe(0);
+      expect(director.mechanismProgress.get(part.key)).toBe(0);
       frame(point(0), grip);
     }
     if (kind === "fracture") {
-      expect(director.wallProgress.get(part.key)).toBe(0.5);
+      expect(director.mechanismProgress.get(part.key)).toBe(0.5);
       for (let i = 0; i < 6; i++) frame(point(0), {});
       frame(point(0), { linearVel: new THREE.Vector3(0, 0, -1).transformDirection(part.root.matrixWorld) });
     } else {
       for (let i = 1; i <= 16; i++) frame(point(i/16), { gripDown: true });
     }
-    expect(director.wallProgress.get(part.key)).toBe(1);
+    expect(director.mechanismProgress.get(part.key)).toBe(1);
     expect(haptics.pulseRightHaptic).toHaveBeenCalled();
     if (kind === "pull") expect(manager.getHeldPropId()).toBeTruthy();
     if (span) expect(parts[2]!.root.getObjectByName("socket_gateLeaf")!.position.y).toBeCloseTo(0.245);
@@ -1511,9 +1512,9 @@ describe("Recessed exploration mechanisms", () => {
       frame(point(1), {});
       frame(point(1), grip);
       for (let i = 15; i >= 0; i--) frame(point(i/16), { gripDown: true });
-      expect(director.wallProgress.get(part.key)).toBeCloseTo(0);
+      expect(director.mechanismProgress.get(part.key)).toBeCloseTo(0);
       for (let i = 1; i <= 16; i++) frame(point(i/16), { gripDown: true });
-      expect(director.wallProgress.get(part.key)).toBe(1);
+      expect(director.mechanismProgress.get(part.key)).toBe(1);
       expect(manager.getActiveCounts().coins).toBe(0);
     }
     manager.clear(false);
@@ -1523,7 +1524,6 @@ describe("Recessed exploration mechanisms", () => {
     frame(center, {});
     expect(manager.getActiveCounts().coins).toBe(0);
     expect(manager.getActiveCounts().grabbables).toBe(0);
-    expect(director.getNodeState(nodeId).openedIds[part.key]).toBe(true);
     disposeOwnedGeometries(restored);
     manager.dispose();
     mats.dispose();
@@ -1564,7 +1564,7 @@ describe("Recessed exploration mechanisms", () => {
 
     // 2. Portcullis held partway open (t = 0.5): kinematic bars lift and all 3 coins pull out cleanly through real tile colliders.
     for (let i = 0; i < 45; i++) {
-      director.wallProgress.set(gatePart.key, 0.5);
+      director.mechanismProgress.set(gatePart.key, 0.5);
       tick(makeHand({ pos: pullPos, pullDir, gripDown: true }));
     }
     expect(manager.getTotalCoins()).toBe(3);
@@ -1578,7 +1578,7 @@ describe("Recessed exploration mechanisms", () => {
     const punchVel = fracNormal.clone().multiplyScalar(-1.2);
     expect(manager.getActiveCounts().shards).toBe(0);
     tick(makeHand({ pos: punchPos, linearVel: punchVel, triggerPressed: true }), fracPart.nodeId);
-    expect(director.wallProgress.get(fracPart.key)).toBe(0.5);
+    expect(director.mechanismProgress.get(fracPart.key)).toBe(0.5);
     expect(manager.getActiveCounts().shards).toBe(2);
     const shardObj = manager.root.children.find(c => c.name.startsWith("detached_cache_shard_"))!;
     const yStart = shardObj.position.y;
@@ -1587,7 +1587,7 @@ describe("Recessed exploration mechanisms", () => {
 
     // Second hit detaches the remaining 2 shards and frees the 3 coins behind them.
     tick(makeHand({ pos: punchPos, linearVel: punchVel, triggerPressed: true }), fracPart.nodeId);
-    expect(director.wallProgress.get(fracPart.key)).toBe(1);
+    expect(director.mechanismProgress.get(fracPart.key)).toBe(1);
     expect(manager.getActiveCounts().shards).toBe(4);
     const fracPullPos = fracShelf.clone().addScaledVector(fracNormal, 0.36);
     const fracPullDir = fracShelf.clone().sub(fracPullPos).normalize();
@@ -1880,7 +1880,7 @@ describe("Recessed exploration mechanisms", () => {
     const manager = new WorldPropManager(physics, mats, sound);
     const nodeId = director.startNodeId;
     manager.sync(director, nodeId);
-    const parts: WallMechanism[] = [];
+    const parts: MechanismPart[] = [];
     const built = buildTileAssembly({
       cell: makeCell(director.startTile[0], director.startTile[1], nodeId, "corridor", { N: false, S: false, E: true, W: false }),
       virtualCoord: [0, 0], backboneIndex: 0, doorwayArches: [],
@@ -1909,7 +1909,7 @@ describe("Recessed exploration mechanisms", () => {
       manager.update(0.05, makeInput(head, makeHand({ pos: point(i / 12), aimDir: aimIntoShelf, gripDown: true })),
         center, director, haptics, false, nodeId, parts);
     }
-    expect(director.wallProgress.get(bolt.key)).toBe(1);
+    expect(director.mechanismProgress.get(bolt.key)).toBe(1);
     expect(manager.getTotalCoins()).toBe(0);
 
     // 2. Pull hand back past mechanism hold range while STILL holding grip -> must NOT vacuum the unlocked coins!

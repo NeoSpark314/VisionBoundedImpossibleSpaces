@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
 import type { WallKitSpec } from "../core/registry.js";
-import type { WallMechanism } from "../core/types.js";
+import type { MechanismPart } from "../core/types.js";
 import { hashInt } from "../core/uvTools.js";
 import { buildGateLeaf, emitGateFrame, GATE_DEPTH } from "../props/interactive/barredGate.js";
 import { buildPushStoneProp } from "../props/interactive/pushStone.js";
@@ -40,7 +40,7 @@ export const pushStoneKit: WallKitSpec = {
 /** Close the open face at `angleY`. The whole gate stands inside this tile, between its side walls. */
 export function emitPassageGate(mats: MaterialLibrary, tileSize: number, height: number, nodeId: number, stoneNode: number,
                                 angleY: number, batcher: GeometryBatcher, parent: THREE.Group,
-                                addMechanism?: (part: WallMechanism) => void) {
+                                addMechanism?: (part: MechanismPart) => void) {
   const z = (GATE_DEPTH - tileSize) / 2 + 0.004;
   batcher.withTransform(angleY, z * Math.sin(angleY), 0, z * Math.cos(angleY), () => emitGateFrame(batcher, mats, tileSize, height));
   const root = new THREE.Group();

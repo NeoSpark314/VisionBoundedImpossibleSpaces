@@ -137,7 +137,7 @@ export const brake: Mechanism = {
 
 /**
  * Heavy counterweighted oak-and-iron balcony sluice door (bistable, two-sided):
- * - Grab the crossbar or dangling brass pull-ring at ANY state (closed, partial, or fully open,
+ * - Grab the crossbar or dangling pull-ring at ANY state (closed, partial, or fully open,
  *   from either the corridor or inside the balcony) and lift up to open or pull down to close!
  * - On desktop, holding RMB/F lifts open when `< 0.5` and pulls shut when `>= 0.5`.
  */

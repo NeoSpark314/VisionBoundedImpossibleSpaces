@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GeometryBatcher, type RgbColor } from "../core/geometryBatcher.js";
 import { POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
 import { bindPose } from "../core/mechanismPose.js";
-import type { WallMechanism } from "../core/types.js";
+import type { MechanismPart } from "../core/types.js";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 
 const ironDark: RgbColor = [0.82, 0.78, 0.74];
@@ -26,7 +26,7 @@ export function emitBalconyDoor(
   angleY: number,
   batcher: GeometryBatcher,
   parentGroup: THREE.Group,
-  addMechanism?: (part: WallMechanism) => void
+  addMechanism?: (part: MechanismPart) => void
 ): void {
   const half = tileSize * 0.5;
   const jambW = Math.max(0.032, tileSize * 0.075);

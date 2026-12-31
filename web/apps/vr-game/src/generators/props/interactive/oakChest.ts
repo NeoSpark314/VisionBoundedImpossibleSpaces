@@ -5,7 +5,8 @@ import { hewnOak } from "../../core/hewnOak.js";
 import { loft, type Point3 } from "../../core/loft.js";
 import { bindPose } from "../../core/mechanismPose.js";
 import type { PropGeneratorSpec } from "../../core/registry.js";
-import type { PropBuildResult } from "../../core/types.js";
+import { CLAMP_SWING, LID_SWING } from "../../../mechanisms/chest.js";
+import type { MechanismPart, PropBuildResult } from "../../core/types.js";
 import { deterministicRand, disposeOwnedGeometries } from "../../core/uvTools.js";
 import { AGED_OAK, boltHead, DARK_IRON, ironStrap, OAK_UV, oakGrip, POLISHED_IRON } from "../../core/workshop.js";
 
@@ -22,13 +23,46 @@ const W = 0.4, D = 0.29, BODY = 0.24, CLAMP_X = 0.112, STRAP_X = 0.176, CLAMP_GR
 /** Outside of the lid from its front edge over the top to the hinge, as [y, z]. */
 const PROFILE = [[0, 1], [0.044, 1], [0.083, 0.76], [0.103, 0.29], [0.103, -0.29], [0.083, -0.76], [0.044, -1], [0, -1]]
   .map(([y, z]) => [y!, z! * D / 2] as const);
-/** Progress at which each clamp has swung clear and the lid may rise. */
-export const CHEST_CLAMPS_OPEN = [0.2, 0.4] as const;
 
 function lidNormal(i: number) {
   const a = PROFILE[Math.max(0, i - 1)]!, b = PROFILE[Math.min(PROFILE.length - 1, i + 1)]!;
   const y = a[1] - b[1], z = b[0] - a[0], inv = 1 / Math.hypot(y, z);
   return [0, y * inv, z * inv] as const;
+}
+
+type Moving = Pick<OakChestSockets, "lid" | "clampLeft" | "clampRight">;
+
+function poseParts({ lid, clampLeft, clampRight }: Moving) {
+  for (const clamp of [clampLeft, clampRight]) bindPose(clamp, t => { clamp.rotation.x = CLAMP_SWING * t; });
+  bindPose(lid, t => { lid.rotation.x = -LID_SWING * t; });
+}
+
+const box = (x: number, y0: number, y1: number, z0: number, z1: number, x0 = -x) =>
+  new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x, y1, z1));
+
+/** The two clamps and the lid of a mounted chest. Each part moves on its own. The lid waits for both clamps. */
+export function oakChestParts(root: THREE.Group, sockets: OakChestSockets, nodeId: number): MechanismPart[] {
+  // A copied model has the same nodes but not their poses.
+  poseParts(sockets);
+  const key = (part: string) => `chest:${nodeId}:${part}`;
+  const clamps = ([["left", sockets.clampLeft], ["right", sockets.clampRight]] as const).map(([side, clamp]) => ({
+    kind: "clamp" as const, key: key(side), nodeId, root: clamp.parent as THREE.Group, grip: clamp.children.at(-1)!,
+    reach: box(0.08, -0.16, 0.16, -0.03, 0.17),
+  }));
+  const wall = 0.034, x = W / 2, z = D / 2;
+  return [...clamps, {
+    kind: "lid", key: key("lid"), nodeId, root: sockets.lid.parent as THREE.Group, grip: sockets.lidGrip,
+    reach: box(0.24, -0.08, 0.46, -0.16, 0.45), needs: clamps.map(clamp => clamp.key),
+    // Relative to the hinge.
+    shelf: [0, 0.054 - BODY - 0.002, z], lootTier: "hoard", openThreshold: 0.8,
+    clearance: box(x, -BODY, 0.16, 0.02, D + 0.02), allowDrivingHand: true,
+    closures: [
+      { node: sockets.lid, box: box(x, 0.004, 0.105, 0, D), material: "wood" },
+      ...[box(x, 0, 0.05, -z, z), box(x, 0, BODY, z - wall, z), box(x, 0, BODY, -z, wall - z),
+        box(x, 0, BODY, -z, z, x - wall), box(wall - x, 0, BODY, -z, z, -x)]
+        .map(bounds => ({ node: root, box: bounds, material: "wood" as const })),
+    ],
+  }];
 }
 
 /** Big travelling chest: throw both clamps down, then heave the lid up by its oak grip. */
@@ -78,8 +112,10 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
 
   const lid = new THREE.Group();
   lid.name = "socket_lid";
-  lid.position.set(0, BODY + 0.002, -D / 2);
-  root.add(lid);
+  const lidHinge = new THREE.Group();
+  lidHinge.position.set(0, BODY + 0.002, -D / 2);
+  lidHinge.add(lid);
+  root.add(lidHinge);
   const top = new GeometryBatcher();
   // Everything on the lid is laid out around the middle of the box, then moved off the hinge.
   top.withTransform(0, 0, 0, D / 2, () => {
@@ -135,7 +171,9 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
   const clamps = ([["clampLeft", -CLAMP_X], ["clampRight", CLAMP_X]] as const).map(([name, x]) => {
     const clamp = new THREE.Group(), batch = new GeometryBatcher();
     clamp.name = "socket_" + name;
-    clamp.position.set(x, pivotY, pivotZ);
+    const hinge = new THREE.Group();
+    hinge.position.set(x, pivotY, pivotZ);
+    hinge.add(clamp);
     const pin = new THREE.CylinderGeometry(0.0095, 0.0095, 0.072, 8).rotateZ(Math.PI / 2);
     batch.addBufferGeometry(iron, pin, { tone: POLISHED_IRON });
     // One broad arm rises over the keeper and hooks behind it.
@@ -151,14 +189,14 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
       batch.addBufferGeometry(iron, end.translate(s * 0.036, CLAMP_GRIP, 0.05), { tone: DARK_IRON });
     }
     const stats = batch.flushToGroup(clamp);
-    root.add(clamp);
+    const grip = new THREE.Object3D();
+    grip.position.set(0, CLAMP_GRIP, 0.05);
+    clamp.add(grip);
+    root.add(hinge);
     return { clamp, stats };
   });
   const [left, right] = [clamps[0]!, clamps[1]!];
-  const phase = (t: number, a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
-  bindPose(left.clamp, t => { left.clamp.rotation.x = 2.7 * phase(t, 0, CHEST_CLAMPS_OPEN[0]); });
-  bindPose(right.clamp, t => { right.clamp.rotation.x = 2.7 * phase(t, CHEST_CLAMPS_OPEN[0], CHEST_CLAMPS_OPEN[1]); });
-  bindPose(lid, t => { lid.rotation.x = -1.4 * phase(t, CHEST_CLAMPS_OPEN[1], 1); });
+  poseParts({ lid, clampLeft: left.clamp, clampRight: right.clamp });
 
   const inside = new THREE.Object3D();
   inside.name = "socket_inside";

@@ -13,7 +13,7 @@ import type {
   WallBackingClearance,
   WallLineEnds,
   WallMountAnchor,
-  WallMechanism,
+  MechanismPart,
   WallSlot,
   WallSpanContext,
   VistaPortalKind,
@@ -41,7 +41,7 @@ export interface WallBuildContext {
   readonly floorDepth?: number;
   /** Selected quarry delver slate inscription index when emitting `delver_slate`. */
   readonly loreIndex?: number;
-  readonly addMechanism?: (part: WallMechanism) => void;
+  readonly addMechanism?: (part: MechanismPart) => void;
   readonly romanLabel: string | null;
   /** Width of any concave corner pilaster on the left (-X) edge of this face (0 if open/straight). */
   readonly insetL: number;

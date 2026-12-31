@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import type { Tile } from "@vision-spaces/engine";
 import type { BatchBuildStats } from "./geometryBatcher.js";
 
 export interface MechanismClosure {
@@ -20,7 +19,7 @@ export interface MechanismFragment {
   readonly massKg?: number;
 }
 
-export interface WallMechanism {
+export interface MechanismPart {
   readonly kind: import("../../mechanisms/registry.js").MechanismKind;
   readonly grip?: THREE.Object3D;
   /** Local volumes for hand contact and obstruction of returning parts. */
@@ -30,8 +29,8 @@ export interface WallMechanism {
   readonly root: THREE.Group;
   /** Coin row center in the fixed housing’s local frame. */
   readonly shelf?: readonly [number, number, number];
-  /** Optional recessed pocket loot tier hint (`"common" | "rich" | "puzzle"`). */
-  readonly lootTier?: "common" | "rich" | "puzzle";
+  /** How much lies on the shelf. Only `puzzle` holds gems. */
+  readonly lootTier?: "common" | "rich" | "puzzle" | "hoard";
   /** True when the pocket sits on a deep `exclusive` backing wall (space for a tucked urn/vial). */
   readonly deepPocket?: boolean;
   /** Minimum mechanism progress in `[0, 1]` before shelf rewards can be extracted (defaults to 0.35). */
@@ -47,6 +46,10 @@ export interface WallMechanism {
   readonly nodeId: number;
   /** Shared by all slices of one winch, independent of physical tile reuse. */
   readonly key: string;
+  /** Hand volume in the frame of `root`, for parts that stand free instead of facing out of a wall. */
+  readonly reach?: THREE.Box3;
+  /** Keys of mechanisms that must be complete before this one moves. */
+  readonly needs?: readonly string[];
   /** Key of another mechanism that starts to move once this one is complete. */
   readonly opens?: string;
 }
@@ -323,5 +326,3 @@ export function guidelineForPropCategory(
       return GENERATOR_BUDGET_GUIDELINES.propDecor;
   }
 }
-
-export type TileBuildCoord = Tile;

@@ -12,7 +12,7 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 
 ## Core VR & Hand Checks
 
-- **Lift & brake**: Stand on brass ring, hold lantern, pull brake ~21 cm (early release returns it). Check 2×2 diagonal posts and compact 1×1 posts; verify Adjust Space hides lobby furniture.
+- **Lift & brake**: Stand on the platform ring, hold lantern, pull brake ~21 cm (early release returns it). Check 2×2 diagonal posts and compact 1×1 posts; verify Adjust Space hides lobby furniture.
 - **Lantern bail & recovery**: Hinged `socket_bail_pivot` hangs vertical through 0°–55° wrist tilt, rotates with yaw, engages cap stop past ~55°, and rests cleanly inside deep alcoves. Swap hands by gripping the ring; remote-pull across clear path within `1.65 m`; **Pause > Retrieve lantern** recovers unreachable lamps. Test 100 ms tracking dropout; loose lamps must never advance the active tile.
 - **Hands, grip commitment & dual carry**: Native XR hands grip with middle/ring/little fingers, pinch menus with right thumb+index, pause with 0.7 s left palm-up pinch. Controllers extend index off-trigger to point/trace. Confirm free-palm spark trail stops at walls/closed barriers, `gripCommitted` never morphs into coin pulling until release, 1/2-hand carry + zero-drop hand-over work smoothly, and `7.4 kg` heavy stone drags with 1 hand / lifts with 2.
 - **Chains & spill**: Test wall bracket + hooked J-chains (Lab NE; Course `#0, #2, #8, #14`): hang bail on J-hook (lift 4.5 cm or clear pull to free; plain links don't hold), shatter a pot near a shelf/corner, and verify obstructed coin pulls cancel without awarding gold.
@@ -47,7 +47,8 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 | Lever | Sweep upper-right -> upper-left | Linked 3-tile controls drive shared gate. |
 | Bolt | Grip crossbar, slide vertically | Snaps to nearer stop on release. |
 | Chain | Brush, grip, twist, swing | Distinct contact, tension, twist, and settling cues. |
-| Barrel (Course end; dead ends) | Pull the far rim, or grip with both hands and lift | One hand tips and drags it, two lift its 9 kg. The lantern stands inside the raised rim. Coins lie in front. |
+| Chest (Course end; about every other floor has one at a dead end) | Throw both clamps down, one per hand if you like, then heave the lid by its grip or front edge | A clamped lid rattles. One hand lifts it slowly and loses it if it races ahead, two lift it easily. Let go too early and it slams, but never on a hand. Past the balance point it falls open and the hoard can be taken. |
+| Barrel (dead ends) | Pull the far rim, or grip with both hands and lift | One hand tips and drags it, two lift its 9 kg. The lantern stands inside the raised rim. Coins lie in front. |
 | Chain curtain (Course `#12`; straight passages) | Walk through, or part it by hand | Three long chains swing aside, clank, and settle quietly behind you. |
 | Barred gate (Course `#13`; about two per floor) | Find the odd stone on a wall of the tile before the gate and shove it with a palm. Desktop: aim at it and hold `F` | It sticks, grinds in and clicks. A half push slides back. The gate then rises tooth by tooth and stays open. |
 | Coins | Touch or aimed hold-grip | Staggered cluster flight with rising collection tones. |

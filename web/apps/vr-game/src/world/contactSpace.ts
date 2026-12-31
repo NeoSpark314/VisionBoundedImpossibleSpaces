@@ -56,7 +56,8 @@ export class ContactSpace {
 
   lip(point: THREE.Vector3, normal?: THREE.Vector3) {
     if (!normal) return point;
-    let dist = .16;
+    // Out of a chest, everything has to clear the rim first.
+    let dist = normal.y > .5 ? .22 : .16;
     for (const w of this.walls) {
       if (w.normal.dot(normal) < .9) continue;
       const behind = w.normal.dot(w.center) - w.normal.dot(point);

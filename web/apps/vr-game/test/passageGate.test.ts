@@ -16,7 +16,7 @@ afterAll(() => mats.dispose());
 const area = (preset: number) => fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[preset]!, 0.5);
 
 async function atGate(director: DungeonDirector) {
-  const gate = director.session.getTimeline().map(id => director.gateBetween(id)).find(g => g)!;
+  const gate = director.session.getTimeline().map(id => director.placements.gateAt(id)).find(g => g)!;
   const physics = await PhysicsWorld.create();
   const tiles = new TileReconciler(physics, mats);
   const sound = new Proxy({}, { get: () => vi.fn() }) as SoundEngine;
@@ -37,7 +37,7 @@ async function atGate(director: DungeonDirector) {
       uiRaycaster: new THREE.Raycaster(), uiTriggerDown: false, uiTriggerPressed: false, uiTriggerReleased: false, stickX: 0, stickY: 0,
     } as unknown as FrameInput, new THREE.Vector3(0, -9, 0), director, { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() }, false, gate.stoneNode, tiles.mechanisms);
   };
-  const progress = (key: string) => director.wallProgress.get(key) ?? 0;
+  const progress = (key: string) => director.mechanismProgress.get(key) ?? 0;
   const dispose = () => { manager.dispose(); tiles.clear(); };
   return { gate, stone, leaf, frame, progress, center, dispose };
 }
@@ -94,11 +94,11 @@ it("always shows the push stone on the tile before the gate, and never moves a g
       director.markVisited(id);
       director.ensureFrontierAhead(id);
       for (const near of path.slice(Math.max(0, i - 3), i + 4)) {
-        const tag = JSON.stringify(director.gateBetween(near) ?? null);
+        const tag = JSON.stringify(director.placements.gateAt(near) ?? null);
         expect(seen.get(near) ?? tag).toBe(tag);
         seen.set(near, tag);
       }
-      const gate = director.gateBetween(id);
+      const gate = director.placements.gateAt(id);
       if (gate?.stoneNode !== id) continue;
       gates.add(id);
       tiles.sync(director, id);
@@ -116,7 +116,7 @@ it("always shows the push stone on the tile before the gate, and never moves a g
 
 it("opens a gate for a player who arrives behind it without its stone", () => {
   const director = new DungeonDirector(area(2), 3);
-  const gate = director.session.getTimeline().map(id => director.gateBetween(id)).find(g => g)!;
+  const gate = director.session.getTimeline().map(id => director.placements.gateAt(id)).find(g => g)!;
   expect(director.isEdgeBlocked(gate.stoneNode, gate.gateNode)).toBe(true);
   director.markVisited(gate.gateNode);
   expect(director.isEdgeBlocked(gate.stoneNode, gate.gateNode)).toBe(false);

@@ -16,8 +16,9 @@ import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
-import { WallInteractions } from "./wallInteractions.js";
-import type { PropBuildResult, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
+import { oakChestParts } from "../generators/props/interactive/oakChest.js";
+import { MechanismSystem } from "./mechanismSystem.js";
+import type { PropBuildResult, MechanismPart, WallMountAnchor } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -46,7 +47,7 @@ export class WorldPropManager {
   readonly root = new THREE.Group();
   readonly pullStats = { launched: 0, caught: 0 };
   readonly feel = { haptics: 1, speed: 1 };
-  private readonly wallInteractions: WallInteractions;
+  private readonly controls: MechanismSystem;
   private readonly templates: PropTemplates;
   private readonly shaderProbes: ReturnType<MaterialLibrary["createShaderWarmupProbes"]>;
 
@@ -75,6 +76,8 @@ export class WorldPropManager {
   private readonly homes: ItemHomes;
   private readonly chains: ChainSystem;
   private readonly mountedFixtures: LiveFixture[] = [];
+  /** Moving parts that stand in a tile instead of belonging to its walls. */
+  private fixtureParts: readonly MechanismPart[] = [];
   private readonly effects: BreakEffects;
   private readonly slosh: PotionSlosh;
 
@@ -101,7 +104,7 @@ export class WorldPropManager {
     for (const hand of this.handList) hand.grip.tune(scale);
   }
 
-  resetMechanisms() { this.wallInteractions.reset(); }
+  resetMechanisms() { this.controls.reset(); }
 
   spawnLabItem(item: string, director: DungeonDirector, nodeId: number) {
     if (!director.fixture || !getItemBehavior(item)) return false;
@@ -134,7 +137,7 @@ export class WorldPropManager {
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group,
     private readonly planner = new DungeonContentPlanner()) {
     this.physics = physics;
-    this.wallInteractions = new WallInteractions(physics);
+    this.controls = new MechanismSystem(physics);
     this.hands = {
       left: new PropHand("left", this.root, physics, mats, sound, architecture),
       right: new PropHand("right", this.root, physics, mats, sound, architecture),
@@ -174,15 +177,15 @@ export class WorldPropManager {
 
   busy(side: HandSide) {
     const hand = this.hands[side];
-    return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.wallInteractions.owner === side);
+    return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.controls.holding(side));
   }
 
   getHeldPropId(side: HandSide = "right"): string | null {
     return this.hands[side].heldPropId;
   }
 
-  getHeldWallKey(): string | null {
-    return this.wallInteractions.heldKey;
+  isMechanismHeld(key: string): boolean {
+    return this.controls.isHeld(key);
   }
 
   *hooks() {
@@ -263,7 +266,7 @@ export class WorldPropManager {
     haptics: PropHapticCallbacks,
     pauseOpen = false,
     activeNodeId?: number,
-    mechanisms: readonly WallMechanism[] = [],
+    wallParts: readonly MechanismPart[] = [],
     headForward = input.uiRaycaster.ray.direction,
     lanternOwner?: HandSide,
     lanternGrip?: THREE.Vector3
@@ -275,7 +278,7 @@ export class WorldPropManager {
     if (pauseOpen) {
       this.focus.show([]);
       for (const slot of this.handList) this.cancelFlight(slot);
-      this.wallInteractions.cancel();
+      this.controls.cancel();
       this.pendingImpacts.length = 0;
       return;
     }
@@ -320,47 +323,39 @@ export class WorldPropManager {
       if (dropped) obstacles.push(dropped.built.root.position);
       if (slot.flight) obstacles.push(slot.flight.prop.built.root.position);
     }
+    const mechanisms = this.fixtureParts.length ? [...wallParts, ...this.fixtureParts] : wallParts;
     // Mechanism rollback and shared gates advance exactly once per frame.
-    const candidates = this.handList.filter(h => available[h.side] && !this.busy(h.side));
-    const wallSide = this.wallInteractions.owner ??
-      candidates.find(h => available[h.side]?.gripPressed || available[h.side]?.triggerPressed)?.side ??
-      candidates.sort((a,b) => available[b.side]!.linearVel.lengthSq()-available[a.side]!.linearVel.lengthSq())[0]?.side ?? "right";
-    const wallHand = this.hands[wallSide];
-    const usingWall = this.wallInteractions.update(
-      stepDt, mechanisms, director, activeNodeId, input, this.mats.lanternXZUniform.value,
-      !!available[wallSide] && !wallHand.flight && !wallHand.heldPropId && !this.chains.heldBy(wallSide),
-      this.sound, actuator(haptics, wallSide),
-      (id, nodeId, pos, part, gem) => {
-        const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
-        this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key, part.openThreshold, gem);
-      },
-      (part, item, distance) => {
-        const id = part.key + ":extracted";
-        this.items.spawn(id, item, 0, part.nodeId,
-          part.root.localToWorld(new THREE.Vector3(0, 0, distance)), 0, director.getNodeState(part.nodeId));
-        const stone = this.items.byId.get(id);
-        if (stone) this.grabProp(wallHand, stone, haptics, available[wallSide]?.quat);
-      },
-      (part, frag) => {
-        const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
-        this.effects.detachMesh(
-          frag.node,
-          frag.material ?? "stone",
-          frag.massKg ?? 0.55,
-          normal,
-          this.sound,
-          actuator(haptics, wallSide)
-        );
-      }, wallSide, obstacles
-    );
-    if (usingWall && this.wallInteractions.owner) {
-      this.hands[this.wallInteractions.owner].gripCommitted = true;
-    }
+    const free: Partial<Record<HandSide, HandState>> = {};
+    for (const slot of this.handList)
+      if (!slot.flight && !slot.heldPropId && !this.chains.heldBy(slot.side)) free[slot.side] = available[slot.side];
+    const working = this.controls.update(
+      stepDt, mechanisms, director, activeNodeId, input, free, this.mats.lanternXZUniform.value, obstacles, {
+        sound: this.sound,
+        pulse: side => actuator(haptics, side),
+        reward: (id, nodeId, pos, part, gem) => {
+          // Loot leaves a wall pocket at the front and a free-standing box at the top.
+          const normal = part.reach ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
+          this.coins.spawn(id, nodeId, pos, director.getNodeState(nodeId), null, normal, part.key, part.openThreshold, gem);
+        },
+        extract: (part, item, distance, side) => {
+          const id = part.key + ":extracted";
+          this.items.spawn(id, item, 0, part.nodeId,
+            part.root.localToWorld(new THREE.Vector3(0, 0, distance)), 0, director.getNodeState(part.nodeId));
+          const stone = this.items.byId.get(id);
+          if (stone) this.grabProp(this.hands[side], stone, haptics, available[side]?.quat);
+        },
+        detach: (part, frag, hands) => {
+          const normal = new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
+          this.effects.detachMesh(frag.node, frag.material ?? "stone", frag.massKg ?? 0.55, normal, this.sound,
+            strength => { for (const side of hands) actuator(haptics, side)(strength); });
+        },
+      });
+    for (const slot of this.handList) if (this.controls.holding(slot.side)) slot.gripCommitted = true;
     this.coins.syncBodiesAndPockets(director);
     for (const slot of this.handList) {
       const hand = available[slot.side];
       if (!hand?.pos) continue;
-      const wall = usingWall && slot.side === wallSide;
+      const wall = working.has(slot.side);
       const inDual = dualActive && this.dualPropId !== null && slot.heldPropId === this.dualPropId;
       if (!wall && !inDual) {
         if (slot.flight) this.stepFlight(slot, stepDt, hand, haptics);
@@ -401,7 +396,7 @@ export class WorldPropManager {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
       const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
       const handle = lanternOwner === slot.side ? lanternGrip :
-        this.chains.gripPoint(slot.side) ?? this.wallInteractions.gripPoint(slot.side);
+        this.chains.gripPoint(slot.side) ?? this.controls.gripPoint(slot.side);
       slot.present(stepDt, tracked, item, handle);
     }
     this.effects.update(stepDt);
@@ -437,7 +432,7 @@ export class WorldPropManager {
     this.coins.setFocused(this.focusedCoinIds);
     // A seed change clears selections, but the warmed template materials survive.
     this.focus.show([]);
-    this.wallInteractions.reset();
+    this.controls.reset();
     this.pendingImpacts = [];
 
     this.coins.clear(resetCoins);
@@ -451,6 +446,7 @@ export class WorldPropManager {
       d.built.dispose();
     }
     this.mountedFixtures.length = 0;
+    this.fixtureParts = [];
 
     this.effects.clear();
     this.slosh.clear();
@@ -516,6 +512,15 @@ export class WorldPropManager {
         this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
         this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
+      } else if (item.role === "chest") {
+        const built = instance(this.templates.chest());
+        built.root.position.copy(wp);
+        built.root.rotation.y = yaw + item.localYaw;
+        this.root.add(built.root);
+        built.root.updateMatrixWorld(true);
+        prepareCasters(built.root);
+        this.fixtureParts = [...this.fixtureParts, ...oakChestParts(built.root, built.sockets, nodeId)];
+        this.mountedFixtures.push({ ownerNodeId: nodeId, built });
       } else if (item.role === "curtain") {
         const angle = yaw + item.localYaw;
         // Just below whatever holds the ceiling up here.
@@ -555,6 +560,7 @@ export class WorldPropManager {
       this.pendingImpacts = this.pendingImpacts.filter((e) => !e.prop.disposed && !e.prop.broken);
     }
     this.chains.unmount(nodeId);
+    this.fixtureParts = this.fixtureParts.filter(part => part.nodeId !== nodeId);
     for (let i = this.mountedFixtures.length - 1; i >= 0; i--) {
       const d = this.mountedFixtures[i]!;
       if (d.ownerNodeId === nodeId) {

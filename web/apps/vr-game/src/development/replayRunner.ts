@@ -253,7 +253,7 @@ export async function createReplay(
       brokenProps += Object.keys(director.getNodeState(nid).brokenIds).length;
     }
     const mechanismProgress: Record<string, number> = {};
-    for (const [k, v] of director.wallProgress) {
+    for (const [k, v] of director.mechanismProgress) {
       mechanismProgress[k] = Math.round(v * 1000) / 1000;
     }
 

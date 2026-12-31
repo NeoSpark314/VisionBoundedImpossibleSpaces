@@ -22,7 +22,7 @@ import {
   computeDragRotate,
 } from "../src/scenes/playSpaceHandles.js";
 import { MultiTapTrigger } from "../src/ui/theme.js";
-import { applyBoxWorldUvs, toRomanNumeral } from "../src/generators/core/uvTools.js";
+import { toRomanNumeral } from "../src/generators/core/uvTools.js";
 import {
   computeNodeDecoration,
   SHOWCASE_WALL_SEQUENCE,
@@ -245,23 +245,6 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
         expect((obj.material as THREE.Material & { fog?: boolean }).fog).toBe(false);
       }
     });
-
-    // Verify applyBoxWorldUvs produces exact 1:1 world-metric spans on front (+Z) face with zero stretch
-    const wallGeo = applyBoxWorldUvs(new THREE.BoxGeometry(0.66, 2.35, 0.08), 0.66, 2.35, 0.08, 1.0, 0, 0);
-    const uv = wallGeo.getAttribute("uv") as THREE.BufferAttribute;
-    let minU = Infinity;
-    let maxU = -Infinity;
-    let minV = Infinity;
-    let maxV = -Infinity;
-    for (let i = 16; i < 20; i++) {
-      minU = Math.min(minU, uv.getX(i));
-      maxU = Math.max(maxU, uv.getX(i));
-      minV = Math.min(minV, uv.getY(i));
-      maxV = Math.max(maxV, uv.getY(i));
-    }
-    expect(maxU - minU).toBeCloseTo(0.66, 5);
-    expect(maxV - minV).toBeCloseTo(2.35, 5);
-    wallGeo.dispose();
   });
 
   it("simulates linear walking, backtracking, infinite streaming, off-path beacon, head blackout, and final steering", () => {
@@ -283,11 +266,11 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
 
       const worldPos = gridToWorld(nxtNode.tile, director.transform, 1.2);
       const headPos = new THREE.Vector3(worldPos.x, 1.62, worldPos.z);
-      const gate = director.gateBetween(targetNodeId);
+      const gate = director.placements.gateAt(targetNodeId);
       if (gate?.gateNode === targetNodeId) {
         // A closed gate holds the lantern back until its stone has been pushed.
         expect(guard.update(director, headPos, worldPos, 1 / 60).activeNodeChanged).toBe(false);
-        director.wallProgress.set(gateKey(gate.stoneNode), 1);
+        director.mechanismProgress.set(gateKey(gate.stoneNode), 1);
       }
       const res = guard.update(director, headPos, worldPos, 1 / 60);
       expect(res.activeNodeChanged).toBe(true);

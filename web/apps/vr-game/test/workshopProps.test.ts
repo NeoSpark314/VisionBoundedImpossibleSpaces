@@ -3,7 +3,7 @@ import { afterAll, expect, it } from "vitest";
 import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { buildOakBarrelProp } from "../src/generators/props/dynamic/oakBarrel.js";
 import { buildBarredGateProp } from "../src/generators/props/interactive/barredGate.js";
-import { CHEST_CLAMPS_OPEN, buildOakChestProp } from "../src/generators/props/interactive/oakChest.js";
+import { buildOakChestProp } from "../src/generators/props/interactive/oakChest.js";
 import { buildPushStoneProp } from "../src/generators/props/interactive/pushStone.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 
@@ -18,17 +18,15 @@ afterAll(() => mats.dispose());
 
 it("keeps the chest on its own tile and above the floor while it opens", () => {
   const chest = buildOakChestProp(mats);
+  const { clampLeft, clampRight, lid } = chest.sockets;
   for (let t = 0; t <= 1.001; t += 0.05) {
-    const box = boundsAt(chest.root, t);
+    poseMechanisms(clampLeft, 1);
+    poseMechanisms(clampRight, 1);
+    const box = boundsAt(lid, t).union(new THREE.Box3().setFromObject(chest.root, true));
     expect(box.min.y).toBeGreaterThan(-0.002);
-    // A clamp may reach toward the player for the moment it swings down.
-    if (t === 0 || t > CHEST_CLAMPS_OPEN[1]) expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z)).toBeLessThan(TILE / 2);
+    // The lid sweeps its grip out over the clamps. It must come to rest inside the tile.
+    if (t === 0 || t > 0.4) expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z)).toBeLessThan(TILE / 2);
   }
-  // Both clamps must be clear of the lid before it lifts.
-  poseMechanisms(chest.root, CHEST_CLAMPS_OPEN[1]);
-  expect(chest.sockets.lid.rotation.x).toBeCloseTo(0);
-  expect(chest.sockets.clampLeft.rotation.x).toBeGreaterThan(2);
-  expect(chest.sockets.clampRight.rotation.x).toBeGreaterThan(2);
   chest.dispose();
 });
 

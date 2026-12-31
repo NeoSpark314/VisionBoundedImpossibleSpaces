@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ } from "../core/types.js";
-import type { Cardinal, WallMechanism, WallMountAnchor } from "../generators/core/types.js";
+import type { Cardinal, MechanismPart, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { WaterDripSite } from "../graphics/atmosphere.js";
@@ -24,7 +24,7 @@ interface PreparedTile {
   readonly colliders: ReturnType<typeof buildTileColliders>;
   readonly alcoves: readonly TileAlcoveVolume[];
   readonly suspension: BuiltTileAssembly["suspension"];
-  readonly mechanisms: WallMechanism[];
+  readonly mechanisms: MechanismPart[];
   readonly signature: string;
   readonly virtualNodeId: number;
   readonly group: THREE.Group;
@@ -42,7 +42,7 @@ interface PreparedTile {
  * are preserved untouched (zero visual pop, zero collider jitter).
  */
 export class TileReconciler {
-  readonly mechanisms: WallMechanism[] = [];
+  readonly mechanisms: MechanismPart[] = [];
   readonly alcoves: TileAlcoveVolume[] = [];
   readonly waterPositions: THREE.Vector3[] = [];
   readonly dripSites: WaterDripSite[] = [];
@@ -118,7 +118,7 @@ export class TileReconciler {
     if (director !== this.director) {
       this.clear();
       this.director = director;
-      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.gateBetween(id) !== undefined);
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.placements.gateAt(id) !== undefined);
     }
     this.overrides = overrides;
   }
@@ -182,7 +182,7 @@ export class TileReconciler {
           return { ...liftLanding, floorDepth: director.depth, wallKits };
         })()
       : fixture?.decoration;
-    const gate = director.gateBetween(id);
+    const gate = director.placements.gateAt(id);
     const wallSpans = isLiftTile || (gate && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
@@ -223,7 +223,7 @@ export class TileReconciler {
       return cached;
     }
 
-    const mechanisms: WallMechanism[] = [];
+    const mechanisms: MechanismPart[] = [];
     const built = buildTileAssembly(
       {
         cell, deck,

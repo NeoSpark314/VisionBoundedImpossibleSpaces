@@ -85,7 +85,7 @@ export class LabTools {
     this.prevOffPath = false;
     this.prevBlackout = false;
     this.mechMilestones.clear();
-    for (const [k, v] of director.wallProgress) {
+    for (const [k, v] of director.mechanismProgress) {
       this.mechMilestones.set(k, v >= 0.99 ? 2 : v >= 0.5 ? 1 : 0);
     }
     s.sound.playHandleSnap();
@@ -187,7 +187,7 @@ export class LabTools {
       this.prevRightHeld = rightHeld;
     }
 
-    for (const [key, val] of director.wallProgress) {
+    for (const [key, val] of director.mechanismProgress) {
       const stage = val >= 0.99 ? 2 : val >= 0.5 ? 1 : 0;
       const prev = this.mechMilestones.get(key) ?? 0;
       if (stage > prev) {
@@ -316,7 +316,7 @@ export class LabTools {
             id: "resetWalls",
             label: "Reset controls",
             onClick: () => {
-              director.wallProgress.clear();
+              director.mechanismProgress.clear();
               props.resetMechanisms();
               resume();
             },

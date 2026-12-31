@@ -7,7 +7,6 @@ import {
   type VisibleWorld,
 } from "@vision-spaces/engine";
 import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
-import { hashInt } from "../generators/core/uvTools.js";
 import { GATE_PASSABLE, gateKey } from "../generators/walls/passageGate.js";
 import {
   DELVER_LORE_PLATES,
@@ -15,6 +14,7 @@ import {
   type LoreConcept,
   type LoreContextTag,
 } from "../generators/core/delverLore.js";
+import { PlacementPlanner } from "./placementPlanner.js";
 import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
 import { TestCourse } from "./testCourse.js";
 import {
@@ -65,23 +65,8 @@ export interface NodeGameplayState {
   takenIds: Record<string, boolean>;
   /** Moved items lying on this tile while it is out of sight. */
   leftItems: LeftItem[];
-  /** Instance IDs of opened chests/doors/alcove shutters on this tile. */
-  openedIds: Record<string, boolean>;
-  /** Instance IDs of pulled levers/chains/pressed bricks on this tile. */
-  triggeredIds: Record<string, boolean>;
   /** Persistent floor/wall liquid splats from shattered potions on this visit. */
   splats: SavedLiquidMark[];
-  flags: Record<string, boolean>;
-}
-
-/** A barred gate on the edge between two passage tiles of the main path. */
-export interface PassageGate {
-  /** Tile before the gate, with the push stone on one of its walls. */
-  readonly stoneNode: number;
-  /** Tile the gate stands on, just past the edge. */
-  readonly gateNode: number;
-  /** Open face of `gateNode` that the gate closes. */
-  readonly side: Cardinal;
 }
 
 /** Number of strata in a standard expedition before ascending home from the Final Vault. */
@@ -100,16 +85,16 @@ export class DungeonDirector {
   /** 1-indexed floor depth (`1..EXPEDITION_FLOORS`) incremented on each Mid-Dungeon Quarry Cableway ride. */
   readonly depth: number;
   onTreasure?: (kind: "gold" | "gems") => void;
-  readonly wallProgress = new Map<string, number>();
+  readonly mechanismProgress = new Map<string, number>();
   /** Balcony doors currently animating shut via counterweight release (cancelled if player re-grabs). */
   readonly autoClosingDoors = new Set<string>();
+  /** Which big object stands on which tile. */
+  readonly placements: PlacementPlanner;
   readonly startNodeId: number;
   readonly startTile: Tile;
 
   private readonly nodeStates = new Map<number, NodeGameplayState>();
   private readonly blockedEdges = new Set<string>();
-  private gates = new Map<number, PassageGate>();
-  private gatesVersion = -1;
   private readonly usedLoreIndices: Set<number>;
   private readonly recentLoreConcepts: LoreConcept[];
   private readonly nodeLoreIndices = new Map<number, number>();
@@ -139,6 +124,10 @@ export class DungeonDirector {
   isLanding(id: number): boolean {
     return !this.fixture && (id === this.startNodeId ||
       !!this.liftRoom?.nodeIds.includes(id));
+  }
+
+  isLift(id: number): boolean {
+    return this.isLanding(id) || this.isDepthLift(id);
   }
 
   /** True on the final stratum of the expedition (Floor 3 — Deep Vault & Surface Return Lift). */
@@ -309,6 +298,8 @@ export class DungeonDirector {
             seed,
           });
 
+    this.placements = new PlacementPlanner(this);
+
     const targetMode: DungeonMode =
       requestedMode === true ? "lab" : requestedMode === false ? "dungeon" : requestedMode;
 
@@ -377,7 +368,7 @@ export class DungeonDirector {
 
   resetFixture(): void {
     if (!this.fixture) return;
-    this.wallProgress.clear();
+    this.mechanismProgress.clear();
     this.autoClosingDoors.clear();
     this.nodeStates.clear();
     this.markVisited(this.startNodeId);
@@ -412,10 +403,7 @@ export class DungeonDirector {
         brokenIds: {},
         takenIds: {},
         leftItems: [],
-        openedIds: {},
-        triggeredIds: {},
         splats: [],
-        flags: {},
       };
       this.nodeStates.set(nodeId, st);
     }
@@ -426,67 +414,23 @@ export class DungeonDirector {
     const st = this.getNodeState(nodeId);
     if (!st.visited) {
       // Whoever arrives behind a gate without its stone must still be able to walk back.
-      const gate = this.gateBetween(nodeId);
-      if (gate?.gateNode === nodeId && !this.wallProgress.get(gateKey(gate.stoneNode))) {
-        this.wallProgress.set(gateKey(gate.stoneNode), 1);
-        this.wallProgress.set(`push_stone:${gate.stoneNode}`, 1);
+      const gate = this.placements.gateAt(nodeId);
+      if (gate?.gateNode === nodeId && !this.mechanismProgress.get(gateKey(gate.stoneNode))) {
+        this.mechanismProgress.set(gateKey(gate.stoneNode), 1);
+        this.mechanismProgress.set(`push_stone:${gate.stoneNode}`, 1);
       }
       st.visited = true;
       st.discoveredAtMs = performance.now();
     }
   }
 
-  /**
-   * The barred gate that `nodeId` belongs to, as its stone tile or as its gate tile.
-   * Gates stand about every 10 to 16 steps on straight passages of the main path. The choice depends only
-   * on tiles up to one step ahead, so it never changes near the player.
-   */
-  gateBetween(nodeId: number): PassageGate | undefined {
-    const version = this.session.getGraphVersion();
-    if (version !== this.gatesVersion) {
-      this.gatesVersion = version;
-      this.gates = this.planGates();
-    }
-    return this.gates.get(nodeId);
-  }
-
-  private planGates() {
-    const gates = new Map<number, PassageGate>();
-    const nodes = this.session.getNodes(), path = this.session.getTimeline();
-    const add = (stoneNode: number, gateNode: number) => {
-      const [ax, ay] = nodes[stoneNode]!.tile, [bx, by] = nodes[gateNode]!.tile;
-      const side = ay > by ? "N" : ay < by ? "S" : ax > bx ? "E" : "W";
-      const gate = { stoneNode, gateNode, side } as const;
-      gates.set(stoneNode, gate);
-      gates.set(gateNode, gate);
-    };
-    if (this.fixture) {
-      const at = this.fixture.gateNode;
-      if (at !== undefined) add(path[at - 1]!, path[at]!);
-      return gates;
-    }
-    let last = -2;
-    for (let i = 4; i + 1 < path.length; i++) {
-      const [before, at, after] = [nodes[path[i - 1]!]!, nodes[path[i]!]!, nodes[path[i + 1]!]!];
-      const straight = after.tile[0] - at.tile[0] === at.tile[0] - before.tile[0]
-        && after.tile[1] - at.tile[1] === at.tile[1] - before.tile[1];
-      if (i - last < 10 || !straight || before.kind !== "corridor" || at.kind !== "corridor" || after.kind !== "corridor"
-        || this.isLanding(before.id) || this.session.getNeighbors(at.id).length !== 2
-        || this.session.getNeighbors(before.id).length > 3) continue;
-      if (hashInt(this.worldSeed, at.id, 407) > 0.25 && i - last < 16) continue;
-      add(before.id, at.id);
-      last = i;
-    }
-    return gates;
-  }
-
   private isGateClosed(u: number, v: number) {
-    const gate = this.gateBetween(u);
-    return gate !== undefined && gate === this.gateBetween(v) &&
-      (this.wallProgress.get(gateKey(gate.stoneNode)) ?? 0) < GATE_PASSABLE;
+    const gate = this.placements.gateAt(u);
+    return gate !== undefined && gate === this.placements.gateAt(v) &&
+      (this.mechanismProgress.get(gateKey(gate.stoneNode)) ?? 0) < GATE_PASSABLE;
   }
 
-  /** Extension hook for doors whose state lives outside `wallProgress`. */
+  /** Balcony doors report here, because only a built tile knows whether it has one. */
   setEdgeBlocked(u: number, v: number, blocked: boolean): void {
     const key = `${Math.min(u, v)}:${Math.max(u, v)}`;
     if (blocked) this.blockedEdges.add(key);

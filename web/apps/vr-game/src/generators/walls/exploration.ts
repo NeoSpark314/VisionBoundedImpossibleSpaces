@@ -2,7 +2,7 @@ import { bindFragment, bindPose } from "../core/mechanismPose.js";
 import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import * as THREE from "three";
-import type { MechanismClosure, MechanismFragment, WallMechanism } from "../core/types.js";
+import type { MechanismClosure, MechanismFragment, MechanismPart } from "../core/types.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
 import { buildGoldCoinProp } from "../props/collectibles/goldCoin.js";
 import { buildPortcullisGateProp } from "../props/interactive/portcullisGate.js";
@@ -12,7 +12,7 @@ import { woodCrankSpec } from "../props/interactive/woodCrank.js";
 import { buildBay, recess } from "./vaultBays.js";
 
 /** Use the same socket for studio and live rewards. Coins sit visibly in the pocket even before opening. */
-function mountPocket(ctx: WallBuildContext, part: WallMechanism) {
+function mountPocket(ctx: WallBuildContext, part: MechanismPart) {
   if (ctx.addMechanism) {
     ctx.addMechanism(part);
     return;

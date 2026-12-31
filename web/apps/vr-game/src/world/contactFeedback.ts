@@ -6,7 +6,7 @@ import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { HandState } from "../core/types.js";
-import type { WallMechanism } from "../generators/core/types.js";
+import type { MechanismPart } from "../generators/core/types.js";
 import type { ContactMaterial } from "../generators/core/contactGeometry.js";
 import type { ItemBehaviorSpec, ItemFoleyKind } from "../generators/props/items.js";
 
@@ -33,16 +33,16 @@ export class ContactFeedback {
     this.shakeDelay -= dt;
   }
 
-  private hollowAt(point: THREE.Vector3, parts: readonly WallMechanism[], director: DungeonDirector) {
+  private hollowAt(point: THREE.Vector3, parts: readonly MechanismPart[], director: DungeonDirector) {
     return parts.some(p => {
-      if (!mechanisms[p.kind].hollow || director.wallProgress.get(p.key) === 1) return false;
+      if (!mechanisms[p.kind].hollow || director.mechanismProgress.get(p.key) === 1) return false;
       const local = p.root.worldToLocal(point.clone());
       return p.touch?.containsPoint(local) ?? false;
     });
   }
 
   palm(point: THREE.Vector3, impulse: number, surface: ContactMaterial | undefined,
-       item: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[],
+       item: ItemBehaviorSpec | undefined, parts: readonly MechanismPart[],
        director: DungeonDirector, haptics: Pulse, actorMat?: "glove" | "brass" | "iron") {
     const strength = Math.min(.88, .14 + impulse * 1.45);
     if (surface) {
@@ -61,7 +61,7 @@ export class ContactFeedback {
     this.tapDelay = .12;
   }
 
-  gesture(hand: HandState, held: ItemBehaviorSpec | undefined, parts: readonly WallMechanism[], director: DungeonDirector,
+  gesture(hand: HandState, held: ItemBehaviorSpec | undefined, parts: readonly MechanismPart[], director: DungeonDirector,
                     haptics: Pulse) {
     const pos = hand.pos!;
     if (held?.breakLootCoins && this.shakeDelay <= 0 &&

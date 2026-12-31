@@ -18,7 +18,7 @@ import {
   type VistaPortalAnchor,
   type WallBackingClearance,
   type WallMountAnchor,
-  type WallMechanism,
+  type MechanismPart,
 } from "../generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
 import { emitCornerPilasters } from "../generators/structures/cornerPilasters.js";
@@ -61,7 +61,7 @@ export interface TileBuildInput {
   /** Live physical fit. Standalone art fixtures have no room boundary. */
   readonly liveShelves?: boolean;
   readonly playArea?: WalkableMask;
-  readonly addMechanism?: (part: WallMechanism) => void;
+  readonly addMechanism?: (part: MechanismPart) => void;
   readonly virtualCoord: Tile;
   readonly backboneIndex: number | null;
   /** Open faces that transition between corridor <-> room or corridor <-> spur (framed with arch lintels). */
@@ -150,7 +150,7 @@ export function buildTileAssembly(
     forcedDecoration,
   } = input;
   const group = new THREE.Group();
-  const addMechanism = (part: WallMechanism) => {
+  const addMechanism = (part: MechanismPart) => {
     excludeFromDecals(part.root);
     input.addMechanism?.(part);
   };

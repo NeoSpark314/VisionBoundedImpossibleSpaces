@@ -32,7 +32,7 @@ export const TEST_COURSE_LOCAL_WALK: readonly Tile[] = [
   [1, 0], // 12: revisit start (W now open)
   [2, 0], // 13: revisit tile 1 (impossible-space wall flip: N open, E closed) + push stone of the gate
   [2, 1], // 14: barred gate, then interior corridor — W urn_gallery (0/2) + chain
-  [2, 2], // 15: final center alcove — W urn_gallery (1/2) + N concave_niche + loot
+  [2, 2], // 15: final center alcove — W urn_gallery (1/2) + N concave_niche + clamped chest
 ];
 
 /**
@@ -212,16 +212,7 @@ export class TestCourse implements AuthoredFixture {
         hooked: true,
       });
     } else if (id === 15) {
-      for (let i = 0; i < 4; i++) {
-        const a = (i + 0.5) / 4 * Math.PI * 2;
-        props.push({
-          id: `course_end_coin_${i}`,
-          role: "coin",
-          localPos: [Math.cos(a) * s * 0.42, 0.004, Math.sin(a) * s * 0.42],
-        });
-      }
-      props.push({ id: "course_end_barrel", role: "grabbable", propId: "oak_barrel", variantSeed: 0,
-        localPos: [0, 0.002, 0], localYaw: 0.7 });
+      props.push({ id: "course_end_chest", role: "chest", localPos: [0, 0, 0], localYaw: 0 });
     }
 
     return props;

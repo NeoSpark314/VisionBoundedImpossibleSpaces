@@ -296,7 +296,7 @@ export class DungeonController implements GamePhaseController {
       s.reconciler.vistaPortals,
       s.mats.lanternXZUniform.value,
       director.transform.tileSize,
-      director.wallProgress
+      director.mechanismProgress
     );
     s.sound.setVistaProximity(s.vista.proximity, s.reconciler.vistaPortals[0]?.worldPos ?? null);
 
@@ -322,8 +322,8 @@ export class DungeonController implements GamePhaseController {
       if (director.isDepthLift(res.activeNodeId)) {
         const brake = director.getDepthLiftBrakePlacement();
         const key = brake ? `depth_lift:${brake.nodeId}` : "";
-        if (key && (director.wallProgress.get(key) ?? 0) >= 0.99) {
-          director.wallProgress.delete(key);
+        if (key && (director.mechanismProgress.get(key) ?? 0) >= 0.99) {
+          director.mechanismProgress.delete(key);
           s.beginDepthDescent();
           return;
         }
@@ -472,11 +472,10 @@ export class DungeonController implements GamePhaseController {
 
     const tileSize = director.transform.tileSize;
     const doorOffset = 0.034; // Distance from mech.root plane to the B <-> E tile seam
-    const heldWallKey = s.worldProps.getHeldWallKey();
     const tmpLocalHead = new THREE.Vector3();
     const tmpLocalLamp = new THREE.Vector3();
 
-    for (const [key, prog] of director.wallProgress.entries()) {
+    for (const [key, prog] of director.mechanismProgress.entries()) {
       if (!key.startsWith("balcony_door:")) continue;
       if (prog <= 0) {
         this.balconyOpenState.delete(key);
@@ -490,7 +489,7 @@ export class DungeonController implements GamePhaseController {
       if (!mech) {
         director.autoClosingDoors.delete(key);
         this.balconyOpenState.delete(key);
-        director.wallProgress.set(key, 0);
+        director.mechanismProgress.set(key, 0);
         for (const nbr of director.session.getNeighbors(nid)) {
           director.setEdgeBlocked(nid, nbr, true);
         }
@@ -514,7 +513,7 @@ export class DungeonController implements GamePhaseController {
       }
 
       // While the player is actively gripping the shutter, refresh the open anchor and never auto-close
-      if (heldWallKey === key) {
+      if (s.worldProps.isMechanismHeld(key)) {
         state.openZ = Math.min(tmpLocalHead.z, doorOffset + tileSize * 0.62);
         state.openAbsX = Math.min(Math.abs(tmpLocalHead.x), tileSize * 0.30);
         if (nid === activeNodeId) state.visitedBalcony = true;
@@ -558,7 +557,7 @@ export class DungeonController implements GamePhaseController {
 
     // Keep passage blocking strictly synced with every mounted balcony door's live height
     for (const mech of mountedBalconies.values()) {
-      const prog = director.wallProgress.get(mech.key) ?? 0;
+      const prog = director.mechanismProgress.get(mech.key) ?? 0;
       const blocked = prog < 0.72;
       for (const nbr of director.session.getNeighbors(mech.nodeId)) {
         director.setEdgeBlocked(mech.nodeId, nbr, blocked);
@@ -615,10 +614,10 @@ export class DungeonController implements GamePhaseController {
           () => this.togglePause(false),
           () => {
             const director = s.getDirector();
-            const progress = new Map(director.wallProgress);
+            const progress = new Map(director.mechanismProgress);
             s.worldProps.clear();
             director.resetFixture();
-            for (const [key,value] of progress) director.wallProgress.set(key,value);
+            for (const [key,value] of progress) director.mechanismProgress.set(key,value);
             this.syncDungeonWorld(director,s.guard.getActiveNodeId());
             this.togglePause(false);
           }),

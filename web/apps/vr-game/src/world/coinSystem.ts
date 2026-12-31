@@ -250,7 +250,7 @@ export class CoinSystem {
         }
       }
       if (coin.pocket) {
-        const progress = director.wallProgress.get(coin.pocket) ?? 0;
+        const progress = director.mechanismProgress.get(coin.pocket) ?? 0;
         coin.locked = progress < (coin.openThreshold ?? 0.35);
       } else {
         coin.locked = false;

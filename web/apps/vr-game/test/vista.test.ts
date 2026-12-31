@@ -25,7 +25,7 @@ import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
-import { WallInteractions } from "../src/world/wallInteractions.js";
+import { MechanismSystem } from "../src/world/mechanismSystem.js";
 import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
 import { findCoplanarOverlaps } from "./coplanarCheck.js";
 
@@ -245,7 +245,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     ensureGeneratorsRegistered();
     const mats = new MaterialLibrary(undefined, 128);
     const tf = { width: 4, height: 4, tileSize: 0.5, ceilingHeight: DEFAULT_CEILING_HEIGHT };
-    const mechs: import("../src/generators/core/types.js").WallMechanism[] = [];
+    const mechs: import("../src/generators/core/types.js").MechanismPart[] = [];
     const built = buildTileAssembly(
       {
         cell: {
@@ -555,7 +555,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, "lab");
     const balconyNodeId = director.startNodeId;
     const entryNodeId = director.session.getNeighbors(balconyNodeId)[0]!;
-    const mechs: import("../src/generators/core/types.js").WallMechanism[] = [];
+    const mechs: import("../src/generators/core/types.js").MechanismPart[] = [];
     const built = buildTileAssembly(
       {
         cell: {
@@ -606,11 +606,11 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       playImpact: vi.fn(),
     } as unknown as import("../src/audio/soundEngine.js").SoundEngine;
     const haptics = vi.fn();
-    const walls = new WallInteractions(physics);
+    const walls = new MechanismSystem(physics);
     door.root.updateMatrixWorld(true);
     const doorWorld = door.root.getWorldPosition(new THREE.Vector3());
     const fog = new THREE.Vector2(doorWorld.x, doorWorld.z);
-    const noop = () => {};
+    const effects = { sound, pulse: () => haptics, reward: vi.fn(), extract: vi.fn(), detach: vi.fn() };
 
     const stepVr = (
       activeNode: number,
@@ -649,7 +649,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
         stickX: 0,
         stickY: 0,
       };
-      return walls.update(dt, [door], director, activeNode, input, fog, true, sound, haptics, noop, noop, noop, "right", []);
+      return walls.update(dt, [door], director, activeNode, input, { right: input.rightHand }, fog, [], effects);
     };
 
     const stepDesktop = (
@@ -690,7 +690,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
         stickX: 0,
         stickY: 0,
       };
-      return walls.update(dt, [door], director, activeNode, input, fog, true, sound, haptics, noop, noop, noop, "right", []);
+      return walls.update(dt, [door], director, activeNode, input, { right: input.rightHand }, fog, [], effects);
     };
 
     try {
@@ -699,7 +699,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       for (let i = 1; i <= 12; i++) {
         stepVr(entryNodeId, new THREE.Vector3(0, -0.10 + (0.38 * i) / 12, 0.05), true, false);
       }
-      expect(director.wallProgress.get(door.key)).toBe(1);
+      expect(director.mechanismProgress.get(door.key)).toBe(1);
       stepVr(entryNodeId, new THREE.Vector3(0, 0.28, 0.05), false, false);
 
       // 2. VR close from progress=1 INSIDE balcony (-Z) by grabbing the hanging pull-ring and pulling down
@@ -707,7 +707,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       for (let i = 1; i <= 14; i++) {
         stepVr(balconyNodeId, new THREE.Vector3(0.14, 0.54 - (0.42 * i) / 14, -0.05), true, false, new THREE.Vector3(0, 0.5, -0.25));
       }
-      expect(director.wallProgress.get(door.key)).toBe(0);
+      expect(director.mechanismProgress.get(door.key)).toBe(0);
       stepVr(balconyNodeId, new THREE.Vector3(0.14, 0.12, -0.05), false, false, new THREE.Vector3(0, 0.5, -0.25));
 
       // 3. Desktop open from inside balcony (-Z) and toggle shut back to 0 from corridor (+Z)
@@ -715,22 +715,22 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       for (let i = 0; i < 45; i++) {
         stepDesktop(balconyNodeId, new THREE.Vector3(0, 0.4, -0.25), new THREE.Vector3(0, -0.12, 0), true, false);
       }
-      expect(director.wallProgress.get(door.key)).toBe(1);
+      expect(director.mechanismProgress.get(door.key)).toBe(1);
       stepDesktop(balconyNodeId, new THREE.Vector3(0, 0.4, -0.25), new THREE.Vector3(0, 0.54, 0), false, false);
 
       stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), true, true);
       for (let i = 0; i < 45; i++) {
         stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), true, false);
       }
-      expect(director.wallProgress.get(door.key)).toBe(0);
+      expect(director.mechanismProgress.get(door.key)).toBe(0);
       stepDesktop(entryNodeId, new THREE.Vector3(0, 0.5, 0.35), new THREE.Vector3(0.14, 0.54, 0), false, false);
 
       // 4. Counterweight animated auto-close respects clearance, animates smoothly, plays slam impacts, & yields to manual catch
-      director.wallProgress.set(door.key, 1);
+      director.mechanismProgress.set(door.key, 1);
       director.autoClosingDoors.add(door.key);
       // Head standing inside doorway clearance pauses auto-close
       stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.3, 0.0));
-      expect(director.wallProgress.get(door.key)).toBe(1);
+      expect(director.mechanismProgress.get(door.key)).toBe(1);
 
       // Once clear, smoothly descends partway
       (sound.playContact as ReturnType<typeof vi.fn>).mockClear();
@@ -738,7 +738,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       for (let i = 0; i < 5; i++) {
         stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.5, 0.45));
       }
-      const mid = director.wallProgress.get(door.key)!;
+      const mid = director.mechanismProgress.get(door.key)!;
       expect(mid).toBeGreaterThan(0.1);
       expect(mid).toBeLessThan(0.95);
       expect(sound.playContact).toHaveBeenCalled();
@@ -754,7 +754,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       for (let i = 0; i < 30; i++) {
         stepVr(entryNodeId, new THREE.Vector3(0, 0.5, 0.45), false, false, new THREE.Vector3(0, 0.5, 0.45));
       }
-      expect(director.wallProgress.get(door.key)).toBe(0);
+      expect(director.mechanismProgress.get(door.key)).toBe(0);
       expect(director.autoClosingDoors.has(door.key)).toBe(false);
       expect(sound.playImpact).toHaveBeenCalledWith("wood", "stone", expect.any(Number));
       expect(sound.playImpact).toHaveBeenCalledWith("iron", "stone", expect.any(Number));

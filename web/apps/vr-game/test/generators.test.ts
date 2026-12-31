@@ -879,7 +879,7 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
         const g = new THREE.Group();
         const batch = new GeometryBatcher();
         const contacts: import("../src/generators/core/contactGeometry.js").WallContacts = { boxes: [] };
-        const mechanisms: import("../src/generators/core/types.js").WallMechanism[] = [];
+        const mechanisms: import("../src/generators/core/types.js").MechanismPart[] = [];
         kit.emit({
           mats, tileSize: 0.5, wallHeight: 2.35, cardinal: "N",
           virtualCoord: [index, 0], nodeId: 10 + index, worldSeed: 42, faceSeed: 42 + index,

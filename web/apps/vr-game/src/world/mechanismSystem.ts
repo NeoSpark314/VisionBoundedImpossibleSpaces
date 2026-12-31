@@ -1,0 +1,360 @@
+import * as THREE from "three";
+import type { SoundEngine } from "../audio/soundEngine.js";
+import type { FrameInput, HandSide, HandState } from "../core/types.js";
+import { poseMechanisms } from "../generators/core/mechanismPose.js";
+import type { MechanismClosure, MechanismFragment, MechanismPart } from "../generators/core/types.js";
+import { FOG_FAR_RATIO } from "../graphics/lighting.js";
+import type { KinematicBoxHandle, PhysicsWorld } from "../physics/physicsWorld.js";
+import type { DungeonDirector } from "./dungeonDirector.js";
+import type { Pulse } from "./interactionContracts.js";
+import { pocketLoot } from "./pocketLoot.js";
+import type { Contact, Gesture, Motion } from "../mechanisms/mechanism.js";
+import { mechanisms } from "../mechanisms/registry.js";
+
+interface Hold {
+  part: MechanismPart;
+  /** Missing while this hand only helps the other one with the same part. */
+  gesture?: Gesture;
+  /** Hand in the frame of the part. */
+  readonly point: THREE.Vector3;
+}
+
+interface LiveClosure {
+  readonly closure: MechanismClosure;
+  readonly localCenter: THREE.Vector3;
+  readonly handle: KinematicBoxHandle;
+}
+
+/** What a moving part asks the rest of the world to do. */
+export interface MechanismEffects {
+  readonly sound: SoundEngine;
+  pulse(side: HandSide): Pulse;
+  reward(id: string, node: number, pos: THREE.Vector3, part: MechanismPart, gem?: boolean): void;
+  extract(part: MechanismPart, item: string, distance: number, side: HandSide): void;
+  detach(part: MechanismPart, fragment: MechanismFragment, hands: Iterable<HandSide>): void;
+}
+
+const SIDES = ["right", "left"] as const;
+
+function computeLocalBounds(node: THREE.Object3D): THREE.Box3 {
+  node.updateMatrixWorld(true);
+  const inv = node.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const rel = new THREE.Matrix4();
+  const tmp = new THREE.Box3();
+  node.traverse(obj => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    obj.geometry.computeBoundingBox();
+    if (!obj.geometry.boundingBox) return;
+    rel.multiplyMatrices(inv, obj.matrixWorld);
+    tmp.copy(obj.geometry.boundingBox).applyMatrix4(rel);
+    box.union(tmp);
+  });
+  return box;
+}
+
+/**
+ * Runs every fixed moving part: on walls, in passages and standing free. Each hand works its own part,
+ * or both work one. Only numbers survive streaming. Object references expire with the visual tile.
+ */
+export class MechanismSystem {
+  private readonly holds: Partial<Record<HandSide, Hold>> = {};
+  private readonly returns = new Map<string, Motion>();
+  private readonly closures = new Map<MechanismPart, LiveClosure[]>();
+  private readonly mountedParts = new Set<MechanismPart>();
+  private click?: { side: HandSide; delay: number };
+  private impactDelay = 0;
+  private poses = new WeakMap<MechanismPart, number>();
+  private readonly point = new THREE.Vector3();
+  private readonly normal = new THREE.Vector3();
+  private readonly origin = new THREE.Vector3();
+  private readonly worldCenter = new THREE.Vector3();
+  private readonly worldQuat = new THREE.Quaternion();
+
+  constructor(private readonly physics: PhysicsWorld) {}
+
+  holding(side: HandSide) {
+    return this.holds[side] !== undefined;
+  }
+
+  isHeld(key: string) {
+    return SIDES.some(side => this.holds[side]?.part.key === key);
+  }
+
+  gripPoint(side: HandSide) {
+    const hold = this.holds[side];
+    if (!hold) return;
+    const { part, gesture } = hold;
+    const place = mechanisms[part.kind].gripAt?.(this.poses.get(part) ?? 0, hold.point);
+    if (place) return part.root.localToWorld(place);
+    const knob = part.grip?.getWorldPosition(new THREE.Vector3());
+    const local = gesture?.gripPoint?.();
+    if (!local) return knob;
+    const rim = part.root.localToWorld(local);
+    return knob && knob.distanceTo(rim) < .07 ? knob : rim;
+  }
+
+  private release(side: HandSide) {
+    const hold = this.holds[side];
+    if (!hold) return;
+    delete this.holds[side];
+    hold.gesture?.end?.();
+    if (hold.gesture) hold.part.onTrace?.(null);
+  }
+
+  cancel() {
+    for (const side of SIDES) this.release(side);
+  }
+
+  reset() {
+    this.poses = new WeakMap();
+    this.mountedParts.clear();
+    for (const list of this.closures.values()) {
+      for (const entry of list) this.physics.removeKinematicBox(entry.handle);
+    }
+    this.closures.clear();
+    this.cancel();
+    this.returns.clear();
+    this.click = undefined;
+    this.impactDelay = 0;
+  }
+
+  private syncPartClosures(part: MechanismPart, t: number): void {
+    if (!part.closures?.length) return;
+    let list = this.closures.get(part);
+    if (!list) {
+      list = [];
+      part.root.updateMatrixWorld(true);
+      for (const closure of part.closures) {
+        const bounds = closure.box ?? computeLocalBounds(closure.node);
+        if (bounds.isEmpty()) continue;
+        const localCenter = bounds.getCenter(new THREE.Vector3());
+        const halfExtents = bounds.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+        this.worldCenter.copy(localCenter).applyMatrix4(closure.node.matrixWorld);
+        closure.node.getWorldQuaternion(this.worldQuat);
+        const handle = this.physics.createKinematicBox(
+          halfExtents,
+          this.worldCenter,
+          this.worldQuat,
+          closure.material ?? "stone"
+        );
+        list.push({ closure, localCenter, handle });
+      }
+      this.closures.set(part, list);
+    }
+    part.root.updateMatrixWorld(true);
+    for (const entry of list) {
+      const { closure, localCenter, handle } = entry;
+      this.worldCenter.copy(localCenter).applyMatrix4(closure.node.matrixWorld);
+      closure.node.getWorldQuaternion(this.worldQuat);
+      const enabled = closure.node.visible && (closure.openAt === undefined || t < closure.openAt);
+      this.physics.syncKinematicBox(handle, this.worldCenter, this.worldQuat, enabled);
+    }
+  }
+
+  /** Hand position in the frame of `part`, or undefined when it is out of reach. */
+  private reach(part: MechanismPart, hand: HandState, input: FrameInput, desktop: boolean, held: boolean) {
+    const { root, reach } = part, behavior = mechanisms[part.kind], stray = behavior.maxHoldRadius ?? 0.34;
+    const p = root.worldToLocal(this.point.copy(behavior.fingertip && hand.indexTip ? hand.indexTip : hand.pos!));
+    if (desktop && hand.aimDir) {
+      const eye = root.worldToLocal(input.headPos.clone());
+      const ray = root.worldToLocal(input.headPos.clone().add(hand.aimDir)).sub(eye);
+      if (reach) return held || new THREE.Ray(eye, ray.normalize()).intersectBox(reach, p) ? p : undefined;
+      if (behavior.twoSided) {
+        if (Math.abs(eye.z) > 0.85 || eye.z * ray.z >= -0.01 * Math.max(0.05, Math.abs(eye.z))) return;
+      } else if (ray.z >= -0.01 || eye.z < 0 || eye.z > 0.8) return;
+      p.copy(eye).addScaledVector(ray, -eye.z / ray.z);
+    } else if (reach) {
+      return (held ? p.length() <= stray : reach.containsPoint(p)) ? p : undefined;
+    } else if (behavior.twoSided) {
+      if (Math.abs(p.z) > (held ? 0.29 : 0.19)) return;
+    } else if (p.z < -(behavior.through ?? 0.045) || p.z > (held ? 0.29 : 0.17)) return;
+    return held && Math.hypot(p.x, p.y) > stray ? undefined : p;
+  }
+
+  /** Let one hand work the part it holds, or the first one it can begin. */
+  private work(side: HandSide, hand: HandState, dt: number, parts: readonly MechanismPart[], director: DungeonDirector,
+               active: number | undefined, input: FrameInput, fog: THREE.Vector2, blocked: ReadonlySet<string>,
+               effects: MechanismEffects): boolean {
+    const progress = director.mechanismProgress, desktop = side === "right" && input.rightHandPos === null;
+    const { sound } = effects, pulse = effects.pulse(side);
+    let hold = this.holds[side];
+    for (const part of parts) {
+      const behavior = mechanisms[part.kind];
+      if (!behavior.begin || (hold && hold.part !== part)) continue;
+      if (behavior.requiresGrip && !(hold ? hand.gripDown : hand.gripPressed)) continue;
+      if (behavior.cooldown && this.impactDelay) continue;
+      const other = this.holds[side === "left" ? "right" : "left"], shared = other?.part === part;
+      if (shared && !behavior.twoHanded) continue;
+      const { root, key } = part;
+      // Contacts cannot reach through a closed wall to a different virtual visit.
+      if (active === undefined || (active !== part.nodeId &&
+          !director.session.getNeighbors(active).includes(part.nodeId))) continue;
+      const center = root.getWorldPosition(this.origin);
+      if (Math.hypot(center.x - fog.x, center.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) continue;
+      const p = this.reach(part, hand, input, desktop, !!hold);
+      if (!p) continue;
+      const old = progress.get(key) ?? 0;
+      const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
+      const contact: Contact = {
+        point: p, helper: shared ? other.point : undefined, progress: old, dt, desktop, blocked: blocked.has(key),
+        triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
+        gripDown: hand.gripDown, gripPressed: hand.gripPressed,
+        normalSpeed: hand.linearVel.dot(normal), sound, pulse,
+        tracePuzzle: part.tracePuzzle,
+        hasRewardShelf: Boolean(part.shelf),
+        setTraceVisual: part.onTrace,
+        afterClick: () => { this.click = { side, delay: .062 }; },
+        extract: (item, distance) => effects.extract(part, item, distance, side),
+      };
+      if (!hold && old === 0 && part.needs?.some(need => progress.get(need) !== 1)) {
+        if (behavior.begin(contact) === undefined) continue;
+        // Still locked. It rattles, so the player looks for what holds it.
+        sound.playContact("iron", .34);
+        sound.playContact("wood", .3, 0, .05);
+        pulse(.35, 26);
+        return true;
+      }
+      if (hold) hold.point.copy(p);
+      if (shared && other.gesture) {
+        // The first hand moves the part. This one adds its strength.
+        if (!hold && behavior.begin(contact) === undefined) continue;
+        this.holds[side] ??= { part, point: p.clone() };
+        return true;
+      }
+      // A helper takes over when the first hand lets go.
+      const action = hold?.gesture ?? behavior.begin(contact);
+      if (action === undefined) continue;
+      const next = typeof action === "number" ? action : action.step(contact);
+      if (next === undefined) {
+        if (!hold && typeof action !== "number") action.end?.();
+        continue;
+      }
+      if (typeof action !== "number") {
+        if (hold) hold.gesture = action;
+        else hold = this.holds[side] = { part, gesture: action, point: p.clone() };
+        if (behavior.idle) this.returns.set(key, { grace: .15, speed: 0 });
+      }
+      // Manual player interaction always overrides an in-progress counterweight auto-close!
+      director.autoClosingDoors.delete(key);
+      this.impactDelay = behavior.cooldown ?? 0;
+      progress.set(key, next);
+      if (next === 1 && part.opens && !progress.get(part.opens)) progress.set(part.opens, 1e-3);
+      return true;
+    }
+    return false;
+  }
+
+  /** `hands` holds only free hands. Returns the hands that worked a part this frame. */
+  update(dt: number, parts: readonly MechanismPart[], director: DungeonDirector,
+         active: number | undefined, input: FrameInput, hands: Partial<Record<HandSide, HandState>>,
+         fog: THREE.Vector2, obstacles: readonly THREE.Vector3[], effects: MechanismEffects): ReadonlySet<HandSide> {
+    // Prune kinematic closures and mount state for unmounted tiles so cached remounts restore cleanly.
+    if (this.mountedParts.size > 0 || this.closures.size > 0) {
+      const mounted = new Set(parts);
+      for (const part of [...this.mountedParts]) {
+        if (mounted.has(part)) continue;
+        this.mountedParts.delete(part);
+        this.poses.delete(part);
+      }
+      for (const [part, list] of this.closures) {
+        if (mounted.has(part)) continue;
+        for (const entry of list) this.physics.removeKinematicBox(entry.handle);
+        this.closures.delete(part);
+      }
+    }
+
+    const { sound } = effects;
+    const progress = director.mechanismProgress;
+    if (this.click && (this.click.delay -= dt) <= 0) {
+      effects.pulse(this.click.side)(.4, 22);
+      this.click = undefined;
+    }
+    const blocked = new Set<string>();
+    for (const part of parts) {
+      const blocks = part.clearance;
+      if (!blocks || !progress.get(part.key)) continue;
+      const points = SIDES.filter(side => !(part.allowDrivingHand && this.holds[side]?.part === part))
+        .map(side => side === "left" ? input.leftHand?.pos ?? input.leftHandPos : input.rightHand?.pos ?? input.rightHandPos);
+      if (mechanisms[part.kind].twoSided && !this.isHeld(part.key)) points.push(input.headPos);
+      for (const point of [...points, ...obstacles])
+        if (point && blocks.containsPoint(part.root.worldToLocal(this.point.copy(point)))) blocked.add(part.key);
+    }
+    this.impactDelay = Math.max(0, this.impactDelay - dt);
+    const used = new Set<HandSide>();
+    // The hand that moves a part goes before the one that helps.
+    for (const side of this.holds.left?.gesture ? ["left", "right"] as const : SIDES) {
+      const hand = hands[side], hold = this.holds[side];
+      if (hold && !parts.includes(hold.part)) this.release(side);
+      if (hand?.pos && this.work(side, hand, dt, parts, director, active, input, fog, blocked, effects)) used.add(side);
+      else this.release(side);
+    }
+    // Advance a shared winch or auto-closing balcony shutter once, regardless of which slices are mounted.
+    const stepped = new Set<string>();
+    for (const { key, kind } of parts) {
+      const idle = mechanisms[kind].idle;
+      if ((!idle && !director.autoClosingDoors.has(key)) || stepped.has(key) || this.isHeld(key)) continue;
+      stepped.add(key);
+      const old = progress.get(key) ?? 0;
+      if (director.autoClosingDoors.has(key)) {
+        if (old <= 0) {
+          director.autoClosingDoors.delete(key);
+          this.returns.delete(key);
+          continue;
+        }
+        if (blocked.has(key)) continue;
+        const motion = this.returns.get(key) ?? { grace: 0, speed: 1.65 };
+        this.returns.set(key, motion);
+        // Snappy gravity-accelerated counterweight descent (~0.28 s full close) with wood/iron cues
+        motion.speed = Math.min(5.2, motion.speed + dt * 11.5);
+        const next = Math.max(0, old - dt * motion.speed);
+        if (next === 0) {
+          sound.playImpact("wood", "stone", 0.72);
+          sound.playImpact("iron", "stone", 0.46);
+          director.autoClosingDoors.delete(key);
+          this.returns.delete(key);
+        } else if (Math.floor(old * 8) !== Math.floor(next * 8)) {
+          sound.playContact("wood", 0.20 + 0.14 * (1 - next));
+          sound.playContact("iron", 0.16, 0, 0.02);
+        }
+        progress.set(key, next);
+        continue;
+      }
+      if (!idle || old === 1 || old === 0) { this.returns.delete(key); continue; }
+      const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
+      this.returns.set(key, motion);
+      progress.set(key, idle(old, dt, blocked.has(key), motion, sound));
+    }
+    for (const part of parts) {
+      const { key, root, nodeId } = part;
+      const t = progress.get(key) ?? 0;
+      const prev = this.poses.get(part);
+      // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
+      if (!this.mountedParts.has(part)) {
+        this.mountedParts.add(part);
+        if (part.shelf) {
+          root.updateMatrixWorld(true);
+          const shelf = new THREE.Vector3(...part.shelf);
+          const tier = director.fixture && (part.lootTier === "rich") ? "common" : part.lootTier ?? "common";
+          const seed = Math.abs(director.worldSeed * 19 + nodeId * 31 + key.length * 17);
+          for (const [i, [x, y, z, gem]] of pocketLoot(part, tier, seed, director.depth).entries())
+            effects.reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(new THREE.Vector3(x, y, z).add(shelf)), part, gem);
+        }
+      }
+      if (prev === t) continue;
+      // Detach physical falling pieces only on live forward transitions (not remounts).
+      if (prev !== undefined && t > prev && part.fragments) {
+        root.updateMatrixWorld(true);
+        for (const frag of part.fragments) {
+          if (prev < frag.threshold && t >= frag.threshold) {
+            effects.detach(part, frag, used);
+          }
+        }
+      }
+      this.poses.set(part, t);
+      poseMechanisms(root, t);
+      this.syncPartClosures(part, t);
+    }
+    return used;
+  }
+}

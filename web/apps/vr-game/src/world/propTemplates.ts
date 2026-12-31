@@ -5,9 +5,13 @@ import { buildClayVaseShards, buildUrn, type UrnShape } from "../generators/prop
 import { buildPotionGlassShards } from "../generators/props/dynamic/potionVial.js";
 import { buildSplinters } from "../generators/props/dynamic/smallCrate.js";
 import { buildCurtainBeam } from "../generators/props/interactive/chainCurtain.js";
+import { buildOakChestProp, type OakChestSockets } from "../generators/props/interactive/oakChest.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { listItemBehaviors } from "../generators/props/items.js";
+
+/** Models that stay where they are mounted. */
+const FIXTURES = /^(wallHook|chest|curtain:.*)$/;
 
 type Template = PropBuildResult<Record<string, unknown>>;
 
@@ -123,17 +127,22 @@ export class PropTemplates {
     }
     yield [this.wallHook().root];
     yield [this.curtainBeam(.5).root];
+    yield [this.chest().root];
   }
 
   /** The finite item and urn catalogue populated by warmup(), excluding debris and hardware. */
   *pickupRoots() {
     for (const [key, model] of this.models) {
-      if (key !== "wallHook" && !key.startsWith("curtain:")) yield model.root;
+      if (!FIXTURES.test(key)) yield model.root;
     }
   }
 
   wallHook() {
     return this.model("wallHook", () => buildHook(this.mats,true));
+  }
+
+  chest() {
+    return this.model("chest", () => buildOakChestProp(this.mats)) as PropBuildResult<OakChestSockets>;
   }
 
   curtainBeam(width: number) {
