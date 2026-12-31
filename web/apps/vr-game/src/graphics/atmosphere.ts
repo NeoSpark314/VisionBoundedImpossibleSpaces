@@ -150,6 +150,7 @@ export interface WaterDripSite {
   readonly intoWater: boolean;
 }
 
+const WATER_TINT = new THREE.Color(0xa6c4cf);
 const MAX_DRIP_SITES = 4;
 // 2 instances per active site (1 droplet + 1 splash ripple ring)
 const MAX_DRIP_INSTANCES = MAX_DRIP_SITES * 2;
@@ -158,29 +159,19 @@ const GRAVITY = 9.81;
 /**
  * Single-draw-call procedural ceiling water drips & splash ripples (`InstancedMesh`):
  * - Zero per-frame allocations, zero physics overhead, zero extra lights or emissives.
- * - Uses `MeshStandardMaterial` + `applyHorizontalLanternFog` so falling teardrops and
+ * - Shares `MaterialLibrary.droplet` with the potion splashes, so falling teardrops and
  *   expanding puddle ripples catch specular lantern light and vanish cleanly at `r = 1`.
  */
 export class AmbientWaterDrips {
-  readonly mesh: THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshStandardMaterial>;
+  readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private readonly matrix = new THREE.Matrix4();
   private readonly lastCycleBySite = new Map<number, number>();
   private elapsed = 0;
 
   constructor(mats: MaterialLibrary) {
-    const geo = new THREE.OctahedronGeometry(1, 1);
-    const mat = applyHorizontalLanternFog(
-      new THREE.MeshStandardMaterial({
-        color: 0xa6c4cf,
-        roughness: 0.08,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.68,
-        depthWrite: false,
-      }),
-      mats.lanternXZUniform
-    );
-    this.mesh = new THREE.InstancedMesh(geo, mat, MAX_DRIP_INSTANCES);
+    this.mesh = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(
+      new THREE.IcosahedronGeometry(1, 1), mats.droplet, MAX_DRIP_INSTANCES);
+    for (let i = 0; i < MAX_DRIP_INSTANCES; i++) this.mesh.setColorAt(i, WATER_TINT);
     this.mesh.name = "ambient_water_drips";
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -278,6 +269,6 @@ export class AmbientWaterDrips {
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
-    this.mesh.material.dispose();
+    this.mesh.dispose();
   }
 }

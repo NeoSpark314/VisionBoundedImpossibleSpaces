@@ -16,7 +16,7 @@ Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (a
 ## Rigid Toys & Carrying
 
 - Register model geometry (with finite `variantCount`, `colliderHint`, bounds, and per-instance socket nodes) together with physical properties in [items.ts](src/generators/props/items.ts) — this wires studio, lab spawning, and elevator warmup automatically. Studio-only models go in [props/index.ts](src/generators/props/index.ts).
-- [LiveItems](src/world/liveItems.ts) owns rigidbodies, [PropTemplates](src/world/propTemplates.ts) owns shared templates/debris, and [BreakEffects](src/world/breakEffects.ts) handles breakage.
+- [LiveItems](src/world/liveItems.ts) owns rigidbodies, [PropTemplates](src/world/propTemplates.ts) owns shared templates/debris, and [BreakEffects](src/world/breakEffects.ts) handles breakage. [PotionSplash](src/world/potionSplash.ts) sends drops through Rapier rays and leaves marks cut from the visible stone by [projectDecal](src/graphics/surfaceDecal.ts). Each tile stores its own part. Call `excludeFromDecals()` on any tile geometry that moves without being a `WallMechanism`.
 - **Unified 1/2-hand carry**: [PhysicalGrab](src/physics/physicalGrab.ts) drives single-hand (`49 N`, `2.8 N·m`, 120 Hz) and dual-hand (`holdDual`: `2.2×` force, `2.5×` torque, two-hand span steering) holds with zero-drop hand-over. Heavy props (`massKg * 9.81 > singleHandForce`, e.g. `7.4 kg` `heavy_stone`) drag under one hand, reject remote single-hand pull, and lift cleanly with two.
 - **`gripCommitted` invariant**: Once a grip squeeze engages a prop, mechanism, chain, or lantern, `PropHand.gripCommitted` stays `true` until `!gripDown` — never morphing into coin force-collect on slip, break, or throw.
 

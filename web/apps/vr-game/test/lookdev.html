@@ -51,20 +51,24 @@
     import { makeCell, makeDeco } from "../src/preview/fixtures.js";
     import { liftLanding } from "../src/graphics/biomeGrammar.js";
     import { buildGoldCoinProp } from "../src/generators/props/collectibles/goldCoin.js";
-    import { buildPotionVialProp, createPotionSplatGeometry, POTION_PALETTES } from "../src/generators/props/dynamic/potionVial.js";
+    import { buildPotionVialProp } from "../src/generators/props/dynamic/potionVial.js";
     import { PlaySpaceHandles } from "../src/scenes/playSpaceHandles.js";
     import { OpenAirLiftRig } from "../src/scenes/openAirLiftRig.js";
     import { VistaSystem } from "../src/graphics/vista/vistaSystem.js";
     import { CABLEWAY_LOWER_FLOOR } from "../src/graphics/vista/liftCableway.js";
     import { VISTA_MOTIF_YAW } from "../src/graphics/vista/sunkenCisternDiorama.js";
 
+    import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+    import { buildTileColliders } from "../src/physics/tileColliders.js";
+    import { BreakEffects } from "../src/world/breakEffects.js";
+    import { PropTemplates } from "../src/world/propTemplates.js";
     ensureGeneratorsRegistered();
 
     const params = new URLSearchParams(location.search);
     const propParam = params.get("prop");
     const wallParam = params.get("wall");
     const modeParam = params.get("mode");
-    const isSeqMode = modeParam === "cableway_seq";
+    const isSeqMode = modeParam === "cableway_seq" || modeParam === "splash";
     const CELL_W = isSeqMode ? 450 : 600;
     const CELL_H = isSeqMode ? 320 : 460;
     const COLS = isSeqMode ? 4 : 3;
@@ -118,18 +122,21 @@
     function addTiles(scene, tileInputs, tf, seed) {
       let draws = 0;
       let tris = 0;
-      const groups = [];
+      const groups = [], colliders = [];
       for (const inp of tileInputs) {
         const built = buildTileAssembly(inp, seed, tf, mats);
         prepareCasters(built.group);
         scene.add(built.group);
         groups.push(built.group);
+        colliders.push(buildTileColliders(inp.cell, tf, built.contacts));
         draws += built.stats.drawCalls;
         tris += built.stats.triangles;
       }
       return {
         draws,
         tris,
+        groups,
+        colliders,
         dispose() {
           for (const g of groups) {
             scene.remove(g);
@@ -1316,7 +1323,7 @@
           },
         };
       },
-      // 6. Broken Potion Splats (`mats.potionSplat`) + Sloshing Vial (`mats.potionLiquid`)
+      // 6. Sloshing vial (`mats.potionLiquid`). See `?mode=splash` for what happens when it breaks.
       (scene, s, seed) => {
         const tf = { width: 3, height: 3, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
         scene.fog = new THREE.Fog(0x000000, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
@@ -1333,37 +1340,7 @@
         const cx = tile.group.position.x;
         const cz = tile.group.position.z;
 
-        // Single InstancedMesh rendering emerald, ruby & cobalt puddles on floor + north wall
-        const splatGeo = createPotionSplatGeometry();
-        const splatMesh = new THREE.InstancedMesh(splatGeo, mats.potionSplat, 4);
-        splatMesh.receiveShadow = true;
-        const m = new THREE.Matrix4();
-        const q = new THREE.Quaternion();
-        const sc = new THREE.Vector3();
-        const col = new THREE.Color();
-        const specs = [
-          { x: cx - 0.09, y: 0.004, z: cz - 0.04, yaw: 0.4, scale: 0.86, pal: 0, wall: false },
-          { x: cx + 0.07, y: 0.004, z: cz + 0.04, yaw: 1.9, scale: 0.78, pal: 1, wall: false },
-          { x: cx - 0.08, y: 0.004, z: cz + 0.12, yaw: 3.1, scale: 0.72, pal: 2, wall: false },
-          { x: cx + 0.01, y: 0.17, z: cz - s * 0.5 + 0.036, yaw: 0.6, scale: 0.56, pal: 1, wall: true },
-        ];
-        specs.forEach((sp, idx) => {
-          if (sp.wall) {
-            q.setFromEuler(new THREE.Euler(Math.PI * 0.5, 0, sp.yaw));
-          } else {
-            q.setFromEuler(new THREE.Euler(0, sp.yaw, 0));
-          }
-          sc.setScalar(sp.scale);
-          m.compose(new THREE.Vector3(sp.x, sp.y, sp.z), q, sc);
-          splatMesh.setMatrixAt(idx, m);
-          col.setHex(POTION_PALETTES[sp.pal].splatHex);
-          splatMesh.setColorAt(idx, col);
-        });
-        splatMesh.instanceMatrix.needsUpdate = true;
-        if (splatMesh.instanceColor) splatMesh.instanceColor.needsUpdate = true;
-        scene.add(splatMesh);
-
-        // Tilted intact ruby vial beside the puddles to show `mats.potionLiquid` slosh shader too
+        // Tilted intact ruby vial to show the `mats.potionLiquid` slosh shader
         mats.setPotionLiquidState(0.28, -0.12, 0.012, 0.14);
         const vial = buildPotionVialProp(mats, 1);
         vial.root.position.set(cx + 0.09, 0.044, cz - 0.10);
@@ -1380,14 +1357,13 @@
         camera.position.set(cx + 0.02, 0.38, cz + 0.30);
         camera.lookAt(cx - 0.01, 0.05, cz - 0.06);
         return {
-          title: "6. Potion Splats & Liquid Shader",
-          subtitle: "Emerald/ruby/cobalt InstancedMesh puddles + slosh vial",
-          camera, draws: tile.stats.drawCalls + 1 + vial.stats.drawCalls,
+          title: "6. Sloshing Potion",
+          subtitle: "Tilted ruby vial mid-slosh",
+          camera, draws: tile.stats.drawCalls + vial.stats.drawCalls,
           tris: tile.stats.triangles + vial.stats.triangles,
           dispose: () => {
-            scene.remove(tile.group, splatMesh, vial.root);
+            scene.remove(tile.group, vial.root);
             disposeOwnedGeometries(tile.group);
-            splatGeo.dispose();
             vial.dispose();
           },
         };
@@ -1853,6 +1829,72 @@
         { at: [0, 1.16, -0.2], cam: [0.13, 1.34, 0.2], look: [0, 1.18, -0.22], light: [-0.12, 1.36, 0.06] }),
     ];
 
+    // A thrown vial, frame by frame, through the real physics and effects (`?mode=splash`).
+    // The first eight panels follow one throw at the wall. The rest are other ways to break one.
+    let splashPhysics = null;
+    const silent = new Proxy({}, { get: () => () => {} });
+    function splashPanel(title, o) {
+      return (scene, s, seed) => {
+        const tf = { width: 2, height: 1, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const deco = makeDeco({ wallKits: { N: "irregular_stones", E: "irregular_stones", S: "irregular_stones", W: "irregular_stones" },
+          floorKit: "flagstone", ceilingKit: "slab" });
+        const root = new THREE.Group();
+        const effectsRoot = new THREE.Group();
+        scene.add(root, effectsRoot);
+        const res = addTiles(root, [0, 1].map(x => ({
+          cell: makeCell(x, 0, 120 + x, "corridor", { N: true, E: x === 1, S: true, W: x === 0 }),
+          virtualCoord: [x, 0], backboneIndex: 120 + x, doorwayArches: [], forcedDecoration: deco,
+        })), tf, seed);
+        res.colliders.forEach((boxes, i) => splashPhysics.setTileColliders("splash" + i, boxes));
+        const templates = new PropTemplates(mats);
+        const fx = new BreakEffects(effectsRoot, splashPhysics, mats, templates, root);
+        splashPhysics.step(1 / 60);
+        const clock = mats.fogTime;
+        let peak = 0;
+        o.throws.forEach(t => {
+          const at = new THREE.Vector3(...t.at);
+          fx.play("potion_vapor_pop", silent, () => {}, t.variant ?? 1, at.clone().add(new THREE.Vector3(0, -0.07, 0)),
+            new THREE.Quaternion(), { x: -t.vel[0] * 0.2, y: 0, z: -t.vel[2] * 0.2 }, at, new THREE.Vector3(...t.vel));
+        });
+        for (let i = 0; i < Math.round(o.time * 60); i++) {
+          splashPhysics.step(1 / 60);
+          mats.setFogTime(clock + i / 60);
+          const start = performance.now();
+          fx.update(1 / 60);
+          peak = Math.max(peak, performance.now() - start);
+        }
+        const camera = new THREE.PerspectiveCamera(o.fov ?? 62, CELL_W / CELL_H, 0.02, 15);
+        camera.position.set(...o.cam);
+        camera.lookAt(...o.look);
+        const light = new THREE.Vector3(...o.light);
+        mats.setLanternFogPosition(light);
+        scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        scene.add(makeLanternLight(light, 5.2, true));
+        addAmbientFill(scene, 0.12);
+        const marks = effectsRoot.getObjectByName("potion_liquid_marks");
+        return { title, camera, draws: res.draws, tris: res.tris,
+          subtitle: `${fx.splash.dropCount} drops, ${marks.visible ? marks.geometry.drawRange.count / 3 : 0} mark tris, worst frame ${peak.toFixed(1)} ms`,
+          dispose() {
+            fx.dispose(); templates.dispose(); res.dispose();
+            [0, 1].forEach(i => splashPhysics.removeTileColliders("splash" + i));
+            mats.setFogTime(clock);
+          } };
+      };
+    }
+    const WALL_THROW = { throws: [{ at: [0.1, 1.2, -0.17], vel: [0.6, 0.2, -4] }],
+      cam: [0.02, 1.32, 0.2], look: [0.1, 1.06, -0.25], light: [-0.08, 1.4, 0.02], fov: 74 };
+    const SPLASH_PANELS = [
+      ...[0.017, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 4].map((time, i) =>
+        splashPanel(`${i + 1}. Wall, ${time.toFixed(2)} s`, { ...WALL_THROW, time })),
+      splashPanel("9. Foot of the same wall, 4 s", { ...WALL_THROW, time: 4, cam: [0.0, 0.62, 0.18], look: [0.12, 0.1, -0.2], light: [-0.08, 0.6, 0.02] }),
+      splashPanel("10. Straight down, 2 s", { throws: [{ at: [0, 0.07, 0], vel: [0.3, -4, 0], variant: 0 }], time: 2,
+        cam: [0.1, 0.55, 0.22], look: [0, 0, -0.02], light: [-0.1, 0.45, 0.05] }),
+      splashPanel("11. Into the corner, 3 s", { throws: [{ at: [0.42, 1.1, -0.17], vel: [2.4, 0, -2.4], variant: 2 }], time: 3,
+        cam: [0.12, 1.25, 0.14], look: [0.46, 1.0, -0.24], light: [0.16, 1.3, 0.0], fov: 74 }),
+      splashPanel("12. Three colors overlapping, 4 s", { throws: [0, 1, 2].map(v => ({ at: [0.02 + v * 0.09, 1.25 - v * 0.09, -0.17], vel: [0, 0, -3], variant: v })),
+        time: 4, cam: [0.1, 1.3, 0.2], look: [0.1, 1.1, -0.25], light: [-0.02, 1.4, 0.04], fov: 74 }),
+    ];
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1865,6 +1907,7 @@
           : modeParam === "surfaces" ? SURFACE_PANELS
           : modeParam === "fittings" ? FITTING_PANELS
           : modeParam === "workshop" ? WORKSHOP_PANELS
+          : modeParam === "splash" ? SPLASH_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
             : modeParam === "quarry"
@@ -1881,6 +1924,7 @@
                       ? CABLEWAY_EXT_PANELS
                       : PANELS;
       renderBtn.disabled = true;
+      if (modeParam === "splash") splashPhysics ??= await PhysicsWorld.create();
       statusEl.textContent = `Rendering ${activePanels.length} look-dev panels (seed=${seed})…`;
 
       const composite = document.createElement("canvas");

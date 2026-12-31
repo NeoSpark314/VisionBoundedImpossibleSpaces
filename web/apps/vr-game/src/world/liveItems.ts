@@ -71,7 +71,7 @@ export class LiveItems {
       armTimer: 0.45,
       broken: false,
       disposed: false,
-      grabLocalOffset, originNode, urn,
+      grabLocalOffset, originNode, urn, velocity: new THREE.Vector3(), travel: new THREE.Vector3(),
       spawnPose: { position: worldPos.clone(), quaternion: quat },
       shelfNormal: onShelf ? new THREE.Vector3(0, 0, 1).applyQuaternion(quat) : undefined,
     };

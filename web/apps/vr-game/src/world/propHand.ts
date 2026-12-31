@@ -95,4 +95,7 @@ export interface LiveGrabbable {
   readonly originNode: number;
   readonly urn?: WallMountAnchor["urn"];
   readonly grabLocalOffset: THREE.Vector3;
+  /** Speed this frame, and the speed an impact this frame started with. */
+  readonly velocity: THREE.Vector3;
+  readonly travel: THREE.Vector3;
 }

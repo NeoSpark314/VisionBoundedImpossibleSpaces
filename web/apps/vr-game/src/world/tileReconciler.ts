@@ -11,6 +11,7 @@ import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import type { WaterDripSite } from "../graphics/atmosphere.js";
 import type { WorldVistaPortal } from "../graphics/vista/vistaSystem.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { prepareDecals } from "../graphics/surfaceDecal.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
 import { computeTileCorners, hasInteriorBacking, tileCornersTag, WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -246,6 +247,7 @@ export class TileReconciler {
       overrides
     );
     prepareCasters(built.group);
+    prepareDecals(built.group);
     const yaw = director.transform.rotationYaw ?? 0;
     const center = gridToWorld(cell.tile, director.transform, 0);
     const tileCenterXZ = new THREE.Vector2(center.x, center.z);

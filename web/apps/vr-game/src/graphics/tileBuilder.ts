@@ -29,6 +29,7 @@ import {
 } from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
 import { hasInteriorBacking, type TileCorners, type WallSpanAssignment } from "./wallSpanPlanner.js";
+import { excludeFromDecals } from "./surfaceDecal.js";
 
 export interface BuiltTileAssembly {
   readonly suspension?: (x:number,z:number) => [number,number,number];
@@ -143,12 +144,18 @@ export function buildTileAssembly(
     forcedDecoration,
   } = input;
   const group = new THREE.Group();
+  const addMechanism = (part: WallMechanism) => {
+    excludeFromDecals(part.root);
+    input.addMechanism?.(part);
+  };
 
   const s = tf.tileSize;
   const yaw = tf.rotationYaw ?? 0;
   const center = gridToWorld(cell.tile, tf, 0);
   group.position.copy(center);
   group.rotation.y = yaw;
+  group.userData.nodeId = cell.virtualNodeId;
+  group.userData.halfSize = s / 2;
 
   if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) {
     return { group, stats: { drawCalls: 0, triangles: 0 }, mountAnchors: [], vistaPortals: [] };
@@ -279,7 +286,7 @@ export function buildTileAssembly(
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
           lineEnds: input.corners?.lineEnds[f.dir],
-          addMechanism: input.addMechanism,
+          addMechanism,
           span: planned
             ? {
                 index: planned.index,
@@ -369,7 +376,7 @@ export function buildTileAssembly(
   if (cell.virtualNodeId !== null && vistaPortals.some((p) => p.kind === "balcony")) {
     const entryFace = WALL_FACES.find((f) => !cell.walls[f.dir]);
     if (entryFace) {
-      emitBalconyDoor(mats, s, h, cell.virtualNodeId, entryFace.angleY, batcher, group, input.addMechanism);
+      emitBalconyDoor(mats, s, h, cell.virtualNodeId, entryFace.angleY, batcher, group, addMechanism);
     }
   }
 

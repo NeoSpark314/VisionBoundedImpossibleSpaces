@@ -2044,7 +2044,7 @@ describe("Recessed exploration mechanisms", () => {
     const slosh = manager.getPotionSlosh(heldId)!;
     expect(Math.hypot(slosh[0], slosh[1])).toBeGreaterThan(0.05);
 
-    // 2. Throw vial down onto the stone floor -> shatters into glass shards + cork + persistent splat decal.
+    // 2. Throw vial down onto the stone floor -> shatters into glass shards + cork + persistent liquid marks.
     const throwPos = gripPos.clone().add(new THREE.Vector3(0, 0.55, 0));
     physics.step(1 / 60);
     manager.update(1 / 60, makeInput(head, makeHand({
@@ -2061,21 +2061,74 @@ describe("Recessed exploration mechanisms", () => {
     expect(sound.pops.length).toBeGreaterThanOrEqual(1);
     expect(manager.getActiveCounts().shards).toBeGreaterThanOrEqual(5);
     expect(manager.getActiveCounts().splats).toBeGreaterThanOrEqual(1);
-    const splatMesh = manager.root.getObjectByName("potion_splat_decals") as THREE.InstancedMesh;
-    expect(splatMesh.count).toBeGreaterThanOrEqual(1);
+    const marks = manager.root.getObjectByName("potion_liquid_marks") as THREE.Mesh;
+    expect(marks.visible).toBe(true);
 
-    // 3. Leaving and revisiting restores the saved splat decal cleanly with zero extra allocations.
+    // 3. Leaving and revisiting restores the saved marks.
     manager.clear(false);
     expect(manager.getActiveCounts().splats).toBe(0);
-    expect(splatMesh.count).toBe(0);
+    expect(marks.visible).toBe(false);
     manager.sync(director, id, n => tiles.getTileMountAnchors(n));
     expect(manager.getActiveCounts().splats).toBeGreaterThanOrEqual(1);
-    expect(splatMesh.count).toBeGreaterThanOrEqual(1);
+    expect(marks.visible).toBe(true);
 
     tiles.clear();
     manager.dispose();
     mats.dispose();
   });
+
+  it("splashes the wall a potion is thrown at, runs down it and keeps every mark with its tile", async () => {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) for (const speed of [3, 5, 8]) {
+      const physics = await PhysicsWorld.create();
+      const mats = new MaterialLibrary(undefined, 128);
+      const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+      const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, 0.5), 42, true);
+      const id = director.startNodeId;
+      const tiles = new TileReconciler(physics, mats);
+      const manager = new WorldPropManager(physics, mats, createMockSound(), tiles.root);
+      tiles.sync(director, id);
+      manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+      const cell = director.getVisibleWorld(id).cells.find(c => c.virtualNodeId === id)!;
+      if (!cell.walls[dx > 0 ? "E" : dx < 0 ? "W" : dz > 0 ? "S" : "N"]) continue;
+      expect(manager.spawnLabItem("potion_vial", director, id)).toBe(true);
+      const items = (manager as unknown as { items: { byId: Map<string, { propId: string; armTimer: number;
+        body: { setTranslation(p: object, wake: boolean): void; setLinvel(v: object, wake: boolean): void } }> } }).items;
+      const vial = [...items.byId.values()].reverse().find(i => i.propId === "potion_vial")!;
+      const start = gridToWorld(director.startTile, director.transform, 1.2);
+      vial.armTimer = 0;
+      vial.body.setTranslation(start, true);
+      vial.body.setLinvel({ x: dx * speed, y: 0.4, z: dz * speed }, true);
+      const head = gridToWorld(director.startTile, director.transform, 1.6);
+      for (let i = 0; i < 150; i++) {
+        physics.step(1 / 60);
+        manager.update(1 / 60, makeInput(head, makeHand({ pos: head })), head, director, haptics, false, id);
+      }
+      const saved = director.getNodeState(id).splats;
+      expect(saved.length, `${dx},${dz} at ${speed} m/s`).toBeGreaterThan(8);
+      // Total area by facing: the wall takes more than the floor, and both get some.
+      let wall = 0, ground = 0;
+      const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const half = director.transform.tileSize / 2;
+      for (const mark of saved) for (let i = 0; i < mark.position.length; i += 9) {
+        a.fromArray(mark.position, i); b.fromArray(mark.position, i + 3); c.fromArray(mark.position, i + 6);
+        expect(Math.max(Math.abs(a.x), Math.abs(a.z))).toBeLessThan(half + 0.12);
+        const face = b.sub(a).cross(c.sub(a));
+        const size = face.length() / 2;
+        if (face.y > size) ground += size;
+        else wall += size;
+      }
+      expect(wall, `${dx},${dz} at ${speed} m/s`).toBeGreaterThan(ground);
+      expect(ground).toBeGreaterThan(0);
+      const shown = manager.getActiveCounts().splats;
+      manager.clear(false);
+      expect(manager.getActiveCounts().splats).toBe(0);
+      manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+      expect(manager.getActiveCounts().splats).toBe(shown);
+      tiles.clear();
+      manager.dispose();
+      mats.dispose();
+    }
+  }, 30000);
 
   it("grabs hanging chains after hovering open-handed and supports grabbing the lower J-hook directly", async () => {
     const physics = await PhysicsWorld.create();

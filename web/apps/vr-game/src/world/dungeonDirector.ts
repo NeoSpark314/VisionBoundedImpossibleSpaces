@@ -24,12 +24,20 @@ import {
   type PlayAreaFit,
 } from "../core/types.js";
 
-export interface SavedPotionSplat {
-  readonly localPos: readonly [number, number, number];
-  readonly localNormal: readonly [number, number, number];
+/** Liquid on one tile's stone, already cut to shape, so a return visit only copies it back. */
+export interface SavedLiquidMark {
+  readonly position: Float32Array;
+  readonly normal: Float32Array;
+  readonly uv: Float32Array;
+  /** Pose of the tile. Its place in the room is part of the visit. */
+  readonly origin: readonly [number, number, number];
+  readonly turn: readonly [number, number, number, number];
+  readonly shape: number;
+  /** Height over width, which keeps the bead of a run round. */
+  readonly aspect: number;
   readonly variant: number;
-  readonly yaw: number;
-  readonly scale: number;
+  readonly born: number;
+  readonly spread: number;
 }
 
 /** A loose item left on another spot than planned, with its world pose. */
@@ -60,7 +68,7 @@ export interface NodeGameplayState {
   /** Instance IDs of pulled levers/chains/pressed bricks on this tile. */
   triggeredIds: Record<string, boolean>;
   /** Persistent floor/wall liquid splats from shattered potions on this visit. */
-  splats: SavedPotionSplat[];
+  splats: SavedLiquidMark[];
   flags: Record<string, boolean>;
 }
 

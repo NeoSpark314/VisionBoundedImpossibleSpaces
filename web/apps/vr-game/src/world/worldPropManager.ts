@@ -146,7 +146,7 @@ export class WorldPropManager {
     this.shaderProbes = mats.createShaderWarmupProbes();
     this.items = new LiveItems(this.root, physics, this.templates);
     this.homes = new ItemHomes(this.items);
-    this.effects = new BreakEffects(this.root, physics, mats, this.templates);
+    this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
     this.slosh = new PotionSlosh(mats);
     this.mats = mats;
     this.sound = sound;
@@ -199,7 +199,7 @@ export class WorldPropManager {
       grabbables: this.items.byId.size,
       chains: this.chains.count,
       shards: this.effects.count,
-      splats: this.effects.splatCount,
+      splats: this.effects.splash.markCount,
     };
   }
 
@@ -246,7 +246,7 @@ export class WorldPropManager {
         this.planner.planAnchorProps(director.worldSeed, nid, anchors);
       this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps], getSuspension?.(nid));
       this.homes.restore(nid, director);
-      this.effects.mountNodeSplats(nid, cell.tile, director.transform, director.getNodeState(nid).splats);
+      this.effects.splash.mountNode(nid, director.getNodeState(nid).splats);
       this.mountedNodes.add(nid);
     }
 
@@ -543,7 +543,7 @@ export class WorldPropManager {
 
   private unmountNodeProps(nodeId: number, director: DungeonDirector): void {
     this.coins.unmount(nodeId);
-    this.effects.unmountNodeSplats(nodeId);
+    this.effects.splash.unmountNode(nodeId);
     for (const g of this.items.byId.values()) {
       if (g.ownerNodeId === nodeId && !g.held) {
         for (const slot of this.handList) if (slot.flight?.prop === g) this.cancelFlight(slot);
@@ -932,6 +932,11 @@ export class WorldPropManager {
     for (const g of this.items.byId.values()) {
       if (g.broken || g.disposed || !this.physics.isBodyAlive(g.body)) continue;
       g.armTimer = Math.max(0, g.armTimer - dt);
+      // Contacts resolve before this runs, so keep the faster of the last two frames.
+      const before = g.velocity.lengthSq();
+      g.travel.copy(g.velocity);
+      g.velocity.copy(g.body.linvel());
+      if (g.velocity.lengthSq() > before) g.travel.copy(g.velocity);
       g.built.root.position.copy(g.body.translation());
       g.built.root.quaternion.copy(g.body.rotation());
       if (g.shelfOrigin && g.built.root.position.distanceTo(g.shelfOrigin) > .105)
@@ -1045,6 +1050,8 @@ export class WorldPropManager {
       worldPos,
       worldQuat,
       inheritVel,
+      popOrigin,
+      prop.travel,
       prop.urn,
       prop.ownerNodeId,
       director

@@ -197,23 +197,27 @@ it("yields only detached objects from WorldPropManager.warmup() and draws every 
   };
   const upload = new GeometryWarmup(renderer as unknown as THREE.WebGLRenderer);
   const probes: THREE.InstancedMesh[] = [];
+  const warmed: THREE.Mesh[] = [];
   let batches = 0;
   for (const batch of manager.warmup()) {
     for (const obj of batch) {
       expect(obj.parent).toBeNull();
       if (obj instanceof THREE.InstancedMesh) probes.push(obj);
+      if (obj instanceof THREE.Mesh) warmed.push(obj);
     }
     expect(() => upload.draw(batch)).not.toThrow();
     batches++;
   }
   expect(probes.some(p => p.material === mats.ironGrate && p.castShadow)).toBe(true);
-  for (const name of ["impact_dust_motes", "potion_splash_drops", "potion_splat_decals"]) {
+  for (const name of ["impact_dust_motes", "potion_splash_drops"]) {
     const live = manager.root.getObjectByName(name) as THREE.InstancedMesh;
     const probe = probes.find(p => p.geometry === live.geometry);
     expect(probe).not.toBe(live);
     expect(probe?.instanceMatrix).toBe(live.instanceMatrix);
     expect(probe?.instanceColor).toBe(live.instanceColor);
   }
+  const marks = manager.root.getObjectByName("potion_liquid_marks") as THREE.Mesh;
+  expect(warmed.some(m => m !== marks && m.geometry === marks.geometry && m.material === mats.liquidMark)).toBe(true);
   expect(batches).toBeGreaterThan(5);
   expect(renderer.render).toHaveBeenCalledTimes(batches);
   upload.dispose();

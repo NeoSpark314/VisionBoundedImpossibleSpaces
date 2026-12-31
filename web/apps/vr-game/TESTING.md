@@ -18,6 +18,7 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 
 - **Stone, floor, oak & iron surfaces** — [Surface sheet](http://localhost:5174/test/lookdev.html?mode=surfaces&seed=5) shows six arm's-length views. Look for smeared texture on stone sides, moss that ignores joints, and chips that float or cross a wall.
 - **Plates, vents & grates** — [Fittings sheet](http://localhost:5174/test/lookdev.html?mode=fittings&seed=5) shows parts set into the masonry. There must be no black gap around them, and cut stones must show closed end faces.
+- **Potion splashes** — [Splash sheet](http://localhost:5174/test/lookdev.html?mode=splash&seed=5) throws vials through the real physics. Liquid must follow the stones, run down walls and collect at their foot. The caption gives the drop count, mark triangles and slowest effect update.
 - **Things to work with** — [Workshop sheet](http://localhost:5174/test/lookdev.html?mode=workshop) shows the chest, barrel, push stone, chain curtain, gate and wall lever by lantern. They must look like the work of one smith and one carpenter, and every grip must stand out first. Behavior and placement: [barrelAndCurtain.test.ts](test/barrelAndCurtain.test.ts).
 - **Outside wall corners** — [Corner sheet](http://localhost:5174/test/lookdev.html?mode=corners&seed=5) shows the inner side of an L-turn from six views. Add `&kit=<wall id>` for another wall kit. Stones must wrap the edge with matching courses, and no post or beam may cut through them.
 

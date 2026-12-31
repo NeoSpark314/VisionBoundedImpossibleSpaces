@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildLiquidMarkAtlas } from "./liquidMarkAtlas.js";
 import { DELVER_LORE_PLATES, LORE_COLUMNS, LORE_HEIGHT, LORE_ROWS, LORE_WIDTH } from "../generators/core/delverLore.js";
 import {
   GpuTextureBaker,
@@ -164,13 +165,16 @@ export class MaterialLibrary {
   readonly vialInlay: THREE.MeshStandardMaterial;
   /** Shared Half-Life: Alyx–style sloshing liquid shader (1 program, per-vial uniform updated in onBeforeRender). */
   readonly potionLiquid: THREE.MeshStandardMaterial;
-  /** Shared glossy floor/wall puddle splat material for shattered potions (1 InstancedMesh draw call). */
-  readonly potionSplat: THREE.MeshStandardMaterial;
+  /** Spilled liquid on stone. Geometry comes from `projectDecal`, the outline from the liquid atlas. */
+  readonly liquidMark: THREE.MeshStandardMaterial;
+  /** Falling liquid of any kind: potion splashes and ceiling drips, tinted per instance. */
+  readonly droplet: THREE.MeshStandardMaterial;
   readonly flowingWater: THREE.MeshStandardMaterial;
   /** Shared GPU-animated electric arc & node-corona shader for trace puzzles (1 draw call, r=1 fog). */
   readonly traceArc: THREE.MeshBasicMaterial;
   readonly lanternGlass: THREE.MeshStandardMaterial;
 
+  private readonly liquidMarks = buildLiquidMarkAtlas();
   private readonly potionLiquidUniform = { value: new THREE.Vector4(0, 0, 0.014, 0) };
 
   private readonly gpuBaker: GpuTextureBaker | null;
@@ -269,23 +273,19 @@ export class MaterialLibrary {
     this.beeswax = this.createFoggedShell({ color: 0xffffff, roughness: 0.59, vertexColors: true });
     this.vialGlass = this.createFoggedShell({ color: 0xffffff, roughness: 0.17, vertexColors: true });
     this.vialGlass.transparent = true;
-    this.vialGlass.opacity = 0.28;
+    this.vialGlass.opacity = 0.045;
     this.vialGlass.depthWrite = false;
+    this.addRim(this.vialGlass, "glass", 0.72, 0.5);
     this.vialInlay = this.createFoggedShell({
       color: 0xffffff, roughness: 0.3, metalness: 0.4, vertexColors: true,
     });
     this.potionLiquid = this.createPotionLiquidMaterial();
-    this.potionSplat = this.createFoggedShell({
-      color: 0xffffff,
-      roughness: 0.08,
-      metalness: 0.06,
-    });
-    this.potionSplat.transparent = true;
-    this.potionSplat.opacity = 0.88;
-    this.potionSplat.depthWrite = false;
-    this.potionSplat.polygonOffset = true;
-    this.potionSplat.polygonOffsetFactor = -1;
-    this.potionSplat.polygonOffsetUnits = -2;
+    this.liquidMark = this.createLiquidMarkMaterial();
+    this.droplet = this.createFoggedShell({ color: 0xffffff, roughness: 0.06 });
+    this.droplet.transparent = true;
+    this.droplet.opacity = 0.7;
+    this.droplet.depthWrite = false;
+    this.addRim(this.droplet, "droplet", 0.95, 0.06);
     this.flowingWater = this.createFlowingWaterMaterial();
     this.traceArc = this.createTraceArcMaterial();
     this.lanternGlass = applyHorizontalLanternFog(
@@ -329,6 +329,118 @@ export class MaterialLibrary {
   }
 
   /**
+   * Thin clear shells are nearly invisible face on and dense at the silhouette. Raises alpha
+   * towards the edge and keeps highlights opaque, which alpha blending would otherwise wash out.
+   */
+  private addRim(mat: THREE.MeshStandardMaterial, name: string, edgeAlpha: number, edgeLight: number): void {
+    const baseCompile = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => `lantern_xz_fog_rim_${name}_v1`;
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+float shellFacing = 1.0 - abs( dot( normal, normalize( vViewPosition ) ) );
+float shellRim = shellFacing * shellFacing * shellFacing;
+diffuseColor.a = mix( diffuseColor.a, ${edgeAlpha.toFixed(3)}, shellRim );
+diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), shellRim * ${edgeLight.toFixed(3)} );`)
+        .replace("#include <opaque_fragment>", `diffuseColor.a = min( 1.0, diffuseColor.a + dot( totalSpecular, vec3( 0.3333 ) ) );
+#include <opaque_fragment>`);
+    };
+  }
+
+  /**
+   * Potion on stone. Grows from the point of impact, runs slide down behind a hanging bead,
+   * and a raised dark edge catches the lantern. All of it is a function of the mark's age,
+   * so nothing is uploaded after a mark is placed. One texture fetch, no lights, no emissive.
+   */
+  private createLiquidMarkMaterial(): THREE.MeshStandardMaterial {
+    const mat = this.createFoggedShell({ color: 0xffffff, roughness: 0.1 });
+    mat.transparent = true;
+    mat.depthWrite = false;
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -1;
+    mat.polygonOffsetUnits = -2;
+    const baseCompile = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_liquid_mark_v1";
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.uniforms.uMarkAtlas = { value: this.liquidMarks };
+      shader.uniforms.uMarkTime = SHARED_FOG_TIME_UNIFORM;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", `#include <common>
+attribute vec4 aMark;
+attribute vec4 aTint;
+uniform float uMarkTime;
+varying vec2 vMarkUv;
+varying vec4 vMarkState;
+varying vec3 vMarkTint;`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+float markCode = floor( aTint.a * 255.0 + 0.5 );
+float markAspect = floor( ( markCode + 0.5 ) / 4.0 );
+float markAge = uMarkTime - aMark.z;
+vMarkUv = aMark.xy;
+vMarkTint = aTint.rgb;
+vMarkState = vec4( markCode - markAspect * 4.0, markAspect, markAge, clamp( markAge / aMark.w, 0.0, 1.0 ) );`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>
+uniform sampler2D uMarkAtlas;
+varying vec2 vMarkUv;
+varying vec4 vMarkState;
+varying vec3 vMarkTint;`)
+        .replace("#include <map_fragment>", `if ( vMarkState.z <= 0.0 ) discard;
+float markCell = floor( vMarkState.x + 0.5 );
+float markGrow = 1.0 - ( 1.0 - vMarkState.w ) * ( 1.0 - vMarkState.w );
+vec2 markUv = vMarkUv;
+float markLane = vMarkState.y * 1.7;
+float markFilm = 0.0;
+bool markRuns = markCell > 2.5;
+if ( markRuns ) {
+  float behind = ( markGrow - ( 1.0 - vMarkUv.y ) * 0.5 ) * 2.0 * vMarkState.y;
+  // The path wanders a little, the same way for the bead and the film it leaves.
+  float markPath = ( 1.0 - vMarkUv.y ) * vMarkState.y;
+  markUv.x = ( markUv.x + 0.34 * sin( markPath * 0.9 + markLane ) + 0.12 * sin( markPath * 2.3 ) ) * 1.9;
+  markUv.x = clamp( markUv.x, -1.0, 1.0 );
+  markUv.y = min( behind - 0.97, 0.9 );
+  markFilm = smoothstep( 0.8, 3.5, behind );
+}
+vec4 markTexel = texture2D( uMarkAtlas, vec2( ( markCell + 0.0078 + ( markUv.x * 0.5 + 0.5 ) * 0.9844 ) * 0.25, markUv.y * 0.5 + 0.5 ) );
+float markField = markTexel.r;
+if ( ! markRuns ) markField = min( markField, 0.5 + ( markGrow * 1.5 - length( vMarkUv ) ) * 2.4 );
+float markSoft = max( 0.012, fwidth( markField ) );
+float markCover = smoothstep( 0.5 - markSoft, 0.5 + markSoft, markField );
+if ( markCover < 0.01 ) discard;
+// Rises steeply behind the outline, then flattens into a film of uneven depth.
+float markInside = clamp( ( markField - 0.5 ) * 2.0, 0.0, 1.0 );
+float markEdge = ( 1.0 - markInside ) * ( 1.0 - markInside );
+float markWet = exp( -vMarkState.z * 0.05 );
+float markDepth = 0.12 + 0.38 * markTexel.a + markEdge * 0.4 + 0.3 * smoothstep( 0.4, 0.9, vNormalUp );
+markDepth = clamp( markDepth - markFilm * 0.2, 0.0, 1.0 );
+diffuseColor.rgb = vMarkTint * mix( 0.62, 0.26, markDepth );
+diffuseColor.a = markCover * mix( 0.48, 0.96, markDepth ) * mix( 0.88, 1.0, markWet );`)
+        .replace("varying vec3 vMarkTint;", "varying vec3 vMarkTint;\nvarying float vNormalUp;")
+        .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix( 0.24, 0.07, markWet );`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+vec3 markQ0 = dFdx( - vViewPosition );
+vec3 markQ1 = dFdy( - vViewPosition );
+vec2 markS0 = dFdx( vMarkUv );
+vec2 markS1 = dFdy( vMarkUv );
+vec3 markU = cross( markQ1, normal ) * markS0.x + cross( normal, markQ0 ) * markS1.x;
+vec3 markV = cross( markQ1, normal ) * markS0.y + cross( normal, markQ0 ) * markS1.y;
+float markDet = max( dot( markU, markU ), dot( markV, markV ) );
+if ( markDet > 0.0 ) {
+  vec2 markSlope = ( markTexel.gb * 2.0 - 1.0 ) * markEdge * 0.95;
+  normal = normalize( normal - ( markU * markSlope.x + markV * markSlope.y ) / sqrt( markDet ) );
+}`)
+        .replace("#include <opaque_fragment>", `diffuseColor.a = min( markCover, diffuseColor.a + dot( totalSpecular, vec3( 0.3333 ) ) );
+#include <opaque_fragment>`);
+      shader.vertexShader = shader.vertexShader
+        .replace("varying vec3 vMarkTint;", "varying vec3 vMarkTint;\nvarying float vNormalUp;")
+        .replace("vMarkTint = aTint.rgb;", "vMarkTint = aTint.rgb;\nvNormalUp = normal.y;");
+    };
+    return mat;
+  }
+
+  /**
    * Half-Life: Alyx–style single-pass sloshing potion fluid shader (zero refraction pass,
    * zero emissive, zero lights, 100% horizontal r = 1 lantern fog). Clips pixels above a
    * world-horizontal tilted waterline and shades inner back-faces as the glossy top meniscus.
@@ -343,7 +455,7 @@ export class MaterialLibrary {
     mat.side = THREE.DoubleSide;
     const baseCompile = mat.onBeforeCompile;
     const liquidUniform = this.potionLiquidUniform;
-    mat.customProgramCacheKey = () => "lantern_xz_fog_potion_liquid_v1";
+    mat.customProgramCacheKey = () => "lantern_xz_fog_potion_liquid_v2";
     mat.onBeforeCompile = (shader, renderer) => {
       baseCompile.call(mat, shader, renderer);
       shader.uniforms.uLiquidParams = liquidUniform;
@@ -382,14 +494,22 @@ if ( liqHeight > 0.0 ) discard;`
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
-float liqMeniscus = smoothstep( -0.0055, -0.0004, liqHeight );
-float liqDepth = smoothstep( -0.052, 0.002, liqHeight );
+float liqMeniscus = smoothstep( -0.0045, -0.0006, liqHeight );
+float liqDepth = smoothstep( -0.056, 0.002, liqHeight );
 if ( !gl_FrontFacing ) {
-  diffuseColor.rgb = diffuseColor.rgb * 1.28 + vec3( 0.05, 0.05, 0.05 );
-  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.45 + vec3( 0.14 ), liqMeniscus * 0.55 );
+  diffuseColor.rgb = mix( diffuseColor.rgb * 0.7, diffuseColor.rgb * 1.3 + vec3( 0.03 ), liqMeniscus );
 } else {
-  diffuseColor.rgb *= mix( 0.48, 1.06, liqDepth );
-  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.7 + vec3( 0.16 ), liqMeniscus * 0.78 );
+  // Slow veils of denser essence, and small bubbles that climb the glass.
+  float liqSwirl = sin( vLiquidRel.y * 92.0 + 2.6 * sin( vLiquidRel.x * 71.0 + uLiquidTime * 0.31 ) + 2.1 * cos( vLiquidRel.z * 63.0 - uLiquidTime * 0.23 ) );
+  diffuseColor.rgb *= mix( 0.14, 0.62, liqDepth * liqDepth ) * ( 0.88 + 0.2 * liqSwirl );
+  float liqAngle = atan( vLiquidRel.z, vLiquidRel.x ) * 4.1381;
+  float liqLane = floor( liqAngle );
+  float liqSeed = fract( sin( liqLane * 12.9898 ) * 437.585 );
+  float liqClimb = ( vLiquidRel.y * 24.0 - uLiquidTime * ( 0.22 + 0.3 * liqSeed ) ) + liqSeed * 7.0;
+  vec2 liqCell = vec2( fract( liqAngle ) - 0.3 - 0.4 * liqSeed, ( fract( liqClimb ) - 0.5 ) * 4.4 );
+  float liqBubble = length( liqCell ) / ( 0.08 + 0.09 * liqSeed );
+  float liqShine = smoothstep( 1.0, 0.75, liqBubble ) * ( 0.35 + 0.65 * smoothstep( 0.35, 0.85, liqBubble ) );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 2.0 + vec3( 0.03 ), max( liqShine * 0.8, liqMeniscus * 0.8 ) );
 }`
         )
         .replace(
@@ -836,6 +956,11 @@ diffuseColor.a = arcAlpha;`
     this.completedTasks = 0;
   }
 
+  /** Seconds on the clock that every animated dungeon shader shares. */
+  get fogTime(): number {
+    return SHARED_FOG_TIME_UNIFORM.value;
+  }
+
   /** Advance slow shader drift clock for subterranean ground mist (seconds). */
   setFogTime(seconds: number): void {
     SHARED_FOG_TIME_UNIFORM.value = seconds;
@@ -998,7 +1123,11 @@ diffuseColor.a = arcAlpha;`
     propShadowProbe.receiveShadow = true;
     propShadowProbe.castShadow = true;
 
-    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe];
+    // 6. vialGlass — clear shell with a bright rim. PotionSplash warms droplet and liquidMark itself.
+    const glassProbe = new THREE.Mesh(makeColoredQuad(0.05), this.vialGlass);
+    glassProbe.receiveShadow = true;
+
+    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe, glassProbe];
     return {
       probes,
       dispose: () => {
@@ -1021,7 +1150,9 @@ diffuseColor.a = arcAlpha;`
     this.vialGlass.dispose();
     this.vialInlay.dispose();
     this.potionLiquid.dispose();
-    this.potionSplat.dispose();
+    this.liquidMark.dispose();
+    this.liquidMarks.dispose();
+    this.droplet.dispose();
     this.flowingWater.dispose();
     this.traceArc.dispose();
     for (const mat of this.plaqueCache.values()) {
