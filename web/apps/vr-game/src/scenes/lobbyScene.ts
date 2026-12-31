@@ -398,10 +398,6 @@ export class LobbyScene {
     return this.inscription.mesh.getWorldPosition(new THREE.Vector3());
   }
 
-  getElevatorWorldPosition(): THREE.Vector3 {
-    return this.elevatorWorldPos.clone();
-  }
-
   private clearGroup(g: THREE.Group): void {
     while (g.children.length > 0) {
       const child = g.children[0]!;

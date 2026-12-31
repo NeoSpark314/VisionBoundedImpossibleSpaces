@@ -19,17 +19,6 @@ export class PointerInteractionRouter {
     this.targets.set(target.id, target);
   }
 
-  unregister(id: string): void {
-    if (this.hoveredId === id) {
-      this.targets.get(id)?.onHover?.(false);
-      this.hoveredId = null;
-    }
-    if (this.draggingId === id) {
-      this.draggingId = null;
-    }
-    this.targets.delete(id);
-  }
-
   clear(): void {
     if (this.hoveredId) {
       this.targets.get(this.hoveredId)?.onHover?.(false);

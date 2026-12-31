@@ -93,14 +93,6 @@ export class LobbyController implements GamePhaseController {
     });
   }
 
-  getMode(): LobbyMode {
-    return this.mode;
-  }
-
-  isOnElevatorTile(): boolean {
-    return this.lastOnElevatorTile;
-  }
-
   isDraggingHandle(): boolean {
     return this.router.isDragging() || this.services.lobby.handles.isDragging();
   }

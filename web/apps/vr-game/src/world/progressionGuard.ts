@@ -110,23 +110,6 @@ function distanceToMountedWalls(
   return Number.isFinite(minSq) ? Math.sqrt(minSq) * tf.tileSize : Infinity;
 }
 
-/**
- * Returns `true` when the horizontal line of sight from `fromWorld` to `toWorld` crosses
- * any closed mounted wall face in `floorMap` (used to decide whether a thrown/placed lantern
- * is out of sight behind masonry, and to keep wall-walk anti-peek blackout airtight).
- */
-export function isOccludedByMountedWall(
-  fromWorld: THREE.Vector3,
-  toWorld: THREE.Vector3,
-  tf: GridTransform,
-  floorMap: ReadonlyMap<string, VisibleTileCell>,
-  segmentPad = 0
-): boolean {
-  const from = worldToContinuousGrid(fromWorld, tf);
-  const to = worldToContinuousGrid(toWorld, tf);
-  return isGridSegmentOccluded(from.fx, from.fy, to.fx, to.fy, floorMap, segmentPad);
-}
-
 function isGridSegmentOccluded(
   hx: number,
   hy: number,

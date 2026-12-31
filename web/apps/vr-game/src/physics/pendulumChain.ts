@@ -144,10 +144,6 @@ export class PendulumChainController {
     return hit;
   }
 
-  getLinkCount(): number {
-    return this.links.length;
-  }
-
   getGrabbedIndex(): number | null {
     return this.grabbedIndex;
   }

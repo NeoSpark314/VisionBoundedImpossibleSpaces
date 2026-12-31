@@ -21,9 +21,6 @@ export const CABLEWAY_LOWER_MOUTH = new THREE.Vector3(0, 6.5, 21.0);
 /** Arrival Floor d+1 chamber level deep inside the Lower Gatehouse shaft (10.0 m vertical drop). */
 export const CABLEWAY_LOWER_FLOOR = new THREE.Vector3(0, -3.5, 21.0);
 
-/** Minimum guaranteed clear horizontal/vertical radius (metres) around the open-air cableway spline. */
-export const CABLEWAY_CLEAR_RADIUS_M = 2.0;
-
 /** Normalized timing boundaries for the 3-act cableway ride. */
 export const CABLEWAY_T_BREAKAWAY = 0.05;
 export const CABLEWAY_T_EXIT_UPPER = 0.20;

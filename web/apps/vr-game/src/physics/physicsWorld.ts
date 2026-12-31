@@ -264,12 +264,6 @@ export class PhysicsWorld {
     this.tileColliders.delete(key);
   }
 
-  clearAllTileColliders(): void {
-    for (const key of [...this.tileColliders.keys()]) {
-      this.removeTileColliders(key);
-    }
-  }
-
   /** Forces and drives are evaluated once per solver step, independent of display rate. */
   beforeStep(drive: (dt: number) => void) {
     this.drives.add(drive);

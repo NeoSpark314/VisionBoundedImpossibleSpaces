@@ -147,10 +147,6 @@ export class DesktopInput {
 
   resetLampGrip() { this.carryLeft = this.previousLeft = false; }
 
-  getLateralOffset(): number {
-    return this.lateralOffset;
-  }
-
   requestPointerLock(domElement: HTMLElement): void {
     if (!this.pointerLocked && domElement.requestPointerLock) {
       // Debug skip can enter before any user gesture. The next canvas click retries.

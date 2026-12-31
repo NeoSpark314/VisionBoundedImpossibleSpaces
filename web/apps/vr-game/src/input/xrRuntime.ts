@@ -20,15 +20,6 @@ export interface RuntimeUpdateContext {
   ) => { x: number; z: number };
 }
 
-export interface RuntimeCallbacks {
-  readonly onTogglePause: () => void;
-  readonly onToggleMinimap: () => void;
-  readonly onToggleInspectorLight: () => void;
-  readonly onToggleDebug: () => void;
-  readonly onRecenter: () => void;
-  readonly onEmulatorPointerLockExit: () => void;
-}
-
 /**
  * Single VR-first hardware/runtime abstraction consumed by `GameApp` and all Phase Controllers.
  *

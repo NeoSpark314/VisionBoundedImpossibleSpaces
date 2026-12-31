@@ -64,50 +64,6 @@ export function wallWorldUOrigin(virtualCoord: Tile, cardinal: Cardinal, tileSiz
   }
 }
 
-/** Apply true per-face world-metric UVs to any Three.js BoxGeometry (1:1 aspect ratio). */
-export function applyBoxWorldUvs(
-  geo: THREE.BoxGeometry,
-  sx: number,
-  sy: number,
-  sz: number,
-  metersPerRepeat = 1.0,
-  phaseX = 0,
-  phaseY = 0,
-  alignVToLongest = false
-): THREE.BoxGeometry {
-  const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
-  const faceDims: readonly (readonly [number, number])[] = [
-    [sz, sy],
-    [sz, sy],
-    [sx, sz],
-    [sx, sz],
-    [sx, sy],
-    [sx, sy],
-  ];
-  const offU = phaseX / metersPerRepeat;
-  const offV = phaseY / metersPerRepeat;
-
-  for (let face = 0; face < 6; face++) {
-    const [fw, fh] = faceDims[face]!;
-    const rot = alignVToLongest && fw > fh;
-    const repU = (rot ? fh : fw) / metersPerRepeat;
-    const repV = (rot ? fw : fh) / metersPerRepeat;
-    const base = face * 4;
-    for (let k = 0; k < 4; k++) {
-      const idx = base + k;
-      const u0 = uv.getX(idx);
-      const v0 = uv.getY(idx);
-      if (rot) {
-        uv.setXY(idx, v0 * repU + offU, u0 * repV + offV);
-      } else {
-        uv.setXY(idx, u0 * repU + offU, v0 * repV + offV);
-      }
-    }
-  }
-  uv.needsUpdate = true;
-  return geo;
-}
-
 /** Standard safe disposal helper for a procedural group (never disposes shared materials or sharedGeometry). */
 export function disposeOwnedGeometries(root: THREE.Object3D): void {
   root.traverse((obj) => {
