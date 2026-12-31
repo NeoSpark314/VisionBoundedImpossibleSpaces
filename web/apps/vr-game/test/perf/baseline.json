@@ -1,0 +1,512 @@
+{
+ "date": "2026-12-31",
+ "browser": "158.0.0.61.14.1143072257",
+ "shadow": "512",
+ "gpuMHz": 545,
+ "cases": {
+  "moment/balcony_view": {
+   "commit": "e873d3e",
+   "gpuMs": 7.79,
+   "gpuPeak": 8.04,
+   "cpuMs": 2.6,
+   "draws": 89,
+   "triangles": 254028
+  },
+  "moment/breaking_crates": {
+   "commit": "e873d3e",
+   "gpuMs": 7.36,
+   "gpuPeak": 8.71,
+   "cpuMs": 2.7,
+   "draws": 67,
+   "triangles": 203110
+  },
+  "moment/opening_chest": {
+   "commit": "e873d3e",
+   "gpuMs": 8.11,
+   "gpuPeak": 8.22,
+   "cpuMs": 2.5,
+   "draws": 75,
+   "triangles": 194508
+  },
+  "moment/potions_on_one_wall": {
+   "commit": "e873d3e",
+   "gpuMs": 8.88,
+   "gpuPeak": 9.65,
+   "cpuMs": 3,
+   "draws": 67,
+   "triangles": 208032
+  },
+  "moment/rising_gate": {
+   "commit": "e873d3e",
+   "gpuMs": 9.12,
+   "gpuPeak": 10.56,
+   "cpuMs": 2.7,
+   "draws": 82,
+   "triangles": 217110
+  },
+  "moment/shattering_urns": {
+   "commit": "e873d3e",
+   "gpuMs": 7.44,
+   "gpuPeak": 8.72,
+   "cpuMs": 2.7,
+   "draws": 65,
+   "triangles": 200678
+  },
+  "moment/through_the_curtain": {
+   "commit": "e873d3e",
+   "gpuMs": 6.24,
+   "gpuPeak": 7.33,
+   "cpuMs": 3.3,
+   "draws": 79,
+   "triangles": 204216
+  },
+  "plain/ahead": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.65,
+   "gpuPeak": 7.74,
+   "cpuMs": 2.2,
+   "draws": 53,
+   "triangles": 164928
+  },
+  "plain/wall": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.17,
+   "gpuPeak": 8.96,
+   "cpuMs": 2.35,
+   "draws": 65,
+   "triangles": 200470
+  },
+  "recorded/quest3_course_sample.rec.json.gz": {
+   "commit": "e873d3e",
+   "gpuMs": 9.14,
+   "gpuPeak": 11.32,
+   "cpuMs": 3.9,
+   "draws": 167,
+   "triangles": 301884
+  },
+  "ceiling/timber_rafters": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.88,
+   "gpuPeak": 8.47,
+   "cpuMs": 2.2,
+   "draws": 74,
+   "triangles": 202252
+  },
+  "floor/iron_grate": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.53,
+   "gpuPeak": 9.15,
+   "cpuMs": 2.4,
+   "draws": 75,
+   "triangles": 185360
+  },
+  "item/block_heavy": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.19,
+   "gpuPeak": 8.73,
+   "cpuMs": 2.3,
+   "draws": 73,
+   "triangles": 200762
+  },
+  "item/block_medium": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.99,
+   "gpuPeak": 8.5,
+   "cpuMs": 2.3,
+   "draws": 73,
+   "triangles": 200762
+  },
+  "item/clay_vase": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.29,
+   "gpuPeak": 9.16,
+   "cpuMs": 2.2,
+   "draws": 68,
+   "triangles": 208262
+  },
+  "item/crypt_skull": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.5,
+   "gpuPeak": 9.3,
+   "cpuMs": 2.1,
+   "draws": 71,
+   "triangles": 207294
+  },
+  "item/heavy_stone": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.86,
+   "gpuPeak": 7.84,
+   "cpuMs": 2.3,
+   "draws": 59,
+   "triangles": 166440
+  },
+  "item/potion_vial": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.88,
+   "gpuPeak": 9.49,
+   "cpuMs": 2.3,
+   "draws": 75,
+   "triangles": 205522
+  },
+  "item/rubble_stone": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.33,
+   "gpuPeak": 9.02,
+   "cpuMs": 2.2,
+   "draws": 67,
+   "triangles": 200662
+  },
+  "item/secret_brick": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.17,
+   "gpuPeak": 8.88,
+   "cpuMs": 2.2,
+   "draws": 68,
+   "triangles": 200802
+  },
+  "object/chain": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.28,
+   "gpuPeak": 8.16,
+   "cpuMs": 3,
+   "draws": 72,
+   "triangles": 181840
+  },
+  "object/chest": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.79,
+   "gpuPeak": 7.94,
+   "cpuMs": 2.4,
+   "draws": 73,
+   "triangles": 193540
+  },
+  "object/coin": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.92,
+   "gpuPeak": 7.81,
+   "cpuMs": 2.3,
+   "draws": 57,
+   "triangles": 175936
+  },
+  "object/curtain": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.55,
+   "gpuPeak": 8.26,
+   "cpuMs": 3.2,
+   "draws": 80,
+   "triangles": 205158
+  },
+  "wall/buttress_wall": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.88,
+   "gpuPeak": 8.59,
+   "cpuMs": 2.1,
+   "draws": 65,
+   "triangles": 199958
+  },
+  "wall/cliff_parapet": {
+   "commit": "6ed8b53",
+   "gpuMs": 8.7,
+   "gpuPeak": 9.91,
+   "cpuMs": 2.6,
+   "draws": 94,
+   "triangles": 248486
+  },
+  "wall/concave_niche": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.32,
+   "gpuPeak": 8.96,
+   "cpuMs": 2.6,
+   "draws": 74,
+   "triangles": 208806
+  },
+  "wall/depth_lift_brake": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.22,
+   "gpuPeak": 8.94,
+   "cpuMs": 2.3,
+   "draws": 74,
+   "triangles": 200706
+  },
+  "wall/fractured_cache": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.3,
+   "gpuPeak": 9.16,
+   "cpuMs": 2.4,
+   "draws": 75,
+   "triangles": 204154
+  },
+  "wall/grand_arch_alcove": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.99,
+   "gpuPeak": 8.67,
+   "cpuMs": 2.4,
+   "draws": 79,
+   "triangles": 211100
+  },
+  "wall/guild_relief_wall": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.3,
+   "gpuPeak": 9.01,
+   "cpuMs": 2.3,
+   "draws": 71,
+   "triangles": 197470
+  },
+  "wall/irregular_stones": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.26,
+   "gpuPeak": 9.01,
+   "cpuMs": 2.1,
+   "draws": 65,
+   "triangles": 200470
+  },
+  "wall/loose_stone": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.33,
+   "gpuPeak": 9.07,
+   "cpuMs": 2.3,
+   "draws": 65,
+   "triangles": 203586
+  },
+  "wall/quarry_window": {
+   "commit": "6ed8b53",
+   "gpuMs": 8.39,
+   "gpuPeak": 9.31,
+   "cpuMs": 2.4,
+   "draws": 79,
+   "triangles": 249146
+  },
+  "wall/roman_plaque": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.61,
+   "gpuPeak": 9.74,
+   "cpuMs": 2.2,
+   "draws": 70,
+   "triangles": 201202
+  },
+  "wall/timber_braced": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.15,
+   "gpuPeak": 8.6,
+   "cpuMs": 2.3,
+   "draws": 73,
+   "triangles": 203894
+  },
+  "wall/trace_gauge": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.28,
+   "gpuPeak": 9.1,
+   "cpuMs": 2.4,
+   "draws": 75,
+   "triangles": 206046
+  },
+  "wall/trace_tablet": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.39,
+   "gpuPeak": 9.31,
+   "cpuMs": 2.6,
+   "draws": 93,
+   "triangles": 209098
+  },
+  "wall/winch_gate": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.68,
+   "gpuPeak": 9.21,
+   "cpuMs": 2.6,
+   "draws": 114,
+   "triangles": 216546
+  },
+  "ceiling/room_vault": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.29,
+   "gpuPeak": 9.03,
+   "cpuMs": 2.2,
+   "draws": 67,
+   "triangles": 209122
+  },
+  "ceiling/shaft": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.05,
+   "gpuPeak": 8.6,
+   "cpuMs": 2.2,
+   "draws": 71,
+   "triangles": 203338
+  },
+  "floor/cobble": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.21,
+   "gpuPeak": 8.95,
+   "cpuMs": 2.2,
+   "draws": 65,
+   "triangles": 200470
+  },
+  "item/block_light": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.62,
+   "gpuPeak": 9.14,
+   "cpuMs": 2.2,
+   "draws": 71,
+   "triangles": 200678
+  },
+  "item/oak_barrel": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.65,
+   "gpuPeak": 7.8,
+   "cpuMs": 2.3,
+   "draws": 63,
+   "triangles": 174998
+  },
+  "item/small_crate": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.43,
+   "gpuPeak": 7.68,
+   "cpuMs": 2.3,
+   "draws": 59,
+   "triangles": 165180
+  },
+  "object/hook": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.93,
+   "gpuPeak": 7.72,
+   "cpuMs": 2.3,
+   "draws": 61,
+   "triangles": 166668
+  },
+  "wall/brick_cracked": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.96,
+   "gpuPeak": 8.58,
+   "cpuMs": 2.2,
+   "draws": 65,
+   "triangles": 200470
+  },
+  "wall/clearance_slot": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.14,
+   "gpuPeak": 8.94,
+   "cpuMs": 2.2,
+   "draws": 59,
+   "triangles": 200570
+  },
+  "wall/delver_slate": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.21,
+   "gpuPeak": 9.03,
+   "cpuMs": 2.4,
+   "draws": 75,
+   "triangles": 201498
+  },
+  "wall/drainage_vent": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.21,
+   "gpuPeak": 8.88,
+   "cpuMs": 2.2,
+   "draws": 74,
+   "triangles": 201266
+  },
+  "wall/push_stone": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.38,
+   "gpuPeak": 9.14,
+   "cpuMs": 2.4,
+   "draws": 64,
+   "triangles": 202626
+  },
+  "wall/sliding_bolt": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.68,
+   "gpuPeak": 9.29,
+   "cpuMs": 2.3,
+   "draws": 75,
+   "triangles": 204702
+  },
+  "wall/sluice_works": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.04,
+   "gpuPeak": 8.47,
+   "cpuMs": 2.3,
+   "draws": 99,
+   "triangles": 198542
+  },
+  "wall/urn_gallery": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.03,
+   "gpuPeak": 8.69,
+   "cpuMs": 2.7,
+   "draws": 128,
+   "triangles": 209394
+  },
+  "arrival/floor_1": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.17,
+   "gpuPeak": 7.05,
+   "cpuMs": 2.5,
+   "draws": 71,
+   "triangles": 224842
+  },
+  "arrival/floor_2": {
+   "commit": "6ed8b53",
+   "gpuMs": 5.63,
+   "gpuPeak": 5.81,
+   "cpuMs": 2.3,
+   "draws": 71,
+   "triangles": 222038
+  },
+  "arrival/floor_3": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.96,
+   "gpuPeak": 7.56,
+   "cpuMs": 2.7,
+   "draws": 119,
+   "triangles": 276084
+  },
+  "lift/cableway_1": {
+   "commit": "6ed8b53",
+   "gpuMs": 5.25,
+   "gpuPeak": 6.39,
+   "cpuMs": 1.7,
+   "draws": 46,
+   "triangles": 166304
+  },
+  "lift/cableway_2": {
+   "commit": "6ed8b53",
+   "gpuMs": 5.1,
+   "gpuPeak": 6.28,
+   "cpuMs": 1.7,
+   "draws": 46,
+   "triangles": 166288
+  },
+  "lift/from_lobby": {
+   "commit": "6ed8b53",
+   "gpuMs": 2.72,
+   "gpuPeak": 5.46,
+   "cpuMs": 2,
+   "draws": 22,
+   "triangles": 46692
+  },
+  "lobby/looking_around": {
+   "commit": "6ed8b53",
+   "gpuMs": 2.15,
+   "gpuPeak": 3.01,
+   "cpuMs": 1.6,
+   "draws": 48,
+   "triangles": 46684
+  },
+  "walk/floor_1": {
+   "commit": "6ed8b53",
+   "gpuMs": 7.25,
+   "gpuPeak": 10.17,
+   "cpuMs": 3.5,
+   "draws": 132,
+   "triangles": 255753
+  },
+  "walk/floor_2": {
+   "commit": "6ed8b53",
+   "gpuMs": 6.95,
+   "gpuPeak": 10.33,
+   "cpuMs": 3.7,
+   "draws": 134,
+   "triangles": 244160
+  }
+ }
+}

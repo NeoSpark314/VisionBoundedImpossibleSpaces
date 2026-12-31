@@ -13,7 +13,7 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 | `quick` | The heavy moments and the recorded walk, about 3 minutes. For every session |
 | `new` | Whatever has no baseline yet, such as the object you just added |
 | `objects` | Every wall, floor, ceiling, item and big object, about 6 minutes, usually in two parts because of the heat. For a new baseline or before a release |
-| `expedition` | The real game from the lobby through three floors and back up, about 4 minutes. For the same occasions |
+| `expedition` | The real game from the lobby through two floors, about 4 minutes. For the same occasions |
 | `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
 | `restore` | Puts headset settings back after a run that was cut off |

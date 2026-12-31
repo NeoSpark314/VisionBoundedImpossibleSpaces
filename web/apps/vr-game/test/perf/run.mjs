@@ -21,7 +21,7 @@ const HELP = `npm run quest -- <what> [options]
   quick             the heavy moments and the recorded walk, about 3 minutes
   new               whatever has no baseline yet, such as an object you just added
   objects           every wall, floor, ceiling, item and big object, about 6 minutes
-  expedition        lobby, lifts and all three floors through the real game, about 4 minutes
+  expedition        lobby, lifts and two floors through the real game, about 4 minutes
   <case> ...        single cases or groups, such as wall/winch_gate, moment or walk
   list              names of all cases
   check             look at the headset without changing anything

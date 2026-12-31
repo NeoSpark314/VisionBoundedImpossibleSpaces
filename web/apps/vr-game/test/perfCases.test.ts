@@ -7,9 +7,9 @@ import { createReplay } from "../src/development/replayRunner.js";
 import { listPropGenerators } from "../src/generators/core/registry.js";
 import { gateKey } from "../src/generators/walls/passageGate.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
-import { DungeonDirector, EXPEDITION_FLOORS } from "../src/world/dungeonDirector.js";
+import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import { MODEL_CASES, PLACEMENT_CASES, replayCases, SETTLE } from "./perf/cases.js";
-import { EXPEDITION_CASES, EXPEDITION_ROOM, EXPEDITION_SEED, goalOf, openGate, route } from "./perf/expedition.js";
+import { EXPEDITION_CASES, EXPEDITION_ROOM, EXPEDITION_SEED, FLOORS_WALKED, goalOf, openGate, route } from "./perf/expedition.js";
 import { replayDisplay, replayTransform, summarizeFrames } from "./perf/metrics.js";
 
 const cases = replayCases(), ids = [...cases.map(c => c.id), ...EXPEDITION_CASES];
@@ -38,10 +38,10 @@ describe("Quest performance cases", () => {
     } finally { replay.dispose(); }
   });
 
-  it("walks past every kind of big object on the way through the three floors", () => {
+  it("walks past every kind of big object on the way through the expedition", () => {
     let director = new DungeonDirector(fitPlayAreaFromPolygon(buildSimulatedRoomPolygon(EXPEDITION_ROOM), DEFAULT_TILE_SIZE), EXPEDITION_SEED);
     const seen = new Set<string>();
-    for (let floor = 1; floor <= EXPEDITION_FLOORS; floor++) {
+    for (let floor = 1; floor <= FLOORS_WALKED; floor++) {
       let at = director.startNodeId;
       for (let steps = 0; steps < 200; steps++) {
         director.ensureFrontierAhead(at);
@@ -56,7 +56,7 @@ describe("Quest performance cases", () => {
         at = next;
       }
       expect(director.getDepthLiftBrakePlacement()?.nodeId).toBe(at);
-      if (floor < EXPEDITION_FLOORS) director = director.createNextFloor(at);
+      if (floor < FLOORS_WALKED) director = director.createNextFloor(at);
     }
     expect([...seen].sort()).toEqual(Object.keys(PLACEMENT_CASES).sort());
   });

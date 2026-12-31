@@ -5,18 +5,20 @@ import { gridToWorld, type FrameInput, type HandState } from "../../src/core/typ
 import { gateKey } from "../../src/generators/walls/passageGate.js";
 import { NullXrAnchorService } from "../../src/input/xrAnchorProvider.js";
 import { buildSimulatedRoomPolygon, type IXrRuntime } from "../../src/input/xrRuntime.js";
-import { EXPEDITION_FLOORS, type DungeonDirector } from "../../src/world/dungeonDirector.js";
+import type { DungeonDirector } from "../../src/world/dungeonDirector.js";
 
 /** A short one that passes every kind of big object. A test checks that this stays true. */
 export const EXPEDITION_SEED = 55;
 export const EXPEDITION_ROOM = DESKTOP_ROOM_PRESETS[2]!;
 
-const FLOORS = Array.from({ length: EXPEDITION_FLOORS }, (_, i) => i + 1);
+/** More floors would only repeat the same work and overheat the headset. */
+export const FLOORS_WALKED = 2;
 /** On purpose, new shaders appear only behind the scenery of the lifts. */
 export const loadsShaders = (id: string) => id.startsWith("lift/");
 export const EXPEDITION_CASES: readonly string[] = [
   "lobby/looking_around", "lift/from_lobby",
-  ...FLOORS.flatMap(n => [`arrival/floor_${n}`, `walk/floor_${n}`, n < EXPEDITION_FLOORS ? `lift/cableway_${n}` : "lift/to_surface"]),
+  ...Array.from({ length: FLOORS_WALKED }, (_, i) => i + 1).flatMap(n => [`arrival/floor_${n}`, `walk/floor_${n}`, `lift/cableway_${n}`]),
+  `arrival/floor_${FLOORS_WALKED + 1}`,
 ];
 
 /** The real game builds the tiles ahead of the player, so new buffers are normal there. */
@@ -51,7 +53,7 @@ export function openGate(director: DungeonDirector, stoneNode: number) {
 }
 
 /**
- * Plays one whole expedition through the real game: lobby, brake, three floors, both cableways and the way up.
+ * Plays an expedition through the real game: lobby, brake, two floors, both cableways and the arrival on the third floor.
  * It replaces the headset's input, so every run walks the same path at the same speed.
  */
 export class ExpeditionPlayer implements IXrRuntime {
@@ -163,11 +165,9 @@ export class ExpeditionPlayer implements IXrRuntime {
   private play(dt: number) {
     const phase = this.app.currentPhase, floor = this.director.depth;
     if (phase === "lobby") {
-      if (this.segment === "lift/to_surface") { this.done = true; return; }
       this.lobby(dt);
     } else if (phase === "descending") {
-      if (!this.segment.startsWith("lift/")) this.enter(this.segment.startsWith("lobby") ? "lift/from_lobby" :
-        floor < EXPEDITION_FLOORS ? `lift/cableway_${floor}` : "lift/to_surface");
+      if (!this.segment.startsWith("lift/")) this.enter(this.segment.startsWith("lobby") ? "lift/from_lobby" : `lift/cableway_${floor}`);
       this.look(dt, this.yaw + 0.6 * dt * Math.cos(this.age * 0.5), -0.12);
       if (this.segment === "lift/from_lobby") this.toward(this.left, this.rest("left", 0.15, 1), 1.5 * dt);
       this.toward(this.right, this.rest("right", 0.1, 1), 1.5 * dt);
@@ -215,6 +215,7 @@ export class ExpeditionPlayer implements IXrRuntime {
     this.grips.left = true;
     this.toward(this.left, this.headPos.clone().setY(1.12).add(new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).multiplyScalar(0.12)), 1 * dt);
     if (this.age > ARRIVE) {
+      if (floor > FLOORS_WALKED) { this.done = true; return; }
       this.standing = this.app.services.guard.getActiveNodeId();
       this.enter(`walk/floor_${floor}`);
     }
