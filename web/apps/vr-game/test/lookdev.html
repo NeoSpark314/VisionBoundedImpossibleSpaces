@@ -68,7 +68,7 @@
     const CELL_W = isSeqMode ? 450 : 600;
     const CELL_H = isSeqMode ? 320 : 460;
     const COLS = isSeqMode ? 4 : 3;
-    const ROWS = isSeqMode ? 3 : 2;
+    const ROWS = isSeqMode || modeParam === "workshop" ? 3 : 2;
 
     const statusEl = document.getElementById("status");
     const outEl = document.getElementById("out");
@@ -1788,6 +1788,70 @@
       ["5. Drain grate", { kit: "drainage_vent", cam: [0.26, 0.6, 0.13], look: [0.0, 0.32, 0.25], light: [0.28, 0.65, 0.28], fov: 66 }],
       ["6. Joints and wet stone", { cam: [0.24, 1.3, 0.29], look: [0.0, 1.22, 0.23], light: [0.26, 1.42, 0.39], fov: 72 }],
     ].map(([title, opts]) => (scene, s, seed) => ({ title, ...buildTurn(scene, s, seed, opts) }));
+    // Everything the player can work with, side by side (`?mode=workshop`). Each spot is one tile of
+    // passage with the lantern held as in play, so light reaches exactly as far as it does in the game.
+    function workshopPanel(id, title, subtitle, o) {
+      return (scene, s, seed) => {
+        const tf = { width: 1, height: 1, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const res = addTiles(scene, [{
+          cell: makeCell(0, 0, 90, "spur", { N: !o.open, W: true, E: true, S: false }),
+          virtualCoord: [0, 0], backboneIndex: 90, doorwayArches: [], backingClearance: { N: "exclusive" },
+          forcedDecoration: makeDeco({
+            wallKits: { N: o.kit ?? "irregular_stones", W: "irregular_stones", E: "brick_plain" },
+            floorKit: "flagstone", ceilingKit: "timber_rafters",
+          }),
+        }], tf, seed);
+        const prop = getPropGenerator(id).build(mats, undefined, o.seed ?? 1);
+        poseMechanisms(prop.root, o.pose ?? 0);
+        let host = scene;
+        if (o.socket) {
+          scene.traverse(node => { if (node.name === o.socket) host = node; });
+          for (const child of host.children) child.visible = false;
+        }
+        prop.root.position.set(...(o.at ?? [0, 0, 0]));
+        prop.root.rotation.y = o.yaw ?? 0;
+        prepareCasters(prop.root);
+        host.add(prop.root);
+        const extra = o.extra?.(scene);
+        const camera = new THREE.PerspectiveCamera(o.fov ?? 62, CELL_W / CELL_H, 0.02, 15);
+        camera.position.set(...o.cam);
+        camera.lookAt(...o.look);
+        camera.setViewOffset(CELL_W, CELL_H, 0, 21, CELL_W, CELL_H);
+        const light = new THREE.Vector3(...o.light);
+        mats.setLanternFogPosition(light);
+        scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        scene.add(makeLanternLight(light, 5.2, true));
+        addAmbientFill(scene, 0.12);
+        return { title, subtitle, camera, draws: prop.stats.drawCalls, tris: prop.stats.triangles,
+          dispose() { extra?.dispose(); prop.dispose(); res.dispose(); } };
+      };
+    }
+
+    const standingLantern = scene => {
+      const lantern = getPropGenerator("lantern").build(mats);
+      lantern.root.position.set(0, 0.718 - lantern.bounds.min.y, -0.03);
+      scene.add(lantern.root);
+      return lantern;
+    };
+    const CHEST_VIEW = { cam: [0.15, 0.74, 0.5], look: [0, 0.2, 0.02], light: [-0.05, 0.68, 0.27], fov: 56 };
+    const WORKSHOP_PANELS = [
+      workshopPanel("oak_chest", "1. Chest, clamped", "Oak grip on the lid, two iron clamps", CHEST_VIEW),
+      workshopPanel("oak_chest", "2. Chest, open", "Clamps thrown down, lid heaved back", { ...CHEST_VIEW, light: [-0.1, 0.7, 0.14], pose: 1 }),
+      workshopPanel("oak_barrel", "3. Barrel", "Flat lid with a raised rim for the lantern",
+        { at: [0, 0, -0.03], cam: [0.1, 1.22, 0.42], look: [0, 0.52, -0.02], light: [-0.08, 1.0, 0.26] }),
+      workshopPanel("oak_barrel", "4. Barrel as a lantern stand", "Below the rim it stands in its own shadow",
+        { at: [0, 0, -0.03], cam: [0.12, 1.2, 0.48], look: [0, 0.76, -0.02], light: [0, 0.86, -0.03], extra: standingLantern }),
+      workshopPanel("push_stone", "5. Odd stone", "Stands 3.5 cm out, ends flush, worn by palms",
+        { kit: "loose_stone", socket: "socket_plungerGroup", cam: [0.12, 1.3, 0.12], look: [0, 1.2, -0.25], light: [-0.15, 1.38, -0.06] }),
+      workshopPanel("chain_curtain", "6. Chain curtain", "Three long chains to shoulder aside",
+        { open: true, at: [0, DEFAULT_CEILING_HEIGHT - 0.12, -0.12], cam: [0.06, 1.5, 0.45], look: [0, 1.66, -0.12], light: [-0.05, 1.5, 0.16], fov: 74 }),
+      workshopPanel("barred_gate", "7. Gate, down", "Square iron bars between oak posts",
+        { open: true, at: [0, 0, -0.15], cam: [0.08, 1.4, 0.45], look: [0, 1.1, -0.15], light: [-0.05, 1.2, 0.16], fov: 74 }),
+      workshopPanel("barred_gate", "8. Gate, rising", "Pointed feet clear the floor first",
+        { open: true, at: [0, 0, -0.15], pose: 0.18, cam: [0.08, 1.05, 0.45], look: [0, 0.45, -0.15], light: [-0.05, 0.75, 0.16], fov: 66 }),
+      workshopPanel("wall_lever", "9. Today's wall lever, for comparison", "The reference for grip size and iron",
+        { at: [0, 1.16, -0.2], cam: [0.13, 1.34, 0.2], look: [0, 1.18, -0.22], light: [-0.12, 1.36, 0.06] }),
+    ];
 
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
@@ -1800,6 +1864,7 @@
           : modeParam === "corners" ? CORNER_PANELS
           : modeParam === "surfaces" ? SURFACE_PANELS
           : modeParam === "fittings" ? FITTING_PANELS
+          : modeParam === "workshop" ? WORKSHOP_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
             : modeParam === "quarry"

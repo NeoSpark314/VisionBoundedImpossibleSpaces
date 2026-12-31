@@ -1,0 +1,181 @@
+import * as THREE from "three";
+import type { MaterialLibrary } from "../../../graphics/materialLibrary.js";
+import { GeometryBatcher } from "../../core/geometryBatcher.js";
+import { hewnOak } from "../../core/hewnOak.js";
+import { loft, type Point3 } from "../../core/loft.js";
+import { bindPose } from "../../core/mechanismPose.js";
+import type { PropGeneratorSpec } from "../../core/registry.js";
+import type { PropBuildResult } from "../../core/types.js";
+import { deterministicRand, disposeOwnedGeometries } from "../../core/uvTools.js";
+import { AGED_OAK, boltHead, DARK_IRON, ironStrap, OAK_UV, oakGrip, POLISHED_IRON } from "../../core/workshop.js";
+
+export interface OakChestSockets extends Record<string, unknown> {
+  readonly lid: THREE.Group;
+  readonly lidGrip: THREE.Object3D;
+  readonly clampLeft: THREE.Group;
+  readonly clampRight: THREE.Group;
+  /** Floor of the open box, for loot. */
+  readonly inside: THREE.Object3D;
+}
+
+const W = 0.4, D = 0.29, BODY = 0.24, CLAMP_X = 0.112, STRAP_X = 0.176, CLAMP_GRIP = 0.05, GRIP_OUT = 0.062;
+/** Outside of the lid from its front edge over the top to the hinge, as [y, z]. */
+const PROFILE = [[0, 1], [0.044, 1], [0.083, 0.76], [0.103, 0.29], [0.103, -0.29], [0.083, -0.76], [0.044, -1], [0, -1]]
+  .map(([y, z]) => [y!, z! * D / 2] as const);
+/** Progress at which each clamp has swung clear and the lid may rise. */
+export const CHEST_CLAMPS_OPEN = [0.2, 0.4] as const;
+
+function lidNormal(i: number) {
+  const a = PROFILE[Math.max(0, i - 1)]!, b = PROFILE[Math.min(PROFILE.length - 1, i + 1)]!;
+  const y = a[1] - b[1], z = b[0] - a[0], inv = 1 / Math.hypot(y, z);
+  return [0, y * inv, z * inv] as const;
+}
+
+/** Big travelling chest: throw both clamps down, then heave the lid up by its oak grip. */
+export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildResult<OakChestSockets> {
+  const root = new THREE.Group();
+  root.name = "prop_oak_chest";
+  const rand = (i: number) => deterministicRand(seed + 97, i);
+  const tone = (i: number) => AGED_OAK.map(c => c * (0.8 + rand(i) * 0.45)) as [number, number, number];
+  const oak = mats.timberWood, iron = mats.ironGrate;
+  const body = new GeometryBatcher();
+
+  // Box: two thick boards per side on hewn runners.
+  for (const x of [-0.125, 0.125]) body.withTransform(Math.PI / 2, x, 0, 0, () =>
+    hewnOak(body, oak, { cx: 0, cy: 0.018, cz: 0, sx: D + 0.004, sy: 0.036, sz: 0.052, tone: tone(1) }));
+  const board = (BODY - 0.034) / 2;
+  for (const [row, cy] of [0.034 + board / 2, 0.034 + board * 1.5].entries()) {
+    for (const s of [1, -1]) {
+      body.withTransform(s > 0 ? 0 : Math.PI, 0, 0, 0, () => hewnOak(body, oak,
+        { cx: 0, cy, cz: D / 2 - 0.016, sx: W, sy: board - 0.002, sz: 0.032, tone: tone(10 + row + s * 3) }));
+      body.withTransform(s * Math.PI / 2, 0, 0, 0, () => hewnOak(body, oak,
+        { cx: 0, cy, cz: W / 2 - 0.018, sx: D - 0.06, sy: board - 0.002, sz: 0.03, tone: tone(20 + row + s * 3) }));
+    }
+  }
+  body.addBox(oak, { cx: 0, cy: 0.044, cz: 0, sx: W - 0.05, sy: 0.016, sz: D - 0.05, tone: [0.5, 0.48, 0.45], chamfer: false });
+  // Corner irons wrap both faces.
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    const path: { p: Point3; n: Point3 }[] = [
+      { p: [x * (W / 2 - 0.052), 0, z * D / 2], n: [0, 0, z] },
+      { p: [x * W / 2, 0, z * D / 2], n: [x, 0, z] },
+      { p: [x * W / 2, 0, z * (D / 2 - 0.052)], n: [x, 0, 0] },
+    ];
+    for (const y of [0.068, 0.2]) {
+      ironStrap(body, mats, path.map(({ p, n }) => ({ p: [p[0], y, p[2]], n })), [0, -1, 0], 0.042);
+      boltHead(body, mats, [x * (W / 2 - 0.03), y, z * (D / 2 + 0.006)], [0, 0, z]);
+      boltHead(body, mats, [x * (W / 2 + 0.006), y, z * (D / 2 - 0.03)], [x, 0, 0]);
+    }
+  }
+  // Clamp plates and their pivots.
+  const pivotY = 0.16, pivotZ = D / 2 + 0.026;
+  for (const x of [-CLAMP_X, CLAMP_X]) {
+    body.addBox(iron, { cx: x, cy: pivotY, cz: D / 2 + 0.004, sx: 0.064, sy: 0.084, sz: 0.01, tone: DARK_IRON });
+    for (const y of [-0.031, 0.031]) boltHead(body, mats, [x, pivotY + y, D / 2 + 0.009], undefined, 0.015);
+    for (const s of [-1, 1])
+      body.addBox(iron, { cx: x + s * 0.028, cy: pivotY, cz: D / 2 + 0.02, sx: 0.01, sy: 0.032, sz: 0.034, tone: DARK_IRON });
+  }
+  const bodyStats = body.flushToGroup(root);
+
+  const lid = new THREE.Group();
+  lid.name = "socket_lid";
+  lid.position.set(0, BODY + 0.002, -D / 2);
+  root.add(lid);
+  const top = new GeometryBatcher();
+  // Everything on the lid is laid out around the middle of the box, then moved off the hinge.
+  top.withTransform(0, 0, 0, D / 2, () => {
+    const point = (i: number, inset: number) => {
+      const [y, z] = PROFILE[i]!, n = lidNormal(i);
+      return [Math.max(0, y - n[1] * inset), z - n[2] * inset] as const;
+    };
+    for (let i = 0; i + 1 < PROFILE.length; i++) {
+      const [ay, az] = PROFILE[i]!, [by, bz] = PROFILE[i + 1]!;
+      const [cy, cz] = point(i + 1, 0.026), [dy, dz] = point(i, 0.026);
+      const len = Math.hypot(by - ay, bz - az), e = 0.008, k = e / len;
+      const ny = (az - bz) / len * e * 0.8, nz = (by - ay) / len * e * 0.8;
+      const section = [
+        [ay - ny, az - nz], [ay + (by - ay) * k, az + (bz - az) * k],
+        [by - (by - ay) * k, bz - (bz - az) * k], [by - ny, bz - nz], [cy, cz], [dy, dz],
+      ] as const;
+      const jut = rand(40 + i) * 0.004;
+      loft(top, oak, [-1, -0.34, 0.34, 1].map(x => section.map(([y, z]) => [x * (W / 2 + 0.002 + jut), y, z] as const)), {
+        tone: tone(50 + i), uv: OAK_UV, uvPhase: [rand(60 + i), rand(70 + i)],
+        // Bevel, face, bevel, seam, inside, seam.
+        shade: side => side === 4 ? 0.6 : side === 1 ? 1.1 : side === 0 || side === 2 ? 0.85 : 0.35,
+      });
+    }
+    // Gable boards close both ends under the staves.
+    const gable = PROFILE.map((_, i) => point(i, 0.02));
+    for (const s of [-1, 1]) for (const [x, facing] of [[W / 2 - 0.006, 1], [W / 2 - 0.034, -1]] as const) {
+      const c = facing > 0 ? 0.72 : 0.42;
+      const face = gable.map(([y, z]) => ({ p: [s * x, y, z] as const, c: [c, c * 0.97, c * 0.93] as const, uv: [y * OAK_UV[0], z * OAK_UV[1]] as const }));
+      top.addPolygon(oak, s * facing > 0 ? face.reverse() : face);
+    }
+    for (const x of [-STRAP_X, STRAP_X]) {
+      const path = PROFILE.map(([y, z], i) => ({ p: [x, y, z] as const, n: lidNormal(i) }));
+      ironStrap(top, mats, path, [1, 0, 0], 0.05, 0.008);
+      for (const [y, z, n] of [[0.022, D / 2 + 0.007, [0, 0, 1]], [0.11, 0, [0, 1, 0]], [0.099, D * 0.262, [0, 0.9, 0.42]]] as const)
+        boltHead(top, mats, [x, y, z], n);
+    }
+    // Keepers the clamps bite on.
+    for (const x of [-CLAMP_X, CLAMP_X]) {
+      top.addBox(iron, { cx: x, cy: 0.022, cz: D / 2 + 0.003, sx: 0.06, sy: 0.034, sz: 0.01, tone: DARK_IRON });
+      top.addBox(iron, { cx: x, cy: 0.022, cz: D / 2 + 0.014, sx: 0.044, sy: 0.014, sz: 0.022, tone: POLISHED_IRON });
+    }
+    // The grip stands off the front edge on two forged arms.
+    for (const x of [-0.05, 0.05])
+      top.addBox(iron, { cx: x, cy: 0.024, cz: D / 2 + GRIP_OUT / 2, sx: 0.014, sy: 0.032, sz: GRIP_OUT + 0.012, tone: DARK_IRON });
+    oakGrip(top, mats, [0, 0.024, D / 2 + GRIP_OUT], 0.108);
+  });
+  const lidStats = top.flushToGroup(lid);
+  const lidGrip = new THREE.Object3D();
+  lidGrip.name = "socket_lidGrip";
+  lidGrip.position.set(0, 0.024, D + GRIP_OUT);
+  lid.add(lidGrip);
+
+  const clamps = ([["clampLeft", -CLAMP_X], ["clampRight", CLAMP_X]] as const).map(([name, x]) => {
+    const clamp = new THREE.Group(), batch = new GeometryBatcher();
+    clamp.name = "socket_" + name;
+    clamp.position.set(x, pivotY, pivotZ);
+    const pin = new THREE.CylinderGeometry(0.0095, 0.0095, 0.072, 8).rotateZ(Math.PI / 2);
+    batch.addBufferGeometry(iron, pin, { tone: POLISHED_IRON });
+    // One broad arm rises over the keeper and hooks behind it.
+    const hook = BODY + 0.026 - pivotY;
+    batch.addBox(iron, { cx: 0, cy: (hook + 0.02) / 2, cz: 0.007, sx: 0.04, sy: hook + 0.044, sz: 0.015, tone: DARK_IRON });
+    batch.addBox(iron, { cx: 0, cy: hook + 0.018, cz: -0.007, sx: 0.04, sy: 0.016, sz: 0.03, tone: DARK_IRON });
+    // A thick bar across the arm, rubbed bright, is where the fist closes to throw it down.
+    batch.addBox(iron, { cx: 0, cy: CLAMP_GRIP, cz: 0.026, sx: 0.024, sy: 0.028, sz: 0.032, tone: DARK_IRON });
+    const bar = new THREE.CylinderGeometry(0.0195, 0.0195, 0.076, 10).rotateZ(Math.PI / 2);
+    batch.addBufferGeometry(iron, bar.translate(0, CLAMP_GRIP, 0.05), { tone: POLISHED_IRON });
+    for (const s of [-1, 1]) {
+      const end = new THREE.CylinderGeometry(0.023, 0.023, 0.01, 10).rotateZ(Math.PI / 2);
+      batch.addBufferGeometry(iron, end.translate(s * 0.036, CLAMP_GRIP, 0.05), { tone: DARK_IRON });
+    }
+    const stats = batch.flushToGroup(clamp);
+    root.add(clamp);
+    return { clamp, stats };
+  });
+  const [left, right] = [clamps[0]!, clamps[1]!];
+  const phase = (t: number, a: number, b: number) => THREE.MathUtils.smoothstep(t, a, b);
+  bindPose(left.clamp, t => { left.clamp.rotation.x = 2.7 * phase(t, 0, CHEST_CLAMPS_OPEN[0]); });
+  bindPose(right.clamp, t => { right.clamp.rotation.x = 2.7 * phase(t, CHEST_CLAMPS_OPEN[0], CHEST_CLAMPS_OPEN[1]); });
+  bindPose(lid, t => { lid.rotation.x = -1.4 * phase(t, CHEST_CLAMPS_OPEN[1], 1); });
+
+  const inside = new THREE.Object3D();
+  inside.name = "socket_inside";
+  inside.position.y = 0.052;
+  root.add(inside);
+  const stats = [bodyStats, lidStats, left.stats, right.stats].reduce((a, b) =>
+    ({ drawCalls: a.drawCalls + b.drawCalls, triangles: a.triangles + b.triangles }));
+  return {
+    root, sockets: { lid, lidGrip, clampLeft: left.clamp, clampRight: right.clamp, inside }, stats,
+    bounds: new THREE.Box3().setFromObject(root),
+    colliderHint: { kind: "box", center: [0, 0.172, 0], halfExtents: [W / 2 + 0.008, 0.172, D / 2 + 0.008] },
+    dispose: () => disposeOwnedGeometries(root),
+  };
+}
+
+export const oakChestPropSpec: PropGeneratorSpec<OakChestSockets> = {
+  id: "oak_chest", label: "Clamped oak chest", category: "interactive", artStatus: "polished",
+  requiredSockets: ["lid", "lidGrip", "clampLeft", "clampRight", "inside"],
+  build: (mats, _, seed) => buildOakChestProp(mats, seed),
+};

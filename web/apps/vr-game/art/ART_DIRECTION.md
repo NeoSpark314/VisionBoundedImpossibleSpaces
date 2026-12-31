@@ -20,6 +20,15 @@ One hand-built fantasy quarry dungeon: stone, oak, and forged iron from the same
 - Taper broken stone back into shadowed mortar near tile cuts; keep shelves deep with thick sills, dark returns, and closed opaque backs even when emptied.
 - Signal motion from construction: worn arc beside pivots, polished grip wood, iron latch strike plates, projecting handles only on working controls. Trace seal: brass start stud -> dark groove -> iron diamond, filling with reflected gold under lantern light (dark when the lantern leaves).
 
+## Interaction Language
+
+Build everything the player can work with from the shared parts in `core/workshop.ts`.
+
+- **Can I touch it?** Worn oak between iron ferrules, or iron rubbed bright, is a grip and fills the fist (4–6 cm). Dark iron and aged oak are structure. Hidden controls use the same signs, only quieter: a squarer stone, a clean joint, a pale palm hollow.
+- **How does it move?** Push stones, pull chains down, turn wheels, lift lids. Push stones end flush with the wall, so they also suit outer walls. Anything that needs a hand inside belongs on interior walls.
+- **Did it work?** Resist first, lag behind the hand, land with a click, grind and thud.
+- **Size**: At most about 40 cm wide and on one tile, also when open.
+
 ## Subterranean Vistas — The Sunken Quarry Cistern
 
 Barred perimeter windows (`quarry_window`), cliff overlook balconies (`cliff_parapet` behind `balcony_door`), and the mid-dungeon Quarry Cableway reveal a colossal flooded Piranesi/Escher limestone cistern.
