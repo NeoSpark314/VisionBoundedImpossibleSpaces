@@ -237,7 +237,8 @@ function calmScreen() {
 async function runImmersive(stage: Stage, session: XRSession, display: "masked" | "unmasked") {
   const mask = display === "masked" ? calmScreen() : undefined;
   await new Promise<void>((resolve, reject) => {
-    let over = false, started = false, warm = 90;
+    // The headset needs a few seconds to reach the fixed clock speed.
+    let over = false, started = false, warm = 4 * HZ;
     const stop = (error?: unknown) => {
       if (over) return;
       over = true;

@@ -178,7 +178,7 @@ async function main() {
     const passes = values.desktop ? 1 : Number(values.passes ?? 1);
     if (!Number.isInteger(passes) || passes < 1) throw new Error("--passes needs a whole number");
     if (!["0", "256", "512", "1024"].includes(values.shadow)) throw new Error("--shadow needs 0, 256, 512 or 1024");
-    const commit = git("rev-parse", "--short", "HEAD"), dirty = git("status", "--porcelain") !== "";
+    const commit = git("rev-parse", "--short", "HEAD"), dirty = git("status", "--porcelain", "--", ":/", ":(exclude)test/perf/baseline.json") !== "";
     if (values["save-baseline"]) {
       if (values.desktop) throw new Error("A baseline needs the headset");
       if (dirty) throw new Error("Commit your changes first, so the baseline belongs to a known version");
