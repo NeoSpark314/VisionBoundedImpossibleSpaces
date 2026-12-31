@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { finish } from "./steps.js";
 
 export type RgbColor = readonly [number, number, number];
 
@@ -694,6 +695,11 @@ export class GeometryBatcher {
    * Build one merged THREE.Mesh per material bucket and attach them to `parent`.
    */
   flushToGroup(parent: THREE.Group): BatchBuildStats {
+    return finish(this.flushInSteps(parent));
+  }
+
+  /** One mesh per step. */
+  *flushInSteps(parent: THREE.Group): Generator<void, BatchBuildStats> {
     let drawCalls = 0;
     let triangles = 0;
 
@@ -712,6 +718,7 @@ export class GeometryBatcher {
       parent.add(mesh);
       drawCalls++;
       triangles += b.indices.length / 3;
+      yield;
     }
 
     return { drawCalls, triangles };

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
 import { tileKey, type VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ } from "../core/types.js";
+import { finish } from "../generators/core/steps.js";
 import type { Cardinal, MechanismPart, WallMountAnchor } from "../generators/core/types.js";
 import { disposeOwnedGeometries } from "../generators/core/uvTools.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
@@ -12,7 +13,7 @@ import type { WaterDripSite } from "../graphics/atmosphere.js";
 import type { WorldVistaPortal } from "../graphics/vista/vistaSystem.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { prepareDecals } from "../graphics/surfaceDecal.js";
-import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
+import { buildTileInSteps, type BuiltTileAssembly, type TileBuildInput } from "../graphics/tileBuilder.js";
 import { computeTileCorners, hasInteriorBacking, tileCornersTag, WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileAlcoves, buildTileColliders, type TileAlcoveVolume } from "../physics/tileColliders.js";
@@ -56,6 +57,9 @@ export class TileReconciler {
   private readonly spare = new Map<string, PreparedTile>();
   private static readonly capacity = 64;
   private pending: number[] = [];
+  /** The tile that `stream` is working on. */
+  private building?: { readonly signature: string; readonly steps: Generator<void, PreparedTile> };
+  private uploads: THREE.BufferGeometry[] = [];
   private overrides?: DecorationOverrides;
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary) {
@@ -114,6 +118,32 @@ export class TileReconciler {
     return true;
   }
 
+  /** One small step per frame during play. A whole tile, or its upload, would hold up the headset's picture. */
+  stream(upload: (geometry: THREE.BufferGeometry) => void) {
+    const geometry = this.uploads.shift();
+    if (geometry) {
+      upload(geometry);
+      return true;
+    }
+    if (!this.building) {
+      const id = this.pending.shift();
+      if (id === undefined) return false;
+      const cell = this.director!.session.getVisibleWorld(id).cells.find(c => c.virtualNodeId === id);
+      if (!cell) return true;
+      const { signature, ready, build } = this.design(cell);
+      if (!ready) this.building = { signature, steps: build() };
+      else if (this.spare.delete(signature)) this.retain(ready);
+      return true;
+    }
+    const step = this.building.steps.next();
+    if (step.done) {
+      this.building = undefined;
+      this.retain(step.value);
+      step.value.group.traverse(o => { if (o instanceof THREE.Mesh) this.uploads.push(o.geometry); });
+    }
+    return true;
+  }
+
   private configure(director: DungeonDirector, overrides?: DecorationOverrides) {
     if (director !== this.director) {
       this.clear();
@@ -133,6 +163,20 @@ export class TileReconciler {
   }
 
   private prepare(cell: VisibleTileCell): PreparedTile {
+    const { signature, ready, build } = this.design(cell);
+    if (ready) {
+      this.spare.delete(signature);
+      return ready;
+    }
+    if (this.building?.signature !== signature) return finish(build());
+    // The player was faster than `stream`.
+    const { steps } = this.building;
+    this.building = undefined;
+    return finish(steps);
+  }
+
+  /** What the tile looks like now, and the finished tile if there already is one. */
+  private design(cell: VisibleTileCell): { signature: string; ready?: PreparedTile; build: () => Generator<void, PreparedTile> } {
     const director = this.director!;
     const overrides = this.overrides;
     const ovTag = overrides?.showcaseKits ? 1 : 0;
@@ -216,42 +260,37 @@ export class TileReconciler {
     const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
     const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
-    if (current?.signature === sig) return current;
-    const cached = this.spare.get(sig);
-    if (cached) {
-      this.spare.delete(sig);
-      return cached;
-    }
+    const ready = current?.signature === sig ? current : this.spare.get(sig);
+    return { signature: sig, ready, build: () => this.assemble(cell, sig, {
+      cell, deck,
+      playArea: director.fit.mask,
+      liveShelves: true,
+      forcedDecoration,
+      pushStone: gate?.stoneNode === id,
+      gate: gate?.gateNode === id ? gate : undefined,
+      floorDepth: director.depth,
+      resolveLoreIndex: (tag, seed) => director.allocateLoreIndex(id, tag, seed),
+      virtualCoord: node.virtualCoord,
+      backboneIndex: node.backboneIndex,
+      doorwayArches,
+      doorwayMarks,
+      wallSpans,
+      backingClearance: topology?.clearance,
+      straightEdges: topology?.straightEdges,
+      vistaSafe: topology?.vistaSafe,
+      corners,
+    }) };
+  }
 
+  private *assemble(cell: VisibleTileCell, sig: string, input: TileBuildInput): Generator<void, PreparedTile> {
+    const director = this.director!, id = cell.virtualNodeId!;
     const mechanisms: MechanismPart[] = [];
-    const built = buildTileAssembly(
-      {
-        cell, deck,
-        playArea: director.fit.mask,
-        liveShelves: true,
-        forcedDecoration,
-        pushStone: gate?.stoneNode === id,
-        gate: gate?.gateNode === id ? gate : undefined,
-        floorDepth: director.depth,
-        resolveLoreIndex: (tag, seed) => director.allocateLoreIndex(id, tag, seed),
-        addMechanism: part => mechanisms.push(part),
-        virtualCoord: node.virtualCoord,
-        backboneIndex: node.backboneIndex,
-        doorwayArches,
-        doorwayMarks,
-        wallSpans,
-        backingClearance: topology?.clearance,
-        straightEdges: topology?.straightEdges,
-        vistaSafe: topology?.vistaSafe,
-        corners,
-      },
-      director.worldSeed,
-      director.transform,
-      this.mats,
-      overrides
-    );
+    const built = yield* buildTileInSteps({ ...input, addMechanism: part => mechanisms.push(part) },
+      director.worldSeed, director.transform, this.mats, this.overrides);
+    yield;
     prepareCasters(built.group);
     prepareDecals(built.group);
+    yield;
     const yaw = director.transform.rotationYaw ?? 0;
     const center = gridToWorld(cell.tile, director.transform, 0);
     const tileCenterXZ = new THREE.Vector2(center.x, center.z);
@@ -345,6 +384,8 @@ export class TileReconciler {
     this.spanPlanner?.clear();
     this.spanPlanner = null;
     this.pending = [];
+    this.building = undefined;
+    this.uploads = [];
     this.director = undefined;
     for (const tile of this.spare.values()) disposeOwnedGeometries(tile.group);
     this.spare.clear();

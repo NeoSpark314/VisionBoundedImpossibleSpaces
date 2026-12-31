@@ -739,7 +739,7 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined,128);
     const tiles = new TileReconciler(physics,mats);
-    const build = vi.spyOn(tileBuilder,"buildTileAssembly");
+    const build = vi.spyOn(tileBuilder,"buildTileInSteps");
     try {
       tiles.queueNearby(dir,dir.startNodeId);
       let frames = 0;
@@ -748,7 +748,8 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
       expect(tiles.root.children).toHaveLength(0);
       expect(physics.surfaces.size).toBe(0);
       expect(tiles.mechanisms).toHaveLength(0);
-      const initial = build.mock.results[0]!.value.group as THREE.Group;
+      tiles.sync(dir,dir.startNodeId);
+      const initial = tiles.root.children.find(o => o.userData.nodeId === dir.startNodeId)!;
       const dispose = vi.fn();
       initial.traverse(o => {
         if (o instanceof THREE.Mesh) o.geometry.addEventListener("dispose",dispose);
@@ -773,6 +774,48 @@ describe("Impossible Descent — Automated Headless Playtest", () => {
     } finally {
       build.mockRestore();
       tiles.clear();
+      mats.dispose();
+    }
+  });
+
+  it("builds tiles in small steps while the player walks, and finishes at once when the player is faster", async () => {
+    const dir = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[1]!, .5), 42);
+    const physics = await PhysicsWorld.create(), mats = new MaterialLibrary(undefined, 128);
+    const whole = new TileReconciler(physics, mats), stepped = new TileReconciler(physics, mats);
+    const build = vi.spyOn(tileBuilder, "buildTileInSteps");
+    const shape = (tiles: TileReconciler, id: number) => {
+      tiles.sync(dir, id);
+      const vertices: number[] = [];
+      tiles.root.traverse(o => { if (o instanceof THREE.Mesh) vertices.push(o.geometry.getAttribute("position").count); });
+      return vertices.sort((a, b) => a - b);
+    };
+    try {
+      whole.queueNearby(dir, dir.startNodeId, undefined, 6);
+      while (whole.stepWarmup());
+      const tiles = build.mock.calls.length;
+      build.mockClear();
+      stepped.queueNearby(dir, dir.startNodeId, undefined, 6);
+      const uploaded = new Set<THREE.BufferGeometry>();
+      let frames = 0;
+      for (let last = 0; stepped.stream(g => { uploaded.add(g); }); frames++) {
+        expect(uploaded.size - last).toBeLessThanOrEqual(1);
+        last = uploaded.size;
+      }
+      expect(build.mock.calls.length).toBe(tiles);
+      expect(frames).toBeGreaterThan(8 * tiles);
+      expect(uploaded.size).toBeGreaterThanOrEqual(tiles);
+      expect(shape(stepped, dir.startNodeId)).toEqual(shape(whole, dir.startNodeId));
+
+      // The player reaches a tile that is only half built.
+      const early = new TileReconciler(physics, mats);
+      early.queueNearby(dir, dir.startNodeId, undefined, 6);
+      for (let i = 0; i < 4; i++) early.stream(() => {});
+      expect(shape(early, dir.startNodeId)).toEqual(shape(whole, dir.startNodeId));
+      early.clear();
+    } finally {
+      build.mockRestore();
+      whole.clear();
+      stepped.clear();
       mats.dispose();
     }
   });

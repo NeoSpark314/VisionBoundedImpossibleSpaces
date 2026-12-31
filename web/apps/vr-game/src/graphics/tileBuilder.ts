@@ -4,6 +4,7 @@ import { emitPassageGate } from "../generators/walls/passageGate.js";
 import * as THREE from "three";
 import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine";
 import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
+import { finish } from "../generators/core/steps.js";
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
 import { emitOutsideCorner } from "../generators/core/masonryRelief.js";
@@ -131,13 +132,18 @@ const WALL_FACES: readonly {
  * Merges floor, ceiling, walls, pilasters, and doorway arches into 1 BufferGeometry per
  * material (~3–6 draw calls/tile) via `GeometryBatcher`. Wall kits emit contact intervals consumed by `src/physics/tileColliders.ts`.
  */
-export function buildTileAssembly(
+export function buildTileAssembly(...args: Parameters<typeof buildTileInSteps>): BuiltTileAssembly {
+  return finish(buildTileInSteps(...args));
+}
+
+/** The same tile, in steps of at most one wall each, so that a frame during play never waits for a whole tile. */
+export function* buildTileInSteps(
   input: TileBuildInput,
   worldSeed: number,
   tf: GridTransform,
   mats: MaterialLibrary,
   overrides?: DecorationOverrides
-): BuiltTileAssembly {
+): Generator<void, BuiltTileAssembly> {
   ensureGeneratorsRegistered();
 
   const {
@@ -223,6 +229,7 @@ export function buildTileAssembly(
       batcher
     );
   }
+  yield;
 
   const ceiling = deco.ceilingKit && getCeilingKit(deco.ceilingKit);
   if (ceiling && !cutaway?.hideCeiling) {
@@ -237,6 +244,7 @@ export function buildTileAssembly(
       batcher
     );
   }
+  yield;
 
   // 3. Perimeter Wall Kits
   const hiddenWallSet = cutaway?.hideWalls ? new Set(cutaway.hideWalls) : null;
@@ -339,12 +347,14 @@ export function buildTileAssembly(
     if (propHost.children.length > 0) {
       group.add(propHost);
     }
+    yield;
     if (!input.deck && !kit.clearFoot && deco.floorKit !== "iron_grate") {
       batcher.withTransform(f.angleY, 0, 0, 0, () => emitWallRubble(batcher, mats.stoneBlock, {
         tileSize: s, insetL: visibleWalls[f.leftDir] ? pilasterSize : 0, insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
         phase: wallWorldUOrigin(virtualCoord, f.dir, s) + s / 2,
         seed: worldSeed * 23 + cell.virtualNodeId! * 7 + f.salt,
       }));
+      yield;
     }
   }
 
@@ -359,6 +369,7 @@ export function buildTileAssembly(
     deco.roomCornerPillar,
     worldSeed * 19 + cell.virtualNodeId
   );
+  yield;
 
   // 4b. Outside corners of the walls this tile turns around
   for (const f of WALL_FACES) {
@@ -367,6 +378,7 @@ export function buildTileAssembly(
       corner: turnCorner(virtualCoord, f.dir, s, worldSeed),
       tileSize: s, wallHeight: h, worldSeed,
     }));
+    yield;
   }
 
   // 5. Overhead Doorway Arch Lintels
@@ -391,6 +403,8 @@ export function buildTileAssembly(
   const gateFace = input.gate && WALL_FACES.find(f => f.dir === input.gate!.side);
   if (gateFace) emitPassageGate(mats, s, h, cell.virtualNodeId, input.gate!.stoneNode, gateFace.angleY, batcher, group, input.addMechanism);
 
+  yield;
+
   // Separately movable wall parts are outside the static material batches.
   let draws = 0, triangles = 0;
   group.traverse(o => {
@@ -398,7 +412,7 @@ export function buildTileAssembly(
     draws++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position!.count) / 3;
   });
-  const shell = batcher.flushToGroup(group);
+  const shell = yield* batcher.flushInSteps(group);
   const stats = { drawCalls: shell.drawCalls + draws, triangles: shell.triangles + triangles };
 
   const hasWater = !input.deck && deco.floorKit === "iron_grate";

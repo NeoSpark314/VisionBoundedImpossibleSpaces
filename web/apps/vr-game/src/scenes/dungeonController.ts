@@ -1,4 +1,5 @@
 import { LabTools } from "../development/labTools.js";
+import { GeometryUpload } from "../graphics/geometryWarmup.js";
 import type { LanternCarry } from "../world/lanternCarry.js";
 import * as THREE from "three";
 import { saveDebugConfig } from "../core/debugConfig.js";
@@ -21,6 +22,7 @@ export class DungeonController implements GamePhaseController {
   private readonly services: GameServices;
   private readonly carry: LanternCarry;
   private readonly lab: LabTools;
+  private readonly uploads: GeometryUpload;
   private debugNote = "";
   private active = false;
   private readonly balconyOpenState = new Map<string, { visitedBalcony: boolean; openZ: number; openAbsX: number }>();
@@ -28,6 +30,7 @@ export class DungeonController implements GamePhaseController {
   constructor(services: GameServices) {
     this.services = services;
     this.lab = new LabTools(services);
+    this.uploads = new GeometryUpload(services.renderer);
     this.carry = services.carry;
     services.lantern.setHapticCallback(strength => {
       if (this.carry.owner) this.pulse(this.carry.owner, strength);
@@ -287,7 +290,7 @@ export class DungeonController implements GamePhaseController {
       this.syncDungeonWorld(director, res.activeNodeId);
       s.reconciler.queueNearby(director,res.activeNodeId,s.getDecoOverrides(),12);
     } else if (!pauseOpen) {
-      s.reconciler.stepWarmup();
+      s.reconciler.stream(geometry => this.uploads.draw(geometry));
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
     this.syncBalconyDoors(director, res.activeNodeId, input.headPos, lanternPos);

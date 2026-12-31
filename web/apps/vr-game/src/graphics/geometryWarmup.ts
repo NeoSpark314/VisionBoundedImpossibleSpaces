@@ -1,5 +1,36 @@
 import * as THREE from "three";
 
+/**
+ * Uploads one geometry during play, whose shaders are known already. A plain material without lights leaves the
+ * programs of the real scene alone.
+ */
+export class GeometryUpload {
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.OrthographicCamera();
+  private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  private readonly mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(undefined, new THREE.MeshBasicMaterial({ colorWrite: false }));
+
+  constructor(private readonly renderer: THREE.WebGLRenderer) {
+    this.mesh.frustumCulled = false;
+    this.scene.add(this.mesh);
+    // Compiles its own shader now and not with the first tile.
+    this.draw(new THREE.PlaneGeometry());
+  }
+
+  draw(geometry: THREE.BufferGeometry) {
+    const r = this.renderer, target = r.getRenderTarget(), face = r.getActiveCubeFace(), level = r.getActiveMipmapLevel(), xr = r.xr.enabled;
+    this.mesh.geometry = geometry;
+    try {
+      r.xr.enabled = false;
+      r.setRenderTarget(this.target);
+      r.render(this.scene, this.camera);
+    } finally {
+      r.xr.enabled = xr;
+      r.setRenderTarget(target, face, level);
+    }
+  }
+}
+
 /** A real draw submits vertex, index, instance and texture uploads. Compiling
  * programs alone leaves geometry buffers cold. Use only detached objects. */
 export class GeometryWarmup {
