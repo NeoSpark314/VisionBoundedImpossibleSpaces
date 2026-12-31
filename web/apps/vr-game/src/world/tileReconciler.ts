@@ -12,7 +12,7 @@ import type { WaterDripSite } from "../graphics/atmosphere.js";
 import type { WorldVistaPortal } from "../graphics/vista/vistaSystem.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly, type BuiltTileAssembly } from "../graphics/tileBuilder.js";
-import { hasInteriorBacking, WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
+import { computeTileCorners, hasInteriorBacking, tileCornersTag, WallSpanPlanner } from "../graphics/wallSpanPlanner.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import { buildTileAlcoves, buildTileColliders, type TileAlcoveVolume } from "../physics/tileColliders.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
@@ -187,6 +187,7 @@ export class TileReconciler {
     const topology = isLiftTile
       ? undefined
       : this.spanPlanner!.getTileTopology(director.session, id, cell.walls, wallSpans);
+    const corners = computeTileCorners(director.session, id);
     const spanTag = wallSpans
       ? (["N", "E", "S", "W"] as const)
           .map((d) => {
@@ -210,7 +211,7 @@ export class TileReconciler {
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
     const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
-    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${ovTag}`;
+    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
     const cached = this.spare.get(sig);
@@ -237,6 +238,7 @@ export class TileReconciler {
         backingClearance: topology?.clearance,
         straightEdges: topology?.straightEdges,
         vistaSafe: topology?.vistaSafe,
+        corners,
       },
       director.worldSeed,
       director.transform,

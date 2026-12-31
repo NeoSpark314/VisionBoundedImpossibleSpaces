@@ -16,6 +16,8 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 
 - **Shelf urns** — [Terracotta](http://localhost:5174/test/lookdev.html?prop=shelf_urn&seed=42) and [jade](http://localhost:5174/test/lookdev.html?prop=shelf_urn&seed=43) use the shelf builder. The last panel compares both sizes and glazes. Use [Gallery of Ashes](http://localhost:5174/test/lookdev.html?wall=urn_gallery) to inspect shelf placement.
 
+- **Outside wall corners** — [Corner sheet](http://localhost:5174/test/lookdev.html?mode=corners&seed=5) shows the inner side of an L-turn from six views. Add `&kit=<wall id>` for another wall kit. Stones must wrap the edge with matching courses, and no post or beam may cut through them.
+
 - **Gloves** — [Hand contact sheet](http://localhost:5174/test/lookdev.html?mode=hands) renders both runtime gloves from the back, palm and wrist. Check the recessed cuff for flicker and the curled fingers for clipping. [glove.test.ts](test/glove.test.ts) checks both cuffs for coplanar faces.
 
 - **Lobby lift**: Desktop `?debug=1` -> **Go to lift** -> hold mouse on wooden handle (latches on pull, starts on release); check both piers recede, blackout reaches 100%, chime coincides with fade-in, `V` grabs lamp, and a second ride works cleanly. On Quest, test both hands, compact grids, stepping off before pulling, overhead passthrough aperture, and persisted totals across reload.

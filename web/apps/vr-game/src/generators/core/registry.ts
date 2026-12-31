@@ -11,6 +11,7 @@ import type {
   PropCategory,
   WallKitId,
   WallBackingClearance,
+  WallLineEnds,
   WallMountAnchor,
   WallMechanism,
   WallSlot,
@@ -46,6 +47,8 @@ export interface WallBuildContext {
   readonly insetL: number;
   /** Width of any concave corner pilaster on the right (+X) edge of this face (0 if open/straight). */
   readonly insetR: number;
+  /** Whole tiles from the left and right end of this face to an outside corner on the same wall line. */
+  readonly lineEnds?: WallLineEnds;
   /** Optional gameplay/architectural wall slot (lever mount, plaque, niche) kept clear of masonry. */
   readonly slot?: WallSlot;
   /** Present when this face is one slice of a contiguous multi-tile wall structure (`length >= 2`). */

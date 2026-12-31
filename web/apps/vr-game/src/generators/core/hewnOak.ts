@@ -30,8 +30,7 @@ export function hewnOak(batch: GeometryBatcher, wood: THREE.Material, o: Batched
   };
   let a = ring(0);
   const cap = (points: typeof a) => {
-    const v = points.map(t => ({ ...t, uv: [t.x * 3, t.z * 3] as const }));
-    for (let i = 2; i < v.length; i++) batch.addTriangle(wood, v[0]!, v[i - 1]!, v[i]!);
+    batch.addPolygon(wood, points.map(t => ({ p: t.p, c: t.c, uv: [t.x * 3, t.z * 3] as const })));
   };
   cap([...a].reverse());
   for (let k = 1; k <= n; k++) {

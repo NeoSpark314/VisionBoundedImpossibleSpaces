@@ -3,7 +3,7 @@ import type { GeometryBatcher, RgbColor } from "../core/geometryBatcher.js";
 import { QUARRY_SETBACK } from "../core/masonryRelief.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
 import { hashInt, wallWorldUOrigin } from "../core/uvTools.js";
-import { collectWallKeepOuts, emitSocketTrimBands, emitWallMasonryShell, wallRelief } from "./shared.js";
+import { collectWallKeepOuts, cornerLegs, emitSocketTrimBands, emitWallMasonryShell, wallRelief } from "./shared.js";
 
 const limestone: RgbColor = [0.95, 0.89, 0.79];
 const copingStone: RgbColor = [0.84, 0.79, 0.71];
@@ -37,8 +37,9 @@ export const cliffParapetKit: WallKitSpec = {
 
     const parapetTop = Math.min(0.94, h * 0.44);
     const lintelBottom = Math.max(parapetTop + 0.72, h - 0.16);
-    const marginL = Math.max(0.032, ctx.insetL + 0.014);
-    const marginR = Math.max(0.032, ctx.insetR + 0.014);
+    const [legL, legR] = cornerLegs(ctx);
+    const marginL = Math.max(0.032, ctx.insetL + 0.014, legL);
+    const marginR = Math.max(0.032, ctx.insetR + 0.014, legR);
     const openL = -half + marginL;
     const openR = half - marginR;
     const openW = Math.max(0.18, openR - openL);

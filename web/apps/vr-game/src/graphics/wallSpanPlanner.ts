@@ -1,7 +1,8 @@
 import type { Tile, WalkableMask, SpaceSession, TileWalls, VirtualNode } from "@vision-spaces/engine";
 import { listMultiTileWallKits } from "../generators/core/registry.js";
-import type { Cardinal, WallBackingClearance, WallKitId, WallSpanContext } from "../generators/core/types.js";
+import type { Cardinal, WallBackingClearance, WallKitId, WallLineEnds, WallSpanContext } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
+import { FACE_AROUND_CORNER, FACE_RIGHT, FACE_STEP } from "../generators/core/wallCorners.js";
 
 /** Minimal read-only session view required by `WallSpanPlanner` (satisfied by `SpaceSession` and lightweight snapshots). */
 export type WallSpanSessionView = Pick<SpaceSession, "getNodes" | "getNeighbors" | "getTimeline">;
@@ -13,22 +14,11 @@ export interface WallSpanAssignment extends WallSpanContext {
 
 const CARDINALS: readonly Cardinal[] = ["N", "E", "S", "W"];
 
-/**
- * Step vector `[dgx, dgy]` along each wall face's canonical local `+X` axis
- * (matching `WALL_FACES` in `tileBuilder.ts` where N -> +E, S -> -E, E -> -N, W -> +N).
- */
-const WALL_LOCAL_RIGHT_STEP: Readonly<Record<Cardinal, readonly [number, number]>> = {
-  N: [1, 0],
-  S: [-1, 0],
-  E: [0, -1],
-  W: [0, 1],
-};
-
 /** Reject a whole recessed assembly when any slice faces the physical
  * perimeter or an excluded cell. This is a placement filter, not a reach test. */
 export function hasInteriorBacking(mask: WalkableMask, tile: Tile, dir: Cardinal,
                                    span?: Pick<WallSpanAssignment, "index" | "length">): boolean {
-  const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+  const [rx, ry] = FACE_RIGHT[dir];
   for (let i = 0; i < (span?.length ?? 1); i++) {
     const offset = i - (span?.index ?? 0);
     const x = tile[0] - ry + rx * offset;
@@ -50,17 +40,8 @@ function hasClosedWall(
   nodeId: number,
   dir: Cardinal
 ): boolean {
-  const node = nodes[nodeId];
-  if (!node) return false;
-  const [dx, dy] =
-    dir === "N" ? [0, 1] : dir === "S" ? [0, -1] : dir === "E" ? [1, 0] : [-1, 0];
-  for (const nbrId of session.getNeighbors(nodeId)) {
-    const nbr = nodes[nbrId];
-    if (nbr && nbr.tile[0] === node.tile[0] + dx && nbr.tile[1] === node.tile[1] + dy) {
-      return false;
-    }
-  }
-  return true;
+  const [dx, dy] = FACE_STEP[dir];
+  return nodes[nodeId] !== undefined && findStepNeighbor(session, nodes, nodeId, dx, dy) === null;
 }
 
 /** Find the directly connected virtual neighbor shifted by `(dx, dy)` on the physical grid. */
@@ -116,7 +97,7 @@ export function computeWallBackingClearance(
     return { clearance: "corner_shared", straightL: false, straightR: false };
   }
   const timelineLen = session.getTimeline().length;
-  const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+  const [rx, ry] = FACE_RIGHT[dir];
 
   const leftId = findStepNeighbor(session, nodes, nodeId, -rx, -ry);
   const leftClosed = leftId === null;
@@ -139,6 +120,57 @@ export function computeWallBackingClearance(
   return { clearance, straightL, straightR };
 }
 
+/** Outside corners seen by one tile: along its own walls, and in its open quadrants. */
+export interface TileCorners {
+  readonly lineEnds: Partial<Record<Cardinal, WallLineEnds>>;
+  /** Corners this tile turns around, named by the wall whose right end lies on the corner. */
+  readonly turns: readonly Cardinal[];
+}
+
+/**
+ * Find where walls around `nodeId` fold away at the inner side of a turn. Edges are only ever
+ * added beyond the player's view, so a corner never appears on a mounted visible tile.
+ */
+export function computeTileCorners(session: WallSpanSessionView, nodeId: number): TileCorners {
+  const nodes = session.getNodes();
+  const step = (id: number | null, [dx, dy]: Tile, sign = 1) =>
+    id === null ? null : findStepNeighbor(session, nodes, id, sign * dx, sign * dy);
+
+  const endsAtCorner = (id: number, dir: Cardinal, side: -1 | 1) => {
+    const turn = step(id, FACE_RIGHT[dir], side);
+    const beyond = step(turn, FACE_STEP[dir]);
+    return beyond !== null && step(beyond, FACE_RIGHT[dir], -side) === null;
+  };
+  const lineEnd = (dir: Cardinal, side: -1 | 1) => {
+    let id: number | null = nodeId;
+    for (const tiles of [0, 1, 2] as const) {
+      if (id === null || !hasClosedWall(session, nodes, id, dir)) return;
+      if (endsAtCorner(id, dir, side)) return tiles;
+      id = step(id, FACE_RIGHT[dir], side);
+    }
+    return undefined;
+  };
+
+  const lineEnds: Partial<Record<Cardinal, WallLineEnds>> = {};
+  const turns: Cardinal[] = [];
+  for (const dir of CARDINALS) {
+    if (hasClosedWall(session, nodes, nodeId, dir)) {
+      const ends = [lineEnd(dir, -1), lineEnd(dir, 1)] as const;
+      if (ends.some(end => end !== undefined)) lineEnds[dir] = ends;
+      continue;
+    }
+    const before = step(nodeId, FACE_RIGHT[dir], -1), after = step(nodeId, FACE_STEP[dir]);
+    if (before !== null && after !== null && hasClosedWall(session, nodes, before, dir) &&
+        hasClosedWall(session, nodes, after, FACE_AROUND_CORNER[dir])) turns.push(dir);
+  }
+  return { lineEnds, turns };
+}
+
+/** Stable cache-key fragment for `TileCorners`. */
+export function tileCornersTag({ lineEnds, turns }: TileCorners): string {
+  return CARDINALS.map(d => lineEnds[d] ? `${d}${lineEnds[d]!.map(n => n ?? "-").join("")}` : "").join("") + "/" + turns.join("");
+}
+
 export interface TileFaceTopology {
   readonly clearance: Partial<Record<Cardinal, WallBackingClearance>>;
   readonly straightEdges: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
@@ -155,13 +187,6 @@ const OPPOSITE_DIR: Readonly<Record<Cardinal, Cardinal>> = {
   S: "N",
   E: "W",
   W: "E",
-};
-
-const DIR_STEP: Readonly<Record<Cardinal, readonly [number, number]>> = {
-  N: [0, 1],
-  S: [0, -1],
-  E: [1, 0],
-  W: [-1, 0],
 };
 
 /**
@@ -199,7 +224,7 @@ export function computeFaceVistaSafe(
   // the ~42° deep splayed limestone embrasure + solid back wall physically occlude EVERY d_inf >= 2
   // and diagonal tile (allowing 100% full brightness with zero artificial fade-in!).
   const opp = OPPOSITE_DIR[dir];
-  const [odx, ody] = DIR_STEP[opp];
+  const [odx, ody] = FACE_STEP[opp];
   const backId = findStepNeighbor(session, nodes, nodeId, odx, ody);
   return backId === null;
 }
@@ -264,7 +289,7 @@ export class WallSpanPlanner {
       if (!topo) {
         const base = computeWallBackingClearance(session, nodeId, dir);
         let effClearance = base.clearance;
-        const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+        const [rx, ry] = FACE_RIGHT[dir];
         // If part of a multi-tile span, ensure every slice in the span shares the most restrictive clearance
         const sp = spans?.[dir];
         if (sp && sp.length >= 2 && effClearance === "exclusive") {
@@ -361,7 +386,7 @@ export class WallSpanPlanner {
     timelineLen: number
   ): void {
     const seedNode = nodes[seedNodeId]!;
-    const [rx, ry] = WALL_LOCAL_RIGHT_STEP[dir];
+    const [rx, ry] = FACE_RIGHT[dir];
 
     const canJoinRun = (candidateId: number): boolean => {
       const cand = nodes[candidateId];

@@ -1,14 +1,19 @@
 import type * as THREE from "three";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
-import { emitMasonryRelief, emitQuarryBacking, emitWallBaseShell } from "../core/masonryRelief.js";
+import { emitMasonryRelief, emitQuarryBacking, emitWallBaseShell, type WallLineEnd } from "../core/masonryRelief.js";
 import type { WallBuildContext } from "../core/registry.js";
 import {
+  CORNICE_DEPTH,
   CORNICE_HEIGHT,
+  PLINTH_DEPTH,
   PLINTH_HEIGHT,
   slotKeepOutRect,
   type MasonryReliefStyle,
   type WallKeepOutRect,
 } from "../core/types.js";
+import { FACE_RIGHT, wallEndCorner } from "../core/wallCorners.js";
+
+const CORNER_LEG = 0.075;
 
 export function clearSpan(ctx: WallBuildContext): { width: number; centerX: number } {
   const width = Math.max(0.08, ctx.tileSize - ctx.insetL - ctx.insetR);
@@ -23,6 +28,20 @@ export function wallLineSeed(ctx: WallBuildContext): number {
   const dirSalt =
     ctx.cardinal === "N" ? 1 : ctx.cardinal === "E" ? 2 : ctx.cardinal === "S" ? 3 : 4;
   return ctx.worldSeed * 31 + lineCoord * 131 + dirSalt * 19;
+}
+
+function wallLineEnd(ctx: WallBuildContext, side: -1 | 1): WallLineEnd | undefined {
+  const tiles = ctx.lineEnds?.[side < 0 ? 0 : 1];
+  if (tiles === undefined) return;
+  const [x, y] = ctx.virtualCoord, [rx, ry] = FACE_RIGHT[ctx.cardinal];
+  const end = [x + side * tiles * rx, y + side * tiles * ry] as const;
+  return { tiles, corner: wallEndCorner(end, ctx.cardinal, side, ctx.tileSize, ctx.worldSeed) };
+}
+
+/** Width at each end of this face that belongs to a wrapping corner stone. Kits keep their own
+ * posts, beams and jambs clear of it. */
+export function cornerLegs(ctx: WallBuildContext): readonly [number, number] {
+  return [ctx.lineEnds?.[0] === 0 ? CORNER_LEG : 0, ctx.lineEnds?.[1] === 0 ? CORNER_LEG : 0];
 }
 
 export function wallRelief(ctx: WallBuildContext): MasonryReliefStyle {
@@ -162,7 +181,10 @@ export function emitWallMasonryShell(
     yMax: h - CORNICE_HEIGHT,
     insetL: opts.insetL ?? ctx.insetL,
     insetR: opts.insetR ?? ctx.insetR,
+    endL: wallLineEnd(ctx, -1),
+    endR: wallLineEnd(ctx, 1),
     worldU0: opts.worldU0,
+    worldSeed: ctx.worldSeed,
     seed: wallLineSeed(ctx),
     keepOuts,
   });
@@ -185,10 +207,10 @@ export function emitSocketTrimBands(
   batcher.addBox(ctx.mats.trimStone, {
     cx: centerX,
     cy: PLINTH_HEIGHT * 0.5,
-    cz: zFace + 0.011,
+    cz: zFace + PLINTH_DEPTH / 2,
     sx: width,
     sy: PLINTH_HEIGHT,
-    sz: 0.022,
+    sz: PLINTH_DEPTH,
     metersPerRepeat: 1.0,
     uvPhaseX: uvX,
     uvPhaseY: 0,
@@ -201,10 +223,10 @@ export function emitSocketTrimBands(
   batcher.addBox(useTimberCornice ? ctx.mats.timberWood : ctx.mats.trimStone, {
     cx: centerX,
     cy: h - CORNICE_HEIGHT * 0.5,
-    cz: zFace + 0.015,
+    cz: zFace + CORNICE_DEPTH / 2,
     sx: width,
     sy: CORNICE_HEIGHT,
-    sz: 0.03,
+    sz: CORNICE_DEPTH,
     metersPerRepeat: 1.0,
     uvPhaseX: uvX,
     uvPhaseY: 0,

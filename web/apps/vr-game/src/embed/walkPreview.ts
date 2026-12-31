@@ -35,7 +35,7 @@ import { AmbientDust } from "../graphics/atmosphere.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { buildTileAssembly } from "../graphics/tileBuilder.js";
-import { WallSpanPlanner, type WallSpanSessionView } from "../graphics/wallSpanPlanner.js";
+import { computeTileCorners, tileCornersTag, WallSpanPlanner, type WallSpanSessionView } from "../graphics/wallSpanPlanner.js";
 
 /** Wire payload sent from the landing page / 2D Explorer to `embed.html`. */
 export interface EmbedSessionSnapshot {
@@ -469,6 +469,7 @@ export class EmbedWalkPreview {
     doorwayArches.sort();
 
     const wallSpans = this.spanPlanner!.getTileSpans(graph, id, cell.walls);
+    const corners = computeTileCorners(graph, id);
     const spanTag = CARDINALS.map((d) => {
       const sp = wallSpans[d];
       return sp ? `${d}:${sp.kitId}@${sp.index}/${sp.length}` : "";
@@ -476,7 +477,7 @@ export class EmbedWalkPreview {
       .filter(Boolean)
       .join(",");
     const archTag = doorwayArches.map((d) => d + (doorwayMarks[d] ?? "")).join(",");
-    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}`;
+    const sig = `${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${spanTag}:${tileCornersTag(corners)}`;
 
     const current = this.mounted.get(tileKey(cell.tile));
     if (current?.signature === sig) return current;
@@ -496,6 +497,7 @@ export class EmbedWalkPreview {
         doorwayArches,
         doorwayMarks,
         wallSpans,
+        corners,
       },
       graph.seed,
       this.transform,

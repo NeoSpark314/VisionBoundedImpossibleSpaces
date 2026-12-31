@@ -61,6 +61,13 @@ export type Cardinal = "N" | "E" | "S" | "W";
  */
 export type WallBackingClearance = "corner_shared" | "one_sided" | "exclusive";
 
+/**
+ * Whole tiles from the `[left, right]` end of a face to an outside corner on the same wall line.
+ * `0` means the face itself ends on the corner. A corner reshapes stones up to 0.76 m away (the
+ * longest stone plus a dropped joint), so anything beyond two 50 cm tiles is left undefined.
+ */
+export type WallLineEnds = readonly [0 | 1 | 2 | undefined, 0 | 1 | 2 | undefined];
+
 export type CornerStyle = "stone_quoin" | "timber_post";
 
 /** Built-in wall kit IDs (open string extension via `string & {}` for new self-registered kits). */
@@ -131,6 +138,9 @@ export const WALL_THICKNESS = 0.08;
 export const CORNER_POST_SIZE = 0.056;
 export const PLINTH_HEIGHT = 0.08;
 export const CORNICE_HEIGHT = 0.095;
+/** How far each trim band stands proud of the wall plane. */
+export const PLINTH_DEPTH = 0.022;
+export const CORNICE_DEPTH = 0.03;
 export const MAX_CORNER_SAFE_RECESS_SUM = 0.46;
 /** Proven safe recess limits when `backingClearance === "exclusive"` and physical interior backing exists. */
 export const MAX_EXCLUSIVE_RECESS_DEPTH = 0.44;
@@ -213,7 +223,6 @@ export type WallSlot =
 export type MasonryReliefStyle =
   | "running_bond"
   | "cracked_bond"
-  | "dressed_ashlar"
   | "irregular_fieldstone";
 
 /** Compute the local-face keep-out rectangle for a slot (expanded by optional `padding` meters). */

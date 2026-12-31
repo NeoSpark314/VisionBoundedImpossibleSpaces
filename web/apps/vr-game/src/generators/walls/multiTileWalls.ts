@@ -5,6 +5,7 @@ import { type WallKeepOutRect } from "../core/types.js";
 import { wallWorldUOrigin } from "../core/uvTools.js";
 import {
   collectWallKeepOuts,
+  cornerLegs,
   emitWallMasonryShell,
   wallRelief,
   emitSocketTrimBands,
@@ -42,9 +43,10 @@ export const guildReliefWallKit: WallKitSpec = {
 
     const bandBot = variant === 0 ? 0.84 : 0.96;
     const bandTop = variant === 0 ? 1.72 : 1.66;
+    const [legL, legR] = cornerLegs(ctx);
     const bandKeepOut: WallKeepOutRect = {
-      minX: -s * 0.5,
-      maxX: s * 0.5,
+      minX: -s * 0.5 + legL,
+      maxX: s * 0.5 - legR,
       minY: bandBot - 0.04,
       maxY: bandTop + 0.04,
     };
@@ -56,8 +58,8 @@ export const guildReliefWallKit: WallKitSpec = {
     });
     emitSocketTrimBands(batcher, ctx, worldU0, variant === 0);
 
-    const left = -s / 2 + (isLeft ? ctx.insetL + 0.004 : 0);
-    const right = s / 2 - (isRight ? ctx.insetR + 0.004 : 0);
+    const left = -s / 2 + (isLeft ? ctx.insetL + legL + 0.004 : 0);
+    const right = s / 2 - (isRight ? ctx.insetR + legR + 0.004 : 0);
     const mid = (bandBot + bandTop) * 0.5;
     const slot = collectWallKeepOuts(ctx)[0];
     const intersects = (x0: number, x1: number, y0: number, y1: number) =>

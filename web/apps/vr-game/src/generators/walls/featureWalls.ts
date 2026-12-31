@@ -6,6 +6,7 @@ import { deterministicRand, wallWorldUOrigin } from "../core/uvTools.js";
 import {
   clearSpan,
   collectWallKeepOuts,
+  cornerLegs,
   emitWallMasonryShell,
   wallRelief,
   emitRecessedCavity,
@@ -197,7 +198,9 @@ export const timberBracedKit: WallKitSpec = {
     const h = ctx.wallHeight;
     const zFace = -s / 2;
     const worldU0 = wallWorldUOrigin(ctx.virtualCoord, ctx.cardinal, s);
-    const { width, centerX } = clearSpan(ctx);
+    const [legL, legR] = cornerLegs(ctx);
+    const width = clearSpan(ctx).width - legL - legR;
+    const centerX = clearSpan(ctx).centerX + (legL - legR) * 0.5;
 
     const beamT = Math.min(0.03, s * 0.058);
     const stileW = 0.108;
@@ -208,22 +211,24 @@ export const timberBracedKit: WallKitSpec = {
     const frameBot = PLINTH_HEIGHT;
     const frameTop = h - CORNICE_HEIGHT;
     const stileH = frameTop - frameBot;
+    const stiles = [
+      ...(needStileL ? [centerX - width * 0.5] : []),
+      ...(needStileR ? [centerX + width * 0.5 - stileW] : []),
+    ];
 
     const deep = emitWallMasonryShell(batcher, ctx, {
       style: "cracked_bond",
       worldU0,
-      insetL: ctx.insetL + (needStileL ? stileW : 0),
-      insetR: ctx.insetR + (needStileR ? stileW : 0),
+      keepOuts: collectWallKeepOuts(ctx, stiles.map(x0 =>
+        ({ minX: x0, maxX: x0 + stileW, minY: frameBot, maxY: frameTop }))),
     });
     emitSocketTrimBands(batcher, ctx, worldU0, true);
 
-    for (const [needed, edge] of [[needStileL, centerX - width/2], [needStileR, centerX + width/2 - stileW]] as const) {
-      if (needed) ctx.contacts?.boxes.push({ x0: edge, x1: edge + stileW, y0: frameBot, y1: frameTop,
+    for (const x0 of stiles) {
+      ctx.contacts?.boxes.push({ x0, x1: x0 + stileW, y0: frameBot, y1: frameTop,
         z0: 0, z1: beamT, material: "wood" });
-    }
-    if (needStileL) {
       hewnOak(batcher, ctx.mats.timberWood, {
-        cx: centerX - width * 0.5 + stileW * 0.5,
+        cx: x0 + stileW * 0.5,
         cy: frameBot + stileH * 0.5,
         cz: zFace + beamT * 0.5,
         sx: stileW,
@@ -232,25 +237,6 @@ export const timberBracedKit: WallKitSpec = {
         metersPerRepeat: 0.7,
         alignVToLongest: true,
         omitBack: true,
-        aoFront: 0.96,
-        aoSide: 0.86,
-        aoBack: 0.64,
-      });
-    }
-    if (needStileR) {
-      hewnOak(batcher, ctx.mats.timberWood, {
-        cx: centerX + width * 0.5 - stileW * 0.5,
-        cy: frameBot + stileH * 0.5,
-        cz: zFace + beamT * 0.5,
-        sx: stileW,
-        sy: stileH,
-        sz: beamT,
-        metersPerRepeat: 0.7,
-        alignVToLongest: true,
-        omitBack: true,
-        aoFront: 0.96,
-        aoSide: 0.86,
-        aoBack: 0.64,
       });
     }
 
@@ -290,9 +276,8 @@ export const timberBracedKit: WallKitSpec = {
       }
     }
 
-    for (const sign of [-1, 1]) {
-      if (sign < 0 ? !needStileL : !needStileR) continue;
-      const x = centerX + sign * (width - stileW) / 2;
+    for (const x0 of stiles) {
+      const x = x0 + stileW / 2;
       for (const y of [0.46, yMid, yTopRail]) {
         batcher.addBox(ctx.mats.ironGrate, {
           cx: x, cy: y, cz: zFace + beamT - 0.002, sx: stileW, sy: 0.073, sz: 0.01,

@@ -1718,6 +1718,57 @@
       glovePanel(side, "wrist", .5, -.083, .032, .265, .065),
     ]);
 
+    // Left L-turn around one outside edge at the world origin (`?mode=corners`, `&kit=<id>`, `&style=timber_post`)
+    function buildTurn(scene, s, seed, opts = {}) {
+      const kit = opts.kit ?? params.get("kit") ?? "irregular_stones";
+      const deco = makeDeco({
+        cornerStyle: opts.style ?? params.get("style") ?? "stone_quoin",
+        wallKits: { N: "irregular_stones", E: "brick_plain", S: kit, W: kit },
+        floorKit: "flagstone", ceilingKit: "slab",
+      });
+      const tf = { width: 2, height: 2, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+      const res = addTiles(scene, [
+        [1, 0, { N: false, E: true, S: false, W: true }],
+        [1, 1, { N: true, E: true, S: false, W: false }],
+        [0, 1, { N: true, E: false, S: true, W: false }],
+      ].map(([x, y, walls], i) => ({
+        cell: makeCell(x, y, 80 + i, "corridor", walls), virtualCoord: [x, y], backboneIndex: 80 + i,
+        doorwayArches: [], forcedDecoration: deco,
+        corners: [
+          { lineEnds: { W: [undefined, 0] }, turns: [] },
+          { lineEnds: {}, turns: ["W"] },
+          { lineEnds: { S: [0, undefined] }, turns: [] },
+        ][i],
+      })), tf, seed);
+      const camera = new THREE.PerspectiveCamera(opts.fov ?? 60, CELL_W / CELL_H, 0.02, 15);
+      camera.position.set(...opts.cam);
+      camera.lookAt(...opts.look);
+      const light = new THREE.Vector3(...(opts.light ?? [0.2, 1.15, -0.02]));
+      mats.setLanternFogPosition(light);
+      if (opts.studio) {
+        scene.background = new THREE.Color(0x141820);
+        scene.add(new THREE.HemisphereLight(0xf6efe2, 0x3b3832, 1.2));
+        const key = new THREE.DirectionalLight(0xfff1d6, 1.4);
+        key.position.set(1.6, 2.4, -0.7);
+        scene.add(key);
+        mats.setLanternFogPosition(new THREE.Vector3(0, 1, 0));
+      } else {
+        scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        scene.add(makeLanternLight(light, 5.2, true));
+        addAmbientFill(scene, 0.12);
+      }
+      return { camera, subtitle: `kit=${kit}`, ...res };
+    }
+
+    const CORNER_PANELS = [
+      ["1. Approach, corner ahead left", { cam: [0.27, 1.5, 0.34], look: [0.0, 1.2, -0.06], fov: 68 }],
+      ["2. Leaning around the edge", { cam: [0.24, 1.42, -0.2], look: [0.0, 1.22, 0.0] }],
+      ["3. Studio edge close-up", { cam: [0.2, 1.25, -0.2], look: [0.0, 1.15, 0.0], studio: true, fov: 66 }],
+      ["4. After the turn, looking back", { cam: [-0.3, 1.45, -0.27], look: [0.03, 1.2, 0.0], fov: 68 }],
+      ["5. Foot and plinth", { cam: [0.24, 0.55, -0.22], look: [0.0, 0.14, 0.0], light: [0.22, 0.7, -0.06] }],
+      ["6. Far corner of the turn", { cam: [0.22, 1.42, -0.2], look: [0.5, 1.2, -0.5], light: [0.26, 1.3, -0.24] }],
+    ].map(([title, opts]) => (scene, s, seed) => ({ title, ...buildTurn(scene, s, seed, opts) }));
+
     async function renderAndSave() {
       const seed = Number(seedInput.value) || 42;
       const name = (sheetNameInput.value || "lookdev").trim();
@@ -1726,6 +1777,7 @@
         : wallParam
           ? makeWallPanels(wallParam)
           : modeParam === "hands" ? GLOVE_PANELS
+          : modeParam === "corners" ? CORNER_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
             : modeParam === "quarry"

@@ -2,21 +2,31 @@ import * as THREE from "three";
 
 export type RgbColor = readonly [number, number, number];
 
-type Vertex = { p: RgbColor; uv: readonly [number, number]; c: RgbColor; n?: RgbColor };
-type ClipWindow = {
-  left: number;
-  right: number;
-  bottom: number;
-  top: number;
-  axis: 1 | 2;
-  deform?: (p: Vertex["p"]) => Vertex["p"];
-  deformNormal?: (p: Vertex["p"], n: RgbColor) => RgbColor;
-};
+/** One vertex of an indexed mesh. The normal need not be unit length. */
+export interface MeshVertex {
+  readonly p: RgbColor;
+  readonly uv: readonly [number, number];
+  readonly c: RgbColor;
+  readonly n: RgbColor;
+}
+
+/** Local x and y (or z) limits, with an optional displacement applied after cutting. */
+export interface ClipWindow {
+  readonly left: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly top: number;
+  readonly axis: 1 | 2;
+  readonly warp?: {
+    readonly deform: (p: RgbColor) => RgbColor;
+    readonly deformNormal: (p: RgbColor, n: RgbColor) => RgbColor;
+  };
+}
 
 // Sutherland–Hodgman in local space. Interpolate all varyings at the exact
 // boundary so independently streamed pieces retain the source triangle's shading.
-function clipPlane(poly: Vertex[], axis: 0 | 1 | 2, limit: number, sign: number) {
-  const out: Vertex[] = [];
+function clipPlane(poly: MeshVertex[], axis: 0 | 1 | 2, limit: number, sign: number) {
+  const out: MeshVertex[] = [];
   let a = poly[poly.length - 1]!;
   for (const b of poly) {
     const da = (a.p[axis] - limit) * sign, db = (b.p[axis] - limit) * sign;
@@ -29,8 +39,7 @@ function clipPlane(poly: Vertex[], axis: 0 | 1 | 2, limit: number, sign: number)
       p[axis] = limit;
       // Keep normal interpolation strictly linear through intermediate cuts so
       // multi-window clipping matches single-window clipping bit-for-bit; normalize at emit.
-      const n = a.n && b.n ? lerp(a.n, b.n) : undefined;
-      out.push({ p, c: lerp(a.c, b.c), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])], n });
+      out.push({ p, c: lerp(a.c, b.c), n: lerp(a.n, b.n), uv: [mix(a.uv[0], b.uv[0]), mix(a.uv[1], b.uv[1])] });
     }
     if (db >= 0) out.push(b);
     a = b;
@@ -39,6 +48,7 @@ function clipPlane(poly: Vertex[], axis: 0 | 1 | 2, limit: number, sign: number)
 }
 
 const WHITE: RgbColor = [1, 1, 1];
+const QUAD_TRIANGLES = [0, 1, 2, 0, 2, 3] as const;
 
 interface MaterialBucket {
   readonly positions: number[];
@@ -99,10 +109,6 @@ export interface BeveledFloorSlabOptions {
   readonly tone?: RgbColor;
   readonly aoBase?: number;
   readonly aoTop?: number;
-  readonly flushMinX?: boolean;
-  readonly flushMaxX?: boolean;
-  readonly flushMinZ?: boolean;
-  readonly flushMaxZ?: boolean;
   readonly cornerTilt?: readonly [number, number, number, number];
 }
 
@@ -156,10 +162,6 @@ export class GeometryBatcher {
     try { emit(); } finally { this.windows = saved; }
   }
 
-  addTriangle(mat: THREE.Material, a: Vertex, b: Vertex, c: Vertex) {
-    this.addQuad(mat, a.p, b.p, c.p, c.p, a.uv, b.uv, c.uv, c.uv, a.c, b.c, c.c, c.c, a.n, b.n, c.n, c.n);
-  }
-
   private readonly buckets = new Map<THREE.Material, MaterialBucket>();
   private transform: BatchTransform = { cosY: 1, sinY: 0, tx: 0, ty: 0, tz: 0 };
 
@@ -207,11 +209,7 @@ export class GeometryBatcher {
     c0: RgbColor = WHITE,
     c1: RgbColor = WHITE,
     c2: RgbColor = WHITE,
-    c3: RgbColor = WHITE,
-    n0?: RgbColor,
-    n1?: RgbColor,
-    n2?: RgbColor,
-    n3?: RgbColor
+    c3: RgbColor = WHITE
   ): void {
     // Compute local flat outward normal: (p1 - p0) x (p3 - p0)
     const e1x = p1[0] - p0[0];
@@ -229,100 +227,78 @@ export class GeometryBatcher {
     ny /= len;
     nz /= len;
 
-    const tf = this.transform;
-    const rotateN = (ln: RgbColor): readonly [number, number, number] => {
-      const nLen = Math.hypot(ln[0], ln[1], ln[2]);
-      const inv = nLen > 1e-9 ? 1 / nLen : 1;
-      const sx = ln[0] * inv;
-      const sy = ln[1] * inv;
-      const sz = ln[2] * inv;
-      return [
-        sx * tf.cosY + sz * tf.sinY,
-        sy,
-        -sx * tf.sinY + sz * tf.cosY,
-      ];
-    };
-    const wnx = nx * tf.cosY + nz * tf.sinY;
-    const wny = ny;
-    const wnz = -nx * tf.sinY + nz * tf.cosY;
+    const n: RgbColor = [nx, ny, nz];
+    this.addMesh(mat, [
+      { p: p0, uv: uv0, c: c0, n },
+      { p: p1, uv: uv1, c: c1, n },
+      { p: p2, uv: uv2, c: c2, n },
+      { p: p3, uv: uv3, c: c3, n },
+    ], QUAD_TRIANGLES);
+  }
 
+  /** Append a flat convex CCW polygon of any size, dropping it when it has no area. */
+  addPolygon(mat: THREE.Material, points: readonly Omit<MeshVertex, "n">[]): void {
+    const n: [number, number, number] = [0, 0, 0];
+    const triangles: number[] = [];
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i]!.p, b = points[(i + 1) % points.length]!.p;
+      for (let k = 0; k < 3; k++) {
+        const u = (k + 1) % 3, v = (k + 2) % 3;
+        n[k]! += (a[u]! - b[u]!) * (a[v]! + b[v]!);
+      }
+      if (i > 1) triangles.push(0, i - 1, i);
+    }
+    if (Math.hypot(...n) < 1e-9) return;
+    this.addMesh(mat, points.map(p => ({ ...p, n })), triangles);
+  }
+
+  /**
+   * Append an indexed CCW triangle mesh. Vertices are shared between triangles, and only the
+   * triangles that cross a clip window are cut into new ones.
+   */
+  addMesh(mat: THREE.Material, vertices: readonly MeshVertex[], triangles: readonly number[]): void {
     const layer = this.stone?.stoneLayers.indexOf(mat) ?? -1;
     const b = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
-    const base = b.positions.length / 3;
-    const pts = [p0, p1, p2, p3] as const;
-    const uvs = [uv0, uv1, uv2, uv3] as const;
-    const cols = [c0, c1, c2, c3] as const;
-    const norms = [n0, n1, n2, n3] as const;
+    const { cosY, sinY, tx, ty, tz } = this.transform;
 
-    const count = p2 === p3 ? 3 : 4;
-    if (this.windows) {
-      const vertices: Vertex[] = pts.map((p, i) => ({ p, uv: uvs[i]!, c: cols[i]!, n: norms[i] }));
-      for (const { left, right, bottom, top, axis, deform, deformNormal } of this.windows) {
-        if (pts.every(p => p[0] < left) || pts.every(p => p[0] > right) ||
-            pts.every(p => p[axis] < bottom) || pts.every(p => p[axis] > top)) continue;
-        for (let k = 1; k < count - 1; k++) {
-          let poly: Vertex[] = [vertices[0]!, vertices[k]!, vertices[k + 1]!];
-          poly = clipPlane(poly, 0, left, 1);
-          poly = clipPlane(poly, 0, right, -1);
-          poly = clipPlane(poly, axis, bottom, 1);
-          poly = clipPlane(poly, axis, top, -1);
-          if (poly.length < 3) continue;
-          if (deform) {
-            // Deform after cutting the source triangles, preserving interpolation
-            // at streaming boundaries. Transform smooth normals via exact J^-T when present.
-            const face = poly.map(v => ({
-              ...v,
-              p: deform(v.p),
-              n: v.n && deformNormal ? deformNormal(v.p, v.n) : undefined,
-            }));
-            const saved: readonly ClipWindow[] | undefined = this.windows;
-            this.windows = undefined;
-            try {
-              for (let j = 2; j < face.length; j++) this.addTriangle(mat, face[0]!, face[j - 1]!, face[j]!);
-            } finally { this.windows = saved; }
+    const push = (v: MeshVertex, warp: ClipWindow["warp"]): number => {
+      const [x, y, z] = warp ? warp.deform(v.p) : v.p;
+      const [nx, ny, nz] = warp ? warp.deformNormal(v.p, v.n) : v.n;
+      const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
+      if (layer >= 0) this.stoneLayer.push(layer);
+      b.positions.push(x * cosY + z * sinY + tx, y + ty, -x * sinY + z * cosY + tz);
+      b.normals.push((nx * cosY + nz * sinY) * inv, ny * inv, (-nx * sinY + nz * cosY) * inv);
+      b.uvs.push(v.uv[0], v.uv[1]);
+      b.colors.push(v.c[0], v.c[1], v.c[2]);
+      return b.positions.length / 3 - 1;
+    };
+
+    for (const window of this.windows ?? [undefined]) {
+      const emitted: number[] = [];
+      const shared = (i: number) => emitted[i] ??= push(vertices[i]!, window?.warp);
+      for (let t = 0; t < triangles.length; t += 3) {
+        const ia = triangles[t]!, ib = triangles[t + 1]!, ic = triangles[t + 2]!;
+        if (window) {
+          const { left, right, bottom, top, axis, warp } = window;
+          const a = vertices[ia]!, vb = vertices[ib]!, c = vertices[ic]!;
+          const minX = Math.min(a.p[0], vb.p[0], c.p[0]), maxX = Math.max(a.p[0], vb.p[0], c.p[0]);
+          const minY = Math.min(a.p[axis], vb.p[axis], c.p[axis]), maxY = Math.max(a.p[axis], vb.p[axis], c.p[axis]);
+          if (maxX <= left || minX >= right || maxY <= bottom || minY >= top) continue;
+          if (minX < left || maxX > right || minY < bottom || maxY > top) {
+            let poly: MeshVertex[] = [a, vb, c];
+            if (minX < left) poly = clipPlane(poly, 0, left, 1);
+            if (maxX > right) poly = clipPlane(poly, 0, right, -1);
+            if (minY < bottom) poly = clipPlane(poly, axis, bottom, 1);
+            if (maxY > top) poly = clipPlane(poly, axis, top, -1);
+            if (poly.length < 3) continue;
+            const fan = poly.map(v => push(v, warp));
+            for (let j = 2; j < fan.length; j++) b.indices.push(fan[0]!, fan[j - 1]!, fan[j]!);
             continue;
           }
-          const start = b.positions.length / 3;
-          for (const { p, uv, c, n } of poly) {
-            if (layer >= 0) this.stoneLayer.push(layer);
-            b.positions.push(p[0] * tf.cosY + p[2] * tf.sinY + tf.tx, p[1] + tf.ty,
-              -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz);
-            if (n) {
-              const wn = rotateN(n);
-              b.normals.push(wn[0], wn[1], wn[2]);
-            } else {
-              b.normals.push(wnx, wny, wnz);
-            }
-            b.uvs.push(...uv);
-            b.colors.push(...c);
-          }
-          for (let j = 2; j < poly.length; j++) b.indices.push(start, start + j - 1, start + j);
         }
+        b.indices.push(shared(ia), shared(ib), shared(ic));
       }
-      return;
     }
-    for (let i = 0; i < count; i++) {
-      const p = pts[i]!;
-      if (layer >= 0) this.stoneLayer.push(layer);
-      b.positions.push(
-        p[0] * tf.cosY + p[2] * tf.sinY + tf.tx,
-        p[1] + tf.ty,
-        -p[0] * tf.sinY + p[2] * tf.cosY + tf.tz
-      );
-      const vn = norms[i];
-      if (vn) {
-        const wn = rotateN(vn);
-        b.normals.push(wn[0], wn[1], wn[2]);
-      } else {
-        b.normals.push(wnx, wny, wnz);
-      }
-      const uv = uvs[i]!;
-      b.uvs.push(uv[0], uv[1]);
-      const col = cols[i]!;
-      b.colors.push(col[0], col[1], col[2]);
-    }
-    b.indices.push(base, base + 1, base + 2);
-    if (count === 4) b.indices.push(base, base + 2, base + 3);
   }
 
   /**
@@ -569,31 +545,23 @@ export class GeometryBatcher {
 
   /**
    * Append a 5-sided chamfered 3D floor flagstone protruding upward (+Y) from `yBase` to `yBase + thickness`.
-   * Zero bottom face -> zero overlap with the mortar bed; flush edge options align slabs cleanly across tiles!
+   * Zero bottom face -> zero overlap with the mortar bed.
    */
   addBeveledFloorSlab(mat: THREE.Material, opts: BeveledFloorSlabOptions): void {
     const w = opts.x1 - opts.x0;
     const d = opts.z1 - opts.z0;
     if (w <= 0.008 || d <= 0.008 || opts.thickness <= 1e-4) return;
 
-    const bx0 = opts.flushMinX ? 0 : Math.min(opts.bevel, w * 0.22);
-    const bx1 = opts.flushMaxX ? 0 : Math.min(opts.bevel, w * 0.22);
-    const bz0 = opts.flushMinZ ? 0 : Math.min(opts.bevel, d * 0.22);
-    const bz1 = opts.flushMaxZ ? 0 : Math.min(opts.bevel, d * 0.22);
+    const bx = Math.min(opts.bevel, w * 0.22), bz = Math.min(opts.bevel, d * 0.22);
 
     const y0 = opts.yBase;
     const y1 = opts.yBase + opts.thickness;
-    const t = opts.cornerTilt ?? [0, 0, 0, 0];
-    // Prevent vertical step across flush seam edges
-    const dySW = opts.flushMinX || opts.flushMaxZ ? 0 : t[0];
-    const dySE = opts.flushMaxX || opts.flushMaxZ ? 0 : t[1];
-    const dyNE = opts.flushMaxX || opts.flushMinZ ? 0 : t[2];
-    const dyNW = opts.flushMinX || opts.flushMinZ ? 0 : t[3];
+    const [dySW, dySE, dyNE, dyNW] = opts.cornerTilt ?? [0, 0, 0, 0];
 
-    const tx0 = opts.x0 + bx0;
-    const tx1 = opts.x1 - bx1;
-    const tz0 = opts.z0 + bz0;
-    const tz1 = opts.z1 - bz1;
+    const tx0 = opts.x0 + bx;
+    const tx1 = opts.x1 - bx;
+    const tz0 = opts.z0 + bz;
+    const tz1 = opts.z1 - bz;
 
     const pSW: readonly [number, number, number] = [tx0, y1 + dySW, tz1];
     const pSE: readonly [number, number, number] = [tx1, y1 + dySE, tz1];

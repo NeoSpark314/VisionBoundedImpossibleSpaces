@@ -5,7 +5,9 @@ import type { Tile, WalkableMask, VisibleTileCell } from "@vision-spaces/engine"
 import { gridToWorld, rotateLocalXZ, type GridTransform } from "../core/types.js";
 import { GeometryBatcher, type BatchBuildStats } from "../generators/core/geometryBatcher.js";
 import { getCeilingKit, getFloorKit, getWallKit } from "../generators/core/registry.js";
+import { emitOutsideCorner } from "../generators/core/masonryRelief.js";
 import { hashInt } from "../generators/core/uvTools.js";
+import { turnCorner } from "../generators/core/wallCorners.js";
 import { IRON_GRATE_WATER_Y } from "../generators/floors/ironGrateFloor.js";
 import type { WaterDripSite } from "./atmosphere.js";
 import {
@@ -25,7 +27,7 @@ import {
   type NodeDecoration,
 } from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import { hasInteriorBacking, type WallSpanAssignment } from "./wallSpanPlanner.js";
+import { hasInteriorBacking, type TileCorners, type WallSpanAssignment } from "./wallSpanPlanner.js";
 
 export interface BuiltTileAssembly {
   readonly suspension?: (x:number,z:number) => [number,number,number];
@@ -67,6 +69,8 @@ export interface TileBuildInput {
   readonly backingClearance?: Partial<Record<Cardinal, WallBackingClearance>>;
   /** Optional `[straightL, straightR]` flags per closed face for continuous deep-mortar seams. */
   readonly straightEdges?: Partial<Record<Cardinal, readonly [boolean, boolean]>>;
+  /** Outside corners shared with neighboring tiles. Omitted in isolated art fixtures. */
+  readonly corners?: TileCorners;
   /** Optional sightline-safe vista flags per closed face (true iff occluded from all `d_inf >= 2` tiles). */
   readonly vistaSafe?: Partial<Record<Cardinal, boolean>>;
   /** Dev-preview-only cutaway options (never set in gameplay). */
@@ -273,6 +277,7 @@ export function buildTileAssembly(
           romanLabel: deco.romanLabel,
           insetL: visibleWalls[f.leftDir] ? pilasterSize : 0,
           insetR: visibleWalls[f.rightDir] ? pilasterSize : 0,
+          lineEnds: input.corners?.lineEnds[f.dir],
           addMechanism: input.addMechanism,
           span: planned
             ? {
@@ -332,6 +337,15 @@ export function buildTileAssembly(
     deco.roomCornerPillar,
     worldSeed * 19 + cell.virtualNodeId
   );
+
+  // 4b. Outside corners of the walls this tile turns around
+  for (const f of WALL_FACES) {
+    if (!input.corners?.turns.includes(f.dir)) continue;
+    batcher.withTransform(f.angleY, 0, 0, 0, () => emitOutsideCorner(batcher, mats, {
+      corner: turnCorner(virtualCoord, f.dir, s, worldSeed),
+      tileSize: s, wallHeight: h, worldSeed,
+    }));
+  }
 
   // 5. Overhead Doorway Arch Lintels
   const archSet = new Set(doorwayArches);

@@ -1,8 +1,9 @@
+import type * as THREE from "three";
 import type { TileWalls } from "@vision-spaces/engine";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
-import { emitCornerQuoinColumn } from "../core/masonryRelief.js";
+import { hashStone } from "../core/quarryRock.js";
 import { CORNER_POST_SIZE, type CornerStyle } from "../core/types.js";
 
 /** Emit sculpted stone quoins or iron-collared hewn oak posts ONLY at concave 90-degree corners. */
@@ -115,4 +116,65 @@ export function emitCornerPilasters(
       }
     }
   }
+}
+
+/**
+ * Sculpted concave 90-degree corner quoin stack (alternating beveled limestone blocks)
+ * seated strictly inside `[cx - size/2, cx + size/2] x [cz - size/2, cz + size/2]`.
+ */
+function emitCornerQuoinColumn(
+  batcher: GeometryBatcher,
+  mat: THREE.Material,
+  cx: number,
+  cz: number,
+  size: number,
+  height: number,
+  seed: number
+): void {
+  const courseH = 0.21;
+  const gap = 0.004;
+  let y = 0;
+  let idx = 0;
+
+  while (y < height - 0.02) {
+    let nextY = y + courseH;
+    if (height - nextY < courseH * 0.45) nextY = height;
+    const blockH = nextY - y - gap;
+    if (blockH > 0.02) {
+      const shrink = idx % 2 === 0 ? 0 : 0.004;
+      const sBlock = size - shrink;
+      const shade = 0.9 + hashStone(idx, seed, 511) * 0.14;
+      batcher.addBox(mat, {
+        cx,
+        cy: y + blockH * 0.5 + gap * 0.5,
+        cz,
+        sx: sBlock,
+        sy: blockH,
+        sz: sBlock,
+        metersPerRepeat: 0.85,
+        uvPhaseX: 0,
+        uvPhaseY: y,
+        tone: [shade, shade, shade],
+        aoFront: 1.0,
+        aoSide: 0.92,
+        aoBack: 0.7,
+      });
+    }
+    y = nextY;
+    idx++;
+  }
+
+  const coreS = Math.max(0.01, size - 0.012);
+  batcher.addBox(mat, {
+    cx,
+    cy: height * 0.5,
+    cz,
+    sx: coreS,
+    sy: height,
+    sz: coreS,
+    metersPerRepeat: 0.85,
+    aoFront: 0.56,
+    aoSide: 0.56,
+    aoBack: 0.56,
+  });
 }
