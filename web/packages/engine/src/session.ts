@@ -1,18 +1,8 @@
-import { buildAutomaton, nontrivialSccs, type AutomatonGraph } from "./automaton.js";
+import type { AutomatonGraph } from "./automaton.js";
 import { createRng, DIRS, d1, dInf, inGrid, roomTiles, tileEq, tileKey, turnOfTriple } from "./grid.js";
-import {
-  buildBoundedWindingPolicy,
-  buildTiltedPolicy,
-  type BoundedWindingPolicy,
-  type SparseMarkovPolicy,
-} from "./markov.js";
-import {
-  analyzeRooms,
-  computeBoundedSteering,
-  type BoundedSteeringTable,
-  type PassThroughGadget,
-  type RoomAnalysis,
-} from "./rooms.js";
+import type { BoundedWindingPolicy, SparseMarkovPolicy } from "./markov.js";
+import { PlayAreaAnalysis } from "./playAreaAnalysis.js";
+import { computeBoundedSteering, type PassThroughGadget } from "./rooms.js";
 import { validAlcoveCandidates } from "./spurs.js";
 import type {
   FloorPlanGraph,
@@ -38,13 +28,6 @@ import {
   visibleComponent,
 } from "./verifier.js";
 
-const CANDIDATE_ROOM_SIZES: readonly RoomSize[] = [
-  { width: 2, height: 2 },
-  { width: 2, height: 3 },
-  { width: 3, height: 3 },
-  { width: 4, height: 4 },
-];
-
 /**
  * High-level spatial session facade for both the 2D Explorer and 3D WebXR VR Game.
  *
@@ -57,12 +40,10 @@ export class SpaceSession {
   readonly capabilities: PlayAreaCapabilities;
 
   private readonly graph: AutomatonGraph;
-  private readonly sccs: readonly (readonly number[])[];
   private readonly domScc: readonly number[];
   private readonly basePolicy: SparseMarkovPolicy | null;
   private readonly bwPolicy: BoundedWindingPolicy | null;
-  private readonly roomAnalyses = new Map<string, RoomAnalysis>();
-  private readonly boundedSteerCache = new Map<string, BoundedSteeringTable>();
+  private readonly analysis: PlayAreaAnalysis;
   private readonly maxWinding: number | null;
   private readonly revisitAvoidance: number;
   private readonly rng: () => number;
@@ -88,70 +69,16 @@ export class SpaceSession {
     this.playArea = config.playArea;
     this.blockedSet = new Set(config.playArea.blocked.map(tileKey));
     this.maxWinding = config.maxWinding === undefined ? 4 : config.maxWinding;
-    const beta = config.straightness ?? 0.0;
     this.revisitAvoidance = Math.max(0, config.revisitAvoidance ?? 0.0);
     this.rng = createRng(config.seed ?? 42);
 
-    this.graph = buildAutomaton(config.playArea);
-    this.sccs = nontrivialSccs(this.graph.adj);
-    this.domScc = this.sccs[0] ?? [];
-
-    this.basePolicy = this.domScc.length > 0 ? buildTiltedPolicy(this.graph, this.domScc, beta) : null;
-    const parryPolicy =
-      beta === 0
-        ? this.basePolicy
-        : this.domScc.length > 0
-          ? buildTiltedPolicy(this.graph, this.domScc, 0.0)
-          : null;
-
-    this.bwPolicy =
-      this.maxWinding !== null && this.domScc.length > 0
-        ? buildBoundedWindingPolicy(this.graph, this.domScc, this.maxWinding, beta)
-        : null;
-
-    // Probe supported room sizes cleanly (skip pass-through enumeration on huge grids until needed)
-    const supportedRoomSizes: RoomSize[] = [];
-    const finalRoomMaxSteer: Record<string, number | null> = {};
-    const smallGrid = this.playArea.width * this.playArea.height <= 42;
-    for (const sz of CANDIDATE_ROOM_SIZES) {
-      if (sz.width > this.playArea.width || sz.height > this.playArea.height) continue;
-      if (Math.max(this.playArea.width - sz.width, this.playArea.height - sz.height) < 2) continue;
-      const ra = analyzeRooms(this.graph, this.sccs, sz.width, sz.height, smallGrid);
-      const key = `${sz.width}x${sz.height}`;
-      this.roomAnalyses.set(key, ra);
-      if (ra.oneExitStarts.length > 0) {
-        supportedRoomSizes.push(sz);
-        if (this.bwPolicy) {
-          const bs = computeBoundedSteering(this.bwPolicy, ra.oneExitRecEntryStates);
-          this.boundedSteerCache.set(key, bs);
-          finalRoomMaxSteer[key] = bs.maxSteer;
-        } else {
-          finalRoomMaxSteer[key] = ra.maxSteerToFinal;
-        }
-      }
-    }
-
-    const canUnwind =
-      this.bwPolicy !== null ||
-      (this.domScc.length > 0 && buildBoundedWindingPolicy(this.graph, this.domScc, 4, 0) !== null);
-
-    this.capabilities = {
-      width: this.playArea.width,
-      height: this.playArea.height,
-      walkableTiles: this.graph.walkable.size,
-      numStates: this.graph.states.length,
-      numEdges: this.graph.numEdges,
-      sccSizes: this.sccs.map((c) => c.length),
-      dominantSccSize: this.domScc.length,
-      parryLambda: parryPolicy ? parryPolicy.lambda : 0,
-      parryEntropyBits: parryPolicy ? parryPolicy.entropyBits : 0,
-      canReconfigure: (parryPolicy ? parryPolicy.lambda : 0) > 1 + 1e-6,
-      canUnwind,
-      boundedWindingSccSize: this.bwPolicy ? this.bwPolicy.prodStates.length : null,
-      boundedWindingLambda: this.bwPolicy ? this.bwPolicy.lambda : null,
-      supportedRoomSizes,
-      finalRoomMaxSteer,
-    };
+    this.analysis = PlayAreaAnalysis.of(config.playArea, this.maxWinding, config.straightness ?? 0.0);
+    const { graph, domScc, basePolicy, bwPolicy, capabilities } = this.analysis;
+    this.graph = graph;
+    this.domScc = domScc;
+    this.basePolicy = basePolicy;
+    this.bwPolicy = bwPolicy;
+    this.capabilities = capabilities;
   }
 
   /** Create a session pre-loaded with a fixed canonical walk (e.g., Paper 1-3 figures). */
@@ -375,7 +302,7 @@ export class SpaceSession {
     anchor?: StartAnchor
   ): boolean {
     this.resetGraph();
-    const ra = this.getRoomAnalysis(size.width, size.height, false);
+    const ra = this.analysis.rooms(size.width, size.height, false);
     if (ra.oneExitStarts.length === 0) return false;
 
     const domSet = new Set(this.domScc);
@@ -522,7 +449,7 @@ export class SpaceSession {
    */
   requestPassThroughRoom(size: RoomSize = { width: 2, height: 2 }): boolean {
     if (this.finalized || this.currentStateIdx === null) return false;
-    const ra = this.getRoomAnalysis(size.width, size.height, true);
+    const ra = this.analysis.rooms(size.width, size.height, true);
     if (ra.passthroughGadgets.length === 0) return false;
 
     const gadgetsByIn = new Map<number, PassThroughGadget[]>();
@@ -829,17 +756,12 @@ export class SpaceSession {
    */
   steerToFinalRoom(size: RoomSize = { width: 2, height: 2 }): { stepsTaken: number; room: PlacedRoom } | null {
     if (this.finalized || this.currentStateIdx === null) return null;
-    const ra = this.getRoomAnalysis(size.width, size.height, false);
+    const ra = this.analysis.rooms(size.width, size.height, false);
     if (ra.oneExitFinals.length === 0) return null;
 
     let stepsTaken = 0;
     if (this.bwPolicy && this.currentProdIdx !== null) {
-      const key = `${size.width}x${size.height}`;
-      let bs = this.boundedSteerCache.get(key);
-      if (!bs) {
-        bs = computeBoundedSteering(this.bwPolicy, ra.oneExitRecEntryStates);
-        this.boundedSteerCache.set(key, bs);
-      }
+      const bs = this.analysis.steering(size.width, size.height)!;
       if (!bs.dist.has(this.currentProdIdx)) return null;
       while (!bs.targetProdIndices.has(this.currentProdIdx)) {
         const hop = bs.nextHop.get(this.currentProdIdx);
@@ -1202,17 +1124,6 @@ export class SpaceSession {
   }
 
   // --- Internal helpers ---
-
-  private getRoomAnalysis(rw: number, rh: number, needPassthrough: boolean): RoomAnalysis {
-    const key = `${rw}x${rh}`;
-    const cached = this.roomAnalyses.get(key);
-    if (cached && (!needPassthrough || cached.passthroughGadgets.length > 0)) {
-      return cached;
-    }
-    const ra = analyzeRooms(this.graph, this.sccs, rw, rh, needPassthrough);
-    this.roomAnalyses.set(key, ra);
-    return ra;
-  }
 
   private sampleNextState(): { nextBaseState: number; nextProdIdx: number | null; nextWinding: number } | null {
     const stepNow = this.backboneIds.length;

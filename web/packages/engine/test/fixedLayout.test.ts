@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { SpaceSession, type FloorPlanGraph, type PlacedRoom } from "../src/index.js";
 
+it("analyzes a play area once, however many dungeons use it", () => {
+  const playArea = { width: 5, height: 5, blocked: [] };
+  const build = (mask: typeof playArea, seed: number) => {
+    const session = new SpaceSession({ playArea: mask, seed });
+    session.startCorridor();
+    session.requestPassThroughRoom();
+    session.advanceFrontier(30);
+    return session;
+  };
+  const first = build(playArea, 1), second = build(playArea, 2);
+  expect(second.capabilities).toBe(first.capabilities);
+  expect(second.getNodes()).toEqual(build({ ...playArea }, 2).getNodes());
+  expect(second.getNodes()).not.toEqual(first.getNodes());
+});
+
 describe("fixed floor plan", () => {
   const mask = { width: 4, height: 4, blocked: [] };
   const plan: FloorPlanGraph = {
