@@ -18,15 +18,15 @@ const BASELINE = join(ROOT, "test/perf/baseline.json");
 const STATE = join(RECORDINGS, "quest-settings-to-restore.json");
 const HELP = `npm run quest -- <what> [options]
 
-  quick             the heavy moments and the recorded walk, about 15 minutes
-  full              every object, the heavy moments, the recorded walk and a whole expedition, about 45 minutes
+  quick             the heavy moments and the recorded walk, about 3 minutes
+  full              every object, the heavy moments, the recorded walk and a whole expedition, about 15 minutes
   <case> ...        single cases or groups, such as wall/winch_gate, moment or walk
   list              names of all cases
   check             look at the headset without changing anything
   restore           put back headset settings after a run that was cut off
 
-  --passes N        repeat every case N times (quick 3, others 2)
-  --no-live         skip the extra pass at the headset's own clock speeds
+  --passes N        play every case N times and average (default 1)
+  --live            add a pass at the headset's own clock speeds, to count late frames
   --save-baseline   keep the result as the baseline for later runs
   --worn            show a calm screen, for a person who wears the headset
   --shadow N        shadow quality 0, 256, 512 or 1024 (default 512)
@@ -140,7 +140,7 @@ function git(...args) {
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-    passes: { type: "string" }, "no-live": { type: "boolean" }, "save-baseline": { type: "boolean" },
+    passes: { type: "string" }, live: { type: "boolean" }, "save-baseline": { type: "boolean" },
     worn: { type: "boolean" }, shadow: { type: "string", default: "512" }, desktop: { type: "boolean" } } });
   if (!positionals.length) return say(HELP);
   const [what] = positionals;
@@ -173,14 +173,13 @@ async function main() {
     const plain = new Set(replays.filter(c => chosen.includes(c.id)).map(c => c.plain).filter(Boolean));
     chosen = [...new Set([...plain, ...chosen])];
     const inReplays = chosen.filter(id => !EXPEDITION_CASES.includes(id)), expedition = chosen.length > inReplays.length;
-    const passes = values.desktop ? 1 : Number(values.passes ?? (what === "quick" ? 3 : 2));
+    const passes = values.desktop ? 1 : Number(values.passes ?? 1);
     if (!Number.isInteger(passes) || passes < 1) throw new Error("--passes needs a whole number");
     if (!["0", "256", "512", "1024"].includes(values.shadow)) throw new Error("--shadow needs 0, 256, 512 or 1024");
     const commit = git("rev-parse", "--short", "HEAD"), dirty = git("status", "--porcelain") !== "";
     if (values["save-baseline"]) {
       if (values.desktop) throw new Error("A baseline needs the headset");
       if (dirty) throw new Error("Commit your changes first, so the baseline belongs to a known version");
-      if (passes < 2) throw new Error("A baseline needs at least 2 passes, to know how much runs differ");
     }
 
     const runId = randomUUID(), base = `http://127.0.0.1:${PORT}/test/perf/index.html`;
@@ -190,7 +189,7 @@ async function main() {
       if (expedition) batches.push({ pass, live, kind: "expedition", cases: EXPEDITION_CASES });
     };
     for (let pass = 1; pass <= passes; pass++) add(pass, false);
-    if (!values.desktop && !values["no-live"]) add(passes + 1, true);
+    if (!values.desktop && values.live) add(passes + 1, true);
     const runs = batches.filter(b => b.cases.length);
     runs.forEach((batch, i) => {
       batch.key = `${runId}-${i}`;

@@ -1,17 +1,13 @@
 import { within } from "./vrApi.mjs";
 
 export const PLAIN = "plain/";
-/** Differences below this are noise, however steady the runs look. */
-const FLOOR_MS = 0.15;
+/** Two runs of one build on a Quest 3 differed by up to 0.23 ms GPU and 0.3 ms CPU. Only larger changes count. */
+const GPU_NOISE_MS = 0.3, CPU_NOISE_MS = 0.5;
 const DRIFT_MS = 0.4;
 const MIN_WINDOWS = 3;
 
-const sorted = values => [...values].sort((a, b) => a - b);
-export const median = values => {
-  const s = sorted(values), mid = s.length >> 1;
-  return s.length ? (s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2) : null;
-};
-const spread = values => values.length > 1 ? Math.max(...values) - Math.min(...values) : null;
+/** A mean, because the head sweeps over cheap and costly views. A median would depend on when the readings happen to fall. */
+export const mean = values => values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 const round = (n, digits = 2) => n === null || n === undefined ? null : Number(n.toFixed(digits));
 
 function commonClock(windows) {
@@ -37,18 +33,18 @@ export function summarize(visits, windows, pinnedMHz) {
     entry.visits.push(visit);
     entry.windows += kept.length;
     entry.dropped += windows.length - kept.length;
-    if (kept.length >= MIN_WINDOWS) entry.gpu.push(median(kept.map(w => w.appMs)));
+    entry.gpu.push(...kept.map(w => w.appMs));
     byId.set(visit.id, entry);
   }
-  const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN)).map(([id, e]) => [id, median(e.gpu)]));
+  const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN)).map(([id, e]) => [id, mean(e.gpu)]));
   const cases = [...byId].map(([id, { visits, gpu, windows, dropped }]) => {
-    const over = plainGpu.get(visits[0].plain), of = key => median(visits.map(v => v[key]));
-    const gpuMs = median(gpu);
+    const over = plainGpu.get(visits[0].plain), of = key => mean(visits.map(v => v[key]));
+    const gpuMs = windows < MIN_WINDOWS ? null : mean(gpu);
     return {
       id, plain: visits[0].plain, visits: visits.length, windows, dropped,
-      gpuMs: round(gpuMs), gpuSpread: round(spread(gpu)),
-      overPlain: gpuMs === null || over === null || over === undefined || id.startsWith(PLAIN) ? null : round(gpuMs - over),
-      cpuMs: round(of("cpuP50")), cpuSpread: round(spread(visits.map(v => v.cpuP50))), cpuP95: round(of("cpuP95")),
+      gpuMs: round(gpuMs), gpuPeak: gpuMs === null ? null : round(Math.max(...gpu)),
+      overPlain: gpuMs === null || over === null || over === undefined || /^(plain|moment)\//.test(id) ? null : round(gpuMs - over),
+      cpuMs: round(of("cpuP50")), cpuP95: round(of("cpuP95")),
       draws: Math.round(of("draws")), triangles: Math.round(of("triangles")),
       late: visits.reduce((n, v) => n + v.missedSlots, 0), frames: visits.reduce((n, v) => n + v.frames, 0),
       worstMs: round(Math.max(...visits.map(v => v.worstMs))),
@@ -59,7 +55,7 @@ export function summarize(visits, windows, pinnedMHz) {
   const order = visits.filter(v => v.id.startsWith(PLAIN));
   const drift = Math.max(0, ...[...plainGpu.keys()].map(id => {
     const values = placed.filter(p => p.visit.id === id && order.includes(p.visit))
-      .map(p => median(p.windows.filter(w => w.gpuMHz === gpuMHz).map(w => w.appMs))).filter(v => v !== null);
+      .map(p => mean(p.windows.filter(w => w.gpuMHz === gpuMHz).map(w => w.appMs))).filter(v => v !== null);
     return values.length > 1 ? Math.abs(values.at(-1) - values[0]) : 0;
   }));
   return { gpuMHz, pinned, driftMs: round(drift), cases };
@@ -69,16 +65,13 @@ export function summarize(visits, windows, pinnedMHz) {
 export function toBaseline(summary, { browser, shadow, commit, date }) {
   return { date, browser, shadow, gpuMHz: summary.gpuMHz, cases: Object.fromEntries(summary.cases
     .filter(c => !c.errors.length).sort((a, b) => a.id < b.id ? -1 : 1)
-    .map(({ id, gpuMs, gpuSpread, cpuMs, cpuSpread, draws, triangles }) => [id, { commit, gpuMs, gpuSpread, cpuMs, cpuSpread, draws, triangles }])) };
+    .map(({ id, gpuMs, gpuPeak, cpuMs, draws, triangles }) => [id, { commit, gpuMs, gpuPeak, cpuMs, draws, triangles }])) };
 }
 
-/** Slower only counts when it is more than two runs of the same build differ from each other. */
-function judge(now, nowSpread, before, beforeSpread) {
+function judge(now, before, noise) {
   if (now === null || before === null || before === undefined) return { delta: null, verdict: "" };
   const delta = round(now - before);
-  if (nowSpread === null || beforeSpread === null) return { delta, verdict: "" };
-  const limit = Math.max(FLOOR_MS, nowSpread, beforeSpread);
-  return { delta, verdict: delta > limit ? "slower" : delta < -limit ? "faster" : "same" };
+  return { delta, verdict: delta > noise ? "slower" : delta < -noise ? "faster" : "same" };
 }
 
 export function compare(summary, baseline) {
@@ -86,8 +79,8 @@ export function compare(summary, baseline) {
   return summary.cases.map(row => {
     const old = baseline?.cases[row.id];
     return { ...row, isNew: !!baseline && !old,
-      gpu: judge(row.gpuMs, row.gpuSpread, comparable ? old?.gpuMs : null, old?.gpuSpread ?? null),
-      cpu: judge(row.cpuMs, row.cpuSpread, old?.cpuMs, old?.cpuSpread ?? null) };
+      gpu: judge(row.gpuMs, comparable ? old?.gpuMs : null, GPU_NOISE_MS),
+      cpu: judge(row.cpuMs, old?.cpuMs, CPU_NOISE_MS) };
   });
 }
 
@@ -105,6 +98,7 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
     const programs = r.programs.filter(name => !known?.programs.includes(name)), buffers = r.buffers - (known?.buffers ?? 0);
     return programs.length || buffers > 0 ? [{ id: r.id, programs, buffers: Math.max(0, buffers) }] : [];
   });
+  const over = rows.filter(r => r.gpuPeak > 1000 / hz);
   const failed = rows.filter(r => r.errors.length);
   const thin = summary.gpuMHz ? rows.filter(r => r.gpuMs === null) : [];
   const out = [`# ${title}`, "", ...facts.map(f => `- ${f}`)];
@@ -117,14 +111,15 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
   const notes = [
     ...failed.map(r => `**${r.id} failed:** ${r.errors.join("; ")}`),
     ...slower.map(r => `**${r.id} got slower:** GPU ${change(r.gpu)} ms, CPU ${change(r.cpu)} ms`),
+    ...over.map(r => `**${r.id} needs more than one frame at its worst:** ${r.gpuPeak} ms GPU, ${r.gpuMs} ms on average`),
     ...firstUse.map(r => `**${r.id} still loads something during play:** ${r.programs.length} shaders, ${r.buffers} buffers${r.programs.length ? ` (${r.programs.join(", ")})` : ""}`),
     ...(thin.length ? [`Too few steady GPU readings for: ${thin.map(r => r.id).join(", ")}`] : []),
     ...(baseline ? [] : ["There is no baseline yet, so nothing is judged slower or faster."]),
   ];
   out.push(...(notes.length ? notes.map(n => `- ${n}`) : ["- Nothing. No case got slower and nothing loads during play."]));
-  out.push("", "## Cases", "", "| Case | GPU ms | Over plain | vs. baseline | Spread | CPU ms | CPU p95 | vs. baseline | Late frames | Worst ms | Draws | Triangles |",
+  out.push("", "## Cases", "", "| Case | GPU ms | Peak | Over plain | vs. baseline | CPU ms | CPU p95 | vs. baseline | Late frames | Worst ms | Draws | Triangles |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-    ...rows.map(r => `| ${[r.id + (r.isNew ? " (new)" : ""), cell(r.gpuMs), cell(r.overPlain), change(r.gpu), cell(r.gpuSpread), cell(r.cpuMs), cell(r.cpuP95),
+    ...rows.map(r => `| ${[r.id + (r.isNew ? " (new)" : ""), cell(r.gpuMs), cell(r.gpuPeak), cell(r.overPlain), change(r.gpu), cell(r.cpuMs), cell(r.cpuP95),
       change(r.cpu), `${r.late}/${r.frames}`, cell(r.worstMs), r.draws, r.triangles].join(" | ")} |`));
   if (live) out.push("", `## Real play at ${hz} Hz`, "", "The headset chose its own clocks, without the extra speed it gets from a charger.", "",
     "| Case | Late frames | Share | Worst ms |", "| --- | --- | --- | --- |",
@@ -133,8 +128,8 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
   return out.join("\n") + "\n";
 }
 
-/** Shuffle the same way for the same seed, with the plain passages at both ends and in between. */
-export function planPass(cases, seed, every = 8) {
+/** Shuffle the same way for the same seed. The plain passages come first, and in a long pass again at the end to notice drift. */
+export function planPass(cases, seed, long = 12) {
   let state = seed >>> 0;
   const random = () => { // mulberry32
     state = (state + 0x6d2b79f5) >>> 0;
@@ -147,7 +142,5 @@ export function planPass(cases, seed, every = 8) {
     const j = Math.floor(random() * (i + 1));
     [rest[i], rest[j]] = [rest[j], rest[i]];
   }
-  const out = [...plain];
-  rest.forEach((id, i) => { out.push(id); if ((i + 1) % every === 0 && i + 1 < rest.length) out.push(...plain); });
-  return rest.length ? [...out, ...plain] : out;
+  return [...plain, ...rest, ...(rest.length > long ? plain : [])];
 }

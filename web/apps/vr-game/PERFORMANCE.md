@@ -10,9 +10,9 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 
 | Command | What it plays |
 | --- | --- |
-| `quick` | The heavy moments and the recorded walk, three times |
-| `full` | Every wall, floor, ceiling, item and big object, then the heavy moments, the recorded walk and a whole expedition with lobby and lifts, twice |
-| `wall/winch_gate`, `moment`, `walk` … | Single cases or groups. `list` prints all names |
+| `quick` | The heavy moments and the recorded walk, about 3 minutes. For every session |
+| `full` | Every wall, floor, ceiling, item and big object, then the heavy moments, the recorded walk and a whole expedition with lobby and lifts, about 15 minutes. For a new baseline or before a release |
+| `wall/winch_gate`, `moment`, `walk` … | Single cases or groups, about 11 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
 | `restore` | Puts headset settings back after a run that was cut off |
 
@@ -30,16 +30,16 @@ The runner then starts its own server on port 5175, opens the page in Quest Brow
 - **Headset settings.** The runner fixes the CPU at level 4 and the GPU at level 4 (545 MHz), turns off dynamic foveation and the extra speed a charger allows, and keeps the headset awake. It writes the old values to `recordings/` first, and puts them back afterwards, also after errors and Ctrl+C. If it could not, the next run or `restore` does. See [headset.mjs](test/perf/headset.mjs).
 - **Same clock.** Only GPU readings at that clock count. If the browser ignores the fixed level, the report says so and uses the clock seen most often.
 - **Same play.** Every case is scripted input at a fixed simulation step, so a slow frame makes a run longer but never different. The first two seconds of a case do not count.
-- **Same view without the object.** Cases run in a shuffled but repeatable order, with the plain passage at both ends and after every eight cases. **Over plain** in the report is what the object itself costs. If the plain passage drifts, the headset got warmer and the report warns.
-- **Known noise.** A case only counts as slower when the difference to the baseline is larger than 0.15 ms and larger than the runs of one build differ from each other.
+- **Same view without the object.** Cases run in a shuffled but repeatable order, after the plain passage. A long run plays that again at the end. **Over plain** in the report is what the object itself costs. If the plain passage drifts, the headset got warmer and the report warns.
+- **Known noise.** Once is enough. Averages of two runs of one build differed by about 0.1 ms, at most 0.23 ms, so a case counts as slower from 0.3 ms GPU or 0.5 ms CPU time on. Repeat a case only when its result surprises you.
 
-A last pass runs at the headset's own clock speeds, without the charger's extra speed. It shows how many frames would be late in real play. Late frames are estimated from the time between two frames.
+`--live` adds a pass at the headset's own clock speeds, without the charger's extra speed. It shows how many frames would be late in real play. Late frames are estimated from the time between two frames.
 
 ## Reports and the baseline
 
-Each run writes a readable `.perf.md` and a `.perf.json` with all readings to `recordings/`, which Git ignores. Read **What stands out** first. It lists failures, slower cases, and shaders or buffers that were created during play instead of while loading.
+Each run writes a readable `.perf.md` and a `.perf.json` with all readings to `recordings/`, which Git ignores. Read **What stands out** first. It lists failures, slower cases, cases whose worst second does not fit into a frame, and shaders or buffers that were created during play instead of while loading.
 
-With `--save-baseline` the result also goes to `test/perf/baseline.json`. That needs committed code and two passes or more. Runs of a few cases update only those cases. Commit the file, which holds nothing about the device. Make a new baseline after a browser update or an intended change of quality.
+With `--save-baseline` the result also goes to `test/perf/baseline.json`. That needs committed code. Runs of a few cases update only those cases. Commit the file, which holds nothing about the device. Make a new baseline after a browser update or an intended change of quality.
 
 GPU times come from the headset's own log, about one reading per second. A single long frame is invisible there. Look at **Worst ms** and **Late frames** for those. At 90 Hz a frame has 11.1 ms, but the difference to the GPU time is not all free, because the headset also needs the GPU to correct each picture.
 
@@ -58,7 +58,7 @@ The expedition is played by a script through the real game ([expedition.ts](test
 
 ## Find the cause of a slow case
 
-1. Repeat only that case and a few neighbours, with more passes, such as `npm run quest -- wall/winch_gate --passes 4`.
+1. Repeat only that case, such as `npm run quest -- wall/winch_gate --passes 3`.
 2. **GPU time is up.** Compare draws and triangles with the baseline. If they are the same, look at shader cost, overlapping transparent surfaces and shadows. `--shadow 0` shows how much the shadows cost.
 3. **Something loads during play.** Match [warmup](src/graphics/geometryWarmup.ts) to the real pass: output color space, tone mapping, lights, shadow type, instancing, transparency and shader cache keys. Use detached probes with the actual materials and buffers, and check that loading still fits the [descent budget](ARCHITECTURE.md#streaming--gpu-warmup). `test/gpuWarmup.html?full` checks the same on the computer.
 4. **Single long frames.** Play the same case in a desktop browser with its profiler. For recordings, [replay.html](test/replay.html) shows the moment. In the bundled walk, frame 106 first showed prop highlights, frame 124 the lantern's brass and glass highlights, frame 262 a chain shadow, and frame 314 the buffers of a potion splash.

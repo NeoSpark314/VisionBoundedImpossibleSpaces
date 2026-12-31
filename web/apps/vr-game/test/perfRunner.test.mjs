@@ -41,7 +41,7 @@ describe("Quest report", () => {
     const { visits, windows } = session([["plain/wall", 6], ["wall/new", 7.5], ["plain/wall", 6.1], ["wall/new", 7.7], ["plain/wall", 6]]);
     const summary = summarize(visits, windows, 545);
     expect(summary).toMatchObject({ gpuMHz: 545, pinned: true, driftMs: 0 });
-    expect(summary.cases.find(c => c.id === "wall/new")).toMatchObject({ visits: 2, gpuMs: 7.6, gpuSpread: .2, overPlain: 1.6, windows: 16 });
+    expect(summary.cases.find(c => c.id === "wall/new")).toMatchObject({ visits: 2, gpuMs: 7.6, gpuPeak: 7.7, overPlain: 1.57, windows: 16 });
   });
 
   it("compares one clock only, also when the headset ignored the pin", () => {
@@ -51,23 +51,25 @@ describe("Quest report", () => {
     expect(summarize(other.visits, other.windows, 545)).toMatchObject({ gpuMHz: 599, pinned: false });
   });
 
-  it("calls a case slower only beyond the spread between runs", () => {
-    const measure = (a, b) => { const s = session([["plain/wall", 6], ["wall/a", a], ["wall/a", b], ["plain/wall", 6]]); return summarize(s.visits, s.windows, 545); };
-    const baseline = toBaseline(measure(7, 7.3), { browser: "1", shadow: "512", commit: "abc", date: "2026-01-01" });
-    expect(baseline.cases["wall/a"]).toMatchObject({ commit: "abc", gpuMs: 7.15, gpuSpread: .3 });
-    const verdict = (a, b) => compare(measure(a, b), baseline).find(c => c.id === "wall/a").gpu.verdict;
-    expect(verdict(7.4, 7.4)).toBe("same");
-    expect(verdict(7.6, 7.6)).toBe("slower");
-    expect(verdict(6.7, 6.7)).toBe("faster");
-    expect(toMarkdown({ title: "T", hz: 90, facts: [], summary: measure(7.6, 7.6), baseline })).toContain("wall/a got slower");
-    expect(compare({ ...measure(9, 9), gpuMHz: 599 }, baseline).find(c => c.id === "wall/a").gpu.verdict).toBe("");
+  it("calls a case slower only beyond the noise between runs", () => {
+    const measure = ms => { const s = session([["plain/wall", 6], ["wall/a", ms]]); return summarize(s.visits, s.windows, 545); };
+    const baseline = toBaseline(measure(7), { browser: "1", shadow: "512", commit: "abc", date: "2026-01-01" });
+    expect(baseline.cases["wall/a"]).toMatchObject({ commit: "abc", gpuMs: 7, gpuPeak: 7 });
+    const verdict = ms => compare(measure(ms), baseline).find(c => c.id === "wall/a").gpu.verdict;
+    expect(verdict(7.2)).toBe("same");
+    expect(verdict(7.4)).toBe("slower");
+    expect(verdict(6.6)).toBe("faster");
+    expect(toMarkdown({ title: "T", hz: 90, facts: [], summary: measure(7.4), baseline })).toContain("wall/a got slower");
+    expect(toMarkdown({ title: "T", hz: 90, facts: [], summary: measure(12) })).toContain("wall/a needs more than one frame");
+    expect(compare({ ...measure(9), gpuMHz: 599 }, baseline).find(c => c.id === "wall/a").gpu.verdict).toBe("");
   });
 
-  it("plays the plain passage first, last and in between, in a repeatable order", () => {
+  it("plays the plain passage first, and last in a long pass, in a repeatable order", () => {
     const cases = ["plain/wall", ...Array.from({ length: 20 }, (_, i) => "wall/" + i)], order = planPass(cases, 3);
     expect(planPass(cases, 3)).toEqual(order);
     expect(planPass(cases, 4)).not.toEqual(order);
-    expect(order.flatMap((id, i) => id === "plain/wall" ? [i] : [])).toEqual([0, 9, 18, 23]);
+    expect(order.flatMap((id, i) => id === "plain/wall" ? [i] : [])).toEqual([0, 21]);
+    expect(planPass(cases.slice(0, 9), 3).filter(id => id === "plain/wall")).toHaveLength(1);
     expect(new Set(order)).toEqual(new Set(cases));
   });
 });
