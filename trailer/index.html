@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Vision Bounded Impossible Spaces · Screening room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171d25;color:#f7f4eb;font:14px 'Segoe UI',sans-serif;display:grid;place-items:center;min-height:100vh}
+main{width:min(96vw,150vh,1500px)}header,footer{display:flex;align-items:center;gap:14px;padding:14px 0}
+header{letter-spacing:.14em;text-transform:uppercase;font-size:12px}#status{margin-left:auto;color:#e5b675}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#222933}button,select{background:#2b3645;color:inherit;border:0;border-radius:6px;padding:10px;cursor:pointer}input{flex:1;min-width:40px;accent-color:#e5b675}output{font-variant-numeric:tabular-nums}
+</style></head>
+<body><main><header>Vision Bounded Impossible Spaces <span id="status">Simulating the walk…</span></header>
+<canvas id="screen"></canvas><footer><button id="play">Play</button><input id="seek" type="range" min="0" max="5399" value="0" aria-label="Frame"><output id="clock"></output>
+<select aria-label="Shot" id="shot"></select><button id="sheet">Contact sheet</button></footer></main>
+<script type="module" src="./main.js"></script></body></html>
