@@ -1,0 +1,152 @@
+// Everything that touches the Quest over USB. Each change is written down before it is made,
+// so a run that dies halfway can still be undone by the next one.
+import { execFile, spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+
+export const BROWSER = "com.oculus.browser";
+const BUNDLED_ADB = "C:\\Program Files\\Meta VR Developer Hub\\resources\\bin\\adb.exe";
+
+/** GPU level 4 is the highest one without charging boost or traded CPU time. */
+export const PINNED = { cpuLevel: 4, gpuLevel: 4, gpuMHz: 545 };
+
+/** What each property goes back to when the headset had no value for it. */
+const UNSET = {
+  "debug.crcs.disable_charging_boost": "0",
+  "debug.oculus.cpuLevel": "-1",
+  "debug.oculus.gpuLevel": "-1",
+  "debug.oculus.foveation.dynamic": "",
+};
+const STEADY = {
+  "debug.crcs.disable_charging_boost": "1",
+  "debug.oculus.cpuLevel": String(PINNED.cpuLevel),
+  "debug.oculus.gpuLevel": String(PINNED.gpuLevel),
+  "debug.oculus.foveation.dynamic": "0",
+};
+/** Like play on battery: no USB boost, and the runtime chooses the clocks. */
+const LIVE = { ...STEADY, "debug.oculus.cpuLevel": "-1", "debug.oculus.gpuLevel": "-1" };
+
+const execute = promisify(execFile);
+const run = async (file, args) =>
+  (await execute(file, args, { encoding: "utf8", timeout: 20000, windowsHide: true })).stdout;
+
+export function findAdb(env = process.env) {
+  return env.HZDB_ADB_PATH || (existsSync(BUNDLED_ADB) ? BUNDLED_ADB : "adb");
+}
+
+export class Headset {
+  /** `exec` runs a program and returns its output. Tests pass a stand-in. */
+  constructor({ adb = findAdb(), serial, stateFile, exec = run }) {
+    Object.assign(this, { adb, serial, stateFile, exec });
+    this.metavr = join(dirname(adb), "metavr.exe");
+    this.mappings = [];
+  }
+
+  static async connect({ stateFile, adb = findAdb(), exec = run, wanted = process.env.ANDROID_SERIAL }) {
+    const rows = (await exec(adb, ["devices"])).split(/\r?\n/).slice(1)
+      .map(line => line.trim().split(/\s+/)).filter(row => row.length === 2 && (!wanted || row[0] === wanted));
+    if (rows.some(([, state]) => state === "unauthorized"))
+      throw new Error("The headset has not allowed USB debugging yet. Put it on and accept the prompt.");
+    const ready = rows.filter(([, state]) => state === "device");
+    if (!ready.length) throw new Error("No headset found. Connect the Quest by USB and switch it on.");
+    if (ready.length > 1) throw new Error("Several devices are connected. Set ANDROID_SERIAL to choose one.");
+    return new Headset({ adb, exec, stateFile, serial: ready[0][0] });
+  }
+
+  command(...args) { return this.exec(this.adb, ["-s", this.serial, ...args]); }
+  shell(line) { return this.command("shell", line); }
+  proximity(action) { return this.exec(this.metavr, ["--device", this.serial, "device", "proximity", action]); }
+
+  /** Read-only. `problems` are reasons not to start. */
+  async preflight() {
+    const [battery, thermal, version, model] = await Promise.all([
+      this.shell("dumpsys battery"), this.shell("dumpsys thermalservice"),
+      this.shell(`dumpsys package ${BROWSER}`), this.shell("getprop ro.product.model"),
+    ]);
+    const number = (text, pattern) => { const m = text.match(pattern); return m ? Number(m[1]) : null; };
+    const state = {
+      model: model.trim(),
+      battery: number(battery, /^\s*level: (\d+)/m),
+      celsius: number(battery, /^\s*temperature: (\d+)/m),
+      thermal: number(thermal, /Thermal Status: (\d+)/),
+      browser: version.match(/versionName=(\S+)/)?.[1] ?? null,
+    };
+    if (state.celsius !== null) state.celsius /= 10;
+    const problems = [];
+    if (!state.browser) problems.push("Quest Browser is not installed.");
+    if (state.battery !== null && state.battery < 25) problems.push(`Battery is at ${state.battery}%. Charge it to at least 25%.`);
+    if (state.thermal > 0 || state.celsius >= 42) problems.push("The headset is hot. Let it cool down first.");
+    return { ...state, problems };
+  }
+
+  async properties(names = Object.keys(UNSET)) {
+    return Object.fromEntries(await Promise.all(names.map(async name => [name, (await this.shell(`getprop ${name}`)).trim()])));
+  }
+
+  async setProperties(values) {
+    for (const [name, value] of Object.entries(values)) await this.shell(`setprop ${name} '${value}'`);
+    const now = await this.properties(Object.keys(values));
+    const wrong = Object.entries(values).filter(([name, value]) => now[name] !== value).map(([name]) => name);
+    if (wrong.length) throw new Error("The headset refused these settings: " + wrong.join(", "));
+  }
+
+  /** Remember the current settings, then hold clocks and foveation still and keep the headset awake. */
+  async hold() {
+    if (existsSync(this.stateFile)) throw new Error("Settings of an earlier run were never restored");
+    const status = await this.proximity("status");
+    const off = /disabled|\boff\b|false/i.test(status);
+    writeFileSync(this.stateFile, JSON.stringify({ serial: this.serial, properties: await this.properties(), proximityOff: off }), { flag: "wx" });
+    await this.setProperties(STEADY);
+    if (!off) await this.proximity("disable");
+    await this.shell("input keyevent KEYCODE_WAKEUP");
+  }
+
+  release() { return this.setProperties(LIVE); }
+
+  /** Undo `hold`, also after a crash. Keeps the notes until everything is really back. */
+  async restore() {
+    if (!existsSync(this.stateFile)) return false;
+    const saved = JSON.parse(readFileSync(this.stateFile, "utf8"));
+    if (saved.serial !== this.serial) throw new Error("Connect the headset that the interrupted run used, to restore its settings");
+    const failed = [];
+    const properties = Object.fromEntries(Object.entries(saved.properties).map(([name, value]) => [name, value || UNSET[name]]));
+    await this.setProperties(properties).catch(error => failed.push(error));
+    if (!saved.proximityOff) await this.proximity("enable").catch(error => failed.push(error));
+    if (failed.length) throw new AggregateError(failed, "Some headset settings are not restored yet. Run `npm run quest -- restore`.");
+    rmSync(this.stateFile);
+    return true;
+  }
+
+  /** Make the computer's `port` reachable on the headset, and the browser's DevTools on the computer. */
+  async map(port) {
+    await this.command("reverse", "--no-rebind", `tcp:${port}`, `tcp:${port}`);
+    this.mappings.push(["reverse", "--remove", `tcp:${port}`]);
+  }
+
+  async mapDevTools() {
+    const port = (await this.command("forward", "tcp:0", "localabstract:chrome_devtools_remote")).trim();
+    if (!/^\d+$/.test(port)) throw new Error("Could not reach Quest Browser's DevTools");
+    this.mappings.push(["forward", "--remove", `tcp:${port}`]);
+    return Number(port);
+  }
+
+  async unmap() {
+    for (const mapping of this.mappings.splice(0)) await this.command(...mapping).catch(() => {});
+  }
+
+  open(url) { return this.shell(`am start -a android.intent.action.VIEW -d '${url}' ${BROWSER}`); }
+
+  /** Stream Quest's once-a-second performance log of the browser. */
+  async log() {
+    const pid = Number((await this.shell(`pidof ${BROWSER}`)).trim().split(/\s+/)[0]);
+    if (!(pid > 0)) throw new Error("Quest Browser is not running");
+    const child = spawn(this.adb, ["-s", this.serial, "logcat", "-T", "1", "-v", "epoch", "-s", "VrApi:I"],
+      { windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    let text = "", ended = false;
+    child.on("error", () => { ended = true; });
+    child.on("exit", () => { ended = true; });
+    child.stdout.setEncoding("utf8").on("data", chunk => { text += chunk; });
+    return { pid, lines: () => text.split(/\r?\n/), get ended() { return ended; }, stop: () => child.kill() };
+  }
+}

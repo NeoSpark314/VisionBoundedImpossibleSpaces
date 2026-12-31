@@ -32,6 +32,12 @@ import { ProgressionGuard } from "../world/progressionGuard.js";
 import { TileReconciler } from "../world/tileReconciler.js";
 import { WorldPropManager } from "../world/worldPropManager.js";
 
+/** Lets a test page play the whole game with its own renderer and scripted input. */
+export interface GameHost {
+  readonly renderer?: THREE.WebGLRenderer;
+  readonly runtime?: IXrRuntime;
+}
+
 /**
  * Top-level VR-First game application container & phase state machine.
  *
@@ -40,7 +46,7 @@ import { WorldPropManager } from "../world/worldPropManager.js";
  * controllers execute one identical, zero-teleport VR codepath.
  */
 export class GameApp {
-  private readonly services: GameServices;
+  readonly services: GameServices;
   private readonly desktopInput: DesktopInput;
   private readonly xrInput: XrInput;
   private readonly emulatorRuntime: DesktopXrEmulator;
@@ -66,7 +72,8 @@ export class GameApp {
     emulatorRuntime: DesktopXrEmulator,
     webXrRuntime: WebXrRuntime,
     ambientDust: AmbientDust,
-    ambientWaterDrips: AmbientWaterDrips
+    ambientWaterDrips: AmbientWaterDrips,
+    host: GameHost
   ) {
     this.services = services;
     this.desktopInput = desktopInput;
@@ -75,7 +82,7 @@ export class GameApp {
     this.webXrRuntime = webXrRuntime;
     this.ambientDust = ambientDust;
     this.ambientWaterDrips = ambientWaterDrips;
-    this.activeRuntime = emulatorRuntime;
+    this.activeRuntime = host.runtime ?? emulatorRuntime;
 
     this.lobbyCtrl = new LobbyController(services);
     this.descentCtrl = new DescentController(services);
@@ -91,8 +98,8 @@ export class GameApp {
     this.services.debugPanel.panel.setHoverCallback(onPanelHover);
   }
 
-  static async create(bootOverlay: HTMLElement, hudOverlay: HTMLElement): Promise<GameApp> {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+  static async create(bootOverlay: HTMLElement, hudOverlay: HTMLElement, host: GameHost = {}): Promise<GameApp> {
+    const renderer = host.renderer ?? new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
@@ -211,7 +218,7 @@ export class GameApp {
       finishDescent: () => appRef.finishDescent(),
     };
 
-    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust, ambientWaterDrips);
+    appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust, ambientWaterDrips, host);
     await appRef.initBindings(bootOverlay);
     return appRef;
   }
@@ -422,7 +429,10 @@ export class GameApp {
     this.dungeonCtrl.enter();
   }
 
-  private tick(now: number, xrFrame: XRFrame | null): void {
+  get currentPhase(): GamePhase { return this.phase; }
+
+  /** Simulate and draw one frame. */
+  tick(now: number, xrFrame: XRFrame | null): void {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.prevTime) / 1000));
     this.prevTime = now;
     this.elapsedSec += dt;

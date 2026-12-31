@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quest performance run</title>
+<style>
+  body { margin: 6vh auto; width: min(90%, 42rem); background: #10171e; color: #e2eced; font: 20px/1.5 system-ui }
+  button { padding: .8em 1.4em; border-radius: .5em; border: 0; background: #ffce81; font: bold 1em system-ui; cursor: pointer }
+  button:disabled { opacity: .5 }
+  pre { font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; color: #92decf }
+  canvas { max-width: 100%; height: auto !important }
+</style>
+<h1>Quest performance run</h1>
+<p><code>npm run quest</code> on the computer starts and controls this page. Leave the headset off your head while it runs.</p>
+<pre id="status">Loading…</pre>
+<button disabled>Start with a calm screen</button>
+<div id="boot-overlay" hidden></div>
+<div id="hud-overlay" hidden></div>
+<script type="module" src="./page.ts"></script>
+</html>

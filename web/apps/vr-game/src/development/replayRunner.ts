@@ -4,6 +4,7 @@ import { gridToWorld, type PlayAreaFit } from "../core/types.js";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import { LanternRig } from "../physics/lanternRig.js";
 import { PhysicsWorld } from "../physics/physicsWorld.js";
 import { DungeonDirector } from "../world/dungeonDirector.js";
@@ -125,10 +126,15 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
   }
 }
 
+export interface ReplayOptions extends Partial<VisualReplayOptions> {
+  /** Runs before each tick, for events that no recorded hand causes. */
+  readonly act?: (elapsed: number, world: { readonly director: DungeonDirector; readonly mechanisms: TileReconciler["mechanisms"] }) => void;
+}
+
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, studioLight = false, showPhysics = false }: Partial<VisualReplayOptions> = {},
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act }: ReplayOptions = {},
   directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
@@ -144,6 +150,8 @@ export async function createReplay(
   const lantern = new LanternRig(physics, sound, mats.brass, mats.lanternGlass, fit.tileSize);
   const carry = new LanternCarry(lantern, physics);
   const guard = new ProgressionGuard();
+  const vista = renderer && new VistaSystem(mats);
+  if (vista) scene.add(vista.root);
 
   scene.add(reconciler.root, props.root, lantern.group, lantern.handLagGroup, guard.beaconGroup);
   if (showPhysics) props.inspect(true);
@@ -159,6 +167,7 @@ export async function createReplay(
     const warmup = new GeometryWarmup(renderer, renderer.shadowMap.enabled);
     for (const batch of props.warmup()) warmup.draw(batch);
     for (const batch of carry.warmup()) warmup.draw(batch);
+    for (const batch of vista!.warmup()) warmup.draw(batch);
     reconciler.queueNearby(director, startNodeId, undefined, 24);
     while (reconciler.stepWarmup((g) => warmup.draw([g]))) {
       // warm all reachable tiles
@@ -190,6 +199,7 @@ export async function createReplay(
 
   function* steps() {
     for (const { dt, input } of replayInputs(clip, startOrigin)) {
+      act?.(elapsed, { director, mechanisms: reconciler.mechanisms });
       frames++;
       elapsed += dt;
       mats.setFogTime(elapsed);
@@ -223,6 +233,7 @@ export async function createReplay(
       } else {
         mats.setLanternFogPosition(lanternPos);
       }
+      vista?.update(dt, reconciler.vistaPortals, mats.lanternXZUniform.value, director.transform.tileSize, director.mechanismProgress);
       if (guardRes.lanternOffPath) offPathFrames++;
       if (guardRes.headOutOfBounds) blackoutFrames++;
 
@@ -278,6 +289,8 @@ export async function createReplay(
     carry.dispose();
     props.dispose();
     reconciler.clear();
+    vista?.dispose();
+    lantern.light.shadow.dispose();
     mats.dispose();
     physics.world.free();
   }
