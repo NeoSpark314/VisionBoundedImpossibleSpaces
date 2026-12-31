@@ -63,6 +63,19 @@ interface MaterialBucket {
   readonly indices: number[];
 }
 
+/** Writing the vertices is the slowest part of a tile, so it waits until `flushInSteps` can spread it. */
+interface WaitingMesh {
+  readonly bucket: MaterialBucket;
+  /** Index of the stone layer, or -1. */
+  readonly layer: number;
+  readonly vertices: readonly MeshVertex[];
+  readonly triangles: readonly number[];
+  readonly transform: BatchTransform;
+  readonly windows?: readonly ClipWindow[];
+}
+
+const VERTICES_PER_STEP = 1500;
+
 interface BatchTransform {
   readonly cosY: number;
   readonly sinY: number;
@@ -161,6 +174,8 @@ export class GeometryBatcher {
     try { emit(); } finally { this.windows = saved; }
   }
 
+  private readonly waiting: WaitingMesh[] = [];
+  private next = 0;
   private readonly buckets = new Map<THREE.Material, MaterialBucket>();
   private transform: BatchTransform = { cosY: 1, sinY: 0, tx: 0, ty: 0, tz: 0 };
 
@@ -257,8 +272,24 @@ export class GeometryBatcher {
    */
   addMesh(mat: THREE.Material, vertices: readonly MeshVertex[], triangles: readonly number[]): void {
     const layer = this.stone?.stoneLayers.indexOf(mat) ?? -1;
-    const b = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
-    const { cosY, sinY, tx, ty, tz } = this.transform;
+    const bucket = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
+    this.waiting.push({ bucket, layer, vertices, triangles, transform: this.transform, windows: this.windows });
+  }
+
+  /** Writes waiting meshes, at least one and about `limit` vertices. */
+  private write(limit = Infinity) {
+    for (let written = 0; written < limit && this.next < this.waiting.length; this.next++) {
+      const mesh = this.waiting[this.next]!;
+      this.writeMesh(mesh);
+      written += mesh.vertices.length;
+    }
+    if (this.next < this.waiting.length) return true;
+    this.waiting.length = this.next = 0;
+    return false;
+  }
+
+  private writeMesh({ bucket: b, layer, vertices, triangles, transform, windows }: WaitingMesh): void {
+    const { cosY, sinY, tx, ty, tz } = transform;
 
     const push = (v: MeshVertex, warp: ClipWindow["warp"]): number => {
       const [x, y, z] = warp ? warp.deform(v.p) : v.p;
@@ -272,7 +303,7 @@ export class GeometryBatcher {
       return b.positions.length / 3 - 1;
     };
 
-    for (const window of this.windows ?? [undefined]) {
+    for (const window of windows ?? [undefined]) {
       const emitted: number[] = [];
       const shared = (i: number) => emitted[i] ??= push(vertices[i]!, window?.warp);
       for (let t = 0; t < triangles.length; t += 3) {
@@ -631,6 +662,7 @@ export class GeometryBatcher {
 
     const layer = this.stone?.stoneLayers.indexOf(mat) ?? -1;
     const b = this.getBucket(layer < 0 ? mat : this.stone!.quarry);
+    this.write();
     const base = b.positions.length / 3;
     const tone = opts.tone ?? WHITE;
     const ao = opts.ao ?? 1.0;
@@ -700,6 +732,7 @@ export class GeometryBatcher {
 
   /** One mesh per step. */
   *flushInSteps(parent: THREE.Group): Generator<void, BatchBuildStats> {
+    while (this.write(VERTICES_PER_STEP)) yield;
     let drawCalls = 0;
     let triangles = 0;
 

@@ -331,6 +331,23 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
+  it("hangs up one waiting chain per frame and forgets those of a tile that is gone", async () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const system = new ChainSystem(new THREE.Group(), mats, createMockSound(), new ContactSpace(), await PhysicsWorld.create());
+    const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
+    const frame = () => { system.update(.014, [], new THREE.Vector3(), new THREE.Vector3(0, 0, -1), haptics); return system.count; };
+    for (const [id, node] of [["a", 1], ["b", 1], ["c", 2]] as const) system.hang(id, node, new THREE.Vector3(node, 2, 0), 6, 0);
+    expect(system.count).toBe(0);
+    expect(frame()).toBe(1);
+    system.unmount(1);
+    expect([frame(), frame()]).toEqual([1, 1]);
+    for (const id of ["d", "e"]) system.hang(id, 3, new THREE.Vector3(3, 2, 0), 6, 0);
+    system.hangWaiting(true);
+    expect(system.count).toBe(3);
+    system.dispose();
+    mats.dispose();
+  });
+
   it("moves the physical hook with a saddle brush and removes it on unmount", async () => {
     const physics = await PhysicsWorld.create();
     const mats = new MaterialLibrary(undefined,128);

@@ -193,6 +193,7 @@ export class BreakEffects {
         restitution: isGlass ? 0.34 : 0.22,
         friction: isGlass ? 0.56 : 0.72,
         ccd: false,
+        collisionGroups: groups.debris,
       });
       const angle = (i / shardProps.length) * Math.PI * 2;
       const radial = (isGlass ? 0.72 : 0.85) + this.nextRand() * 0.65;

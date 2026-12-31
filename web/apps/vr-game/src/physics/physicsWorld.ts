@@ -13,6 +13,8 @@ export const groups = {
   bail: (lamp << 16) | (0xffff ^ hook),
   hook: (hook << 16) | (palm | prop | loot | lamp),
   prop: (prop << 16) | 0xffff,
+  /** Pieces of one object start inside each other. Their contacts would cost more than the whole room. */
+  debris: (prop << 16) | (scenery | lamp | palm),
   palm: (palm << 16) | (scenery | prop | lamp | loot | hook),
   // Coins share the vessel center at fracture. Siblings must not eject one another.
   loot: (loot << 16) | (scenery | prop | lamp | palm | hook),

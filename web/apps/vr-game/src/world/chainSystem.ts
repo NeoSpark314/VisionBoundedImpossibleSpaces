@@ -63,6 +63,7 @@ interface LiveChain {
 
 export class ChainSystem {
   private readonly chains = new Map<string, LiveChain>();
+  private readonly waiting: Parameters<ChainSystem["spawn"]>[] = [];
   private stock?: ReturnType<typeof createChainStock>;
   private hookTemplate?: ReturnType<typeof buildHook>;
 
@@ -119,10 +120,11 @@ export class ChainSystem {
       ch.built.dispose();
     }
     this.chains.clear();
-
+    this.waiting.length = 0;
   }
 
   unmount(nodeId: number) {
+    for (let i = this.waiting.length - 1; i >= 0; i--) if (this.waiting[i]![1] === nodeId) this.waiting.splice(i, 1);
     for (const [id, ch] of [...this.chains.entries()]) {
       if (ch.ownerNodeId === nodeId) {
         if (this.heldChainId === id) {
@@ -135,6 +137,19 @@ export class ChainSystem {
         this.chains.delete(id);
       }
     }
+  }
+
+  /** Hangs up a chain in one of the next frames. Several at once would hold up the picture. */
+  hang(...chain: Parameters<ChainSystem["spawn"]>) { this.waiting.push(chain); }
+
+  /** Hangs up the next waiting chain, or all of them while nobody is looking. */
+  hangWaiting(all = false) {
+    do {
+      const chain = this.waiting.shift();
+      if (!chain) return;
+      this.spawn(...chain);
+      this.chains.get(chain[0])!.controller.setRoom(this.space.walls);
+    } while (all);
   }
 
   spawn(
@@ -240,6 +255,7 @@ export class ChainSystem {
 
   update(dt: number, disturbers: ChainBrushDisturber[], headPos: THREE.Vector3,
          forward: THREE.Vector3, haptics: PropHapticCallbacks) {
+    this.hangWaiting();
     for (const ch of this.chains.values()) {
       if (ch.clankCooldown > 0) ch.clankCooldown = Math.max(0, ch.clankCooldown - dt);
       const res = ch.controller.update(dt, disturbers);

@@ -7,6 +7,18 @@ import { gridToWorld, type FrameInput } from "../core/types.js";
 import { CABLEWAY_LOWER_FLOOR } from "../graphics/vista/liftCableway.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
 
+function brakeYaw(director: DungeonDirector) {
+  const cardinal = director.getDepthLiftBrakePlacement()?.cardinal;
+  return cardinal === "N" ? Math.PI : cardinal === "S" ? 0 : cardinal === "E" ? Math.PI * 0.5 : -Math.PI * 0.5;
+}
+
+/** One small step towards the lift that ends this floor, once its place is known. */
+export function prepareRide({ openAirLift, mats }: GameServices, director: DungeonDirector) {
+  if (!director.getDepthLiftBrakePlacement()) return;
+  const { span } = director.getDepthLiftFootprint()!;
+  openAirLift.prepare(span, director.transform.ceilingHeight, mats, -brakeYaw(director));
+}
+
 /**
  * Unified VR-First Elevator Descent Phase Controller:
  * - Supports TWO distinct grounded lift rides (zero VR teleportation, zero artificial rotation):
@@ -153,15 +165,7 @@ export class DescentController implements GamePhaseController {
     this.liftCenter.copy(fp.center);
     // Orient the cableway forward (+Z in diorama space) directly along the direction the player
     // is ALREADY facing when pulling the iron brake lever so the Lower Gatehouse looms right ahead!
-    const brake = director.getDepthLiftBrakePlacement();
-    const brakeLocalYaw =
-      brake?.cardinal === "N"
-        ? Math.PI
-        : brake?.cardinal === "S"
-          ? 0
-          : brake?.cardinal === "E"
-            ? Math.PI * 0.5
-            : -Math.PI * 0.5;
+    const brakeLocalYaw = brakeYaw(director);
     this.cablewayYaw = brakeLocalYaw + (director.transform.rotationYaw ?? 0);
 
     // Keep live lantern & shadows running so the oak lift cage, trolley yoke & arriving walls stay lit!

@@ -7,6 +7,7 @@ import type { GamePhaseController, GameServices } from "../core/phaseController.
 import { gridToWorld, type FrameInput } from "../core/types.js";
 import { EXPEDITION_FLOORS } from "../world/dungeonDirector.js";
 import { slideDesktopPosition } from "../world/progressionGuard.js";
+import { prepareRide } from "./descentController.js";
 import type { PauseMenuCallbacks } from "./pauseMenu.js";
 
 /**
@@ -290,7 +291,7 @@ export class DungeonController implements GamePhaseController {
       this.syncDungeonWorld(director, res.activeNodeId);
       s.reconciler.queueNearby(director,res.activeNodeId,s.getDecoOverrides(),12);
     } else if (!pauseOpen) {
-      s.reconciler.stream(geometry => this.uploads.draw(geometry));
+      if (!s.reconciler.stream(geometry => this.uploads.draw(geometry))) prepareRide(s, director);
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
     this.syncBalconyDoors(director, res.activeNodeId, input.headPos, lanternPos);

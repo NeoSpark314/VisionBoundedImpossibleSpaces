@@ -1119,6 +1119,23 @@ describe("Procedural 3D Generator Contract Suite (Auto-Discovered)", () => {
       `OpenAirLiftRig has coplanar Z-fighting: ${JSON.stringify(openLiftRes.worst)}`
     ).toBe(0);
     openLift.stop();
+    // Built ahead in steps, it stays unseen until the ride and then is the same.
+    const shape = () => {
+      const positions: number[] = [];
+      openLift.root.traverse(o => { if (o instanceof THREE.Mesh) positions.push(...o.geometry.getAttribute("position").array); });
+      return positions;
+    };
+    openLift.start(new THREE.Vector3(), 0, 1.0, 2.2, mats, 1);
+    const direct = shape();
+    openLift.stop();
+    openLift.prepare(0.5, 2.2, mats, 1);
+    for (let i = 0; i < 3; i++) openLift.prepare(1.0, 2.2, mats, 1);
+    expect(openLift.root.visible).toBe(false);
+    expect(shape().length).toBeLessThan(direct.length);
+    openLift.start(new THREE.Vector3(), 0, 1.0, 2.2, mats, 1);
+    expect(openLift.root.visible).toBe(true);
+    expect(shape()).toEqual(direct);
+    openLift.stop();
 
     // 6. Telescoping counterweighted balcony door must have zero coplanar Z-fighting (closed & open)
     const doorGroup = new THREE.Group();

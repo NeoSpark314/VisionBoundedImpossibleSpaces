@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { finish } from "../generators/core/steps.js";
 import { GeometryBatcher } from "../generators/core/geometryBatcher.js";
 import { emitDeckFloor } from "../generators/props/hero/liftDeck.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -97,6 +98,7 @@ export class OpenAirLiftRig {
   private cablewayYaw = 0;
   private active = false;
   private elapsed = 0;
+  private building?: { readonly key: string; readonly steps: Generator<void, void> };
   private arrivalFired = false;
   private hatchClosedFired = false;
 
@@ -125,6 +127,7 @@ export class OpenAirLiftRig {
   /**
    * Build the exact-span lift cage + overhead trolley yoke + upper stone shaft collar +
    * span-fitted chasm-lit Lower Gatehouse dock apron, guide rails, and mechanical closing hatch.
+   * Finishes what `prepare` has not built yet.
    */
   start(
     worldCenter: THREE.Vector3,
@@ -134,14 +137,39 @@ export class OpenAirLiftRig {
     mats: MaterialLibrary,
     deckRelYaw = 0
   ): void {
-    this.clearAll();
-    this.matLib = mats;
+    this.plan(span, wallHeight, mats, deckRelYaw);
+    finish(this.building!.steps);
     this.cablewayYaw = cablewayYaw;
     this.worldCenterScratch.set(worldCenter.x, 0, worldCenter.z);
     this.root.position.set(worldCenter.x, 0, worldCenter.z);
     this.root.rotation.y = cablewayYaw;
     this.cageGroup.position.set(0, 0, 0);
+    this.veil.material.uniforms.fade!.value = 0;
+    this.veil.visible = false;
 
+    this.elapsed = 0;
+    this.arrivalFired = false;
+    this.hatchClosedFired = false;
+    this.active = true;
+    this.root.visible = true;
+  }
+
+  /** Builds one more part ahead of the ride, unseen, so that the pull of the brake does not hold up the picture. */
+  prepare(span: number, wallHeight: number, mats: MaterialLibrary, deckRelYaw: number): void {
+    if (this.active) return;
+    this.plan(span, wallHeight, mats, deckRelYaw);
+    this.building!.steps.next();
+  }
+
+  private plan(span: number, wallHeight: number, mats: MaterialLibrary, deckRelYaw: number) {
+    const key = [span, wallHeight, deckRelYaw].join();
+    if (this.building?.key === key && this.matLib === mats) return;
+    this.clearAll();
+    this.matLib = mats;
+    this.building = { key, steps: this.build(span, wallHeight, mats, deckRelYaw) };
+  }
+
+  private *build(span: number, wallHeight: number, mats: MaterialLibrary, deckRelYaw: number): Generator<void, void> {
     // 1. Stationary Oak Floor Deck (`y = 0`): matches Floor d / Floor d+1 `emitDeckFloor`
     //    plank & strap orientation 1:1 via `deckRelYaw` so swapping decks at t = 0 / t = 1 has ZERO pop!
     const deckGroup = new THREE.Group();
@@ -150,6 +178,7 @@ export class OpenAirLiftRig {
     deckBatch.flushToGroup(deckGroup);
     deckGroup.rotation.y = deckRelYaw;
     this.cageGroup.add(deckGroup);
+    yield;
 
     // 1b. Corner Oak Guide Stanchions: smoothly extend UP out of the deck corners during breakaway
     //     (`0.00..0.06`) and retract flush on docking (`0.94..0.995`) so nothing pops at the floor rim!
@@ -192,6 +221,7 @@ export class OpenAirLiftRig {
     this.stanchionsGroup.position.set(0, -0.92, 0);
     this.stanchionsGroup.visible = false;
     this.cageGroup.add(this.stanchionsGroup);
+    yield;
 
     // 1c. Overhead Forged-Iron Cableway Trolley Yoke & Twin Suspension Chains:
     //     descend cleanly out of the dark upper shaft (`0.00..0.06`) to engage the deck right as
@@ -235,6 +265,7 @@ export class OpenAirLiftRig {
     this.trolleyGroup.position.set(0, 2.2, 0);
     this.trolleyGroup.visible = false;
     this.cageGroup.add(this.trolleyGroup);
+    yield;
 
     // 2. Sculpted Upper Departure Under-Floor Stone Collar (`y = -1.58 .. -0.02 m`):
     //    `innerHalf` leaves 58 mm clearance beyond `span/2` (strictly outside Floor d's 48 mm
@@ -279,6 +310,7 @@ export class OpenAirLiftRig {
     upperBatch.flushToGroup(this.upperCollarGroup);
     this.upperCollarGroup.position.set(0, 0, 0);
     this.upperCollarGroup.visible = true;
+    yield;
 
     // Inward-facing pure-black depth occluder (`renderOrder = 1`) sealing Floor d and Floor d+1's
     // dark underground corridors against exterior chasm bleed while staying 100% backface-culled
@@ -475,6 +507,7 @@ export class OpenAirLiftRig {
       }
     }
     dockBatch.flushToGroup(this.lowerDockGroup);
+    yield;
 
     // Seal Floor d+1's underground corridor volume strictly below the opaque stone dock apron
     // (`y = -0.35..3.05`) so looking out Floor d+1's open doorway NEVER reveals blue Gatehouse piers
@@ -545,18 +578,11 @@ export class OpenAirLiftRig {
     };
 
     buildHatchLeaf(this.hatchLeftPivot, -1);
+    yield;
     buildHatchLeaf(this.hatchRightPivot, 1);
 
     this.lowerDockGroup.position.subVectors(CABLEWAY_LOWER_FLOOR, CABLEWAY_UPPER_FLOOR);
     this.lowerDockGroup.visible = true;
-    this.veil.material.uniforms.fade!.value = 0;
-    this.veil.visible = false;
-
-    this.elapsed = 0;
-    this.arrivalFired = false;
-    this.hatchClosedFired = false;
-    this.active = true;
-    this.root.visible = true;
   }
 
   /** Advance the 3-act vertical -> diagonal cableway -> deep shaft + blackout ride cleanly with zero rotation. */
@@ -717,6 +743,7 @@ export class OpenAirLiftRig {
   }
 
   private clearAll(): void {
+    this.building = undefined;
     this.dockMat?.dispose();
     this.dockMat = null;
     this.occluderMat?.dispose();

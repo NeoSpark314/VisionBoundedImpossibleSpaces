@@ -242,6 +242,7 @@ export class WorldPropManager {
       this.mountedNodes.delete(nid);
     }
 
+    const arriving = this.mountedNodes.size === 0;
     for (const cell of vis.cells) {
       if (!cell.isFloor || cell.virtualNodeId === null || cell.kind === null) continue;
       const nid = cell.virtualNodeId;
@@ -257,6 +258,7 @@ export class WorldPropManager {
       this.mountedNodes.add(nid);
     }
 
+    if (arriving) this.chains.hangWaiting(true);
     this.chains.syncWalls();
     this.coins.flush();
   }
@@ -383,6 +385,8 @@ export class WorldPropManager {
     }
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
+    // Before new impacts, so that a splash finds its walls one frame after the bottle broke.
+    this.effects.update(stepDt);
     this.resolveImpacts(director, haptics);
     this.slosh.update(
       stepDt,
@@ -403,7 +407,6 @@ export class WorldPropManager {
         this.chains.gripPoint(slot.side) ?? this.controls.gripPoint(slot.side);
       slot.present(stepDt, tracked, item, handle);
     }
-    this.effects.update(stepDt);
     if (this.inspector) {
       const sockets = [...this.items.byId.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
       for (const hand of [input.leftHand, input.rightHand]) if (hand?.pos) sockets.push(hand.pos);
@@ -515,7 +518,7 @@ export class WorldPropManager {
       } else if (item.role === "grabbable") {
         this.items.spawn(item.id, item.propId, item.variantSeed, nodeId, wp, yaw + item.localYaw, state, item.onShelf, item.urn);
       } else if (item.role === "chain") {
-        this.chains.spawn(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
+        this.chains.hang(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else if (item.role === "chest") {
         const built = instance(this.templates.chest());
         built.root.position.copy(wp);
@@ -537,7 +540,7 @@ export class WorldPropManager {
         this.mountedFixtures.push({ ownerNodeId: nodeId, built });
         for (const [i, [x, z, links]] of CURTAIN_CHAINS.entries()) {
           const r = rotateLocalXZ(x, z, angle);
-          this.chains.spawn(item.id + "_" + i, nodeId, new THREE.Vector3(wp.x + r.x, wp.y + CURTAIN_DROP, wp.z + r.z), links, angle);
+          this.chains.hang(item.id + "_" + i, nodeId, new THREE.Vector3(wp.x + r.x, wp.y + CURTAIN_DROP, wp.z + r.z), links, angle);
         }
       } else {
         const built = instance(this.templates.wallHook());
