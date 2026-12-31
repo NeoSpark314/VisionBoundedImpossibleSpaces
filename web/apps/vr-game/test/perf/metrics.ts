@@ -33,6 +33,8 @@ export interface Visit {
   readonly triangles: number;
   readonly missedSlots: number;
   readonly worstMs: number;
+  /** Every late frame. `cpuMs` is our own part. If that is short, the browser or the headset held the frame up. */
+  readonly lateFrames: readonly { readonly frame: number; readonly ms: number; readonly cpuMs: number }[];
   /** Shaders and buffers that were created during play instead of while loading. */
   readonly programs: readonly string[];
   readonly buffers: number;
@@ -51,6 +53,8 @@ export function summarizeFrames(samples: readonly FrameSample[], hz: number) {
     draws: at(samples.map(s => s.draws), 0.5), triangles: at(samples.map(s => s.triangles), 0.5),
     missedSlots: samples.reduce((n, s) => n + Math.max(0, Math.round(s.intervalMs / budget) - 1), 0),
     worstMs: Math.max(0, ...samples.map(s => s.intervalMs)),
+    lateFrames: samples.flatMap(({ intervalMs, cpuMs }, frame) =>
+      Math.round(intervalMs / budget) > 1 ? [{ frame, ms: Number(intervalMs.toFixed(1)), cpuMs: Number(cpuMs.toFixed(1)) }] : []),
   };
 }
 

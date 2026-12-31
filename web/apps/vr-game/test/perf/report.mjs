@@ -29,15 +29,16 @@ export function summarize(visits, windows, pinnedMHz) {
   const byId = new Map();
   for (const { visit, windows } of placed) {
     const kept = windows.filter(w => w.gpuMHz === gpuMHz);
-    const entry = byId.get(visit.id) ?? { visits: [], gpu: [], windows: 0, dropped: 0 };
+    const entry = byId.get(visit.id) ?? { visits: [], gpu: [], stale: [], windows: 0, dropped: 0 };
     entry.visits.push(visit);
     entry.windows += kept.length;
     entry.dropped += windows.length - kept.length;
+    entry.stale.push(...windows.map(w => w.stale ?? 0));
     entry.gpu.push(...kept.map(w => w.appMs));
     byId.set(visit.id, entry);
   }
   const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN)).map(([id, e]) => [id, mean(e.gpu)]));
-  const cases = [...byId].map(([id, { visits, gpu, windows, dropped }]) => {
+  const cases = [...byId].map(([id, { visits, gpu, stale, windows, dropped }]) => {
     const over = plainGpu.get(visits[0].plain), of = key => mean(visits.map(v => v[key]));
     const gpuMs = windows < MIN_WINDOWS ? null : mean(gpu);
     return {
@@ -47,6 +48,8 @@ export function summarize(visits, windows, pinnedMHz) {
       cpuMs: round(of("cpuP50")), cpuP95: round(of("cpuP95")),
       draws: Math.round(of("draws")), triangles: Math.round(of("triangles")),
       late: visits.reduce((n, v) => n + v.missedSlots, 0), frames: visits.reduce((n, v) => n + v.frames, 0),
+      // The headset's own count of pictures it had to show twice, per second. More reliable than our estimate.
+      missed: round(mean(stale), 1),
       worstMs: round(Math.max(...visits.map(v => v.worstMs))),
       programs: [...new Set(visits.flatMap(v => v.programs))], buffers: Math.max(...visits.map(v => v.buffers)),
       errors: [...new Set(visits.flatMap(v => v.errors))],
@@ -117,10 +120,10 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
     ...(baseline ? [] : ["There is no baseline yet, so nothing is judged slower or faster."]),
   ];
   out.push(...(notes.length ? notes.map(n => `- ${n}`) : ["- Nothing. No case got slower and nothing loads during play."]));
-  out.push("", "## Cases", "", "| Case | GPU ms | Peak | Over plain | vs. baseline | CPU ms | CPU p95 | vs. baseline | Late frames | Worst ms | Draws | Triangles |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  out.push("", "## Cases", "", "| Case | GPU ms | Peak | Over plain | vs. baseline | CPU ms | CPU p95 | vs. baseline | Missed per s | Late frames | Worst ms | Draws | Triangles |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map(r => `| ${[r.id + (r.isNew ? " (new)" : ""), cell(r.gpuMs), cell(r.gpuPeak), cell(r.overPlain), change(r.gpu), cell(r.cpuMs), cell(r.cpuP95),
-      change(r.cpu), `${r.late}/${r.frames}`, cell(r.worstMs), r.draws, r.triangles].join(" | ")} |`));
+      change(r.cpu), cell(r.missed), `${r.late}/${r.frames}`, cell(r.worstMs), r.draws, r.triangles].join(" | ")} |`));
   if (live) out.push("", `## Real play at ${hz} Hz`, "", "The headset chose its own clocks, without the extra speed it gets from a charger.", "",
     "| Case | Late frames | Share | Worst ms |", "| --- | --- | --- | --- |",
     ...[...live.cases].sort((a, b) => b.late / b.frames - a.late / a.frames)

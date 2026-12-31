@@ -81,7 +81,7 @@ describe("Quest performance page", () => {
   it("counts every refresh that a long frame missed", () => {
     const frame = (intervalMs: number, cpuMs: number) => ({ intervalMs, cpuMs, draws: 20, triangles: 500 });
     expect(summarizeFrames([frame(10, 1), frame(10, 2), frame(30, 9), frame(10, 2)], 100))
-      .toEqual({ frames: 4, cpuP50: 2, cpuP95: 9, draws: 20, triangles: 500, missedSlots: 2, worstMs: 30 });
+      .toEqual({ frames: 4, cpuP50: 2, cpuP95: 9, draws: 20, triangles: 500, missedSlots: 2, worstMs: 30, lateFrames: [{ frame: 2, ms: 30, cpuMs: 9 }] });
   });
 
   it("cancels the live head pose and keeps the offset of both eyes", () => {

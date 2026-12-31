@@ -37,7 +37,7 @@ The runner then starts its own server on port 5175, opens the page in Quest Brow
 - **Same view without the object.** Cases run in a shuffled but repeatable order, after the plain passage. A long run plays that again at the end. **Over plain** in the report is what the object itself costs. If the plain passage drifts, the headset got warmer and the report warns.
 - **Known noise.** Once is enough. Averages of two runs of one build differed by about 0.1 ms, at most 0.23 ms, so a case counts as slower from 0.3 ms GPU or 0.5 ms CPU time on. Repeat a case only when its result surprises you.
 
-`--live` adds a pass at the headset's own clock speeds, without the charger's extra speed. It shows how many frames would be late in real play. Late frames are estimated from the time between two frames.
+`--live` adds a pass at the headset's own clock speeds, without the charger's extra speed. It shows how many frames would be late in real play.
 
 ## Reports and the baseline
 
@@ -45,13 +45,13 @@ Each run writes a readable `.perf.md` and a `.perf.json` with all readings to `r
 
 With `--save-baseline` the result also goes to `test/perf/baseline.json`. That needs committed code. Runs of a few cases update only those cases, so `new --save-baseline` completes it. Commit the file, which holds nothing about the device. Make a new baseline after a browser update or an intended change of quality.
 
-GPU times come from the headset's own log, about one reading per second. A single long frame is invisible there. Look at **Worst ms** and **Late frames** for those. At 90 Hz a frame has 11.1 ms, but the difference to the GPU time is not all free, because the headset also needs the GPU to correct each picture.
+GPU times come from the headset's own log, about one reading per second. A single long frame is invisible there. Look at **Missed per s** for those. The headset counts there how often it had to show a picture twice, and one long frame often costs several. **Late frames** and **Worst ms** are our own estimate from the time between two frames, which overlooks many. The `.perf.json` lists every late frame with the time our code took in it. At 90 Hz a frame has 11.1 ms, but the difference to the GPU time is not all free, because the headset also needs the GPU to correct each picture.
 
 ## After working on features
 
 1. `npx vitest run test/perfCases.test.ts`. It names objects and mechanisms that have no case yet.
 2. `npm run quest -- hand moment --desktop`. Check the pictures, and look for shaders or buffers that are created during play.
-3. `npm run quest -- quick`. Read **What stands out**, and **Worst ms** and **Late frames** of the `hand` cases. A hitch while touching something breaks the illusion more than a slightly lower frame rate.
+3. `npm run quest -- quick`. Read **What stands out**, and **Missed per s** of the `hand` cases. A hitch while touching something breaks the illusion more than a slightly lower frame rate.
 4. `npm run quest -- new --save-baseline`, and commit the baseline.
 5. Before a release also `expedition`, for hitches while walking, and `objects`.
 

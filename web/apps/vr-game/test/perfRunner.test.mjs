@@ -41,7 +41,7 @@ describe("Quest report", () => {
     const { visits, windows } = session([["plain/wall", 6], ["wall/new", 7.5], ["plain/wall", 6.1], ["wall/new", 7.7], ["plain/wall", 6]]);
     const summary = summarize(visits, windows, 545);
     expect(summary).toMatchObject({ gpuMHz: 545, pinned: true, driftMs: 0 });
-    expect(summary.cases.find(c => c.id === "wall/new")).toMatchObject({ visits: 2, gpuMs: 7.6, gpuPeak: 7.7, overPlain: 1.57, windows: 16 });
+    expect(summary.cases.find(c => c.id === "wall/new")).toMatchObject({ visits: 2, gpuMs: 7.6, gpuPeak: 7.7, overPlain: 1.57, windows: 16, missed: 1 });
   });
 
   it("compares one clock only, also when the headset ignored the pin", () => {
