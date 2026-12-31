@@ -31,5 +31,6 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 ## Streaming & GPU Warmup
 
 - Single seeded tileset keeps local art stable on backtracking; each tile batches stone/mortar/trim/ceiling into one layered draw per pass.
+- Three.js recompiles every lit material when the number of visible lights changes. Keep `ElevatorRig.skylight` lit at zero intensity in the lobby (`holdSkylight()`), and switch lights on or off only behind the blackout veil.
 - Under the lobby blackout veil, finish pending texture bakes, upload the prop catalogue (`PropTemplates`), and prepare up to 64 nearby tiles (<= 3 batches / 3 ms CPU per frame) via [GeometryWarmup](src/graphics/geometryWarmup.ts) (1×1 render target, XR paused, detached groups). Direct Lab/Course entry prewarms synchronously.
 - Only visible tiles mount colliders and mechanisms. After each step, check the nearest 12 visits; retain detached assemblies in a 64-entry cache keyed by virtual visit + wall layout, disposing on eviction or room change.

@@ -57,7 +57,9 @@ export class ElevatorRig {
   private readonly shaftGroup = new THREE.Group();
   private readonly landingGroup = new THREE.Group();
   private readonly skylightGlowMat: THREE.MeshBasicMaterial;
-  private readonly skylightLight: THREE.PointLight;
+  /** Receding cool room light above the pit. It stays outside `root` and lit at zero intensity in the
+   * lobby because Three.js recompiles every lit material when the number of visible lights changes. */
+  readonly skylight = new THREE.PointLight(0xdce8ff, 0, 9.5, 1.45);
   private skylightCapMesh: THREE.Mesh | null = null;
 
   private deck?: THREE.Group;
@@ -76,10 +78,7 @@ export class ElevatorRig {
     this.root.add(this.shaftGroup);
     this.shaftGroup.add(this.landingGroup);
 
-    // Receding cool room/daylight pouring down from the shrinking overhead pit opening
-    this.skylightLight = new THREE.PointLight(0xdce8ff, 0, 9.5, 1.45);
-    this.shaftGroup.add(this.skylightLight);
-
+    this.skylight.visible = false;
     this.skylightGlowMat = new THREE.MeshBasicMaterial({
       color: 0xdbe6f5,
       transparent: true,
@@ -141,14 +140,26 @@ export class ElevatorRig {
     this.skylightCapMesh.visible = false;
     this.shaftGroup.add(this.skylightCapMesh);
 
-    this.skylightLight.position.set(0, 1.2, 0);
-    this.skylightLight.intensity = 0;
+    this.skylight.intensity = 0;
     return this.deck;
   }
 
-  /** Compile with the shaft point light and the lobby lights before the handle is pulled. */
-  precompile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene) {
-    void renderer.compileAsync(this.shaftGroup, camera, scene);
+  /** Match the ride's light count in the lobby, so pulling the handle changes no shaders. */
+  holdSkylight(): void {
+    this.skylight.intensity = 0;
+    this.skylight.visible = true;
+  }
+
+  private placeSkylight(shaftTopY: number): void {
+    this.skylight.position.set(this.root.position.x, shaftTopY + 1.2, this.root.position.z);
+  }
+
+  /** Compile everything the ride can show before the handle is pulled, including the veil and
+   * parts of the landing the player has not looked at yet. */
+  precompile(renderer: THREE.WebGLRenderer, camera: THREE.Camera, scene: THREE.Scene, upperLanding: THREE.Group) {
+    for (const group of [this.root, this.deck, upperLanding]) {
+      if (group) void renderer.compileAsync(group, camera, scene);
+    }
   }
 
   start(worldCenter: THREE.Vector3, rotationYaw = 0, upperLanding?: THREE.Group): void {
@@ -162,6 +173,8 @@ export class ElevatorRig {
     this.elapsed = 0;
     this.active = true;
     this.root.visible = true;
+    this.skylight.visible = true;
+    this.placeSkylight(0);
     this.deck.position.set(0,0,0);
     this.cageGroup.add(this.deck);
     this.root.updateWorldMatrix(true,true);
@@ -175,7 +188,7 @@ export class ElevatorRig {
     this.veil.material.uniforms.fade!.value = 0;
     this.cageGroup.position.set(0, 0, 0);
     this.cageGroup.visible = false;
-    this.shaftGroup.visible = false;
+    this.shaftGroup.visible = this.skylight.visible = false;
     this.shaftGroup.position.y = this.totalTravel;
     this.root.position.set(worldCenter.x, 0, worldCenter.z);
     this.root.rotation.y = rotationYaw;
@@ -220,7 +233,7 @@ export class ElevatorRig {
     // Phase 1 (0..0.28): Vault walls glide gently downward while blackout closes; swap to shaft at 0.30
     const vaultDropY = -1.4 * smootherstep(t / 0.30);
     const swappedToShaft = t >= 0.30;
-    this.cageGroup.visible = this.shaftGroup.visible = swappedToShaft;
+    this.cageGroup.visible = this.shaftGroup.visible = this.skylight.visible = swappedToShaft;
 
     // Phase 2 (0.30..0.94): Shaft slides downward from `totalTravel -> 0` as daylight widens overhead!
     const riseU = Math.max(0, Math.min(1, (t - 0.30) / 0.64));
@@ -230,7 +243,8 @@ export class ElevatorRig {
 
     const passthroughFade = swappedToShaft ? smootherstep((shaftTopY - 2.2) / 2.8) : 1;
     const skylightFactor = swappedToShaft ? 1.0 - smootherstep((shaftTopY - 2.0) / 3.8) : 0;
-    this.skylightLight.intensity = 1.6 * smootherstep(shaftTopY / 1.4) * skylightFactor * skylightFactor;
+    this.placeSkylight(shaftTopY);
+    this.skylight.intensity = 1.6 * smootherstep(shaftTopY / 1.4) * skylightFactor * skylightFactor;
     if (this.skylightCapMesh) {
       const capOp = passthroughFade * skylightFactor * 0.7;
       this.skylightCapMesh.visible = swappedToShaft && shaftTopY > 2.2 && capOp > 0.015;
@@ -312,7 +326,8 @@ export class ElevatorRig {
     // once shaftTopY climbs between 2.5 m and 5.2 m.
     const passthroughFade = smootherstep((shaftTopY - 2.5) / 2.7);
     const skylightFactor = 1.0 - smootherstep((shaftTopY - 2.2) / 3.8);
-    this.skylightLight.intensity = 1.6 * smootherstep(shaftTopY / 1.6) * skylightFactor * skylightFactor;
+    this.placeSkylight(shaftTopY);
+    this.skylight.intensity = 1.6 * smootherstep(shaftTopY / 1.6) * skylightFactor * skylightFactor;
     if (this.skylightCapMesh) {
       const capOp = passthroughFade * skylightFactor * 0.75;
       this.skylightCapMesh.visible = shaftTopY > 2.35 && capOp > 0.015;
@@ -333,7 +348,7 @@ export class ElevatorRig {
     const blackout = smootherstep((t - .50) / .12) * (1 - smootherstep((t - LANDING_CUE) / (1 - LANDING_CUE)));
     this.veil.material.uniforms.fade!.value = blackout;
     const revealDungeon = t >= .65;
-    this.shaftGroup.visible = this.cageGroup.visible = !revealDungeon;
+    this.shaftGroup.visible = this.cageGroup.visible = this.skylight.visible = !revealDungeon;
 
     if (t >= 1) {
       this.active = false;
@@ -364,7 +379,7 @@ export class ElevatorRig {
 
   stop(): void {
     this.active = false;
-    this.root.visible = false;
+    this.root.visible = this.skylight.visible = false;
   }
 
   private clearAll(): void {
@@ -377,7 +392,7 @@ export class ElevatorRig {
       });
     }
     for (const child of [...this.shaftGroup.children]) {
-      if (child === this.skylightLight || child === this.landingGroup) continue;
+      if (child === this.landingGroup) continue;
       this.shaftGroup.remove(child);
       child.traverse((obj) => {
         if (obj instanceof THREE.Mesh) obj.geometry.dispose();

@@ -158,6 +158,7 @@ export class LobbyController implements GamePhaseController {
     runtime.setTileSize(fit.tileSize);
     s.reconciler.clear();
     s.elevator.stop();
+    s.elevator.holdSkylight();
     s.guard.reset(director.startNodeId, fit.tileSize);
     s.lobby.root.visible = true;
     s.lobby.menuPanel.mesh.visible = true;
@@ -323,7 +324,7 @@ export class LobbyController implements GamePhaseController {
     if (!s.mats.getWarmupStatus().ready) s.mats.stepFloorWarmup(1);
     else if (this.compileLift) {
       this.compileLift = false;
-      s.elevator.precompile(s.renderer, s.camera, s.scene);
+      s.elevator.precompile(s.renderer, s.camera, s.scene, s.lobby.piers);
     }
 
     if (this.needsMenuAlign && input.headPos.y > 0.3) {

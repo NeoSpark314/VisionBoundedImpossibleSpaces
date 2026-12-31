@@ -378,6 +378,59 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     mats.dispose();
   });
 
+  it("keeps the light count constant from lobby to blackout and precompiles the whole ride", () => {
+    const mats = new MaterialLibrary(undefined, 128);
+    const rig = new ElevatorRig();
+    const scene = new THREE.Scene().add(rig.root, rig.skylight);
+    const landing = new THREE.Group();
+    scene.add(landing);
+    // Three.js recompiles every lit material in the frame where this number changes.
+    const lights = () => {
+      let count = 0;
+      scene.traverseVisible(o => { if (o instanceof THREE.Light) count++; });
+      return count;
+    };
+    rig.stop();
+    rig.holdSkylight();
+    const deck = rig.prepare(1, 2.35, mats);
+    scene.add(deck);
+    expect(lights()).toBe(1);
+    expect(rig.skylight.intensity).toBe(0);
+
+    const compiled: THREE.Object3D[] = [];
+    const renderer = { compileAsync: async (o: THREE.Object3D) => { compiled.push(o); } };
+    rig.precompile(renderer as unknown as THREE.WebGLRenderer, new THREE.PerspectiveCamera(), scene, landing);
+    expect(compiled).toEqual([rig.root, deck, landing]);
+    // A light inside a compiled group would be counted twice and compile the wrong shaders.
+    for (const group of compiled) group.traverse(o => expect(o).not.toBeInstanceOf(THREE.Light));
+
+    rig.start(new THREE.Vector3(1, 0, 2), 0, landing);
+    expect(lights()).toBe(1);
+    let brightest = 0;
+    for (let i = 0; i < 400; i++) {
+      const ride = rig.update(1 / 72, false);
+      expect(lights()).toBe(ride.revealDungeon ? 0 : 1);
+      if (ride.revealDungeon) break;
+      expect(rig.skylight.position.toArray()).toEqual([1, ride.shaftTopY + 1.2, 2]);
+      brightest = Math.max(brightest, rig.skylight.intensity);
+    }
+    expect(lights()).toBe(0);
+    expect(brightest).toBeGreaterThan(1);
+
+    // The return ride brings the light back behind blackout and keeps it for the lobby.
+    rig.startAscent(new THREE.Vector3(), 0, 1, 2.35, mats);
+    expect(lights()).toBe(0);
+    let finished = false;
+    for (let i = 0; i < 500 && !finished; i++) {
+      const ride = rig.updateAscent(1 / 72);
+      expect(lights()).toBe(ride.swappedToShaft ? 1 : 0);
+      finished = ride.finished;
+    }
+    expect(finished).toBe(true);
+    rig.stop();
+    mats.dispose();
+  });
+
   it("reuses the parked deck and holds blackout through a slow landing upload", () => {
     const mats = new MaterialLibrary(undefined, 128);
     const rig = new ElevatorRig();

@@ -146,7 +146,7 @@ export class GameApp {
     scene.add(lobby.root);
 
     const elevator = new ElevatorRig();
-    scene.add(elevator.root);
+    scene.add(elevator.root, elevator.skylight);
 
     const openAirLift = new OpenAirLiftRig();
     scene.add(openAirLift.root);
