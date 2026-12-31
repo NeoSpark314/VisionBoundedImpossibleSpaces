@@ -64,6 +64,22 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
         </div>
       </header>
 
+      <section class="section" aria-label="Project trailer">
+        <div class="teaser-header">
+          <span class="teaser-heading">Project trailer · 1:30</span>
+          <a class="trailer-link" href="${PROJECT_LINKS.trailer}" target="_blank" rel="noopener">Watch on YouTube ↗</a>
+        </div>
+        <iframe
+          class="trailer-player"
+          src="${PROJECT_LINKS.trailerEmbed}"
+          title="Vision-Bounded Impossible Spaces — project trailer"
+          loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="encrypted-media; picture-in-picture; fullscreen"
+          allowfullscreen
+        ></iframe>
+      </section>
+
       <section class="section">
         <div class="teaser-box">
           <div class="teaser-header">

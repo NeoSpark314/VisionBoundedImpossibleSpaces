@@ -239,6 +239,18 @@ a:hover {
   color: var(--ink-secondary);
 }
 
+.trailer-player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  background: var(--surface);
+}
+
+.trailer-link {
+  font-size: 13px;
+}
+
 /* Hero Teaser Figure */
 
 .teaser-box {

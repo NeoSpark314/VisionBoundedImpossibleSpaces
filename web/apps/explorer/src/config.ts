@@ -33,7 +33,11 @@ function resolveReportUrl(filename: string): string {
   return `${resolveSiteBase()}reports/${filename}`;
 }
 
+const trailerId = "kKQoYxbHGyk";
+
 export const PROJECT_LINKS = {
+  trailer: `https://youtu.be/${trailerId}`,
+  trailerEmbed: `https://www.youtube-nocookie.com/embed/${trailerId}`,
   github: inferGithubRepoUrl(),
   game: resolveGameUrl(),
   reports: {
