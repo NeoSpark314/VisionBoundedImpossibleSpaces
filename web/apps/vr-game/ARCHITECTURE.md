@@ -39,58 +39,24 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 
 ### Audio scheduling
 
-The shared chamber impulse covers ordinary contacts. At unlock, `AudioMixer` bakes a dark return
-for moderate landings and full-weight catches. Heavy drops instead select one of two precomputed
-chain and masonry sequences. One short chain reader stays near the gate, one off-axis reader carries
-the distant debris, and the draft briefly recedes. Overlapping hits share the same response budget.
-The listener update follows the return through head turns and checks the next distant masonry fall.
-For the separation between the handle, moving gate and room, see [Passage gate sound](#passage-gate-sound).
-
-`SoundEngine.unlock` builds the continuous graph and shared buffers once per context. Use the dry master
-for menus, `AudioMixer.roomOutput` for centered or positioned cues, and `AudioMixer.atPosition` for
-events with a material-specific send. `MechanismSystem` samples the grip or root on each sound.
-Sustained traces follow listener turns. Vista direction and volume share the nearest visible portal. Reuse a single bus for all parts of a breakage. Contact synthesis reserves two of 14
-ringing events for strong hits and accepts up to three new events per 10 ms window. These limits count
-contacts, not individual oscillators. Schedule secondary details with `AudioMixer.later` and snapshot
-mutable positions first. Live playback drops details more than 45 ms late.
-
-End every source with `AudioMixer.stop(source, bus, at)`, never with `source.stop`, and give each event its own bus.
-The bus leaves the graph when its last source ends. Browsers keep computing finished voices that are still
-connected until the next garbage collection, and on a headset they pile up until the sound breaks up.
+- Build the continuous graph and shared procedural buffers once per context in `SoundEngine.unlock`.
+  Use the dry master for menus, `roomOutput` for ordinary cues and `atPosition` for material-specific sends.
+  Reserve distant returns for heavy impacts and catches.
+- Sample the moving contact in world space. Snapshot positions before scheduling details with
+  `AudioMixer.later`. Follow head turns for sustained sounds. Live playback drops details over 45 ms late.
+- Budget contacts as events. The contact budget allows three starts per 10 ms and reserves two of 14 contact
+  slots for strong hits. Give each event its own bus and end every source with `AudioMixer.stop(source, bus, at)`
+  so the last source disconnects the bus. Connected voices can accumulate on the headset.
 
 ### Hanging chain sound
 
-[PendulumChainController](src/physics/pendulumChain.ts) reports which links brushed, moved fastest
-relative to their neighbours and struck masonry. [ChainSystem](src/world/chainSystem.ts) samples
-those positions when each cue fires. Closing the hand damps the links. Only reaching tension
-plays the stronger pull. Keep quiet movement on a separate cooldown so a swing cannot mask a wall hit.
-
-[Hanging links](src/audio/effects/hangingChain.ts) share the gate's damped resonator, with shorter
-decays and no gate frame. Each gesture uses one baked reader. A wall hit adds an iron-on-stone
-impact, then loose links bounce at increasing intervals. Check the [chains preset](TESTING.md#listening-to-the-dungeon)
-for quiet holds and a clean return to the room tone.
+[ChainSystem](src/world/chainSystem.ts) plays each sound at the affected link. A grip damps the iron.
+Only a taut pull excites the stronger ring. Give wall hits priority over loose chatter and layer the
+[short link rebounds](src/audio/effects/hangingChain.ts) over an iron-on-stone impact.
 
 ### Passage gate sound
 
-The reference is the **upward pull**. With eyes closed, listen for the first link snapping taut,
-individual clanks over a continuous scrape, then the whole frame ringing as the catch takes the weight.
-The hand should still be able to stop the sound of motion halfway up and hear the last link decay.
-
-- **Motion.** [MechanismSystem](src/world/mechanismSystem.ts) passes signed speed and actual leaf
-  progress to [Scrape](src/audio/effects/scrape.ts). The axle and rails have separate positions.
-  [GateChain.track](src/audio/effects/gateChain.ts) places the chain above the gate's floor root.
-  Unevenly spaced link crossings follow the leaf even when it reverses. A timer or a click per crank
-  tooth would keep the wrong rhythm when the load lags, binds or stops. Only reaching the top calls
-  `stop(true)`. Cancellation and an ordinary hold must leave the top clank silent.
-- **Metal.** In `forgeLink`, a short grainy strike excites many inharmonic modes. The next link
-  hits a little later. Low frame modes give the blow weight and closely spaced upper modes beat
-  against one another as they fade. Keep the frame tuning stable across variants. A few clean
-  pitches made the prototype sound like a row of bells. Friction alone sounded like rubbing.
-- **Cost.** Bake four mono clanks at unlock. Each hit plays one buffer through the shared room send.
-  Seven slots cover overlapping decays, with one reserved for take-up or the top stop. The small
-  pocket grille uses only friction. The falling gate has its own [landing response](src/audio/effects/gateDebris.ts).
-
-For future machinery, start with the changing load and the materials that meet. Keep hand detail close,
-let the moving structure sound from its own position, and leave gaps for distant responses after major
-impacts. Compare [isolated travel and the Works crank](TESTING.md#listening-to-the-dungeon) at the same
-volume before tuning the room. Check the hold, reversal and release separately on a headset.
+Drive rail friction from speed, [chain clanks](src/audio/effects/gateChain.ts) from leaf displacement
+and the top catch from the endpoint. A hold stops new clanks while existing rings decay.
+Both chains use [inharmonic resonances](src/audio/effects/resonator.ts). The gate adds low frame
+modes and a longer ring at take-up and lock. Check both in the [listening scenes](TESTING.md#listening-to-the-dungeon).

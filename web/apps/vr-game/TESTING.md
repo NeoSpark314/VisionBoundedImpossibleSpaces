@@ -85,73 +85,24 @@ Run `npm run test:browser` in `web/apps/vr-game` for the local Vite smoke suite.
 
 ## Listening to the dungeon
 
-Run `npm run test:audio` from `web/apps/vr-game` to render the full catalogue in a headless browser.
-Set `AUDIO_BROWSER` to your Chrome, Chromium or Edge executable if it is outside the detected locations.
-The command checks each cue before encoding and again in the stereo WAV. It fails on silence, invalid
-samples or clipping and leaves your saved recordings alone. The regular Vitest suite also feeds the
-encoder deliberately silent, clipped and truncated examples.
+From `web/apps/vr-game`, run `npm run test:audio` to check the full catalogue for silence, invalid
+samples and clipping. Set `AUDIO_BROWSER` if Chrome, Chromium or Edge is outside the detected paths.
+Use `npm run test:audio -- chains take1` to save `recordings/take1.wav`. Compare fresh takes at a
+fixed volume. The [sound workshop](http://localhost:5174/test/audio.html) also supports live playback
+and dry comparisons with `?render=hall&reverb=0&auto=1`.
 
-Open [the sound workshop](http://localhost:5174/test/audio.html). The buttons use the live engine.
-Use headphones to compare the same material pair at different masses and pans. Start at a low volume
-for the stress test. To audition a recording, choose a preset, give it a filename and use **Render & Save WAV**.
-The player previews the stereo 48 kHz file saved in `recordings/`. A query such as
-`?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
-`reverb=0` for the dry comparison.
+| Preset or cue IDs | Listen for |
+| --- | --- |
+| `chains` | Brush, grip, taut pull, quiet hold, wall strike and settling, then isolated cues |
+| `gate_only,lift_gate` | Isolated gate travel followed by the same mechanism under hand control |
+| `tension,landing` | Hold, reverse, drop and catch, then a separate landing with time for the room to settle |
+| `listening` | Head turns, machinery, breakage, treasure and a distant hall response |
+| `gameplay`, `mechanisms`, `passage` | Mixed interactions, individual controls and directional ambience |
+| `stress` | Dense overlapping impacts without clipping. Start at low volume |
 
-- `npm run test:audio -- chains iron_take1` drives nine hanging links with a simulated hand at 72 Hz.
-  Listen for a brush at 0.94 s, the muffled grip at 3 s, tension taking up at 3.68 s and silence
-  under steady load. The hand swings and releases the chain at 6 s. The wall should answer just
-  after release, followed by progressively lighter rebounds. Isolated brush, tug and strike follow
-  at the same input strength. Use `hanging_chain` for the ten-second scene alone and `hand/chain` on Quest.
-- `npm run test:audio -- gate_only,lift_gate chain_take1` starts with nine seconds of isolated
-  passage gate travel and the top stop. The second scene uses the real Works crank, gate and
-  room, with the hand starting about 10.35 s into the file. Listen for slack taking up, separate
-  links over the continuous rub and a longer ring at the catch. Use `tension` for holds and reversal.
-  Compare against the [passage gate design](ARCHITECTURE.md#passage-gate-sound). In the headset,
-  turn away during the pull, then hold still. The crank should stay by your hand, the chain by
-  the gate, and fresh link hits should cease as soon as the leaf stops. Let the last ring die away.
-- `npm run test:audio -- landing drop_take1` drives a real gear train, releases at 5.5 s, lands near
-  6 s, then leaves over four seconds for the room to settle. Listen for nearby bar chatter, slack
-  links, a separate low blow across the passage and quieter debris before the draft returns.
-  The reported late windows include ambience. They describe the mix, not an isolated decay time.
-  Only the turn and initial slam must clear the room level. The secondary events can move or be absent.
-- `npm run test:audio -- listening depth_take1` exports a 45 s listening pass. Compare two takes
-  on headphones at a fixed volume, eyes closed. Use the same quiet bed and direct gate hit to
-  check playback level. Avoid normalizing the individual scenes, which hides balance changes.
-  - `still` (0 s) turns the listener between two drips at the same pool. Does the pool change sides?
-    Listen for distant grit, the slowly shifting fifth and the spaces between sounds.
-  - `tension` (18.35 s) drives the Works fixture. Listen for slow take-up, the hold at 5 s into
-    the scene, reverse at 6 s, release at 7.5 s, and the complete pull from 9 s. Can you tell the
-    fall from hand-driven lowering, and the catch from the floor impact?
-  - `salvage` (35.70 s) puts dry clay on the left, wet glass on the right, then coins on the left.
-  - `hall` (41.05 s) isolates a rightward slam and a darker return from the left. Compare
-    `?render=hall&reverb=0` with `?render=hall&reverb=0.24` for direct versus full room sound.
-    The early room is shared. Only a heavy slam or full-weight catch triggers the longer answer.
-  These are scripted listening references. Use the hand and room cases on Quest to check the live cost.
-- `npm run test:audio -- gameplay works_take1` saves a checked stereo reference in
-  `recordings/works_take1.wav`. Use a fresh name for the next mix and compare at the same playback volume.
-  At 1 and 2 s listen for dry clay versus wet glass (scripted break calls without loose shards).
-  At 3 s the hand turns the loaded crank, releases at 5.5 s, then turns again from 7 s until it locks.
-  Listen for the gate accelerating into the slam, a different final catch and the return to room tone.
-  The Works fixture uses real physics, a seated gear, a stationary listener and the shared 72 Hz hand stroke.
-  For a new interaction, follow `audioGameplay.ts` with `place` and `STROKES`, check the motion endpoints
-  and register the scene in `CUE_CATALOG` with a quiet `room` window and foreground windows in seconds.
-  The full audit includes new entries and checks that each foreground window clears the room by 1 dB.
-- `passage` starts in a quiet corridor, approaches water on the left and a chain on the right,
-  turns toward the vista, breaks a potion and fades back to silence.
-- `mechanisms` runs the two cache strikes, a dropped chest lid, a returning oak shutter, brick extraction
-  and the trace reward drawer. These fixed 72 Hz gestures use the mechanism code without secondary physics
-  collisions. Listen for the quiet hold before the lid drops and the difference between the two cache strikes.
-- `metal` includes the latch, a lift-hold-drop sequence (`gate_travel`) and the isolated gate slam. Compare the chain against the heavier gate and listen for the rebound.
-- `stress` requests 40 simultaneous heavy impacts plus glass, clay and a chain strike.
-  The contact budget should thin out excess hits. Check the report for zero clipped frames.
-- `all` covers the catalogue including those scenes. For shorter auditions use `controls`, `metal`,
-  `trace`, `potion`, `impacts`, `world` or comma-separated cue IDs.
+For new interactions, follow [the chain scene](test/audioChain.ts) or [the Works scene](test/audioGameplay.ts).
+Verify the gesture and register it in `CUE_CATALOG`. Foreground windows must exceed the room by 1 dB.
+Use detail windows to report quieter tails without imposing a threshold.
 
-Each entry starts with fresh seeded audio variation and a trimmed 0.8 s pre-roll for the room and
-compressor. Silent or non-finite output fails the export. Peak and RMS are measured before PCM encoding.
-Offline rendering schedules all details in advance. It cannot reveal real-time stalls or headset speaker balance.
-Follow [Quest performance](PERFORMANCE.md) and run `npm run quest -- moment/hall --live` for heavy returns,
-`hand/gears` and `hand/winch` for moving mechanisms, and `npm run quest -- moment/audio --live` for dense contacts
-over moving ambience, then `quick` and `expedition` for interaction and exploration. Compare missed frames
-with `plain/ahead` and listen separately during normal headset play.
+Offline renders cannot reveal stalls or headset balance. Follow [Quest performance](PERFORMANCE.md)
+for `hand/chain`, `hand/gears`, `hand/winch`, `moment/hall` and `moment/audio`. Check placement during head turns.
