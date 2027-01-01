@@ -288,3 +288,24 @@ it("keeps a sustained trace at its source during a head turn and snapshots delay
     vi.useRealTimers();
   }
 });
+
+it("keeps stationary ambience quiet on the main thread and fades both loops on exit", () => {
+  const { Context, gains, pans } = makeAudioContextStub();
+  const sound = new SoundEngine();
+  sound.unlock(new Context() as unknown as AudioContext);
+  const head = { x: 0, y: 1.6, z: 0 };
+  const pos = { ...head, x: 0.3 };
+  sound.setListener(head, { x: 0, y: 0, z: -1 });
+  for (let frame = 0; frame < 90; frame++) {
+    sound.setWaterProximity(pos);
+    sound.setVistaProximity(1, pos);
+  }
+  const loops = gains.filter(g => vi.mocked(g.gain.setTargetAtTime).mock.calls.length);
+  expect(loops).toHaveLength(2);
+  for (const loop of loops) expect(loop.gain.setTargetAtTime).toHaveBeenCalledTimes(1);
+  const moving = pans.filter(p => p.setTargetAtTime.mock.calls.length);
+  expect(moving).toHaveLength(2);
+  for (const p of moving) expect(p.setTargetAtTime).toHaveBeenCalledTimes(1);
+  sound.setDungeonAmbience(0);
+  for (const loop of loops) expect(loop.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 3, expect.any(Number));
+});

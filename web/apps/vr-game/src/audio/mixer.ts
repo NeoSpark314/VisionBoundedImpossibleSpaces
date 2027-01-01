@@ -1,3 +1,5 @@
+const ROOM_SEND = 0.52;
+
 export interface SoundVec3 {
   readonly x: number;
   readonly y: number;
@@ -20,7 +22,7 @@ export interface SpatialResult {
  */
 export class AudioMixer {
   readonly masterGain: GainNode;
-  readonly dryBus: GainNode;
+  readonly room: GainNode;
   readonly reverbSend: GainNode;
   readonly noiseBuffer: AudioBuffer;
 
@@ -73,9 +75,6 @@ export class AudioMixer {
       this.masterGain.connect(output);
     }
 
-    // Dry bus routes straight to masterGain (also lets legacy voices connect directly to masterGain)
-    this.dryBus = this.masterGain;
-
     // Shared subterranean stone-corridor reverb send bus
     this.reverbSend = ctx.createGain();
     this.reverbSend.gain.value = 0;
@@ -93,6 +92,8 @@ export class AudioMixer {
     } else {
       this.hasReverb = false;
     }
+
+    this.room = this.createVoiceBus(0, ROOM_SEND);
 
     // One-time 1.5 s shared white-noise buffer sliced by random offsets on every transient
     const noiseLen = Math.max(1024, Math.floor(ctx.sampleRate * 1.5));
@@ -185,9 +186,9 @@ export class AudioMixer {
     if (panner) {
       panner.pan.value = Math.max(-1, Math.min(1, pan));
       input.connect(panner);
-      panner.connect(this.dryBus);
+      panner.connect(this.masterGain);
     } else {
-      input.connect(this.dryBus);
+      input.connect(this.masterGain);
     }
     if (this.hasReverb && reverbAmount > 0.01) {
       const send = this.ctx.createGain();
@@ -199,12 +200,12 @@ export class AudioMixer {
   }
 
   /** A sustained arc stays at the tablet while the listener turns. */
-  follow(position: SoundVec3, send: number) {
+  follow(position: SoundVec3) {
     const pos = { x: position.x, y: position.y, z: position.z };
     const sp = this.spatialize(pos);
     const input = this.ctx.createGain();
     input.gain.value = sp.distGain;
-    const panner = this.route(input, sp.pan, send * sp.reverbScale);
+    const panner = this.route(input, sp.pan, ROOM_SEND * sp.reverbScale);
     return {
       input,
       update: () => {
@@ -214,6 +215,11 @@ export class AudioMixer {
         input.gain.setTargetAtTime(next.distGain, t, 0.025);
       },
     };
+  }
+
+  /** Centered cues share the same room feed. Located cues need their own pan and attenuation. */
+  roomOutput(pos?: SoundVec3): GainNode {
+    return pos ? this.atPosition(pos, ROOM_SEND) : this.room;
   }
 
   /** One panner and send per event, shared by all shards, splashes and resonances. */

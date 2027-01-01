@@ -1,28 +1,26 @@
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
+interface AmbientLoop {
+  readonly gain: AudioParam;
+  readonly cutoff: AudioParam;
+  readonly pan?: AudioParam;
+  level: number;
+  direction: number;
+}
+
 export class DungeonAmbience {
-  private ambientGain!: GainNode;
-  private waterGain!: GainNode;
-  private waterPanner: StereoPannerNode | null = null;
-  private waterFilter!: BiquadFilterNode;
-  private vistaGain!: GainNode;
-  private vistaPanner: StereoPannerNode | null = null;
-  private vistaFilter!: BiquadFilterNode;
-  private waterLevel = 0;
-  private waterPan = 0;
-  private vistaLevel = 0;
-  private vistaPan = 0;
+  private readonly ctx: BaseAudioContext;
+  private readonly ambientGain: GainNode;
+  private readonly water: AmbientLoop;
+  private readonly vista: AmbientLoop;
   private lastDripTime = -Infinity;
 
-  constructor(
-    private ctx: BaseAudioContext,
-    private masterGain: GainNode,
-    private mixer: AudioMixer
-  ) {
+  constructor(private readonly mixer: AudioMixer) {
     // Build the continuous graph at unlock, never on a tile boundary.
-    this.startAmbientDrone();
-    this.startWaterStream();
-    this.startVistaDraft();
+    this.ctx = mixer.ctx;
+    this.ambientGain = this.startAmbientDrone();
+    this.water = this.startLoop("water");
+    this.vista = this.startLoop("vista");
   }
 
   /** Set subtle subterranean ambience intensity (0 in passthrough lobby, ~0.07 in dungeon). */
@@ -34,35 +32,32 @@ export class DungeonAmbience {
     }
   }
 
-  /** Smooth motion on the audio thread. Avoid writing identical automation every XR frame. */
   setWaterProximity(pos: SoundVec3 | null): void {
     const sp = pos && this.mixer.spatialize(pos);
-    const distanceGain = sp?.distGain ?? 0;
-    const pan = sp?.pan ?? 0;
-    const t = this.ctx.currentTime;
-    if (Math.abs(distanceGain - this.waterLevel) > 0.003 || (!pos && this.waterLevel)) {
-      this.waterLevel = distanceGain;
-      this.waterGain.gain.setTargetAtTime(0.18 * distanceGain ** 2, t, pos ? 0.18 : 0.25);
-      this.waterFilter.frequency.setTargetAtTime(480 + distanceGain * 1250, t, 0.2);
-    }
-    if (Math.abs(pan - this.waterPan) > 0.01) {
-      this.waterPan = pan;
-      this.waterPanner?.pan.setTargetAtTime(pan * 0.85, t, 0.08);
-    }
+    this.updateLoop(this.water, sp?.distGain ?? 0, sp?.pan ?? 0);
   }
 
   setVistaProximity(proximity: number, pos: SoundVec3 | null): void {
-    const p = proximity > 0.01 ? Math.min(1, proximity) : 0;
+    const level = proximity > 0.01 ? Math.min(1, proximity) : 0;
+    const pan = level && pos ? this.mixer.spatialize(pos).pan : 0;
+    this.updateLoop(this.vista, level, pan);
+  }
+
+  /** Smooth motion on the audio thread. Always reach silence, even after a tiny final step. */
+  private updateLoop(loop: AmbientLoop, level: number, pan: number): void {
     const t = this.ctx.currentTime;
-    if (Math.abs(p - this.vistaLevel) > 0.003 || (!p && this.vistaLevel)) {
-      this.vistaLevel = p;
-      this.vistaGain.gain.setTargetAtTime(0.12 * p * p, t, 0.28);
-      this.vistaFilter.frequency.setTargetAtTime(210 + p * 310, t, 0.3);
+    const water = loop === this.water;
+    if (Math.abs(level - loop.level) > 0.003 || (level === 0 && loop.level !== 0)) {
+      loop.level = level;
+      const gain = water ? 0.18 : 0.12;
+      const fade = water ? (level ? 0.18 : 0.25) : 0.28;
+      const cutoff = water ? 480 + level * 1250 : 210 + level * 310;
+      loop.gain.setTargetAtTime(gain * level ** 2, t, fade);
+      loop.cutoff.setTargetAtTime(cutoff, t, water ? 0.2 : 0.3);
     }
-    const pan = p && pos ? this.mixer.spatialize(pos).pan : 0;
-    if (Math.abs(pan - this.vistaPan) > 0.01) {
-      this.vistaPan = pan;
-      this.vistaPanner?.pan.setTargetAtTime(pan * 0.75, t, 0.12);
+    if (Math.abs(pan - loop.direction) > 0.01) {
+      loop.direction = pan;
+      loop.pan?.setTargetAtTime(pan * (water ? 0.85 : 0.75), t, water ? 0.08 : 0.12);
     }
   }
 
@@ -99,74 +94,37 @@ export class DungeonAmbience {
     osc.stop(t + 0.075);
   }
 
-  private startWaterStream(): void {
+  private startLoop(kind: "water" | "vista"): AmbientLoop {
     const src = this.ctx.createBufferSource();
     src.buffer = this.mixer.noiseBuffer;
     src.loop = true;
-
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 920;
-    bp.Q.value = 0.95;
-    this.modulate(bp.frequency, 0.67, 270);
-    this.modulate(src.playbackRate, 0.21, 0.085);
-
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 1400;
-    this.waterFilter = lp;
+    const tone = this.ctx.createBiquadFilter();
+    const lowpass = this.ctx.createBiquadFilter();
+    lowpass.type = "lowpass";
+    if (kind === "water") {
+      tone.type = "bandpass";
+      tone.frequency.value = 920;
+      tone.Q.value = 0.95;
+      lowpass.frequency.value = 1400;
+      this.modulate(tone.frequency, 0.67, 270);
+      this.modulate(src.playbackRate, 0.21, 0.085);
+    } else {
+      tone.type = "highpass";
+      tone.frequency.value = 95;
+      lowpass.frequency.value = 380;
+      lowpass.Q.value = 0.9;
+      this.modulate(tone.frequency, 0.12, 38);
+      this.modulate(src.playbackRate, 0.073, 0.14);
+    }
 
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
-    this.waterGain = gain;
-
-    src.connect(bp);
-    bp.connect(lp);
-    lp.connect(gain);
-
-    if (typeof this.ctx.createStereoPanner === "function") {
-      this.waterPanner = this.ctx.createStereoPanner();
-      gain.connect(this.waterPanner);
-      this.waterPanner.connect(this.masterGain);
-    } else {
-      gain.connect(this.masterGain);
-    }
+    const panner = this.ctx.createStereoPanner?.();
+    src.connect(tone).connect(lowpass).connect(gain);
+    gain.connect(panner ?? this.mixer.masterGain);
+    panner?.connect(this.mixer.masterGain);
     src.start(this.ctx.currentTime);
-  }
-
-  private startVistaDraft(): void {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.mixer.noiseBuffer;
-    src.loop = true;
-
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 95;
-    this.modulate(hp.frequency, 0.12, 38);
-    this.modulate(src.playbackRate, 0.073, 0.14);
-
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = 380;
-    lp.Q.value = 0.9;
-    this.vistaFilter = lp;
-
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    this.vistaGain = gain;
-
-    src.connect(hp);
-    hp.connect(lp);
-    lp.connect(gain);
-
-    if (typeof this.ctx.createStereoPanner === "function") {
-      this.vistaPanner = this.ctx.createStereoPanner();
-      gain.connect(this.vistaPanner);
-      this.vistaPanner.connect(this.masterGain);
-    } else {
-      gain.connect(this.masterGain);
-    }
-    src.start(this.ctx.currentTime);
+    return { gain: gain.gain, cutoff: lowpass.frequency, pan: panner?.pan, level: 0, direction: 0 };
   }
 
   /** Slow independent drift keeps the short noise loops from pulsing in lockstep. */
@@ -179,11 +137,11 @@ export class DungeonAmbience {
     lfo.start();
   }
 
-  private startAmbientDrone(): void {
+  private startAmbientDrone(): GainNode {
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
-    this.ambientGain = this.ctx.createGain();
+    const ambientGain = this.ctx.createGain();
 
     osc1.type = "sine";
     osc1.frequency.value = 55;
@@ -191,7 +149,7 @@ export class DungeonAmbience {
     osc2.frequency.value = 82.4;
     filter.type = "lowpass";
     filter.frequency.value = 120;
-    this.ambientGain.gain.value = 0.0;
+    ambientGain.gain.value = 0.0;
 
     // A restrained low fifth under two independent drafts moving through the stone.
     this.modulate(filter.frequency, 0.057, 32);
@@ -200,7 +158,7 @@ export class DungeonAmbience {
     bed.gain.value = 0.24;
     osc1.connect(filter);
     osc2.connect(filter);
-    filter.connect(bed).connect(this.ambientGain);
+    filter.connect(bed).connect(ambientGain);
     for (const side of [-1, 1]) {
       const wind = this.ctx.createBufferSource();
       wind.buffer = this.mixer.noiseBuffer;
@@ -215,14 +173,15 @@ export class DungeonAmbience {
       if (typeof this.ctx.createStereoPanner === "function") {
         const pan = this.ctx.createStereoPanner();
         pan.pan.value = side * 0.72;
-        stone.connect(pan).connect(this.ambientGain);
+        stone.connect(pan).connect(ambientGain);
       } else {
-        stone.connect(this.ambientGain);
+        stone.connect(ambientGain);
       }
       wind.start(0, side < 0 ? 0 : 0.47);
     }
-    this.ambientGain.connect(this.masterGain);
+    ambientGain.connect(this.mixer.masterGain);
     osc1.start();
     osc2.start();
+    return ambientGain;
   }
 }

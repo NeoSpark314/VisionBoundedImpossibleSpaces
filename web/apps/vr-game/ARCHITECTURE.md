@@ -39,8 +39,9 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 ### Audio scheduling
 
 `SoundEngine.unlock` builds the continuous graph and shared buffers once per context. Use the dry master
-for menus, the shared room feed for centered world feedback, and `AudioMixer.atPosition` for compound
-spatial events. Reuse a single bus for all parts of a breakage. Contact synthesis reserves two of 14
+for menus, `AudioMixer.roomOutput` for centered or positioned cues, and `AudioMixer.atPosition` for
+events with a material-specific send. `MechanismSystem` samples the grip or root on each sound.
+Sustained traces follow listener turns. Vista direction and volume share the nearest visible portal. Reuse a single bus for all parts of a breakage. Contact synthesis reserves two of 14
 ringing events for strong hits and accepts up to three new events per 10 ms window. These limits count
 contacts, not individual oscillators. Schedule secondary details with `AudioMixer.later` and snapshot
 mutable positions first. Live playback drops details more than 45 ms late.

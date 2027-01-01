@@ -3,7 +3,7 @@ import type { AudioMixer } from "../mixer.js";
 export class LiftSounds {
   private readonly ctx: BaseAudioContext;
 
-  constructor(private mixer: AudioMixer, private masterGain: GainNode) {
+  constructor(private readonly mixer: AudioMixer) {
     this.ctx = mixer.ctx;
   }
 
@@ -23,7 +23,7 @@ export class LiftSounds {
       env.gain.linearRampToValueAtTime(amp, now + 0.008);
       env.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.02);
       osc.connect(env);
-      env.connect(this.masterGain);
+      env.connect(this.mixer.room);
       osc.start(now);
       osc.stop(now + dur + 0.03);
     }
@@ -48,7 +48,7 @@ export class LiftSounds {
     lEnv.gain.linearRampToValueAtTime(0.24, tLatch + 0.01);
     lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.15);
     lOsc.connect(lEnv);
-    lEnv.connect(this.masterGain);
+    lEnv.connect(this.mixer.room);
     lOsc.start(tLatch);
     lOsc.stop(tLatch + 0.17);
 
@@ -56,7 +56,7 @@ export class LiftSounds {
     const tickTimes = [0.14, 0.21, 0.27, 0.32, 0.365, 0.405, 0.44, 0.47, 0.5, 0.53, 0.56];
     for (const frac of tickTimes) {
       this.mixer.later(now + durationSec * frac, tt => {
-        this.mixer.playNoiseBurst(this.masterGain, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
+        this.mixer.playNoiseBurst(this.mixer.room, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
         const tOsc = this.ctx.createOscillator();
         const tEnv = this.ctx.createGain();
         tOsc.type = "triangle";
@@ -66,7 +66,7 @@ export class LiftSounds {
         tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
         tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
         tOsc.connect(tEnv);
-        tEnv.connect(this.masterGain);
+        tEnv.connect(this.mixer.room);
         tOsc.start(tt);
         tOsc.stop(tt + 0.06);
       });
@@ -104,7 +104,7 @@ export class LiftSounds {
 
     osc.connect(lowpass);
     lowpass.connect(env);
-    env.connect(this.masterGain);
+    env.connect(this.mixer.room);
     osc.start(tStart);
     lfo.start(tStart);
     osc.stop(tEnd + 0.06);
@@ -125,7 +125,7 @@ export class LiftSounds {
       bEnv.gain.linearRampToValueAtTime(0.068 * Math.sqrt(330 / freq), tBell + 0.006);
       bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.25);
       bOsc.connect(bEnv);
-      bEnv.connect(this.masterGain);
+      bEnv.connect(this.mixer.room);
       bOsc.start(tBell);
       bOsc.stop(tBell + 1.3);
     }

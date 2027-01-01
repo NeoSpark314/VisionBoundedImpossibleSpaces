@@ -26,7 +26,7 @@ export class TraceSounds {
 
   private readonly ctx: BaseAudioContext;
 
-  constructor(private readonly mixer: AudioMixer, private readonly output: GainNode) {
+  constructor(private readonly mixer: AudioMixer) {
     const { ctx } = mixer;
     this.ctx = ctx;
     this.sparkBuf = mixer.noiseBuffer;
@@ -44,8 +44,8 @@ export class TraceSounds {
 
   startElectricArc(pos?: SoundVec3): ElectricArcCue {
     const ctx = this.ctx;
-    const follow = pos && this.mixer.follow(pos, 0.52);
-    const output = follow?.input ?? this.output;
+    const follow = pos && this.mixer.follow(pos);
+    const output = follow?.input ?? this.mixer.room;
     const now = ctx.currentTime;
 
     // Layer 1: Smooth warm voltaic plasma hum (pure sine fundamental + soft triangle overtone, zero harsh buzz)
@@ -154,7 +154,7 @@ export class TraceSounds {
 
   /** Crisp magnetic spark ignition when touching any node to begin tracing. */
   playTraceStart(pos?: SoundVec3): void {
-    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
+    const output = this.mixer.roomOutput(pos);
     const now = this.ctx.currentTime;
 
     // Crisp air-gap spark transient
@@ -189,7 +189,7 @@ export class TraceSounds {
    * Crisp electric arc snap + rising D-major pentatonic harmonic ping when locking onto a node.
    */
   playTraceNodeSnap(completedEdges = 1, totalEdges = 4, pos?: SoundVec3): void {
-    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
+    const output = this.mixer.roomOutput(pos);
     const now = this.ctx.currentTime;
     const scale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98];
     const frac = Math.max(0, Math.min(1, (completedEdges - 1) / Math.max(1, totalEdges - 1)));
@@ -233,7 +233,7 @@ export class TraceSounds {
 
   /** Tactile electric discharge / power-down fizzle when pulling past the restart threshold. */
   playTraceBreak(pos?: SoundVec3): void {
-    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
+    const output = this.mixer.roomOutput(pos);
     const now = this.ctx.currentTime;
 
     const noise = this.ctx.createBufferSource();
@@ -266,7 +266,7 @@ export class TraceSounds {
 
   /** Triumphant energized electric chord surge on solving the trace seal (D major). */
   playTraceSolve(pos?: SoundVec3): void {
-    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
+    const output = this.mixer.roomOutput(pos);
     const now = this.ctx.currentTime;
 
     // Bright electric crackle cascade
