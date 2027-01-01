@@ -1,3 +1,4 @@
+import type { ChalkMark } from "./chalk.js";
 import {
   createSpaceSession,
   type PlayAreaCapabilities,
@@ -68,6 +69,8 @@ export interface NodeGameplayState {
   leftItems: LeftItem[];
   /** Persistent floor/wall liquid splats from shattered potions on this visit. */
   splats: SavedLiquidMark[];
+  /** Chalk lines drawn on this visit, oldest first. */
+  chalk: ChalkMark[];
 }
 
 /** Number of strata in a standard expedition before ascending home from the Final Vault. */
@@ -417,6 +420,7 @@ export class DungeonDirector {
         takenIds: {},
         leftItems: [],
         splats: [],
+        chalk: [],
       };
       this.nodeStates.set(nodeId, st);
     }

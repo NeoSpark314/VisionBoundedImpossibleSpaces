@@ -4,6 +4,7 @@ import { KEY } from "../src/generators/props/dynamic/worksParts.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { bowAt, KEYHOLE } from "../src/mechanisms/keyhole.js";
 import { MAW } from "../src/mechanisms/maw.js";
+import { MAX_TILE_CHALK } from "../src/world/chalk.js";
 import { place } from "./playHarness.js";
 
 const mats = new MaterialLibrary(undefined, 64);
@@ -131,5 +132,59 @@ it("opens the gate by the bar in its mouth, and only once that locks", async () 
   pull(MAW.back, MAW.back + MAW.way + 0.03, 90);
   expect(progress.get(face.key)).toBe(1);
   expect(w.director.isEdgeBlocked(WARDEN_NODE, WARDEN_NODE + 1)).toBe(false);
+  w.dispose();
+});
+
+/** Player with a piece of chalk in the right hand, in front of the plain west wall of node 1. */
+async function withChalk() {
+  const w = await place(mats, "works", 1), { tileSize } = w.director.transform, yaw = w.director.transform.rotationYaw ?? 0;
+  // The fist looks at the wall. `depth` is how far the fist is from it.
+  const quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + Math.PI / 2), out = new THREE.Vector3(0, 0, 1).applyQuaternion(quat);
+  const along = new THREE.Vector3(1, 0, 0).applyQuaternion(quat);
+  const at = (depth: number, side: number, y: number) => w.center().clone().setY(y).addScaledVector(out, depth - tileSize / 2).addScaledVector(along, side);
+  w.items.spawn("test_chalk", "chalk_stub", 0, 1, at(0.25, 0, 1.3), 0.7, w.director.getNodeState(1));
+  for (let i = 0; i < 40; i++) w.frame({ right: at(0.25, 0, 1.3) }, { quat });
+  const draw = (depth: number, from: readonly [number, number], to: readonly [number, number], frames = 50) => {
+    for (let i = 0; i < 15; i++) w.frame({ right: at(depth, ...from) }, { quat });
+    for (let i = 0; i <= frames; i++) w.frame({ right: at(depth, THREE.MathUtils.lerp(from[0], to[0], i / frames), THREE.MathUtils.lerp(from[1], to[1], i / frames)) }, { quat });
+    for (let i = 0; i < 15; i++) w.frame({ right: at(0.25, ...to) }, { quat });
+  };
+  return { w, at, out, draw, marks: (node = 1) => w.director.getNodeState(node).chalk };
+}
+
+it("draws on the stone where the chalk touches it, even with the fist inside the wall", async () => {
+  const { w, at, out, draw, marks } = await withChalk();
+  draw(0.16, [-0.12, 1.3], [0.12, 1.3]);
+  expect(marks()).toHaveLength(0);
+  const { pulses } = w.sensed;
+  draw(0.03, [-0.12, 1.3], [0.12, 1.45]);
+  expect(marks().length).toBeGreaterThan(10);
+  expect(w.sensed.pulses).toBeGreaterThan(pulses + 3);
+  const box = new THREE.Box3();
+  for (const { position } of marks()) for (let i = 0; i < position.length; i += 3) {
+    const p = new THREE.Vector3().fromArray(position, i);
+    box.expandByPoint(p);
+    expect(Math.abs(p.sub(at(0, 0, 0)).dot(out))).toBeLessThan(0.045);
+  }
+  // One line from end to end, as high as the movement.
+  expect(box.max.y - box.min.y).toBeGreaterThan(0.12);
+  w.dispose();
+});
+
+it("keeps the lines for this visit only, and wears off the oldest when a tile is full", async () => {
+  const { w, draw, marks } = await withChalk();
+  draw(0.03, [-0.12, 1.3], [0.12, 1.3]);
+  const first = marks()[0]!, count = marks().length;
+  const drawn = () => (w.manager as unknown as { chalk: { vertexCount: number } }).chalk.vertexCount;
+  const shown = drawn();
+  expect(shown).toBeGreaterThan(0);
+  w.go(5);
+  expect(drawn()).toBe(0);
+  w.go(1);
+  expect(marks()).toHaveLength(count);
+  expect(drawn()).toBe(shown);
+  for (let i = 0; i < 90 && marks()[0] === first; i++) draw(0.03, [-0.12, 1.2 + i * 0.005], [0.12, 1.2 + i * 0.005], 20);
+  expect(marks()[0]).not.toBe(first);
+  expect(drawn()).toBeLessThanOrEqual(MAX_TILE_CHALK);
   w.dispose();
 });

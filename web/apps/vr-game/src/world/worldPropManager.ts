@@ -19,6 +19,7 @@ import * as THREE from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
 import { oakChestParts } from "../generators/props/interactive/oakChest.js";
+import { Chalk } from "./chalk.js";
 import { MechanismSystem } from "./mechanismSystem.js";
 import { Wardens } from "./wardens.js";
 import type { PropBuildResult, MechanismPart, WallMountAnchor } from "../generators/core/types.js";
@@ -66,6 +67,7 @@ export class WorldPropManager {
     // compiles the unmapped DoubleSide distanceRGBA variant during warmup.
     yield [this.shaderProbes.probes[2]!];
     yield* this.effects.warmup();
+    yield* this.chalk.warmup();
     yield this.handList.flatMap(hand => hand.visual.warmup());
   }
 
@@ -81,6 +83,7 @@ export class WorldPropManager {
   private readonly homes: ItemHomes;
   private readonly parts: LooseParts;
   private readonly wardens: Wardens;
+  private readonly chalk: Chalk;
   private readonly touch: GripTouch;
   private readonly chains: ChainSystem;
   private readonly mountedFixtures: LiveFixture[] = [];
@@ -160,6 +163,7 @@ export class WorldPropManager {
     this.homes = new ItemHomes(this.items, this.space);
     this.parts = new LooseParts(this.items, physics, this.root, mats);
     this.wardens = new Wardens(sound);
+    this.chalk = new Chalk(this.root, physics, sound, mats, architecture);
     this.touch = new GripTouch(physics, mats, sound);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
     this.slosh = new PotionSlosh(mats);
@@ -279,6 +283,7 @@ export class WorldPropManager {
       this.mountPlannedProps(director, nid, cell.tile, [...plan.props, ...anchorProps], getSuspension?.(nid));
       this.homes.restore(nid, director);
       this.effects.splash.mountNode(nid, director.getNodeState(nid).splats);
+      this.chalk.mount(nid, director.getNodeState(nid).chalk);
       this.mountedNodes.add(nid);
     }
 
@@ -425,6 +430,8 @@ export class WorldPropManager {
     }
     this.parts.update(lanternWorldPos, lanternOwner,
       item => this.handList.some(h => h.heldPropId === item.id || h.flight?.prop === item), director.transform.rotationYaw ?? 0);
+    for (const slot of this.handList)
+      this.chalk.draw(slot.side, slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined, stepDt, director, actuator(haptics, slot.side));
     this.wardens.update(stepDt, mechanisms, lanternWorldPos, this.handList.flatMap(h => available[h.side]?.pos ?? []), this.items.byId.values(), director, activeNodeId);
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
@@ -489,6 +496,7 @@ export class WorldPropManager {
 
     this.parts.clear();
     this.wardens.clear();
+    this.chalk.clear();
     this.items.clear();
 
     this.chains.clear();
@@ -521,6 +529,7 @@ export class WorldPropManager {
     this.coins.dispose();
     this.chains.dispose();
     this.parts.dispose();
+    this.chalk.dispose();
     this.effects.dispose();
     this.focus.dispose();
     this.templates.dispose();
@@ -602,6 +611,7 @@ export class WorldPropManager {
   private unmountNodeProps(nodeId: number, director: DungeonDirector): void {
     this.coins.unmount(nodeId);
     this.effects.splash.unmountNode(nodeId);
+    this.chalk.unmount(nodeId);
     for (const g of this.items.byId.values()) {
       if (g.ownerNodeId === nodeId && !g.held && !this.parts.isHung(g)) {
         for (const slot of this.handList) if (slot.flight?.prop === g) this.cancelFlight(slot);

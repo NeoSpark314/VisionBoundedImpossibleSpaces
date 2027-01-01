@@ -44,7 +44,7 @@ export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], n
   const sensed = { sounds: 0, pulses: 0 };
   const sound = new Proxy({}, { get: (_, key) => () => { if (String(key).startsWith("play")) sensed.sounds++; } }) as SoundEngine;
   const pulse = () => { sensed.pulses++; };
-  const manager = new WorldPropManager(physics, mats, sound), inner = manager as unknown as Inner;
+  const manager = new WorldPropManager(physics, mats, sound, tiles.root), inner = manager as unknown as Inner;
   const lantern = new THREE.Vector3(0, -9, 0);
   let center = new THREE.Vector3(), before: Hands = {}, closed: Hands = {};
   const go = (to: number) => {
@@ -70,7 +70,7 @@ export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], n
       uiRaycaster: new THREE.Raycaster(), uiTriggerDown: false, uiTriggerPressed: false, uiTriggerReleased: false, stickX: 0, stickY: 0,
     } as unknown as FrameInput, lantern, director, { pulseLeftHaptic: pulse, pulseRightHaptic: pulse }, false, at, tiles.mechanisms);
   };
-  return { director, tiles, physics, sensed, lantern, items: inner.items, go, frame, center: () => center,
+  return { director, tiles, physics, manager, sensed, lantern, items: inner.items, go, frame, center: () => center,
     parts: () => [...tiles.mechanisms, ...inner.fixtureParts].filter(part => part.nodeId === at),
     glove: (side: HandSide = "right") => inner.hands[side].visual.glove.mesh.position,
     gripping: (side: HandSide = "right") => inner.controls.gripping(side), gripPoint: (side: HandSide = "right") => inner.controls.gripPoint(side),

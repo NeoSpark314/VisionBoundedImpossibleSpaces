@@ -169,6 +169,8 @@ export class MaterialLibrary {
   readonly potionLiquid: THREE.MeshStandardMaterial;
   /** Spilled liquid on stone. Geometry comes from `projectDecal`, the outline from the liquid atlas. */
   readonly liquidMark: THREE.MeshStandardMaterial;
+  /** Chalk lines on stone. */
+  readonly chalk: THREE.MeshStandardMaterial;
   /** Falling liquid of any kind: potion splashes and ceiling drips, tinted per instance. */
   readonly droplet: THREE.MeshStandardMaterial;
   readonly flowingWater: THREE.MeshStandardMaterial;
@@ -283,6 +285,7 @@ export class MaterialLibrary {
     });
     this.potionLiquid = this.createPotionLiquidMaterial();
     this.liquidMark = this.createLiquidMarkMaterial();
+    this.chalk = this.createChalkMaterial();
     this.droplet = this.createFoggedShell({ color: 0xffffff, roughness: 0.06 });
     this.droplet.transparent = true;
     this.droplet.opacity = 0.7;
@@ -348,6 +351,29 @@ diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 1.0 ), shellRim * ${edgeLight.to
         .replace("#include <opaque_fragment>", `diffuseColor.a = min( 1.0, diffuseColor.a + dot( totalSpecular, vec3( 0.3333 ) ) );
 #include <opaque_fragment>`);
     };
+  }
+
+  /** Dry grains that skip over the pits of the stone. Opaque, because blending costs more than leaving grains out. */
+  private createChalkMaterial(): THREE.MeshStandardMaterial {
+    const mat = this.createFoggedShell({ color: 0xe6e0d2, roughness: 1 });
+    mat.polygonOffset = true;
+    mat.polygonOffsetFactor = -1;
+    mat.polygonOffsetUnits = -2;
+    const baseCompile = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_chalk_v1";
+    mat.onBeforeCompile = (shader, renderer) => {
+      baseCompile.call(mat, shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGrain;\nvarying float vAcross;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGrain = position;\nvAcross = uv.x;");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGrain;\nvarying float vAcross;")
+        .replace("#include <map_fragment>", `vec3 chalkCell = floor( vGrain * 450.0 );
+float chalkGrain = fract( sin( dot( chalkCell, vec3( 12.99, 78.23, 37.72 ) ) ) * 43758.55 );
+if ( chalkGrain > 1.05 - 0.75 * vAcross * vAcross ) discard;
+diffuseColor.rgb *= 0.78 + 0.22 * chalkGrain;`);
+    };
+    return mat;
   }
 
   /**
@@ -1156,6 +1182,7 @@ diffuseColor.a = arcAlpha;`
     this.vialInlay.dispose();
     this.potionLiquid.dispose();
     this.liquidMark.dispose();
+    this.chalk.dispose();
     this.liquidMarks.dispose();
     this.droplet.dispose();
     this.flowingWater.dispose();

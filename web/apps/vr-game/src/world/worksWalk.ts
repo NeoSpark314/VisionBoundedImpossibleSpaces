@@ -76,6 +76,7 @@ export class WorksWalk implements AuthoredFixture {
     const item = (propId: string, x: number, z: number, n = 0) => props.push({
       id: `works_${id}_${propId}_${n}`, role: "grabbable", propId, variantSeed: n, localPos: [x * s, 0.004, z * s], localYaw: 0.3 + n });
     if (machine?.hook) props.push({ id: `works_hook_${id}`, role: "hook", localPos: [s / 2 - 0.05, 1.62, 0.19], localYaw: -Math.PI / 2 });
+    if (id === 0) item("chalk_stub", 0.2, 0.22);
     if (id === 3) item("oak_gear", -0.18, -0.18);
     if (id === 7) {
       item("iron_weight", 0.26, 0.26);

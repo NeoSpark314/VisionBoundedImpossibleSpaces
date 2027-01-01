@@ -103,3 +103,18 @@ export const ironKeyPropSpec: PropGeneratorSpec<PartSockets> = {
       batch.withTransform(0, 0, KEY.flat, 0, () => emitKey(batch, mats)));
   },
 };
+
+/** Half the length and the radius of a piece of chalk along x. */
+export const CHALK = { half: 0.055, radius: 0.014 } as const;
+
+/** Thick stub of chalk, worn round at the end that draws. */
+export const chalkStubPropSpec: PropGeneratorSpec<PartSockets> = {
+  id: "chalk_stub", label: "Chalk", category: "dynamic", artStatus: "placeholder", requiredSockets: ["centerOfMass"],
+  build(mats) {
+    const { half, radius: r } = CHALK;
+    return part("chalk_stub", r, { kind: "box", center: [0, r, 0], halfExtents: [half, r, r] }, batch => {
+      const profile = [[0, -half], [r * 0.9, -half], [r, 0.004 - half], [r * 0.94, half * 0.4], [r * 0.8, half - 0.008], [r * 0.45, half], [0, half]] as const;
+      batch.addBufferGeometry(mats.trimStone, new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 9).rotateZ(-Math.PI / 2).translate(0, r, 0), { tone: [2.1, 2.05, 1.95] });
+    });
+  },
+};

@@ -61,8 +61,8 @@ export class SoundEngine {
     this.mixer?.setReverbLevel(level);
   }
 
-  startScrape() {
-    return this.scrape?.start();
+  startScrape(pitch?: number) {
+    return this.scrape?.start(pitch);
   }
 
   startElectricArc(pos?: SoundVec3): ElectricArcCue | undefined {

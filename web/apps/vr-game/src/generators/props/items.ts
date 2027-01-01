@@ -6,7 +6,7 @@ import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
 import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 import { oakBarrelPropSpec } from "./dynamic/oakBarrel.js";
-import { ironKeyPropSpec, ironWeightPropSpec, KEY, oakGearPropSpec } from "./dynamic/worksParts.js";
+import { CHALK, chalkStubPropSpec, ironKeyPropSpec, ironWeightPropSpec, KEY, oakGearPropSpec } from "./dynamic/worksParts.js";
 import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
@@ -132,6 +132,12 @@ registerBehavior({
   model: ironKeyPropSpec, massKg: 0.45, restitution: 0.1, friction: 0.7,
   breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "metal", hangs: true,
   tool: { at: [KEY.bow, KEY.flat, 0], axis: [1, 0, 0] },
+});
+
+registerBehavior({
+  model: chalkStubPropSpec, massKg: 0.12, restitution: 0.1, friction: 0.12,
+  breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "stone", hangs: true,
+  tool: { at: [-0.018, CHALK.radius, 0], axis: [1, 0, 0] },
 });
 
 for (const model of blockSpecs) {

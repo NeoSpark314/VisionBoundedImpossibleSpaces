@@ -9,7 +9,8 @@ export interface ContinuousCue {
 export class Scrape {
   constructor(private readonly mixer: AudioMixer) {}
 
-  start(): ContinuousCue {
+  /** `pitch` is 1 for stone on stone. Chalk is small and dry, so it sounds much higher. */
+  start(pitch = 1): ContinuousCue {
     const { mixer } = this, { ctx } = mixer;
     const output = mixer.follow().input;
     const source = ctx.createBufferSource();
@@ -17,7 +18,7 @@ export class Scrape {
     source.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.value = 930;
+    filter.frequency.value = 930 * pitch;
     filter.Q.value = 1.8;
     const gain = ctx.createGain();
     gain.gain.value = 0;
@@ -28,9 +29,9 @@ export class Scrape {
       setIntensity(value) {
         if (stopped) return;
         const level = Math.max(0, Math.min(1, value));
-        gain.gain.setTargetAtTime(level * .115, ctx.currentTime, .02);
+        gain.gain.setTargetAtTime(level * .115 / Math.sqrt(pitch), ctx.currentTime, .02);
         source.playbackRate.setTargetAtTime(0.55 + level * 0.7, ctx.currentTime, .045);
-        filter.frequency.setTargetAtTime(730 + level * 650, ctx.currentTime, .04);
+        filter.frequency.setTargetAtTime((730 + level * 650) * pitch, ctx.currentTime, .04);
       },
       stop() {
         if (stopped) return;
