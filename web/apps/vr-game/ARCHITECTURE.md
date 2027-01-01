@@ -44,7 +44,10 @@ for moderate landings and full-weight catches. Heavy drops instead select one of
 chain and masonry sequences. One short chain reader stays near the gate, one off-axis reader carries
 the distant debris, and the draft briefly recedes. Overlapping hits share the same response budget.
 The listener update follows the return through head turns and checks the next distant masonry fall.
-The close axle and the gate use separate positioned readers of the same iron loop. Run the
+The close axle and the gate use separate positioned readers of the same iron loop. Passage gates
+also drive `GateChain` from leaf displacement. Four baked clanks share seven playback slots with
+one reserved for take-up or the top stop. The small pocket grille uses only the friction loop.
+Run the
 [`listening` pass](TESTING.md#listening-to-the-dungeon) before changing this balance.
 
 `SoundEngine.unlock` builds the continuous graph and shared buffers once per context. Use the dry master

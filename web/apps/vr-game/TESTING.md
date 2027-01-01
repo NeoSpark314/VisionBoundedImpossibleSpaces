@@ -98,6 +98,10 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 `?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
 `reverb=0` for the dry comparison.
 
+- `npm run test:audio -- gate_only,lift_gate chain_take1` starts with nine seconds of isolated
+  passage gate travel and the top stop. The second scene uses the real Works crank, gate and
+  room, with the hand starting about 10.35 s into the file. Listen for slack taking up, separate
+  links over the continuous rub and a longer ring at the catch. Use `tension` for holds and reversal.
 - `npm run test:audio -- landing drop_take1` drives a real gear train, releases at 5.5 s, lands near
   6 s, then leaves over four seconds for the room to settle. Listen for nearby bar chatter, slack
   links, a separate low blow across the passage and quieter debris before the draft returns.

@@ -100,7 +100,7 @@ export const lever: Mechanism = {
 };
 
 export const gate: Mechanism = {
-  travel: "gate",
+  travel: "grille",
   idle: spring(),
 };
 

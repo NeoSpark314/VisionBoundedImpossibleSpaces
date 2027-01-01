@@ -1,4 +1,5 @@
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
+import { GateChain } from "./gateChain.js";
 
 /** A continuous stone rub. The source buffer is shared, each gesture owns its envelope. */
 export interface ContinuousCue {
@@ -11,6 +12,7 @@ export interface ContinuousCue {
 const TRAVEL = {
   axle:    { frame: 146, frameQ: 5, railQ: 18, out: 285, back: 196, sweep: 140, gain: 0.95 },
   gate:    { frame: 165, frameQ: 2.4, railQ: 7,   out: 360, back: 720, sweep: 540, gain: 1 },
+  grille:  { frame: 210, frameQ: 3,   railQ: 9,   out: 490, back: 810, sweep: 440, gain: 0.8 },
   hinge:   { frame: 205, frameQ: 9,   railQ: 36,  out: 510, back: 330, sweep: 185, gain: 1.65 },
   shutter: { frame: 124, frameQ: 3,   railQ: 10,  out: 260, back: 185, sweep: 105, gain: 1.45 },
   brick:   { frame: 165, frameQ: 1.2, railQ: 2.8, out: 490, back: 350, sweep: 390, gain: 0.6 },
@@ -22,8 +24,10 @@ export type TravelKind = keyof typeof TRAVEL;
 export class Scrape {
   private readonly rough: AudioBuffer;
   private readonly iron: AudioBuffer;
+  private readonly chain: GateChain;
 
   constructor(private readonly mixer: AudioMixer) {
+    this.chain = new GateChain(mixer);
     // Uneven stick-slip pulses excite both timber and stone. One short loop shared by every mechanism.
     const { ctx, noiseBuffer } = mixer;
     const sr = ctx.sampleRate, noise = noiseBuffer.getChannelData(0);
@@ -54,7 +58,8 @@ export class Scrape {
   /** One reader drives a low frame resonance and a higher friction band. */
   startTravel(pos: SoundVec3, kind: TravelKind) {
     const { mixer } = this, { ctx } = mixer;
-    const axle = kind === "axle", gate = kind === "gate";
+    const axle = kind === "axle", gate = kind === "gate" || kind === "grille";
+    const link = kind === "gate" ? this.chain.track(pos) : undefined;
     const route = mixer.follow(pos, axle ? 0.16 : undefined);
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     const profile = TRAVEL[kind];
@@ -76,6 +81,7 @@ export class Scrape {
       update(speed: number, position = 0) {
         if (stopped) return;
         route.update();
+        link?.(speed, position);
         const hinge = kind === "hinge";
         const spacing = axle || gate ? 0.007 : hinge ? 0.035 : Infinity;
         if (Math.abs(speed - previous) < 0.015 && Math.abs(position - lastPosition) < spacing) return;
@@ -97,9 +103,10 @@ export class Scrape {
         rail.frequency.setTargetAtTime(band, now, 0.035);
         gain.gain.setTargetAtTime(level * (0.24 + 1.05 * load), now, 0.025);
       },
-      stop() {
+      stop(seated = false) {
         if (stopped) return;
         stopped = true;
+        if (seated) link?.(0, 1, true);
         gain.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
         mixer.stop(source, route.input, ctx.currentTime + 0.075);
       },

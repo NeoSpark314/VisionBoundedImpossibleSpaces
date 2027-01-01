@@ -28,7 +28,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
     </label>
     <button id="renderBtn" class="primary">Render &amp; Save WAV</button>
   </div>
-  <div id="renderStatus">Presets: listening · gameplay · mechanisms · potion · trace · impacts · metal · world · controls · passage · stress · all — or comma-separated cue IDs (e.g. ?render=gameplay&amp;auto=1)</div>
+  <div id="renderStatus">Presets: listening · gameplay · lift_gate · gate_only · landing · mechanisms · potion · trace · impacts · metal · world · controls · passage · stress · all — or comma-separated cue IDs (e.g. ?render=gameplay&amp;auto=1)</div>
   <audio id="renderAudio" controls></audio>
 </div>
 
@@ -160,6 +160,20 @@ cue(el("legacy"), "Click", () => sound.playUiClick());
 // ---------------------------------------------------------------------------
 const CUE_CATALOG = {
   ...mechanismCues,
+  lift_gate: {
+    dur: 9, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "lift_gate"),
+    windows: { room: [8.5, 9], takeup: [1, 1.5], chain: [2, 5], catch: [6.5, 7] },
+  },
+  gate_only: { dur: 9, run: (s, v, p, at) => {
+    s.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
+    const pos = { x: 0.3, y: 0, z: -1 };
+    let gate;
+    for (let frame = 0; frame <= 432; frame++) at(0.5 + frame / 72, () => {
+      gate ??= s.startTravel(pos, "gate");
+      gate.update(1 / 6, frame / 432);
+      if (frame === 432) gate.stop(true);
+    });
+  } },
   tension: { dur: 17, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "tension") },
   landing: {
     dur: 10.5, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "landing"),
@@ -215,16 +229,16 @@ const CUE_CATALOG = {
   skull_stone:      { dur: 0.90, run: (s, v, p) => s.playImpact("bone", "stone", v, { pan: p, massA: 0.55 }) },
   latch:            { dur: 1.15, run: (s, v) => s.playLatch(v) },
   gate_travel: { dur: 5.6, run: (s, v, p, at) => {
-    const pos = { x: 0, y: 1.2, z: -0.5 };
+    const pos = { x: 0, y: 0, z: -0.5 };
     const up = s.startTravel(pos);
-    up.update(0.3);
-    for (let i = 1; i <= 6; i++) at(i * 0.18, () => s.playContact("ratchet", 0.54, p));
+    up.update(0.3, 0);
+    for (let i = 1; i <= 80; i++) at(i / 72, () => up.update(0.3, 0.3 * i / 72));
     at(1.15, () => up.stop());
     let down;
-    at(1.65, () => { down = s.startTravel(pos); down.update(-0.15); });
-    for (let i = 1; i <= 4; i++) at(1.65 + i * 0.1, () => {
-      down.update(-0.34 * i);
-      s.playContact("ratchet", 0.25 + 0.05 * i, p);
+    at(1.65, () => { down = s.startTravel(pos); down.update(-0.15, 1 / 3); });
+    for (let i = 1; i <= 33; i++) at(1.65 + i / 72, () => {
+      const t = i / 72;
+      down.update(-3 * t, 1 / 3 - 1.5 * t * t);
     });
     at(2.12, () => { down.stop(); s.playSlam(v, pos); });
   } },

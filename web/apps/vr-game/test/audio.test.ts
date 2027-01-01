@@ -342,6 +342,35 @@ it("keeps a sustained trace at its source during a head turn and snapshots delay
   }
 });
 
+it("clanks with gate displacement, rings out through a hold and seats only once", () => {
+  const { Context, buffersStarted } = makeAudioContextStub();
+  const ctx = new Context(), sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const bake = vi.spyOn(ctx, "createBuffer");
+  const pos = { x: 0, y: 0, z: -1 };
+  const gate = sound.startTravel(pos, "gate")!;
+  const idle = buffersStarted.length;
+  gate.update(0.2, 0.01);
+  ctx.currentTime += 0.4;
+  gate.update(0.1, 0.03);
+  gate.update(0, 0.03);
+  expect(buffersStarted.length - idle).toBe(1);
+  gate.update(0.2, 0.12);
+  ctx.currentTime += 0.4;
+  gate.update(-0.2, 0.02);
+  expect(buffersStarted.length - idle).toBe(3);
+  ctx.currentTime += 0.5;
+  gate.stop(true);
+  gate.stop(true);
+  expect(buffersStarted.length - idle).toBe(4);
+  const grille = sound.startTravel(pos, "grille")!;
+  ctx.currentTime += 1;
+  grille.update(0.2, 0.3);
+  grille.stop(true);
+  expect(buffersStarted.length - idle).toBe(5); // friction only
+  expect(bake).not.toHaveBeenCalled();
+});
+
 it("keeps one off-axis hall return, tracks turns and respects a dry room", () => {
   const { Context, pans, buffersStarted } = makeAudioContextStub();
   const ctx = new Context(), mixer = new AudioMixer(ctx as unknown as AudioContext);

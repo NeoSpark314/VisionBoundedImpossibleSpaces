@@ -6,7 +6,7 @@ import { place } from "./playHarness.js";
 
 /** Drive the actual gear train, gate and Rapier contacts on the workshop's suspended audio clock. */
 export async function playWorks(sound: SoundEngine, _strength: number, _pan: number,
-  at: (time: number, play: () => void) => void, reverb: number, scene: "gameplay" | "tension" | "landing" = "gameplay") {
+  at: (time: number, play: () => void) => void, reverb: number, scene: "gameplay" | "tension" | "landing" | "lift_gate" = "gameplay") {
   const reverse = scene === "tension";
   const mats = new MaterialLibrary(undefined, 64);
   const room = await place(mats, "works", 5, undefined, sound);
@@ -20,7 +20,7 @@ export async function playWorks(sound: SoundEngine, _strength: number, _pan: num
   sound.setReverbLevel(reverb);
   const floor = head.clone().addScaledVector(forward, 0.65).setY(0.05);
   // Script only the break triggers, at the same strength as BreakEffects.
-  const second = reverse ? 9 : 7;
+  const second = scene === "lift_gate" ? 1 : reverse ? 9 : 7;
   let held = 0;
   const duration = scene === "landing" ? 10.5 : second + 8;
   for (let frame = 1; frame < duration * 72; frame++) at(frame / 72, () => {
@@ -37,7 +37,7 @@ export async function playWorks(sound: SoundEngine, _strength: number, _pan: num
     } else room.frame();
     const lifted = progress.get(crank.key) ?? 0;
     if (t === 5.5) held = lifted;
-    if ((t === 5 && lifted < 0.2) || (t === second - 0.25 && lifted !== 0) || (t === second + 6 && lifted !== 1)
+    if ((scene !== "lift_gate" && t === 5 && lifted < 0.2) || (t === second - 0.25 && lifted !== 0) || (t === second + 6 && lifted !== 1)
       || (reverse && t === 6 && Math.abs(held - lifted) > 0.01)
       || (reverse && t === 7 && !(lifted > 0 && lifted < held - 0.08)))
       throw new Error(`Gear train at ${t}s reached ${lifted}`);

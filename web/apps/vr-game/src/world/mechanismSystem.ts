@@ -230,8 +230,8 @@ export class MechanismSystem {
     if (hold.gesture) hold.part.onTrace?.(null);
   }
 
-  private stopTravel(part: MechanismPart) {
-    this.travel.get(part)?.stop();
+  private stopTravel(part: MechanismPart, seated = false) {
+    this.travel.get(part)?.stop(seated);
     this.travel.delete(part);
   }
 
@@ -554,7 +554,7 @@ export class MechanismSystem {
         const speed = dt > 0 && prev >= travelStart ? (t - prev) / (dt * (1 - travelStart)) : 0;
         // The small jump after landing already has its own timed rebound sound.
         if (rebound || tug instanceof Stuck || t <= travelStart || t === 1 || Math.abs(speed) < 0.025) {
-          if (this.travel.has(part)) this.stopTravel(part);
+          if (this.travel.has(part)) this.stopTravel(part, t === 1 && prev < 1);
         } else {
           let travel = this.travel.get(part);
           if (!travel && Math.abs(speed) > 0.06) {
