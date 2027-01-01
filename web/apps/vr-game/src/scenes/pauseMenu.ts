@@ -7,6 +7,8 @@ import { EXPEDITION_FLOORS, type DungeonDirector } from "../world/dungeonDirecto
 
 export interface PauseMenuCallbacks {
   readonly quality: RenderQuality;
+  /** The chosen textures are not the ones in use yet. */
+  readonly texturesWait: boolean;
   readonly onQuality: (key: QualityControl) => void;
   readonly pullStats: { launched: number; caught: number };
   readonly feel: { haptics: number; speed: number };
@@ -78,6 +80,7 @@ export class PauseMenu {
     });
     const rows: PanelButtonRowSpec[] = [
       { height: 1, items: [control("shadow"), control("strength")] },
+      { height: 1, items: [control("textures")] },
       {
         height: 1.35,
         items: [{ id: "recover", label: "Retrieve lantern", onClick: cb.onRecover }, { id: "resume", label: "Resume", primary: true, onClick: cb.onResume }],
@@ -89,18 +92,18 @@ export class PauseMenu {
       },
     ];
 
-    if (director.fixture) rows.splice(2, 0, {
+    if (director.fixture) rows.splice(3, 0, {
       height: 1, items: [
         { id: "haptics", label: "Haptics " + Math.round(cb.feel.haptics * 100) + "%", onClick: () => cb.onTune("haptics") },
         { id: "speed", label: "Pull " + cb.feel.speed + "×", onClick: () => cb.onTune("speed") },
       ],
     });
     if (cb.recordRow && !this.tools) {
-      rows.splice(1, 0, cb.recordRow);
+      rows.splice(2, 0, cb.recordRow);
     }
     if (cb.lab) {
       if (this.tools) rows.splice(0,rows.length,...cb.lab.rows);
-      rows.splice(this.tools ? rows.length : Math.min(rows.length, 4), 0, {
+      rows.splice(this.tools ? rows.length : Math.min(rows.length, 5), 0, {
         height: 1, items: [{ id: "tools", label: this.tools ? "Back" : "Lab tools", onClick: () => {
           this.tools = !this.tools;
           this.refresh(director,cb);
@@ -122,7 +125,7 @@ export class PauseMenu {
     const status = this.tools && cb.lab ? cb.lab.status : cb.recordStatus;
     this.panel.setContent({
       title,
-      lines: status ? [status] : [],
+      lines: [...(status ? [status] : []), ...(cb.texturesWait ? ["New textures from your next ride down from the lobby"] : [])],
       buttons,
       versionStamp,
       onVersionStampTap: () => {

@@ -2,6 +2,7 @@
  "date": "2026-12-31",
  "browser": "158.0.0.61.14.1143072257",
  "shadow": "512",
+ "textures": "normal",
  "gpuMHz": 545,
  "cases": {
   "moment/balcony_view": {

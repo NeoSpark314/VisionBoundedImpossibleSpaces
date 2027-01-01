@@ -105,7 +105,7 @@ Everything got slower, also the plain wall, so the machines are not the reason. 
 | `plain/ahead` | 5.83, 6.29 | 5.42 | 5.08 | 4.80 |
 | `hand/chest` | 7.28, 7.20 | 6.60 | 6.24 | 6.20 |
 
-The sharper stone and iron cost 0.6 to 1 ms, and about half of that or more is the fine layer. The headset itself was up to 0.35 ms slower than earlier that day with the same version.
+The sharper stone and iron cost 0.6 to 1 ms, and about half of that or more is the fine layer. Since then they are a choice in the pause menu, **Textures · High**. **Normal** is the default and has the earlier resolution and no fine layer in its shaders. Measure the other one with `--textures high`, or both in one run with `--try highTextures`. The headset itself was up to 0.35 ms slower than earlier that day with the same version.
 
 ### What the picture costs
 

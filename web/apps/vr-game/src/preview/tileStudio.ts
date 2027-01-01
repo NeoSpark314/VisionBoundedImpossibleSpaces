@@ -237,8 +237,8 @@ function bootstrapStudio(): void {
   renderer.setScissorTest(true);
   document.body.appendChild(renderer.domElement);
 
-  const mats = new MaterialLibrary(renderer, 1024);
   const quality = new RenderQuality(params);
+  const mats = new MaterialLibrary(renderer, 1024, quality.textures);
   const meter = new FrameMeter(renderer);
   mats.ensureFloorReady();
   const warmupInfo = mats.getWarmupStatus();

@@ -1,6 +1,8 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { RenderQuality, prepareCasters } from "../src/graphics/renderQuality.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { loadTextures, saveTextures } from "../src/core/texturePreference.js";
 import { FrameMeter } from "../src/graphics/frameMeter.js";
 
 it("cycles independent controls and releases obsolete lantern maps", () => {
@@ -54,4 +56,37 @@ it("reports complete frame averages without a GPU timer and discards warmup", ()
   expect(meter.text).toBe("100 fps · 10.0 ms · p95 10.0 · 14 draws · 20.9k tris");
   meter.reset();
   expect(meter.text).toBe("Sampling…");
+});
+
+it("starts with normal textures, and remembers the player's choice", () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  try {
+    const quality = new RenderQuality(new URLSearchParams(), loadTextures());
+    expect(quality.label("textures")).toBe("Textures · Normal");
+    quality.cycle("textures");
+    saveTextures(quality.textures);
+    const next = new RenderQuality(new URLSearchParams(), loadTextures());
+    expect(next.label("textures")).toBe("Textures · High");
+    // The address wins, which measurements rely on.
+    expect(new RenderQuality(new URLSearchParams("textures=normal"), loadTextures()).textures).toBe("normal");
+    next.cycle("textures");
+    saveTextures(next.textures);
+    expect(loadTextures()).toBe("normal");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("bakes only stone and iron again when the texture detail changes", () => {
+  const mats = new MaterialLibrary(undefined, 64), all = mats.getWarmupStatus().total;
+  mats.stepFloorWarmup();
+  // Nothing that still waits gets lost.
+  mats.setTextureDetail("high");
+  expect(mats.getWarmupStatus().total).toBe(all);
+  mats.ensureFloorReady();
+  mats.setTextureDetail("high");
+  expect(mats.getWarmupStatus().ready).toBe(true);
+  mats.setTextureDetail("normal");
+  expect(mats.getWarmupStatus()).toMatchObject({ ready: false, total: 5 });
+  mats.ensureFloorReady();
+  mats.dispose();
 });

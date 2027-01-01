@@ -130,8 +130,13 @@ export interface MaterialWarmupStatus {
   readonly floorIndex: number;
 }
 
+/** `normal` is the default. `high` doubles the stone and iron maps and lays a tile of fine detail over them. */
+export const TEXTURE_DETAILS = ["normal", "high"] as const;
+export type TextureDetail = typeof TEXTURE_DETAILS[number];
+
 interface FloorBakeTask {
   readonly label: string;
+  readonly mat: THREE.Material;
   readonly run: () => void;
 }
 
@@ -196,15 +201,19 @@ export class MaterialLibrary {
 
   private readonly gpuBaker: GpuTextureBaker | null;
   private readonly plaqueCache = new Map<string, THREE.MeshStandardMaterial>();
-  private readonly warmupQueue: FloorBakeTask[] = [];
+  private warmupQueue: FloorBakeTask[] = [];
   private totalTasks = 0;
   private completedTasks = 0;
   private totalBakeMs = 0;
   private currentFloorIndex = 0;
 
+  /** Only with high detail. */
   private fineTile?: THREE.Texture;
+  /** Shaders as they were before stone and iron textures were bound to them. */
+  private readonly unbound = new Map<THREE.Material, Pick<THREE.Material, "onBeforeCompile" | "customProgramCacheKey">>();
+  private stoneMaps?: BakedPbrTextures;
 
-  constructor(renderer?: THREE.WebGLRenderer, resolution = 1024) {
+  constructor(renderer?: THREE.WebGLRenderer, resolution = 1024, private detail: TextureDetail = "normal") {
     this.resolution = resolution;
     this.gpuBaker = renderer ? new GpuTextureBaker(renderer, resolution) : null;
 
@@ -803,19 +812,24 @@ diffuseColor.a = arcAlpha;`
     return applyHorizontalLanternFog(mat, this.lanternXZUniform);
   }
 
+  /** Take earlier textures out of a shader, and remember it without any. */
+  private unbind(mat: THREE.Material) {
+    let plain = this.unbound.get(mat);
+    if (!plain) this.unbound.set(mat, plain = { onBeforeCompile: mat.onBeforeCompile, customProgramCacheKey: mat.customProgramCacheKey });
+    return Object.assign(mat, plain);
+  }
+
   /** The standalone prop materials use a fixed layer. Tile architecture
    * selects the same maps per triangle, so batching never changes the art. */
-  private bindStone(mat: THREE.MeshStandardMaterial, maps: BakedPbrTextures, fine: THREE.Texture, layer?: number) {
-    if (mat.userData.stoneArray) return;
-    mat.userData.stoneArray = true;
-    const fog = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "quarry-array-v4-" + (layer ?? "mesh");
+  private bindStone(mat: THREE.MeshStandardMaterial, maps: BakedPbrTextures, layer?: number) {
+    const fine = this.fineTile, fog = this.unbind(mat).onBeforeCompile;
+    mat.customProgramCacheKey = () => "quarry-array-v4-" + (layer ?? "mesh") + (fine ? "-fine" : "");
     mat.color.setHex(0xffffff);
     mat.onBeforeCompile = (shader, renderer) => {
       fog.call(mat, shader, renderer);
       shader.uniforms.quarryColor = { value: maps.map };
       shader.uniforms.quarrySurface = { value: maps.normalMap };
-      shader.uniforms.fineTile = { value: fine };
+      if (fine) shader.uniforms.fineTile = { value: fine };
       shader.vertexShader = `
         ${layer === undefined ? "attribute vec3 stoneLayer; varying vec2 stoneWeather;" : ""}
         varying vec3 quarryUV;
@@ -828,7 +842,7 @@ diffuseColor.a = arcAlpha;`
         ${layer === undefined ? "varying vec2 stoneWeather;" : "const vec2 stoneWeather = vec2(0.0);"}
         uniform highp sampler2DArray quarryColor;
         uniform highp sampler2DArray quarrySurface;
-        ${FINE_TILE_GLSL}
+        ${fine ? FINE_TILE_GLSL : ""}
       ` + shader.fragmentShader
         .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin
           .replace("vUv", "quarryUV.xy")
@@ -842,10 +856,10 @@ diffuseColor.a = arcAlpha;`
           float layerId = floor(quarryUV.z + 0.5);
           vec4 grain = texture(quarryColor, quarryUV);
           diffuseColor.rgb *= grain.rgb;
-          vec4 fine = fineAt(quarryUV.xy, 0.0) * (0.45 + 0.9 * grain.a);
+          ${fine ? `vec4 fine = fineAt(quarryUV.xy, 0.0) * (0.45 + 0.9 * grain.a);
           // Wet stone is smooth. Full relief there would glitter.
           fine.xy *= smoothstep(0.1, 0.8, surface.a);
-          diffuseColor.rgb *= 1.0 + 0.55 * fine.z;
+          diffuseColor.rgb *= 1.0 + 0.55 * fine.z;` : ""}
         `)
         // The grain in alpha breaks up moss and edge wear, which vertices only place roughly.
         .replace("#include <color_fragment>", `
@@ -856,13 +870,13 @@ diffuseColor.a = arcAlpha;`
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.006, 0.010, 0.002), vec3(0.056, 0.070, 0.015), grain.a * grain.a * 1.4)
             * (0.3 + 0.7 * min(1.0, vColor.g * 1.5)), moss);
         `)
-        .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(clamp(surface.a + 0.3 * fine.w, 0.16, 0.98), 0.96, moss);`)
+        .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(${fine ? "clamp(surface.a + 0.3 * fine.w, 0.16, 0.98)" : "surface.a"}, 0.96, moss);`)
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = 0.0;")
         .replace("#include <normal_fragment_maps>", `
           vec3 relief = surface.xyz * 2.0 - 1.0;
           relief.xy *= layerId == 0.0 ? 0.64 : (layerId == 1.0 ? 0.65 : (layerId == 2.0 ? 0.70 : 0.72));
           relief.xy *= 1.0 + 1.3 * moss;
-          relief.xy += fine.xy * relief.z * (1.0 - 0.6 * moss);
+          ${fine ? "relief.xy += fine.xy * relief.z * (1.0 - 0.6 * moss);" : ""}
           normal = normalize(tbn * relief);
         `);
     };
@@ -871,10 +885,8 @@ diffuseColor.a = arcAlpha;`
 
   /** Lay the fine tile over the forged iron. Bare metal gets scratches, rust gets pits and flakes. */
   private bindFineIron(mat: THREE.MeshStandardMaterial, fine: THREE.Texture): void {
-    if (mat.userData.fineTile) return;
-    mat.userData.fineTile = true;
+    const fog = this.unbind(mat).onBeforeCompile;
     mat.roughness = 1;
-    const fog = mat.onBeforeCompile;
     mat.customProgramCacheKey = () => "lantern_xz_fog_fine_iron_v1";
     mat.onBeforeCompile = (shader, renderer) => {
       fog.call(mat, shader, renderer);
@@ -901,30 +913,24 @@ diffuseColor.a = arcAlpha;`
   ): void {
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
-      const layer = this.stoneLayers.indexOf(target);
-      // Hands and eyes get closest to stone and iron, so their maps have twice the size.
-      const close = layer >= 0 || target === this.ironGrate;
-      const baked = this.gpuBaker.bake(recipe, {
-        size: close ? this.resolution * 2 : this.resolution,
-        layer: layer < 0 ? undefined : layer,
-        roughnessMap,
-      });
-      if (close) {
-        const fine = this.fineTile ??= this.gpuBaker.bakeFineTile(this.resolution >> 1);
-        if (layer >= 0) {
-          this.bindStone(target, baked, fine, layer);
-          if (layer === 0) this.bindStone(this.quarry, baked, fine);
-          return;
-        }
-        this.bindFineIron(target, fine);
+      const layer = this.stoneLayers.indexOf(target), high = this.detail === "high" && this.seenUpClose(target);
+      const size = high ? this.resolution * 2 : this.resolution;
+      if (high) this.fineTile ??= this.gpuBaker.bakeFineTile(this.resolution >> 1);
+      if (layer >= 0) {
+        this.stoneMaps = this.gpuBaker.bake(recipe, { size, layer });
+        this.bindStone(target, this.stoneMaps, layer);
+        if (layer === 0) this.bindStone(this.quarry, this.stoneMaps);
+        return;
       }
+      // Under the fine tile, iron takes its roughness from the normal map's alpha.
+      const baked = this.gpuBaker.bake(recipe, { size, roughnessMap: roughnessMap && !high });
+      if (high) this.bindFineIron(target, this.fineTile!);
+      else this.unbind(target);
       if (recipe.kind !== "mortar_bed") target.color.setHex(0xffffff);
       target.map = baked.map;
       target.normalMap = baked.normalMap;
-      if (baked.roughnessMap) {
-        target.roughnessMap = baked.roughnessMap;
-        target.roughness = 1.0;
-      }
+      target.roughnessMap = baked.roughnessMap ?? null;
+      if (baked.roughnessMap) target.roughness = 1.0;
       target.needsUpdate = true;
     } else {
       // Headless / non-WebGL fallback (unit tests): apply calibrated base RGB without GPU context
@@ -950,6 +956,32 @@ diffuseColor.a = arcAlpha;`
       return;
     }
     this.enqueueFloorTasks(floorIndex);
+  }
+
+  /** Hands and eyes get closest to stone and iron. Only their textures depend on the detail. */
+  private seenUpClose(mat: THREE.Material): boolean {
+    return mat === this.ironGrate || this.stoneLayers.includes(mat as THREE.MeshStandardMaterial);
+  }
+
+  /** The detail of the textures that are in use or queued. */
+  get textureDetail(): TextureDetail {
+    return this.detail;
+  }
+
+  /**
+   * Replace the stone and iron textures. This frees the old ones at once and queues the new ones, whose shaders
+   * compile when they are first drawn. Call it only while nothing is in sight and the floor gets warmed up.
+   */
+  setTextureDetail(detail: TextureDetail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    const { map, normalMap, roughnessMap } = this.ironGrate;
+    this.gpuBaker?.release([map, normalMap, roughnessMap, this.fineTile, this.stoneMaps?.map, this.stoneMaps?.normalMap]);
+    this.fineTile = this.stoneMaps = undefined;
+    const others = this.warmupQueue.filter(task => !this.seenUpClose(task.mat));
+    this.enqueueFloorTasks(this.currentFloorIndex);
+    this.warmupQueue = [...others, ...this.warmupQueue.filter(task => this.seenUpClose(task.mat))];
+    this.totalTasks = this.warmupQueue.length;
   }
 
   private enqueueFloorTasks(floorIndex: number): void {
@@ -1028,7 +1060,8 @@ diffuseColor.a = arcAlpha;`
     for (const s of specs) {
       this.warmupQueue.push({
         label: s.label,
-        run: () => this.bakeIntoMaterial(s.mat, s.recipe),
+        mat: s.mat,
+        run: () => this.bakeIntoMaterial(s.mat, s.recipe, s.mat === this.ironGrate),
       });
     }
 

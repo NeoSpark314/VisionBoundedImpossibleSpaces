@@ -60,7 +60,7 @@ describe("Quest report", () => {
 
   it("calls a case slower only beyond the noise between runs", () => {
     const measure = ms => { const s = session([["plain/wall", 6], ["wall/a", ms]]); return summarize(s.visits, s.windows, 545); };
-    const baseline = toBaseline(measure(7), { browser: "1", shadow: "512", commit: "abc", date: "2026-01-01" });
+    const baseline = toBaseline(measure(7), { browser: "1", shadow: "512", textures: "normal", commit: "abc", date: "2026-01-01" });
     expect(baseline.cases["wall/a"]).toMatchObject({ commit: "abc", gpuMs: 7, gpuPeak: 7 });
     const verdict = ms => compare(measure(ms), baseline).find(c => c.id === "wall/a").gpu.verdict;
     expect(verdict(7.2)).toBe("same");

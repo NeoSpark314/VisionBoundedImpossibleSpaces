@@ -36,6 +36,7 @@ const HELP = `npm run quest -- <what> [options]
   --save-baseline   keep the result as the baseline for later runs
   --worn            show a calm screen, for a person who wears the headset
   --shadow N        shadow quality 0, 256, 512 or 1024 (default 512)
+  --textures NAME   stone and iron textures normal or high (default normal)
   --desktop         run in a browser on this computer, without GPU times. Prints the address to open`;
 
 const say = text => console.log(text);
@@ -147,7 +148,7 @@ function git(...args) {
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     passes: { type: "string" }, live: { type: "boolean" }, "save-baseline": { type: "boolean" },
-    worn: { type: "boolean" }, shadow: { type: "string", default: "512" }, desktop: { type: "boolean" }, try: { type: "string" } } });
+    worn: { type: "boolean" }, shadow: { type: "string", default: "512" }, textures: { type: "string", default: "normal" }, desktop: { type: "boolean" }, try: { type: "string" } } });
   if (!positionals.length) return say(HELP);
   const [what] = positionals;
   mkdirSync(RECORDINGS, { recursive: true });
@@ -192,6 +193,7 @@ async function main() {
     const passes = values.desktop ? 1 : Number(values.passes ?? 1);
     if (!Number.isInteger(passes) || passes < (values.live ? 0 : 1)) throw new Error("--passes needs a whole number, and 0 only works with --live");
     if (!["0", "256", "512", "1024"].includes(values.shadow)) throw new Error("--shadow needs 0, 256, 512 or 1024");
+    if (!["normal", "high"].includes(values.textures)) throw new Error("--textures needs normal or high");
     const commit = git("rev-parse", "--short", "HEAD"), dirty = git("status", "--porcelain", "--", ":/", ":(exclude)test/perf/baseline.json") !== "";
     if (values["save-baseline"]) {
       if (values.desktop) throw new Error("A baseline needs the headset");
@@ -210,7 +212,7 @@ async function main() {
     const runs = batches.filter(b => b.cases.length);
     runs.forEach((batch, i) => {
       batch.key = `${runId}-${i}`;
-      batch.url = `${base}?batch=${batch.key}&shadow=${values.shadow}${batch.try ? "&try=" + encodeURIComponent(batch.try) : ""}`;
+      batch.url = `${base}?batch=${batch.key}&shadow=${values.shadow}&textures=${values.textures}${batch.try ? "&try=" + encodeURIComponent(batch.try) : ""}`;
       plans.set(batch.key, { kind: batch.kind, cases: batch.cases, live: batch.live, desktop: !!values.desktop });
     });
 
@@ -268,11 +270,11 @@ async function main() {
     if (log && !windows.length) throw new Error("The headset's log has no GPU times for the browser.");
     const summary = summarize(visits, windows, PINNED.gpuMHz);
     const live = liveVisits.length ? summarize(liveVisits, windows, null) : undefined;
-    const baseline = !values.desktop && stored?.shadow === values.shadow ? stored : undefined;
+    const baseline = !values.desktop && stored?.shadow === values.shadow && stored.textures === values.textures ? stored : undefined;
     const now = new Date(), date = now.toISOString().slice(0, 10);
-    facts = [`${commit}${dirty ? " with local changes" : ""}, ${passes} ${passes === 1 ? "pass" : "passes"}, shadows ${values.shadow}`, ...facts];
+    facts = [`${commit}${dirty ? " with local changes" : ""}, ${passes} ${passes === 1 ? "pass" : "passes"}, shadows ${values.shadow}, ${values.textures} textures`, ...facts];
     if (baseline) facts.push(`Compared with the baseline of ${baseline.date}`);
-    else if (stored && !values.desktop) facts.push(`Not compared, because the baseline used shadows ${stored.shadow}`);
+    else if (stored && !values.desktop) facts.push(`Not compared, because the baseline used shadows ${stored.shadow} and ${stored.textures} textures`);
     const report = toMarkdown({ title: `${values.desktop ? "Desktop" : "Quest"} performance, ${now.toISOString().slice(0, 16).replace("T", " ")} UTC`, hz: HZ, facts, summary, baseline, live });
     const file = join(RECORDINGS, `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}_${values.desktop ? "desktop" : "quest"}.perf`);
     writeFileSync(file + ".md", report);
@@ -280,7 +282,7 @@ async function main() {
     say(`\n${report}\nSaved ${file}.md`);
     if (values["save-baseline"]) {
       const old = baseline?.gpuMHz === summary.gpuMHz ? baseline.cases : {}, next = toBaseline(summary, 
-        { browser: userAgent.match(/OculusBrowser\/([\d.]+)/)?.[1] ?? "", shadow: values.shadow, commit, date });
+        { browser: userAgent.match(/OculusBrowser\/([\d.]+)/)?.[1] ?? "", shadow: values.shadow, textures: values.textures, commit, date });
       writeFileSync(BASELINE, JSON.stringify({ ...next, cases: { ...old, ...next.cases } }, null, 1) + "\n");
       say("Saved the baseline. Commit test/perf/baseline.json to keep it.");
     }

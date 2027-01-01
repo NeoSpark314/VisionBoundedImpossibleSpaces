@@ -419,6 +419,7 @@ const FORGED_IRON_FRAG = /* glsl */ `
 ${NOISE_GLSL}
 uniform float uMode;
 uniform float uSeed;
+uniform float uPores;
 void main() {
   float scale = periodicFbm3(vUv, vec2(17.0), uSeed);
   float tooth = periodicFbm3(vUv, vec2(103.0), uSeed + 74.0);
@@ -432,7 +433,7 @@ void main() {
   float worn = 0.70 + 0.34 * dish + 0.26 * (tooth - 0.5) + 0.3 * (pores - 0.5) + 0.14 * (blow.z - 0.5);
   vec3 iron = mix(vec3(0.255, 0.25, 0.25), vec3(0.285, 0.215, 0.17), oxide);
   iron = mix(iron, vec3(0.33, 0.215, 0.145), bloom * 0.7) * worn;
-  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.015 * pores;
+  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.05 * uPores * pores;
   float rough = 0.42 + oxide * 0.30 + bloom * 0.12 + 0.14 * tooth;
   gl_FragColor = uMode < 0.5 ? vec4(pow(iron, vec3(2.2)), 1.0) : vec4(h, clamp(rough, 0.2, 0.98), 0.0, 1.0);
 }
@@ -543,7 +544,7 @@ void main() {
  *
  * Bakes seamless periodic albedo & pre-smoothed Sobel normal maps, with roughness in the normal's alpha
  * (and in a map of its own where asked for), directly into mipmapped GPU WebGLRenderTargets, with zero CPU->GPU upload stalls and full WebXR state
- * preservation. All stone and iron maps of a floor take about 0.3 to 0.4 s on Quest 3, at 2048 x 2048.
+ * preservation. All stone and iron maps of a floor take about 0.2 s on Quest 3, and 0.4 s with high detail.
  */
 export class GpuTextureBaker {
   readonly resolution: number;
@@ -668,6 +669,7 @@ export class GpuTextureBaker {
         uRows: { value: 4 },
         uCols: { value: 3 },
         uCrack: { value: 0 },
+        uPores: { value: 1 },
       },
       depthTest: false,
       depthWrite: false,
@@ -697,6 +699,8 @@ export class GpuTextureBaker {
    */
   bake(recipe: ProceduralTextureRecipe, { size = this.resolution, layer, roughnessMap = false }: BakeOptions = {}): BakedPbrTextures {
     const mat = this.getRecipeMaterial(recipe.kind);
+    // The finest noise lies on a square grid, which larger maps would show on iron.
+    mat.uniforms.uPores!.value = size > 1024 ? 0.3 : 1;
 
     if (recipe.kind === "micro_stone") {
       (mat.uniforms.uBaseRgb!.value as THREE.Vector3).set(
@@ -799,6 +803,13 @@ export class GpuTextureBaker {
       this.renderer.outputColorSpace = prevColorSpace;
       this.renderer.autoClear = prevAutoClear;
     }
+  }
+
+  /** Frees baked maps. All layers of the stone arrays go together. */
+  release(textures: readonly (THREE.Texture | null | undefined)[]): void {
+    for (let i = this.ownedTargets.length - 1; i >= 0; i--)
+      if (textures.includes(this.ownedTargets[i]!.texture)) this.ownedTargets.splice(i, 1)[0]!.dispose();
+    if (this.stoneTargets?.some(target => textures.includes(target.texture))) this.stoneTargets = undefined;
   }
 
   /** Frees the intermediate targets. Baking again creates them anew. */
