@@ -393,10 +393,6 @@ export class DungeonDirector {
     this.markVisited(this.startNodeId);
   }
 
-  resetLab(): void {
-    this.resetFixture();
-  }
-
   get capabilities(): PlayAreaCapabilities {
     return this.session.capabilities;
   }

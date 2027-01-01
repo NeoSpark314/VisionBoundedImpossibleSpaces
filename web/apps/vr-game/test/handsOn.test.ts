@@ -104,7 +104,8 @@ function joinIn(w: Place, part: MechanismPart) {
   for (let i = 0; i < 20; i++) {
     w.frame({ right, left });
     if (!w.gripping("left")) wrong.add("it does not take hold");
-    else if (w.gripPoint("left")!.distanceTo(left) > 0.09) wrong.add("it is shown somewhere else");
+    // A lid is held by its edge, wherever the fist closes.
+    else if (w.gripPoint("left")!.distanceTo(left) > (part.kind === "lid" ? 0.09 : 0.03)) wrong.add("it is shown somewhere else");
     if (w.glove("left").distanceTo(last) > JUMP) wrong.add("the glove jumps");
     last.copy(w.glove("left"));
   }

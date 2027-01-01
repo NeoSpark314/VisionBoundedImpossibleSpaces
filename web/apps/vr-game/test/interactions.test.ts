@@ -167,7 +167,7 @@ class PickupFixture extends DungeonContentPlanner {
 
 }
 
-describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & Clanking Chains", () => {
+describe("Hands, lantern, lift, coins, vases and chains", () => {
   ensureGeneratorsRegistered();
 
   it("blocks paths through masonry and restores only the focused material", () => {
@@ -711,7 +711,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     }
     director.mechanismProgress.set("test", 1);
     director.getNodeState(id).collectedIds.test = true;
-    director.resetLab();
+    director.resetFixture();
     expect(director.mechanismProgress.size).toBe(0);
     expect(director.getNodeState(id).collectedIds.test).toBeUndefined();
     manager.dispose();
@@ -781,7 +781,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     expect(seal()).not.toBe(part);
     expect(seal().root.children.every(o => o.visible)).toBe(true);
     expect(sound.plings).toEqual([4]);
-    director.resetLab();
+    director.resetFixture();
     frame(0,0,false);
     expect(seal().root.children.every(o => !o.visible)).toBe(true);
     manager.dispose();

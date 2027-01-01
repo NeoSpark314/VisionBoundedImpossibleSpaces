@@ -61,7 +61,7 @@ async function works(node: number) {
   return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, slam, travel, foot, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
 }
 
-it("is a real walk with three gates that only machines open", async () => {
+it("is a real walk whose gates only machines open", async () => {
   expect(checkWalk(WORKS_LOCAL_WALK, 4, 4, "box").valid).toBe(true);
   const w = await works(1);
   expect(w.director.mode).toBe("works");
@@ -478,17 +478,6 @@ it("keeps the crank in the fist to the last tooth, with a hand that runs ahead, 
     }
     expect(w.progress()).toBe(1);
     w.frame();
-  }
-  w.dispose();
-});
-
-it("shows the second hand on the chain where it closes, from the first frame on", async () => {
-  const { w, at } = await onChain();
-  for (let i = 0; i < 5; i++) w.frame({ right: at(1, 0.2) });
-  const left = at(-1, -0.25);
-  for (let i = 0; i < 12; i++) {
-    w.frame({ right: at(1, 0.2), left });
-    expect(handsOf(w).gripPoint("left")!.distanceTo(left)).toBeLessThan(0.03);
   }
   w.dispose();
 });

@@ -407,7 +407,7 @@ export class WorldPropManager {
       const inDual = dualActive && this.dualPropId !== null && slot.heldPropId === this.dualPropId;
       if (!wall && !inDual) {
         if (slot.flight) this.stepFlight(slot, stepDt, hand, haptics);
-        else this.handleHandActions(slot, hand, available, haptics, activeNodeId, stepDt);
+        else this.handleHandActions(slot, hand, available, haptics, stepDt);
         // A fist that closes on something solid always feels and hears it, whether or not it can be used.
         if (hand.gripPressed && !slot.gripCommitted && !this.gripping(slot.side))
           this.touch.answer(hand.pos, mechanisms, this.mountedFixtures, actuator(haptics, slot.side));
@@ -642,7 +642,7 @@ export class WorldPropManager {
     hand: HandState,
     available: Partial<Record<HandSide, HandState>>,
     haptics: PropHapticCallbacks,
-    activeNodeId: number | undefined, dt: number
+    dt: number
   ): void {
     const handPos = hand.pos!;
     const aimDir = hand.aimDir;

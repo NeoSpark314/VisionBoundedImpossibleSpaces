@@ -99,7 +99,7 @@ interface PortalSlot {
  *   - `renderOrder 11+3i`: Far-plane depth reset quad inside `stencil == ref` (`depthFunc: AlwaysDepth`).
  *   - `renderOrder 12+3i`: Self-shaded 3D Sunken Cistern diorama (`stencil == ref`, `depthTest: true`).
  *   - `renderOrder 500`: `LightingRig.dungeonBackdrop` (early-Z skips vista pixels, locks alpha = 1.0 elsewhere).
- * - Also supports `setOpenMode(true, ...)` for Phase 4's Open-Air Vista Lift (bypasses stencil so the
+ * - Also supports `setOpenMode(true, ...)` for the Open-Air Vista Lift (bypasses stencil so the
  *   full 360° Sunken Cistern surrounds the descending lift cage).
  */
 export class VistaSystem {
