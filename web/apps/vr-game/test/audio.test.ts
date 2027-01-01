@@ -309,3 +309,83 @@ it("keeps stationary ambience quiet on the main thread and fades both loops on e
   sound.setDungeonAmbience(0);
   for (const loop of loops) expect(loop.gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 3, expect.any(Number));
 });
+
+it("takes every finished cue out of the audio graph and lets late details back in", () => {
+  // Browsers keep computing finished voices that are still connected. That made the sound of a headset break up for good.
+  const inputs = new Map<object, Set<object>>();
+  const sources = new Set<{ onended?: (() => void) | null }>();
+  const { Context } = makeAudioContextStub();
+  const ctx = new Context();
+  for (const name of Object.getOwnPropertyNames(Context.prototype) as (keyof typeof ctx)[]) {
+    if (!name.startsWith("create") || name === "createBuffer") continue;
+    const create = ctx[name] as unknown as () => Record<string, unknown>;
+    Object.assign(ctx, { [name]: () => {
+      const node = create.call(ctx);
+      node.connect = (to: object) => {
+        inputs.set(to, (inputs.get(to) ?? new Set()).add(node));
+        return to;
+      };
+      node.disconnect = () => { for (const from of inputs.values()) from.delete(node); };
+      if (node.start) sources.add(node);
+      return node;
+    } });
+  }
+  const sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const lasting = [...inputs.keys()], wired = () => lasting.map(node => inputs.get(node)!.size);
+  const idle = wired();
+  const end = () => {
+    for (const source of sources) source.onended?.();
+    sources.clear();
+  };
+  sources.clear();
+
+  const pos = { x: 0.3, y: 1.4, z: -0.5 };
+  const cues: Record<string, () => void> = {
+    impact: () => sound.playImpact("iron", "stone", 0.8, { pos }),
+    brush: () => sound.playChainClank(0.8, 0, false, "brush", pos),
+    strike: () => sound.playChainClank(0.8, 0, true, "strike", pos),
+    latch: () => sound.playLatch(1, pos),
+    lantern: () => sound.playLanternClank(0.8, "stone", pos),
+    drip: () => sound.playWaterDrip(pos, true),
+    coin: () => sound.playCoinPling(1, pos),
+    gem: () => sound.playGemPickup(),
+    ceramic: () => sound.playCeramicShatter(0.8, pos),
+    glass: () => sound.playGlassPop(0.8, pos),
+    slosh: () => sound.playLiquidSlosh(0.8, pos),
+    bone: () => sound.playBoneClatter(0.8, pos),
+    grab: () => sound.playGrabPop(true),
+    press: () => sound.playPedestalPress(),
+    descent: () => sound.playElevatorDescent(),
+    arrival: () => sound.playLiftArrival(),
+    click: () => sound.playUiClick(),
+    hover: () => sound.playUiHover(),
+    snap: () => sound.playHandleSnap(),
+    toggle: () => sound.playDebugToggle(true),
+    traceStart: () => sound.playTraceStart(pos),
+    traceNode: () => sound.playTraceNodeSnap(1, 4, pos),
+    traceBreak: () => sound.playTraceBreak(pos),
+    traceSolve: () => sound.playTraceSolve(pos),
+    arc: () => sound.startElectricArc(pos)!.stop(),
+    scrape: () => sound.startScrape()!.stop(),
+  };
+  vi.useFakeTimers();
+  const epoch = Date.now();
+  Object.defineProperty(ctx, "currentTime", { get: () => 3 + (Date.now() - epoch) / 1000 });
+  try {
+    for (const [name, play] of Object.entries(cues)) {
+      play();
+      expect(wired(), name + " is heard").not.toEqual(idle);
+      end();
+      expect(wired(), name + " has ended").toEqual(idle);
+      vi.advanceTimersToNextTimer();
+      if (name === "ceramic" || name === "glass") expect(wired(), name + " shards are heard").not.toEqual(idle);
+      vi.runAllTimers();
+      end();
+      expect(wired(), name + " has ended late").toEqual(idle);
+      vi.advanceTimersByTime(1000);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});

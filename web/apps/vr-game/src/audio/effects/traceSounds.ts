@@ -44,8 +44,9 @@ export class TraceSounds {
 
   startElectricArc(pos?: SoundVec3): ElectricArcCue {
     const ctx = this.ctx;
-    const follow = pos && this.mixer.follow(pos);
-    const output = follow?.input ?? this.mixer.room;
+    const { mixer } = this;
+    const follow = mixer.follow(pos);
+    const output = follow.input;
     const now = ctx.currentTime;
 
     // Layer 1: Smooth warm voltaic plasma hum (pure sine fundamental + soft triangle overtone, zero harsh buzz)
@@ -115,7 +116,7 @@ export class TraceSounds {
       setState(speed, progress, tension) {
         if (stopped) return;
         const t = ctx.currentTime;
-        follow?.update();
+        follow.update();
         const sp = Math.max(0, Math.min(1, speed));
         const pr = Math.max(0, Math.min(1, progress));
         const tn = Math.max(0, Math.min(1, tension));
@@ -144,10 +145,10 @@ export class TraceSounds {
         crackleGain.gain.setTargetAtTime(0, t, 0.010);
         tickGain.gain.setTargetAtTime(0, t, 0.010);
         const endAt = t + 0.08;
-        humOsc.stop(endAt);
-        shimmerOsc.stop(endAt);
-        lfo.stop(endAt);
-        crackleSrc.stop(endAt);
+        mixer.stop(humOsc, output, endAt);
+        mixer.stop(shimmerOsc, output, endAt);
+        mixer.stop(lfo, output, endAt);
+        mixer.stop(crackleSrc, output, endAt);
       },
     };
   }
@@ -169,7 +170,7 @@ export class TraceSounds {
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
     spark.connect(hp).connect(sGain).connect(output);
     spark.start(now, this.mixer.random() * 0.15);
-    spark.stop(now + 0.05);
+    this.mixer.stop(spark, output, now + 0.05);
 
     // Rising conductive lock chirp
     const osc = this.ctx.createOscillator();
@@ -182,7 +183,7 @@ export class TraceSounds {
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
     osc.connect(env).connect(output);
     osc.start(now);
-    osc.stop(now + 0.105);
+    this.mixer.stop(osc, output, now + 0.105);
   }
 
   /**
@@ -209,7 +210,7 @@ export class TraceSounds {
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
     spark.connect(bp).connect(sGain).connect(output);
     spark.start(now, this.mixer.random() * 0.15);
-    spark.stop(now + 0.055);
+    this.mixer.stop(spark, output, now + 0.055);
 
     // Layer 2: Harmonic electric conduit lock ping (fundamental + shimmering overtones)
     for (const [ratio, amp, dur, type] of [
@@ -227,7 +228,7 @@ export class TraceSounds {
       env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(env).connect(output);
       osc.start(now);
-      osc.stop(now + dur + 0.015);
+      this.mixer.stop(osc, output, now + dur + 0.015);
     }
   }
 
@@ -249,7 +250,7 @@ export class TraceSounds {
     nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.125);
     noise.connect(bp).connect(nGain).connect(output);
     noise.start(now, this.mixer.random() * 0.4);
-    noise.stop(now + 0.135);
+    this.mixer.stop(noise, output, now + 0.135);
 
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
@@ -261,7 +262,7 @@ export class TraceSounds {
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
     osc.connect(env).connect(output);
     osc.start(now);
-    osc.stop(now + 0.14);
+    this.mixer.stop(osc, output, now + 0.14);
   }
 
   /** Triumphant energized electric chord surge on solving the trace seal (D major). */
@@ -283,7 +284,7 @@ export class TraceSounds {
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
     spark.connect(bp).connect(sGain).connect(output);
     spark.start(now, 0.08);
-    spark.stop(now + 0.32);
+    this.mixer.stop(spark, output, now + 0.32);
 
     // Rising D-major energized harmonic chord (D5, F#5, A5, D6)
     const notes = [587.33, 739.99, 880.0, 1174.66];
@@ -298,7 +299,7 @@ export class TraceSounds {
       env.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
       osc.connect(env).connect(output);
       osc.start(t);
-      osc.stop(t + 0.50);
+      this.mixer.stop(osc, output, t + 0.50);
     }
   }
 }

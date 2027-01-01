@@ -1,3 +1,5 @@
+import type { AudioMixer } from "../mixer.js";
+
 /** A continuous stone rub. The source buffer is shared, each gesture owns its envelope. */
 export interface ContinuousCue {
   setIntensity(value: number): void;
@@ -5,12 +7,13 @@ export interface ContinuousCue {
 }
 
 export class Scrape {
-  constructor(private ctx: BaseAudioContext, private output: GainNode, private noise: AudioBuffer) {}
+  constructor(private readonly mixer: AudioMixer) {}
 
   start(): ContinuousCue {
-    const ctx = this.ctx;
+    const { mixer } = this, { ctx } = mixer;
+    const output = mixer.follow().input;
     const source = ctx.createBufferSource();
-    source.buffer = this.noise;
+    source.buffer = mixer.noiseBuffer;
     source.loop = true;
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
@@ -18,7 +21,7 @@ export class Scrape {
     filter.Q.value = 1.8;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(this.output);
+    source.connect(filter).connect(gain).connect(output);
     source.start();
     let stopped = false;
     return {
@@ -33,7 +36,7 @@ export class Scrape {
         if (stopped) return;
         stopped = true;
         gain.gain.setTargetAtTime(0, ctx.currentTime, .012);
-        source.stop(ctx.currentTime + .075);
+        mixer.stop(source, output, ctx.currentTime + .075);
       },
     };
   }

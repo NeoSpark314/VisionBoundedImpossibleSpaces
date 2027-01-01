@@ -10,6 +10,7 @@ export class LiftSounds {
   /** Satisfying heavy mechanical brass button press detent (used on Lift Pedestal & future switches). */
   playPedestalPress(): void {
     const now = this.ctx.currentTime;
+    const output = this.mixer.roomOutput();
     for (const [freq, endFreq, dur, amp] of [
       [210, 92, 0.14, 0.28],
       [680, 420, 0.08, 0.14],
@@ -23,9 +24,9 @@ export class LiftSounds {
       env.gain.linearRampToValueAtTime(amp, now + 0.008);
       env.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.02);
       osc.connect(env);
-      env.connect(this.mixer.room);
+      env.connect(output);
       osc.start(now);
-      osc.stop(now + dur + 0.03);
+      this.mixer.stop(osc, output, now + dur + 0.03);
     }
   }
 
@@ -36,6 +37,7 @@ export class LiftSounds {
    */
   playElevatorDescent(durationSec = 7.6): void {
     const now = this.ctx.currentTime;
+    const output = this.mixer.roomOutput();
 
     // 1. Brake latch clack at t = 0.11 * dur
     const tLatch = now + durationSec * 0.11;
@@ -48,15 +50,15 @@ export class LiftSounds {
     lEnv.gain.linearRampToValueAtTime(0.24, tLatch + 0.01);
     lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.15);
     lOsc.connect(lEnv);
-    lEnv.connect(this.mixer.room);
+    lEnv.connect(output);
     lOsc.start(tLatch);
-    lOsc.stop(tLatch + 0.17);
+    this.mixer.stop(lOsc, output, tLatch + 0.17);
 
     // 2. Rhythmic mechanical winch ratchet ticks accelerating during slow breakaway (t = 0.14..0.52)
     const tickTimes = [0.14, 0.21, 0.27, 0.32, 0.365, 0.405, 0.44, 0.47, 0.5, 0.53, 0.56];
     for (const frac of tickTimes) {
       this.mixer.later(now + durationSec * frac, tt => {
-        this.mixer.playNoiseBurst(this.mixer.room, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
+        this.mixer.playNoiseBurst(output, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
         const tOsc = this.ctx.createOscillator();
         const tEnv = this.ctx.createGain();
         tOsc.type = "triangle";
@@ -66,9 +68,9 @@ export class LiftSounds {
         tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
         tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
         tOsc.connect(tEnv);
-        tEnv.connect(this.mixer.room);
+        tEnv.connect(output);
         tOsc.start(tt);
-        tOsc.stop(tt + 0.06);
+        this.mixer.stop(tOsc, output, tt + 0.06);
       });
     }
 
@@ -104,11 +106,11 @@ export class LiftSounds {
 
     osc.connect(lowpass);
     lowpass.connect(env);
-    env.connect(this.mixer.room);
+    env.connect(output);
     osc.start(tStart);
     lfo.start(tStart);
-    osc.stop(tEnd + 0.06);
-    lfo.stop(tEnd + 0.06);
+    this.mixer.stop(osc, output, tEnd + 0.06);
+    this.mixer.stop(lfo, output, tEnd + 0.06);
 
   }
 
@@ -116,6 +118,7 @@ export class LiftSounds {
   playLiftArrival(): void {
     this.playPedestalPress();
     const tBell = this.ctx.currentTime + .075;
+    const output = this.mixer.roomOutput();
     for (const freq of [330, 663, 995, 1574]) {
       const bOsc = this.ctx.createOscillator();
       const bEnv = this.ctx.createGain();
@@ -125,9 +128,9 @@ export class LiftSounds {
       bEnv.gain.linearRampToValueAtTime(0.068 * Math.sqrt(330 / freq), tBell + 0.006);
       bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.25);
       bOsc.connect(bEnv);
-      bEnv.connect(this.mixer.room);
+      bEnv.connect(output);
       bOsc.start(tBell);
-      bOsc.stop(tBell + 1.3);
+      this.mixer.stop(bOsc, output, tBell + 1.3);
     }
   }
 }

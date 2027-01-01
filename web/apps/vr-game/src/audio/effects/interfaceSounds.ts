@@ -1,10 +1,17 @@
+import type { AudioMixer } from "../mixer.js";
+
 export class InterfaceSounds {
-  constructor(private ctx: BaseAudioContext, private masterGain: GainNode) {  }
+  private readonly ctx: BaseAudioContext;
+
+  constructor(private readonly mixer: AudioMixer) {
+    this.ctx = mixer.ctx;
+  }
 
   private lastHoverTime = -Infinity;
   /** Crisp tactile click for SpatialPanel UI interactions (carved stone/brass latch feel). */
   playUiClick(): void {
     const now = this.ctx.currentTime;
+    const output = this.mixer.createDryBus();
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = "triangle";
@@ -14,9 +21,9 @@ export class InterfaceSounds {
     env.gain.linearRampToValueAtTime(0.16, now + 0.0015);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
     osc.connect(env);
-    env.connect(this.masterGain);
+    env.connect(output);
     osc.start(now);
-    osc.stop(now + 0.06);
+    this.mixer.stop(osc, output, now + 0.06);
   }
 
   /** Whisper-soft wooden/brass hover tick when entering a button or floor handle. */
@@ -24,6 +31,7 @@ export class InterfaceSounds {
     const now = this.ctx.currentTime;
     if (now - this.lastHoverTime < 0.055) return;
     this.lastHoverTime = now;
+    const output = this.mixer.createDryBus();
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
     osc.type = "sine";
@@ -33,14 +41,15 @@ export class InterfaceSounds {
     env.gain.linearRampToValueAtTime(0.043, now + 0.001);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
     osc.connect(env);
-    env.connect(this.masterGain);
+    env.connect(output);
     osc.start(now);
-    osc.stop(now + 0.03);
+    this.mixer.stop(osc, output, now + 0.03);
   }
 
   /** Subtle warm brass-stone detent click when a handle magnetically snaps or a tile resizes. */
   playHandleSnap(): void {
     const now = this.ctx.currentTime;
+    const output = this.mixer.createDryBus();
     for (const [freq, amp] of [
       [390, 0.11],
       [947, 0.055],
@@ -53,15 +62,16 @@ export class InterfaceSounds {
       env.gain.setValueAtTime(amp, now);
       env.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       osc.connect(env);
-      env.connect(this.masterGain);
+      env.connect(output);
       osc.start(now);
-      osc.stop(now + 0.065);
+      this.mixer.stop(osc, output, now + 0.065);
     }
   }
 
   /** Subtle two-note brass chime confirming the hidden Dev Drawer toggle. */
   playDebugToggle(enabled: boolean): void {
     const now = this.ctx.currentTime;
+    const output = this.mixer.createDryBus();
     const notes = enabled ? [440, 660] : [587, 392];
     notes.forEach((freq, idx) => {
       const t = now + idx * 0.065;
@@ -73,9 +83,9 @@ export class InterfaceSounds {
       env.gain.linearRampToValueAtTime(0.09, t + 0.01);
       env.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
       osc.connect(env);
-      env.connect(this.masterGain);
+      env.connect(output);
       osc.start(t);
-      osc.stop(t + 0.15);
+      this.mixer.stop(osc, output, t + 0.15);
     });
   }
 }

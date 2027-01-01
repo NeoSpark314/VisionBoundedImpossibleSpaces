@@ -46,3 +46,7 @@ Sustained traces follow listener turns. Vista direction and volume share the nea
 ringing events for strong hits and accepts up to three new events per 10 ms window. These limits count
 contacts, not individual oscillators. Schedule secondary details with `AudioMixer.later` and snapshot
 mutable positions first. Live playback drops details more than 45 ms late.
+
+End every source with `AudioMixer.stop(source, bus, at)`, never with `source.stop`, and give each event its own bus.
+The bus leaves the graph when its last source ends. Browsers keep computing finished voices that are still
+connected until the next garbage collection, and on a headset they pile up until the sound breaks up.

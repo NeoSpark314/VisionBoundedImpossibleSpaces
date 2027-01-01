@@ -13,6 +13,14 @@ export interface SpatialResult {
   readonly reverbScale: number;
 }
 
+/** Way of one voice bus into the mix, and the source that ends last on it. */
+interface Route {
+  readonly wires: readonly (readonly [from: AudioNode, to: AudioNode])[];
+  open: boolean;
+  until: number;
+  last?: AudioScheduledSourceNode;
+}
+
 /**
  * Shared Quest-friendly Web Audio mixer:
  * - Single shared master gain + gentle compressor
@@ -22,7 +30,6 @@ export interface SpatialResult {
  */
 export class AudioMixer {
   readonly masterGain: GainNode;
-  readonly room: GainNode;
   readonly reverbSend: GainNode;
   readonly noiseBuffer: AudioBuffer;
 
@@ -33,6 +40,7 @@ export class AudioMixer {
     return this.seed / 4294967296;
   }
 
+  private readonly routes = new WeakMap<AudioNode, Route>();
   private readonly hasReverb: boolean;
   private listenerX = 0;
   private listenerY = 1.6;
@@ -92,8 +100,6 @@ export class AudioMixer {
     } else {
       this.hasReverb = false;
     }
-
-    this.room = this.createVoiceBus(0, ROOM_SEND);
 
     // One-time 1.5 s shared white-noise buffer sliced by random offsets on every transient
     const noiseLen = Math.max(1024, Math.floor(ctx.sampleRate * 1.5));
@@ -174,6 +180,41 @@ export class AudioMixer {
     return { pan, distGain, airCutoffHz, reverbScale };
   }
 
+  /**
+   * Stop `source` at `at`, and take `bus` out of the graph once nothing sounds on it any more.
+   * Every voice has to end here. Browsers keep computing the nodes of finished voices until the next garbage
+   * collection, which can take minutes, and the audio thread of a headset chokes on them long before.
+   */
+  stop(source: AudioScheduledSourceNode, bus: GainNode, at: number): void {
+    source.stop(at);
+    const route = this.routes.get(bus)!;
+    this.open(route);
+    if (at < route.until) return;
+    if (route.last) route.last.onended = null;
+    route.until = at;
+    route.last = source;
+    source.onended = () => {
+      for (const [from] of route.wires) from.disconnect();
+      route.open = false;
+      route.until = 0;
+      route.last = undefined;
+    };
+  }
+
+  /** A late detail may reopen a bus that has already left. */
+  private open(route: Route): void {
+    if (route.open) return;
+    route.open = true;
+    for (const [from, to] of route.wires) from.connect(to);
+  }
+
+  /** Bus for menu sounds, straight into the mix without pan or room. */
+  createDryBus(): GainNode {
+    const input = this.ctx.createGain();
+    this.routes.set(input, { wires: [[input, this.masterGain]], open: false, until: 0 });
+    return input;
+  }
+
   /** Route a voice output node into stereo dry bus + optional shared stone-chamber reverb bus. */
   createVoiceBus(pan: number, reverbAmount: number): GainNode {
     const input = this.ctx.createGain();
@@ -183,29 +224,30 @@ export class AudioMixer {
 
   private route(input: GainNode, pan: number, reverbAmount: number): StereoPannerNode | undefined {
     const panner = this.ctx.createStereoPanner?.();
+    const wires: [AudioNode, AudioNode][] = [];
     if (panner) {
       panner.pan.value = Math.max(-1, Math.min(1, pan));
-      input.connect(panner);
-      panner.connect(this.masterGain);
+      wires.push([input, panner], [panner, this.masterGain]);
     } else {
-      input.connect(this.masterGain);
+      wires.push([input, this.masterGain]);
     }
     if (this.hasReverb && reverbAmount > 0.01) {
       const send = this.ctx.createGain();
       send.gain.value = Math.min(1, reverbAmount);
-      input.connect(send);
-      send.connect(this.reverbSend);
+      wires.push([input, send], [send, this.reverbSend]);
     }
+    this.routes.set(input, { wires, open: false, until: 0 });
     return panner;
   }
 
-  /** A sustained arc stays at the tablet while the listener turns. */
-  follow(position: SoundVec3) {
-    const pos = { x: position.x, y: position.y, z: position.z };
+  /** Output of a sustained cue, open until its sources stop. A located one stays in place while the listener turns. */
+  follow(position?: SoundVec3) {
+    const pos = position && { x: position.x, y: position.y, z: position.z };
     const sp = this.spatialize(pos);
     const input = this.ctx.createGain();
     input.gain.value = sp.distGain;
     const panner = this.route(input, sp.pan, ROOM_SEND * sp.reverbScale);
+    this.open(this.routes.get(input)!);
     return {
       input,
       update: () => {
@@ -217,9 +259,9 @@ export class AudioMixer {
     };
   }
 
-  /** Centered cues share the same room feed. Located cues need their own pan and attenuation. */
+  /** Bus for one event with the ordinary room feed, centered without a position. */
   roomOutput(pos?: SoundVec3): GainNode {
-    return pos ? this.atPosition(pos, ROOM_SEND) : this.room;
+    return this.atPosition(pos, ROOM_SEND);
   }
 
   /** One panner and send per event, shared by all shards, splashes and resonances. */
@@ -232,7 +274,7 @@ export class AudioMixer {
 
   /** Play a short filtered burst from the pre-allocated noise buffer. */
   playNoiseBurst(
-    dest: AudioNode,
+    bus: GainNode,
     start: number,
     duration: number,
     freqHz: number,
@@ -258,11 +300,12 @@ export class AudioMixer {
 
     source.connect(filter);
     filter.connect(env);
-    env.connect(dest);
+    env.connect(bus);
 
     const maxOffset = Math.max(0, this.noiseBuffer.duration - duration - 0.02);
     const offset = this.random() * maxOffset;
-    source.start(start, offset, duration + 0.01);
+    source.start(start, offset);
+    this.stop(source, bus, start + duration + 0.01);
   }
 
   /**

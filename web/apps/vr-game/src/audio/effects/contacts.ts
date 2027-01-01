@@ -146,7 +146,7 @@ export class Contacts {
       osc.connect(env);
       env.connect(bus);
       osc.start(start);
-      osc.stop(start + dur + 0.01);
+      this.mixer.stop(osc, bus, start + dur + 0.01);
     }
   }
 
@@ -208,7 +208,7 @@ export class Contacts {
     osc.connect(env);
     env.connect(bus);
     osc.start(start);
-    osc.stop(start + dur + 0.012);
+    this.mixer.stop(osc, bus, start + dur + 0.012);
   }
 
   /** Backward-compatible single-material contact cue (routes through the two-body modal engine). */

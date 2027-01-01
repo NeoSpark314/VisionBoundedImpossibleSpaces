@@ -36,7 +36,7 @@ export class ItemSounds {
       osc.connect(env);
       env.connect(output);
       osc.start(now);
-      osc.stop(now + 0.26);
+      this.mixer.stop(osc, output, now + 0.26);
     }
   }
 
@@ -44,6 +44,7 @@ export class ItemSounds {
    * Sparkling crystalline arpeggio fanfare reserved exclusively for puzzle-vault gems.
    */
   playGemPickup(): void {
+    const output = this.mixer.roomOutput();
     const now = this.ctx.currentTime;
     // Shimmering D-major 9th crystalline arpeggio: D6, F#6, A6, E7
     const notes = [1174.66, 1479.98, 1760.0, 2637.02];
@@ -63,9 +64,9 @@ export class ItemSounds {
         env.gain.linearRampToValueAtTime(amp, t + 0.004);
         env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         osc.connect(env);
-        env.connect(this.mixer.room);
+        env.connect(output);
         osc.start(t);
-        osc.stop(t + dur + 0.02);
+        this.mixer.stop(osc, output, t + dur + 0.02);
       }
     }
   }
@@ -91,7 +92,7 @@ export class ItemSounds {
     bp.connect(nGain);
     nGain.connect(bus);
     noise.start(now, this.mixer.random() * 0.5);
-    noise.stop(now + 0.12);
+    this.mixer.stop(noise, bus, now + 0.12);
 
     // Brittle fragments scatter and settle over a lower, grainy fracture.
     const shardFreqs = [1160, 2340, 2980, 1920, 1470, 2530];
@@ -108,7 +109,7 @@ export class ItemSounds {
         osc.connect(env);
         env.connect(bus);
         osc.start(t);
-        osc.stop(t + 0.075);
+        this.mixer.stop(osc, bus, t + 0.075);
       });
     }
   }
@@ -139,7 +140,7 @@ export class ItemSounds {
     hp.connect(crackGain);
     crackGain.connect(bus);
     crack.start(now, this.mixer.random() * 0.25);
-    crack.stop(now + 0.055);
+    this.mixer.stop(crack, bus, now + 0.055);
 
     // Layer 2: Staggered crystalline shard pings & stone skitter (8 partials over ~260 ms)
     const shardFreqs = [3250, 4820, 6140, 3960, 5480, 7120, 4340, 5920];
@@ -158,7 +159,7 @@ export class ItemSounds {
         osc.connect(env);
         env.connect(bus);
         osc.start(t);
-        osc.stop(t + 0.16);
+        this.mixer.stop(osc, bus, t + 0.16);
       });
     }
 
@@ -179,7 +180,7 @@ export class ItemSounds {
     bp.connect(splatGain);
     splatGain.connect(bus);
     splat.start(now + 0.004, this.mixer.random() * 0.25);
-    splat.stop(now + 0.185);
+    this.mixer.stop(splat, bus, now + 0.185);
 
     const thump = this.ctx.createOscillator();
     const thumpEnv = this.ctx.createGain();
@@ -191,7 +192,7 @@ export class ItemSounds {
     thump.connect(thumpEnv);
     thumpEnv.connect(bus);
     thump.start(now);
-    thump.stop(now + 0.09);
+    this.mixer.stop(thump, bus, now + 0.09);
 
     // Layer 4: Settling liquid droplet blips on the fresh stone puddle
     const drops = [
@@ -212,7 +213,7 @@ export class ItemSounds {
         osc.connect(env);
         env.connect(bus);
         osc.start(t);
-        osc.stop(t + 0.05);
+        this.mixer.stop(osc, bus, t + 0.05);
       });
     }
   }
@@ -241,7 +242,7 @@ export class ItemSounds {
     bp.connect(env);
     env.connect(bus);
     swish.start(now, this.mixer.random() * 0.3);
-    swish.stop(now + 0.18);
+    this.mixer.stop(swish, bus, now + 0.18);
 
     const glug = this.ctx.createOscillator();
     const glugEnv = this.ctx.createGain();
@@ -254,7 +255,7 @@ export class ItemSounds {
     glug.connect(glugEnv);
     glugEnv.connect(bus);
     glug.start(now + 0.025);
-    glug.stop(now + 0.105);
+    this.mixer.stop(glug, bus, now + 0.105);
   }
 
   /** Hollow bone/skull knock on stone flagstones. */
@@ -277,7 +278,7 @@ export class ItemSounds {
       osc.connect(env);
       env.connect(output);
       osc.start(now);
-      osc.stop(now + 0.075);
+      this.mixer.stop(osc, output, now + 0.075);
     }
   }
 
@@ -295,6 +296,6 @@ export class ItemSounds {
     osc.connect(env);
     env.connect(output);
     osc.start(now);
-    osc.stop(now + 0.055);
+    this.mixer.stop(osc, output, now + 0.055);
   }
 }

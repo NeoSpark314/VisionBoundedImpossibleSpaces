@@ -91,7 +91,7 @@ export class DungeonAmbience {
     osc.connect(env);
     env.connect(bus);
     osc.start(t);
-    osc.stop(t + 0.075);
+    this.mixer.stop(osc, bus, t + 0.075);
   }
 
   private startLoop(kind: "water" | "vista"): AmbientLoop {

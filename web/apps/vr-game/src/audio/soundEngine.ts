@@ -35,10 +35,10 @@ export class SoundEngine {
       const ctx = externalCtx ?? createLiveContext();
       if (!ctx) return;
       const mixer = new AudioMixer(ctx);
-      this.scrape = new Scrape(ctx, mixer.room, mixer.noiseBuffer);
+      this.scrape = new Scrape(mixer);
       this.traceSounds = new TraceSounds(mixer);
       this.contacts = new Contacts(mixer);
-      this.interfaceSounds = new InterfaceSounds(ctx, mixer.masterGain);
+      this.interfaceSounds = new InterfaceSounds(mixer);
       this.liftSounds = new LiftSounds(mixer);
       this.itemSounds = new ItemSounds(mixer);
       this.dungeonAmbience = new DungeonAmbience(mixer);
