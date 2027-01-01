@@ -1,26 +1,28 @@
 # Adding a Physical Interaction
 
-**Core principle — Physical & reversible affordances**: Everything that looks interactive must respond physically with motion, weight, clearance, and sound—never silent teleports or dead end-states. Reversible mechanisms stay operable in every state and from every reachable side (what opens can be closed or caught mid-motion; automated returns animate with audio rather than snapping).
+Interaction and puzzles are the game, so real behaviour wins over VR convenience. This is the one list of rules for everything that a hand can touch. Check every new object against it. Lines marked (T) are tested by themselves.
 
-**Real before convenient**: Interaction and puzzles are the game, so parts behave as they would in the world. What is connected moves together from every place a hand can hold it. A load that nobody holds runs back. A hand can do what a weight can, as far as its strength goes.
+**Two layers.** What touches the hand is shared by all objects: grip, pulse, sound, follow, let go and resistance. A part only brings a few numbers, such as `latch`, `play` or a top speed. A machine is guided: one track or axis, clear states, one progress number, driven by hand, load and friction. It is never a free rigid body, because those jam. Loose items are real physics.
 
-**Two layers**: Everything that touches the hand is shared by all objects: grip, pulse, sound, how the hand follows and lets go, and resistance. A part only brings a few numbers, such as `latch`, `play` or a top speed. Machines are never free rigid bodies. Each has one track or axis, a few clear states and one progress number, driven by hand, load and friction. Loose items stay real physics.
+**The hand**
+- (T) Every grip answers with a sound and a pulse, also on something locked, finished or fixed. `needs` rattles at every tug (`Stuck`), and [GripTouch](src/world/gripTouch.ts) answers for everything else.
+- (T) The fist decides. What it holds stays held until it opens or is clearly far away. A real hand meets no wall and no weight, so it runs ahead and sinks into stone.
+- (T) The glove never jumps. It is at its own place from the first frame on and glides to and from what it holds. This includes the second hand.
+- (T) Touch works in the dark, because people put the lantern down anywhere. Only what is chosen from afar has to be lit.
+- (T) The closest thing wins: handle, chain or loose item. No kind of object goes first.
+- (T) Whatever fits into an opening can be taken out again. Declare the opening in `contacts.opening`.
+- A hand stops where the thing stops, such as a chain at its wheel.
 
-**Heavy is not late**: A part that a hand holds stays with the hand. Weight comes from sound, pulses, strain and the way a part falls. Only a load on a chain or a gear train may trail.
+**The thing**
+- Connected parts move together from every place a hand can hold. What opens can be closed or caught midway.
+- A load that nobody holds runs back. Only a visible catch keeps it. Set `latch`, and the runtime adds (T) the sound and the pulse.
+- A hand does what a weight does, as far as its strength goes.
+- Heavy means sound, pulses, strain and a hard landing, not lag. Only a load on a chain or gear train may trail.
+- (T) Soft things give way to lantern, items, hands and body. Chains of a machine are [SlackChain](src/mechanisms/slackChain.ts)s in `chains`. They never act on the machine.
+- A gate follows its machine directly, slams when let go, and stops above anything under it. Nobody passes before the machine has locked.
+- Place a hook, alcove or shelf only where a task needs both hands, within 0.2 m of the work.
 
-**Every catch is heard**: A part that locks at 1 sets `latch`, and the runtime adds the sound and the pulse in every hand on it.
-
-**Every grip answers**: A fist that closes on anything solid gets a haptic pulse and a sound, also when the thing is locked, finished or not usable yet. `needs` holds the hand on the part and rattles with every tug (`Stuck`). [GripTouch](src/world/gripTouch.ts) answers for everything else, so a new part needs no extra code.
-
-**Light where the hands are**: The lantern lights about 0.9 of a tile. A hand can use whatever it touches, also in the dark, because people put the lantern down anywhere. Only what is chosen from afar (pulling, the desktop ray) has to be lit. Place a hook, or an alcove or shelf, only where a task needs both hands, and within about 0.2 m of the work.
-
-**The fist decides**: Something that a closed fist holds stays held until the hand opens or is clearly far away. A real hand meets no wall and no weight, so it gets ahead of what it holds and sinks into stone. Only a hand that just touches has to stay near the surface.
-
-**Chains give way**: Loaded chains of a machine are [SlackChain](src/mechanisms/slackChain.ts)s, listed in `chains` of the part. They bend around the lantern, items, hands and body, but never act on the machine, so nothing can jam it.
-
-**The closest thing wins**: A closing fist takes what it is closest to: a handle, a chain, or something loose beside it. Never let one kind of object always go first.
-
-**Nothing gets lost in a wall**: Whatever fits into an opening can be taken out again. Declare every opening in `contacts.opening`, and [ContactSpace](src/world/contactSpace.ts) lets hands through it for all items. [reach.test.ts](test/reach.test.ts) drops every item into every opening and works every gripped part in the dark, so new ones are covered without a new test.
+**Before anyone puts on a headset:** give a new kind its hand movement in `STROKES` ([handwork.ts](test/perf/handwork.ts), it does not compile without) and run `npx vitest run test/handsOn.test.ts test/reach.test.ts`. They play every kind with exact, clumsy and deep hands, in the dark and with a second hand, and drop every item into every opening. They print one line when all is well. They cannot judge feel, weight, looks or sound. Collect those questions and ask them in one session.
 
 Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (art + sliding reward shutter), [eulerGraph.ts](src/mechanisms/eulerGraph.ts) (auto-generated Eulerian puzzles), and [trace.ts](src/mechanisms/trace.ts) (free-order one-stroke gesture).
 

@@ -39,6 +39,9 @@ export class SlackChain {
   touchedBy?: ChainPress;
 
   get x() { return this.spec.x; }
+  get z() { return this.spec.z; }
+  /** Height halfway between its ends. */
+  get middle() { return (this.spec.top() + this.spec.bottom()) / 2; }
 
   constructor(private readonly spec: SlackChainSpec) {
     spec.links.traverse(node => {
