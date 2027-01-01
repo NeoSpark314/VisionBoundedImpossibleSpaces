@@ -212,6 +212,18 @@ export class MechanismSystem {
     return SIDES.some(side => this.holds[side]?.part.key === key);
   }
 
+  /** Visual hint only. The mechanism still owns its grip anchor and motion. */
+  gripStyle(side: HandSide) {
+    const hold = this.holds[side];
+    if (!hold) return;
+    switch (hold.part.kind) {
+      case "hoist": return "chain";
+      case "gear_crank": case "free_crank": case "crank": return "crank";
+      case "scale": return hold.closed ? "handle" : "press";
+      case "push": return "press";
+    }
+  }
+
   gripPoint(side: HandSide) {
     const hold = this.holds[side];
     if (!hold) return;

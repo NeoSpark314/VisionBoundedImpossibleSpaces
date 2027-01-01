@@ -42,6 +42,7 @@
     import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
     import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
     import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+    import { HandVisual } from "../src/hands/handVisual.js";
     import { Glove } from "../src/hands/glove.js";
     import { buildUrn } from "../src/generators/props/dynamic/clayVase.js";
     import { prepareCasters, RenderQuality } from "../src/graphics/renderQuality.js";
@@ -68,7 +69,7 @@
     const propParam = params.get("prop");
     const wallParam = params.get("wall");
     const modeParam = params.get("mode");
-    const isSeqMode = modeParam === "cableway_seq" || modeParam === "splash";
+    const isSeqMode = modeParam === "grips" || modeParam === "cableway_seq" || modeParam === "splash";
     const CELL_W = isSeqMode ? 450 : 600;
     const CELL_H = isSeqMode ? 320 : 460;
     const COLS = isSeqMode ? 4 : 3;
@@ -1662,6 +1663,90 @@
       },
     ];
 
+    // Fixed solved anchors and controller inputs. Exercise the live presentation path
+    // without advancing the simulation or depending on a headset.
+    let gripPhysics;
+    const GRIP_PANELS = [
+      ["Barrel", "rim", "oak_barrel"], ["Barrel / side", "rim", "oak_barrel", true],
+      ["Potion", "wrap", "potion_vial"], ["Potion / palm", "wrap", "potion_vial", true],
+      ["Chain", "chain"], ["Crank", "crank"], ["Lantern", "lantern", "lantern"],
+      ["Stone", "support", "heavy_stone"], ["Open press", "press"],
+      ["Fist", "fist"], ["Point", "point"], ["Tracked fingers", "joints"],
+    ].map(([title, style, id, reverse]) => (scene, s, seed) => {
+      const hands = [], samples = [];
+      const prop = id && getPropGenerator(id).build(mats, undefined, seed);
+      const pair = style === "rim" || style === "support";
+      const free = ["point", "fist", "joints"].includes(style);
+      const held = !free && style !== "press";
+      const radius = pair ? .032 : style === "wrap" ? prop.colliderHint.radius : .015;
+      const span = style === "rim" ? .155 : .159;
+      if (prop) {
+        prop.root.position.y = -(style === "rim" ? prop.bounds.max.y : style === "lantern"
+          ? prop.sockets.gripPivot.position.y : prop.colliderHint.center[1]);
+        scene.add(prop.root);
+      }
+      function sample(geo, mat, x, y, z) {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x,y,z);
+        scene.add(mesh);
+        samples.push(geo);
+      }
+      // Isolated grip sections at the dimensions used by the Works generators.
+      if (style === "chain") for (let i = -3; i <= 3; i++)
+        sample(new THREE.TorusGeometry(.017,.0075,5,8).scale(1,1.75,1).rotateY(i*Math.PI/2+.3), mats.ironGrate,0,i*.056,0);
+      if (style === "crank") {
+        sample(new THREE.CylinderGeometry(.026,.026,.085,10), mats.timberWood,0,0,0);
+        sample(new THREE.CylinderGeometry(.028,.028,.012,10), mats.ironGrate,0,.046,0);
+        sample(new THREE.BoxGeometry(.046,.018,.17), mats.ironGrate,0,-.055,.06);
+      }
+      if (style === "press") sample(new THREE.BoxGeometry(.05,.21,.23), mats.timberWood,-.025,0,0);
+      for (const side of pair ? ["left","right"] : ["right"]) {
+        const root = new THREE.Group();
+        scene.add(root);
+        const visual = new HandVisual(side, root, mats, gripPhysics);
+        hands.push(visual);
+        const center = new THREE.Vector3(pair ? (side === "left" ? -span : span) : 0,0,0);
+        const quat = new THREE.Quaternion();
+        if (style === "rim" || style === "lantern") {
+          const turn = side === "right" ? Math.PI/2 : -Math.PI/2;
+          quat.setFromEuler(new THREE.Euler(0,style === "rim" ? turn : 0,turn,"YXZ"));
+        }
+        const pos = center.clone();
+        const gripDown = held || free;
+        const curls = style === "joints" ? [.29,.31,.52,.78,.93] :
+          gripDown ? [.48,style === "fist" ? .94 : 0,.94,.94,.94] : [.14,0,.14,.14,.14];
+        const hand = { pos, quat, gripDown, triggerDown: style === "fist", curls,
+          source: style === "joints" ? "joints" : "controller" };
+        const grip = free ? undefined : { center, radius, kind: pair || style === "wrap" ? (style === "support" ? "block" : "wrap") : "handle" };
+        for (let i=0;i<32;i++) visual.update(1/72,hand,{ position:pos, rotation:quat },grip, free ? undefined : style);
+      }
+      const camera = new THREE.PerspectiveCamera(36, CELL_W/CELL_H,.005,3);
+      const eye = style === "rim" ? (reverse ? [.10,.17,-.28] : [0,.60,.46])
+        : style === "support" ? [0,.47,.56] : style === "press" ? [.19,.14,-.22]
+        : style === "chain" || style === "crank" ? [-.16,.19,-.24]
+        : reverse || style === "fist" || style === "joints" ? [-.25,.13,-.20] : [.12,.14,-.27];
+      const focus = new THREE.Vector3(style === "rim" && reverse ? span : free ? -.025 : .015,style === "wrap" ? .026 : 0,free ? -.014 : .01);
+      camera.position.copy(focus).add(new THREE.Vector3(...eye));
+      camera.lookAt(focus);
+      camera.setViewOffset(CELL_W,CELL_H,0,17,CELL_W,CELL_H);
+      const light = camera.position.clone().normalize().multiplyScalar(.21);
+      light.y += .10;
+      scene.fog = new THREE.Fog(0x050608,s*FOG_NEAR_RATIO,s*FOG_FAR_RATIO);
+      mats.setLanternFogPosition(light);
+      const lamp = makeLanternLight(light, pair ? 2.2 : 1.5);
+      scene.add(lamp);
+      addAmbientFill(scene,2.2);
+      scene.background = new THREE.Color(0x282630);
+      if (style === "crank" || style === "chain") {
+        const fill = new THREE.DirectionalLight(0xffe6c6, 2.8);
+        fill.position.set(-1,1,-1);
+        scene.add(fill);
+      }
+      return { title, subtitle: style === "joints" ? "Optical input" : style === "fist" ? "Grip + trigger" :
+        style === "press" ? "Open hand" : "Grip only / trigger released", camera,
+        dispose() { for (const h of hands) h.dispose(); for (const g of samples) g.dispose(); if (prop) prop.dispose(); lamp.dispose(); } };
+    });
+
     function glovePanel(side, view, curl, x, y, z, focusZ = -.012) {
       return (scene, s) => {
         const glove = new Glove(side, mats);
@@ -1953,6 +2038,7 @@
         ? makePropPanels(propParam)
         : wallParam
           ? makeWallPanels(wallParam)
+          : modeParam === "grips" ? GRIP_PANELS
           : modeParam === "hands" ? GLOVE_PANELS
           : modeParam === "corners" ? CORNER_PANELS
           : modeParam === "surfaces" ? SURFACE_PANELS
@@ -1976,6 +2062,7 @@
                       ? CABLEWAY_EXT_PANELS
                       : PANELS;
       renderBtn.disabled = true;
+      if (modeParam === "grips") gripPhysics ??= await PhysicsWorld.create();
       if (modeParam === "splash") splashPhysics ??= await PhysicsWorld.create();
       statusEl.textContent = `Rendering ${activePanels.length} look-dev panels (seed=${seed})…`;
 

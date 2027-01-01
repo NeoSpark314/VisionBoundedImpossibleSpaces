@@ -1,5 +1,5 @@
 import { PickupGuide } from "./pickupGuide.js";
-import { HandVisual, type GripPose } from "../hands/handVisual.js";
+import { HandVisual, type GripPose, type GripStyle } from "../hands/handVisual.js";
 import { ContactFeedback } from "./contactFeedback.js";
 import { PhysicalPalm } from "../physics/physicalPalm.js";
 import { PhysicalGrab } from "../physics/physicalGrab.js";
@@ -39,7 +39,7 @@ export class PropHand {
     this.feedback = new ContactFeedback(sound, physics);
   }
 
-  present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3) {
+  present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3, style?: GripStyle) {
     let pose: GripPose | undefined;
     if (handle && !item)
       pose = { kind: "handle", center: handle, radius: .015 };
@@ -51,13 +51,18 @@ export class PropHand {
         this.anchorScratch.copy(this.holdLocalPoint).applyQuaternion(item.body.rotation());
         center.add(this.anchorScratch);
       }
+      style = undefined;
+      if (item.behavior.tool) style = "handle";
+      else if (shape?.kind === "cylinder" && shape.rim && this.hasHoldPoint
+        && this.holdLocalPoint.y >= shape.halfHeight - .07) style = "rim";
+      else if (this.hasHoldPoint && shape?.kind === "box") style = "support";
       pose = {
         kind: shape?.kind === "box" ? "block" : "wrap",
         center,
         radius: this.hasHoldPoint ? Math.min(radius, 0.032) : radius,
       };
     }
-    this.visual.update(stepDt, tracked, this.palm, pose);
+    this.visual.update(stepDt, tracked, this.palm, pose, style);
   }
 
   clear() {

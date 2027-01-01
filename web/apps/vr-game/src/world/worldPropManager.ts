@@ -453,9 +453,11 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
       const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
-      const handle = lanternOwner === slot.side ? lanternGrip :
-        this.chains.gripPoint(slot.side) ?? this.controls.gripPoint(slot.side);
-      slot.present(stepDt, tracked, item, handle);
+      const lantern = lanternOwner === slot.side ? lanternGrip : undefined;
+      const link = lantern ? undefined : this.chains.gripPoint(slot.side);
+      const handle = lantern ?? link ?? this.controls.gripPoint(slot.side);
+      const style = lantern ? "lantern" : link ? "chain" : this.controls.gripStyle(slot.side);
+      slot.present(stepDt, tracked, item, handle, style);
     }
     if (this.inspector) {
       const sockets = [...this.items.byId.values()].map(g => new THREE.Vector3().copy(g.body.worldCom()));
@@ -477,7 +479,7 @@ export class WorldPropManager {
       if (hand?.pos && hand.source !== "desktop" && !handle)
         slot.palm.update(input.headPos,hand.pos,false,dt,hand.quat);
       else slot.palm.clear();
-      slot.present(dt,hand,undefined,handle);
+      slot.present(dt,hand,undefined,handle, owner === slot.side ? "lantern" : undefined);
     }
   }
 

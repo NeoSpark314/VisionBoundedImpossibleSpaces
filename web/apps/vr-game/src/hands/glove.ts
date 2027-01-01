@@ -120,15 +120,19 @@ export class Glove {
     mats.applyDungeonFog(this.mesh);
   }
 
-  pose(curls: readonly number[], dt: number) {
+  pose(curls: readonly number[], dt: number, opposition = 0, hook = 0) {
     const t = 1-Math.exp(-30*dt);
     this.digits.forEach((chain,i) => {
       const curl = THREE.MathUtils.clamp(curls[i] ?? 0,0,1);
       chain.forEach((joint,j) => {
-        const bend = i === 0 ? (j === 0 ? .77 : -.12) + curl*.4 :
-          .08 + curl*[1.22,1.43,.93][j]!;
+        // Open the thumb base and fold its tip back across the grip. Hook the
+        // fingers around the far side while keeping their first segments clear.
+        const bend = i === 0 ? (j === 0 ? .77 + .24 * opposition : -.12 - 1.18 * opposition) + curl*.4 :
+          .08 + curl * (j === 0 ? 1.22 : j === 1 ? 1.43 : .93) + hook * (j === 0 ? -1 : .75);
         joint.rotation.y = THREE.MathUtils.lerp(joint.rotation.y,-this.sign*bend,t);
-        joint.rotation.x = i===0 ? (j===0 ? .36 : -.42)-curl*.6 : j===0 ? (2.4-i)*.06*(1-curl) : 0;
+        const tilt = i === 0 ? (j === 0 ? .36 : -.42) - curl*.6 - .16 * opposition
+          : j === 0 ? (2.4-i)*.06*(1-curl) : 0;
+        joint.rotation.x = THREE.MathUtils.lerp(joint.rotation.x, tilt, t);
       });
     });
   }

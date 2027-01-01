@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { afterAll, expect, it } from "vitest";
 import type { HandState } from "../src/core/types.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
-import { HandVisual } from "../src/hands/handVisual.js";
+import { HandVisual, type GripStyle } from "../src/hands/handVisual.js";
 import type { PhysicalPalm } from "../src/physics/physicalPalm.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 
@@ -31,4 +31,40 @@ it("glides back to the real hand after a grip, without lagging behind it later",
   frame();
   expect(glove.position.distanceTo(real)).toBeLessThan(1e-3);
   visual.dispose();
+});
+
+it.each(["left", "right"] as const)("poses the %s controller after contact without changing tracked input", async side => {
+  const root = new THREE.Group(), physics = await PhysicsWorld.create();
+  const visual = new HandVisual(side, root, mats, physics);
+  const glove = root.children.find(c => c.name.endsWith("gauntlet")) as THREE.SkinnedMesh;
+  const pos = new THREE.Vector3(0, 1, 0), quat = new THREE.Quaternion();
+  const palm = { position: pos, rotation: quat } as PhysicalPalm;
+  const curls = [.48, 0, .94, .94, .94] as const;
+  const hand = { pos, quat, gripDown: true, triggerDown: false, curls, indexTip: pos.clone() };
+  const bend = (style?: GripStyle, radius = .015, optical = false, trigger = false) => {
+    const input = { ...hand, triggerDown: trigger, source: optical ? "joints" : "controller" } as HandState;
+    const grip = style && { kind: "handle" as const, center: pos, radius };
+    for (let frame = 0; frame < 32; frame++) visual.update(1 / 72, input, palm, grip, style);
+    // Wrist, two thumb joints, then three joints for each finger.
+    return glove.skeleton.bones.slice(3, 6).reduce((sum, bone) => sum + Math.abs(bone.rotation.y), 0);
+  };
+  try {
+    const point = bend();
+    const chain = bend("chain"), crank = bend("crank"), bottle = bend("wrap", .044);
+    expect(chain).toBeGreaterThan(crank);
+    expect(crank).toBeGreaterThan(bottle);
+    expect(bottle).toBeGreaterThan(point + .5);
+    expect(bend("wrap", .022)).toBeGreaterThan(bottle);
+    expect(bend("rim")).toBeGreaterThan(bend("support"));
+    expect(bend("lantern")).toBeGreaterThan(chain);
+    expect(bend("press")).toBeLessThan(point + .1);
+    expect(bend(undefined, .015, false, true)).toBeGreaterThan(chain);
+    expect(bend("chain", .015, true)).toBeCloseTo(point, 4);
+    expect(bend()).toBeCloseTo(point, 4);
+    expect(hand.curls).toEqual([.48, 0, .94, .94, .94]);
+    expect(pos.toArray()).toEqual([0, 1, 0]);
+    expect(quat.toArray()).toEqual([0, 0, 0, 1]);
+  } finally {
+    visual.dispose();
+  }
 });

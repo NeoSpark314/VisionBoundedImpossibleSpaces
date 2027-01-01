@@ -5,6 +5,29 @@ import type { PhysicalPalm } from "../physics/physicalPalm.js";
 import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 import { Glove } from "./glove.js";
 
+// Thumb through little finger, thumb opposition, then bend transferred from the
+// knuckle to the two outer joints. The shorter little finger needs less bend
+// to clear a round grip. All offsets are in the glove frame, in metres.
+const POSES = {
+  handle:  [.77, .56, .61, .54, .42, .88, .22],
+  chain:   [.82, .48, .50, .47, .37, .94, .24],
+  crank:   [.74, .40, .40, .37, .30, .82, .22],
+  lantern: [.51, .69, .74, .69, .57, .55, .28],
+  press:   [.21, .01, .02, .03, .05, .12, .04],
+  rim:     [.64, .29, .29, .29, .31, .63, .28],
+  support: [.53, .10, .09, .10, .12, .48, .17],
+  block:   [.54, .23, .21, .22, .25, .48, .24],
+  wrap:    [.59, .38, .31, .26, .21, .67, .22],
+  fist:    [.96, .91, .94, .96, .99, 1, 0],
+} as const;
+
+export type GripStyle = Exclude<keyof typeof POSES, "fist">;
+
+// Rings are anchored at their centre, rims and blocks at the touched surface.
+const GRIP_CLEARANCE: Partial<Record<GripStyle, number>> = {
+  crank: .026, chain: .022, lantern: .038, press: .006, rim: .017, support: .012,
+};
+
 export interface GripPose {
   center: THREE.Vector3;
   radius: number;
@@ -50,7 +73,7 @@ export class HandVisual {
   /** A detached twin of the marker, which first appears only when a hand lags behind. */
   warmup(): THREE.Object3D[] { return [new THREE.Mesh(this.marker.geometry, this.marker.material)]; }
 
-  update(dt: number, hand: HandState | undefined, palm: PhysicalPalm, grip?: GripPose) {
+  update(dt: number, hand: HandState | undefined, palm: PhysicalPalm, grip?: GripPose, style?: GripStyle) {
     const mesh = this.glove.mesh;
     mesh.visible = !!hand?.pos && (this.showDesktop || hand.source !== "desktop");
     this.marker.visible = false;
@@ -61,9 +84,15 @@ export class HandVisual {
     mesh.quaternion.copy(grip && hand.quat ? hand.quat : palm.rotation);
     mesh.position.copy(palm.position);
     const sign = this.side === "left" ? 1 : -1;
+    const tracked = hand.source === "joints";
+    const action = style ?? grip?.kind;
+    const fist = hand.gripDown && hand.triggerDown;
+    const pose = tracked ? undefined : action && !(action === "press" && fist) ? POSES[action]
+      : fist ? POSES.fist : undefined;
     if (grip) {
       // The palm rests against the outside of the object, fingers close around the far edge.
-      mesh.position.copy(grip.center).add(this.offset.set(-sign*(grip.radius+.017),0,.047)
+      const radius = pose && action ? GRIP_CLEARANCE[action] ?? grip.radius : grip.radius;
+      mesh.position.copy(grip.center).add(this.offset.set(-sign*(radius+.017),0,pose ? .038 : .047)
         .applyQuaternion(mesh.quaternion));
     }
     const lag = hand.pos.distanceTo(grip?.center ?? mesh.position);
@@ -74,20 +103,21 @@ export class HandVisual {
       this.marker.material.opacity = Math.min(.5,(lag-.095)*3);
     }
     this.glide(dt, mesh, !!grip, hand.pos);
-    const closure = grip ? THREE.MathUtils.clamp(1.13-grip.radius*10,.28,1) : hand.gripDown ? .93 : .15;
+    // A broad vessel leaves the fingers open. Retain a little squeeze without
+    // letting an untouched trigger turn a settled grip into a pointing gesture.
+    const wrap = action === "wrap" && grip ? THREE.MathUtils.clamp((.044 - grip.radius) * 7, -.13, .3) : 0;
     // Broad-phase proximity check skips all 4 per-finger shape casts when the hand is in open space.
     const nearSurface = !grip && !!this.physics.world.intersectionWithShape(
       mesh.position, mesh.quaternion, this.nearProbe,
       this.physics.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, groups.occupied
     );
     for (let i=0;i<5;i++) {
-      let curl = hand.curls?.[i] ?? (
-        grip ? closure
-        : i === 1 ? (hand.triggerDown ? .85 : hand.gripDown ? 0 : .15)
+      const input = hand.curls?.[i] ?? (
+        i === 1 ? (hand.triggerDown ? .85 : hand.gripDown ? 0 : .15)
         : i === 0 ? (hand.gripDown ? .45 : .15)
-        : closure
+        : hand.gripDown ? .93 : .15
       );
-      if (grip && grip.kind === "block") curl *= .76;
+      let curl = pose ? pose[i]! + wrap * (i === 0 ? .4 : 1) + (input - .5) * .036 : input;
       const pointing = i === 1 && !grip && curl <= .1;
       if (nearSurface && i && curl < .8 && !pointing) {
         const start = this.axis.set(0,(52-i*21)*.001,-.027).applyQuaternion(mesh.quaternion).add(mesh.position);
@@ -98,7 +128,7 @@ export class HandVisual {
       }
       this.curls[i] = curl;
     }
-    this.glove.pose(this.curls,dt);
+    this.glove.pose(this.curls, dt, pose?.[5], pose?.[6]);
   }
 
   /** The offset is relative to where the glove belongs, so it fades while the real hand moves on without lag. */
