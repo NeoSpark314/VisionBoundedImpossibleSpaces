@@ -7,7 +7,8 @@ import { fitFourByFour } from "./testCourse.js";
 
 /**
  * Every machine stands on a wall that only its own tile can see, one step before its gate. Only such walls are
- * deep enough. In the end the walk comes back to the physical tiles of its beginning, which hold another place now.
+ * deep enough, and never one on the edge of the four by four tiles, which may be the edge of the play area. Nobody
+ * has to turn their back on the gate to work it. In the end the walk comes back to the physical tiles of its beginning, which hold another place now.
  */
 export const WORKS_LOCAL_WALK: readonly Tile[] = [
   [0, 0], // 0: start
@@ -21,12 +22,14 @@ export const WORKS_LOCAL_WALK: readonly Tile[] = [
   [1, 1], // 8: S weigh basket and second weight
   [0, 1], // 9: third gate
   [0, 2], // 10: empty
-  [0, 3], // 11: W warden, who has the key in view
-  [1, 3], // 12: fourth gate
-  [2, 3], // 13: corner
-  [3, 3], // 14: locked chest
-  [3, 2], // 15: E lever of the great wheel
-  [3, 1], // 16: S window to the great wheel
+  [0, 3], // 11: empty
+  [1, 3], // 12: key
+  [2, 3], // 13: E warden, who has the key in view
+  [2, 2], // 14: fourth gate
+  [2, 1], // 15: empty
+  [2, 0], // 16: locked chest
+  [1, 0], // 17: S lever of the great wheel
+  [0, 0], // 18: N window to the great wheel
 ];
 
 /**
@@ -37,9 +40,9 @@ const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook?: boolean 
   1: { wall: "E", kit: "chain_hoist", hook: true },
   5: { wall: "E", kit: "gear_machine" },
   8: { wall: "S", kit: "weigh_basket" },
-  11: { wall: "W", kit: "warden" },
-  15: { wall: "E", kit: "wheel_lever" },
-  16: { wall: "S", kit: "quarry_window" },
+  13: { wall: "E", kit: "warden" },
+  17: { wall: "S", kit: "wheel_lever" },
+  18: { wall: "N", kit: "quarry_window" },
 };
 
 /** Rough versions of the v0.5.0 machines, one after the other, to judge how they feel in the headset (`mode: "works"`). */
@@ -47,7 +50,7 @@ export class WorksWalk implements AuthoredFixture {
   readonly mode = "works" as const;
   readonly width = 4;
   readonly height = 4;
-  readonly gateNodes = [2, 6, 9, 12];
+  readonly gateNodes = [2, 6, 9, 14];
   readonly drivenGates = true;
   readonly walk: readonly Tile[];
 
@@ -88,8 +91,8 @@ export class WorksWalk implements AuthoredFixture {
     }
     if (id === 8) item("iron_weight", 0.24, -0.28, 1);
     // Low in a corner that the warden can see.
-    if (id === 10) item("iron_key", -0.26, 0.24);
-    if (id === 14) props.push({ id: "works_chest", role: "chest", locked: true, localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
+    if (id === 12) item("iron_key", -0.08, 0.28);
+    if (id === 16) props.push({ id: "works_chest", role: "chest", locked: true, localPos: [0, 0, 0], localYaw: Math.PI });
     return props;
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { afterAll, expect, it } from "vitest";
+import { gridToWorld } from "../src/core/types.js";
 import { listWallKits } from "../src/generators/core/registry.js";
 import type { MechanismPart } from "../src/generators/core/types.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
@@ -116,3 +117,16 @@ it("shows every handle to people of any height who stand in the middle of the ti
   expect(hidden).toEqual([]);
   expect(seen).toContain("maw");
 }, 60_000);
+
+it("puts every gate machine where it fits in the smallest room, and where nobody turns their back on its gate", async () => {
+  const w = await place(mats, "works"), nodes = w.director.session.getNodes(), gateNodes = w.director.fixture!.gateNodes!;
+  for (const gate of gateNodes) {
+    w.go(gate - 1);
+    const machine = w.parts().find(p => p.lift);
+    expect(machine, `machine of gate ${gate}`).toBeDefined();
+    const out = new THREE.Vector3(0, 0, 1).transformDirection(machine!.root.matrixWorld), [a, b] = [nodes[gate - 1]!.tile, nodes[gate]!.tile];
+    const ahead = gridToWorld(b, w.director.transform, 0).sub(gridToWorld(a, w.director.transform, 0)).normalize();
+    expect(out.dot(ahead)).toBeLessThan(0.5);
+  }
+  w.dispose();
+});

@@ -12,7 +12,7 @@ import { place } from "./playHarness.js";
 const mats = new MaterialLibrary(undefined, 64);
 afterAll(() => mats.dispose());
 
-const KEY_NODE = 10, WARDEN_NODE = 11, CHEST_NODE = 14;
+const KEY_NODE = 12, WARDEN_NODE = 13, CHEST_NODE = 16;
 
 /** Player beside the chest with the key in the right hand, which points at the lock. */
 async function withKey() {
@@ -266,10 +266,10 @@ it("turns the great wheel only once its lever is down, slowly at first, in free 
 });
 
 it("has the lever one step before the window, and only that part wakes the wheel", async () => {
-  const w = await place(mats, "works", 15);
+  const w = await place(mats, "works", 17);
   const waking = w.parts().filter(p => p.wakesWheel);
   expect(waking.map(p => p.kind)).toEqual(["brake"]);
-  w.go(16);
+  w.go(18);
   expect(w.tiles.vistaPortals.length).toBeGreaterThan(0);
   w.dispose();
 });

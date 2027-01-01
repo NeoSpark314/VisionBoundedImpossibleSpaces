@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
-import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
+import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset, fitPlayAreaManualGrid } from "../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandSide, type HandState } from "../src/core/types.js";
 import type { MechanismPart, WallKitId } from "../src/generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
@@ -25,11 +25,12 @@ interface Inner {
 type Hands = Partial<Record<HandSide, THREE.Vector3>>;
 
 /**
- * One authored place with the player at `node`, two simulated hands and everything they hear and feel. `kit` replaces
+ * One authored place with the player at `node`. The machines stand in the smallest room they fit in, where the walls on the
+ * edge have nothing behind them. It has two simulated hands and everything they hear and feel. `kit` replaces
  * what stands on the east wall there.
  */
 export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], node?: number, kit?: WallKitId) {
-  const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, mode);
+  const director = new DungeonDirector(mode === "works" ? fitPlayAreaManualGrid(4, 4, 0.5) : fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, mode);
   let at = node ?? director.startNodeId;
   if (kit) {
     const { fixture } = director, planned = fixture!.fixtures.bind(fixture);
