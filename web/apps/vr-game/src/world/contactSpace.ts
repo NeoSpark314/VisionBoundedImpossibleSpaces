@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { gridToWorld } from "../core/types.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import { FOG_FAR_RATIO } from "../graphics/lighting.js";
+import type { TileAlcoveVolume } from "../physics/tileColliders.js";
 
 export interface WallPlane {
   center: THREE.Vector3;
@@ -9,16 +10,24 @@ export interface WallPlane {
   half: number;
 }
 
+/** How far a hand may overlap the stone around an opening, and how much of the back wall still counts as inside. */
+const AROUND = 0.05, BACK = 0.02;
+/** How far an alcove volume stands out of its wall. */
+const PROUD = 0.04;
+
 /** Physical faces of this mounted visit. Never trace into another copy of a tile. */
 export class ContactSpace {
   walls: WallPlane[] = [];
+  /** Every open recess in those walls. Whatever lies in one is reached through its mouth. */
+  private alcoves: TileAlcoveVolume[] = [];
   private visits = new Set<number>();
   private range = 0;
   private active?: number;
   private fog = new THREE.Vector2();
 
-  sync(director: DungeonDirector, active: number) {
+  sync(director: DungeonDirector, active: number, alcoves: readonly TileAlcoveVolume[] = []) {
     this.walls = [];
+    this.alcoves = [...alcoves];
     const tf = director.transform;
     const half = tf.tileSize / 2;
     for (const cell of director.getVisibleWorld(active).cells) {
@@ -47,14 +56,41 @@ export class ContactSpace {
       for (const next of director.session.getNeighbors(id)) if (mounted.has(next)) this.visits.add(next);
   }
 
+  /** Whether `id` is a visit that the player can touch. Hands find things in the dark as well. */
+  connected(id: number) {
+    return this.active === undefined || this.visits.has(id);
+  }
+
+  /** Whether the player can also see `p`. Only what is chosen from afar needs this. */
   visible(id: number, p: THREE.Vector3) {
     return this.active === undefined || (this.visits.has(id) &&
       Math.hypot(p.x - this.fog.x, p.z - this.fog.y) < this.range);
   }
 
-  readonly eye = new THREE.Vector3();
+  /** The open recess that holds `p`, which has to be behind the face of its wall. */
+  private recess(p: THREE.Vector3, front = -PROUD) {
+    return this.alcoves.find(({ center, halfExtents: h, rotationYaw }) => {
+      const x = p.x - center.x, z = p.z - center.z, sin = Math.sin(rotationYaw), cos = Math.cos(rotationYaw);
+      const out = x * sin + z * cos;
+      return Math.abs(x * cos - z * sin) < h.x + AROUND && Math.abs(p.y - center.y) < h.y + AROUND &&
+        out > -h.z - BACK && out < h.z + front;
+    });
+  }
 
-  lip(point: THREE.Vector3, normal?: THREE.Vector3) {
+  private wayOut({ rotationYaw }: TileAlcoveVolume) {
+    return new THREE.Vector3(Math.sin(rotationYaw), 0, Math.cos(rotationYaw));
+  }
+
+  /** Direction out of the recess that holds `p`, and the visit it belongs to. */
+  mouth(p: THREE.Vector3) {
+    const found = this.recess(p);
+    return found && { nodeId: found.nodeId, normal: this.wayOut(found) };
+  }
+
+  readonly eye = new THREE.Vector3();
+  private readonly crossing = new THREE.Vector3();
+
+  lip(point: THREE.Vector3, normal = this.mouth(point)?.normal) {
     if (!normal) return point;
     // Out of a chest, everything has to clear the rim first.
     let dist = normal.y > .5 ? .22 : .16;
@@ -72,8 +108,11 @@ export class ContactSpace {
   }
 
   canReach(p: THREE.Vector3, normal: THREE.Vector3 | undefined, hand: THREE.Vector3) {
+    const inside = this.recess(p);
+    normal ??= inside && this.wayOut(inside);
+    // In a deep recess a hand can also come from behind.
     if (normal && (normal.dot(this.eye) < normal.dot(p) - .025 ||
-        normal.dot(hand) < normal.dot(p) - .025)) return false;
+        (normal.dot(hand) < normal.dot(p) - .025 && !(inside && this.recess(hand) === inside)))) return false;
     const lip = this.lip(p, normal);
     if (!this.clear(this.eye, lip)) return false;
     // Fingers can already be inside the mouth. The shelf seal is intentional.
@@ -82,6 +121,7 @@ export class ContactSpace {
     return this.clear(lip, hand);
   }
 
+  /** Whether nothing but air and open recesses lies on the straight way. */
   clear(from: THREE.Vector3, to: THREE.Vector3) {
     for (const { center, normal, half } of this.walls) {
       const a = normal.dot(from) - normal.dot(center);
@@ -90,7 +130,8 @@ export class ContactSpace {
       const t = a / (a - b);
       const x = from.x + t * (to.x - from.x) - center.x;
       const z = from.z + t * (to.z - from.z) - center.z;
-      if (Math.abs(x * normal.z - z * normal.x) <= half + 0.001) return false;
+      if (Math.abs(x * normal.z - z * normal.x) <= half + 0.001 &&
+          !(this.recess(a < 0 ? from : to) && this.recess(this.crossing.lerpVectors(from, to, t), PROUD))) return false;
     }
     return true;
   }

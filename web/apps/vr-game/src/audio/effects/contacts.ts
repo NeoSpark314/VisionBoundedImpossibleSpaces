@@ -17,6 +17,8 @@ export interface ImpactOptions {
 }
 
 const MAX_ACTIVE_VOICES = 14;
+/** Seconds until a leaf that has slammed settles for good. */
+export const LEAF_REBOUND = 0.17;
 
 /**
  * Physical modal impact & forged-iron chain synthesizer.
@@ -232,11 +234,32 @@ export class Contacts {
     this.playImpact("iron", "iron", weight * 0.3, { pos, delay: 0.19, massA: 0.5 });
   }
 
-  /** An iron leaf falls on stone and shakes in its frame. */
+  /**
+   * An iron leaf as tall as a man falls on stone. The floor takes the blow, the bars ring long after it, the leaf
+   * settles once more, and the cavern answers from two walls.
+   */
   playSlam(weight: number, pos?: SoundVec3): void {
-    this.playImpact("iron", "stone", weight, { pos, massA: 2 + 14 * weight });
-    this.playImpact("iron", "iron", weight * 0.7, { pos, delay: 0.035, massA: 4 });
-    if (weight > 0.4) this.playImpact("iron", "wood", weight * 0.4, { pos, delay: 0.12, massA: 2 });
+    const { mixer } = this, start = mixer.ctx.currentTime;
+    const spatial = mixer.spatialize(pos, 0), level = weight * spatial.distGain;
+    if (level < 0.025) return;
+    const bus = mixer.createVoiceBus(spatial.pan, spatial.reverbScale);
+    // A headset plays little below 100 Hz, so the blow lives on its way down there and in the noise above it.
+    for (const [hz, amp, decay] of [[74, 0.45, 0.6], [118, 0.45, 0.42], [187, 0.32, 0.26]] as const)
+      this.spawnPartial(bus, "sine", hz, level * amp, start, decay);
+    mixer.playNoiseBurst(bus, start, 0.1, 420, 0.6, level * 2, "lowpass");
+    mixer.playNoiseBurst(bus, start, 0.035, 2300, 0.8, level * 0.9);
+    // Long bars ring low. The high modes die first.
+    for (const [hz, amp, decay] of [[163, 0.17, 2.9], [271, 0.16, 2.6], [438, 0.13, 2.1], [709, 0.09, 1.5], [1130, 0.06, 1], [1790, 0.04, 0.6]] as const) {
+      const ring = decay * (0.6 + 0.4 * weight), f = hz * (0.98 + mixer.random() * 0.04);
+      this.spawnPartial(bus, "sine", f, level * amp, start, ring);
+      this.spawnPartial(bus, "sine", f * 1.007, level * amp * 0.6, start, ring * 0.9);
+    }
+    this.playImpact("iron", "stone", weight * 0.55, { pos, delay: LEAF_REBOUND, massA: 16 });
+    this.playImpact("iron", "wood", weight * 0.3, { pos, delay: LEAF_REBOUND + 0.07, massA: 5 });
+    for (const [delay, share] of [[0.16, 0.5], [0.37, 0.28]] as const) {
+      mixer.playNoiseBurst(bus, start + delay, 0.5, 260, 0.5, level * share, "lowpass");
+      this.spawnPartial(bus, "sine", 92, level * share * 0.5, start + delay, 0.4);
+    }
   }
 
   /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */

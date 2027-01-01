@@ -36,7 +36,7 @@ export class PropHand {
     this.visual = new HandVisual(side, root, mats, physics);
     this.grip = new PhysicalGrab(physics);
     this.palm = new PhysicalPalm(physics, side);
-    this.feedback = new ContactFeedback(mats, sound, physics);
+    this.feedback = new ContactFeedback(sound, physics);
   }
 
   present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3) {

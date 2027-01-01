@@ -13,6 +13,9 @@ import { PendulumChainController, type ChainBrushDisturber } from "../physics/pe
 import type { ContactSpace } from "./contactSpace.js";
 import type { HandState, HandSide } from "../core/types.js";
 
+/** Half the width of a chain link. */
+const LINK_RADIUS = 0.02;
+
 /** Follow the simulated tip with a hollow J, leaving the mouth open for the bail. */
 function physicalHook(physics:PhysicsWorld, hook:ReturnType<typeof buildHook>) {
   const {world,rapier} = physics;
@@ -204,7 +207,8 @@ export class ChainSystem {
     return true;
   }
 
-  tryGrab(hand: HandState, haptics: PropHapticCallbacks, side: HandSide) {
+  /** `closer` is how far something else is that the hand could take instead. */
+  tryGrab(hand: HandState, haptics: PropHapticCallbacks, side: HandSide, closer = Infinity) {
     if (this.heldChainId) return false;
     const handPos = hand.pos!;
     for (const ch of this.chains.values()) {
@@ -228,7 +232,8 @@ export class ChainSystem {
         }
       }
       if (idx === null || !grabWorldPos) continue;
-      if (this.space.visible(ch.ownerNodeId, grabWorldPos) && this.space.clear(handPos, grabWorldPos)) {
+      const near = hand.source === "desktop" ? this.space.visible(ch.ownerNodeId, grabWorldPos) : this.space.connected(ch.ownerNodeId);
+      if (near && handPos.distanceTo(grabWorldPos) - LINK_RADIUS < closer && this.space.clear(handPos, grabWorldPos)) {
         if (!hand.gripPressed) return true;
         this.owner = side;
         this.heldChainId = ch.id;

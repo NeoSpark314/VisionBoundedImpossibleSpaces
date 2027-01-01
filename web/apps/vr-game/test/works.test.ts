@@ -30,7 +30,7 @@ async function works(node: number) {
   const go = (to: number) => {
     node = to;
     tiles.sync(director, node);
-    manager.sync(director, node, id => tiles.getTileMountAnchors(id), id => tiles.getSuspension(id));
+    manager.sync(director, node, id => tiles.getTileMountAnchors(id), id => tiles.getSuspension(id), tiles.alcoves);
     center = gridToWorld(director.session.getNodes()[node]!.tile, director.transform, 0);
     mats.setLanternFogPosition(center);
     for (const part of tiles.mechanisms) part.root.updateMatrixWorld(true);
@@ -378,5 +378,70 @@ it("carries one part under the lantern from tile to tile", async () => {
   const there = new THREE.Vector3().copy(gear.body.worldCom());
   for (let i = 0; i < 20; i++) w.frame({ right: there });
   expect(gear.held).toBe(true);
+  w.dispose();
+});
+
+it("gives back a gear that fell onto the sill below the crank, and the crank beside it", async () => {
+  const w = await works(5), crank = w.part("free_crank"), { root } = crank;
+  w.items.spawn("dropped", "oak_gear", 0, 5, root.localToWorld(new THREE.Vector3(0, -0.14, -0.06)), 0, w.director.getNodeState(5));
+  const gear = w.items.byId.get("dropped")!;
+  for (let i = 0; i < 72; i++) w.frame();
+  const middle = new THREE.Vector3().copy(gear.body.worldCom()), local = root.worldToLocal(middle.clone());
+  // Behind the face of the wall, on the sill, right under the handle.
+  expect(local.z).toBeLessThan(0);
+  expect(local.y).toBeLessThan(-0.15);
+  w.frame({ right: root.localToWorld(local.clone().add(new THREE.Vector3(0.05, 0, 0.02))) });
+  expect(gear.held).toBe(true);
+  w.frame();
+  for (let i = 0; i < 40; i++) w.frame();
+  // The handle itself still belongs to the crank.
+  w.frame({ right: crank.grip!.getWorldPosition(new THREE.Vector3()).addScaledVector(new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld), 0.03) });
+  expect(gear.held).toBe(false);
+  w.dispose();
+});
+
+it("lets the second hand take the chain while the lantern stands on the floor far away", async () => {
+  const { w, at } = await onChain();
+  const both = { right: at(1, 0.2), left: at(-1, -0.2) };
+  for (let i = 0; i < 5; i++) {
+    mats.setLanternFogPosition(w.center().clone().add(new THREE.Vector3(-0.3, 0, 0.25)));
+    w.frame(i ? both : { right: both.right });
+  }
+  const { controls } = w.manager as unknown as { controls: { gripping(side: HandSide): boolean } };
+  expect(controls.gripping("right") && controls.gripping("left")).toBe(true);
+  w.dispose();
+});
+
+it("stops the hand where the chain runs onto its wheel", async () => {
+  const { w, at, pull } = await onChain();
+  const end = HOIST.high - 0.01;
+  pull("left", -1, 0, end);
+  for (let i = 0; i < 40; i++) w.frame({ left: at(-1, end) });
+  const there = w.progress();
+  w.felt.mockClear();
+  pull("left", -1, end, HOIST.high + 0.35);
+  expect(w.progress()).toBeLessThan(there + 0.01);
+  expect(w.felt).toHaveBeenCalled();
+  const { controls } = w.manager as unknown as { controls: { gripPoint(side: HandSide): THREE.Vector3 } };
+  expect(controls.gripPoint("left").y).toBeCloseTo(at(-1, HOIST.high).y, 2);
+  // The same fist still works downward.
+  pull("left", -1, HOIST.high + 0.35, HOIST.high - 0.3);
+  expect(w.progress()).toBeLessThan(there - 0.1);
+  w.dispose();
+});
+
+it("jumps once when it slams, and slams only once", async () => {
+  const { w, pull } = await onChain();
+  for (let n = 0; n < 2; n++) pull("right", 1, 0.3, -0.3, undefined, 1.2);
+  let lowest = 9, jump = 0;
+  for (let i = 0; i < 80; i++) {
+    w.frame();
+    lowest = Math.min(lowest, w.foot());
+    if (w.slam.mock.calls.length) jump = Math.max(jump, w.foot() - lowest);
+  }
+  expect(jump).toBeGreaterThan(0.005);
+  expect(jump).toBeLessThan(0.06);
+  expect(w.slam).toHaveBeenCalledTimes(1);
+  expect(w.foot()).toBeCloseTo(lowest, 4);
   w.dispose();
 });

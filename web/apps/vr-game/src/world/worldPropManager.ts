@@ -24,6 +24,7 @@ import type { PropBuildResult, MechanismPart, WallMountAnchor } from "../generat
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
+import type { TileAlcoveVolume } from "../physics/tileColliders.js";
 import { DungeonContentPlanner, type PlannedProp } from "./contentPlanner.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import { getItemBehavior } from "../generators/props/items.js";
@@ -154,7 +155,7 @@ export class WorldPropManager {
     this.templates = new PropTemplates(mats);
     this.shaderProbes = mats.createShaderWarmupProbes();
     this.items = new LiveItems(this.root, physics, this.templates);
-    this.homes = new ItemHomes(this.items);
+    this.homes = new ItemHomes(this.items, this.space);
     this.parts = new LooseParts(this.items, physics, this.root, mats);
     this.touch = new GripTouch(physics, mats, sound);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
@@ -234,23 +235,25 @@ export class WorldPropManager {
 
   /**
    * Reconcile spawned props with the current visible tile set $V_\square$.
-   * Pass `getMountAnchors` from `TileReconciler` so alcove shelf props snap flush to real wall geometry.
+   * Pass `getMountAnchors` from `TileReconciler` so alcove shelf props snap flush to real wall geometry, and its
+   * `alcoves` so that hands can reach what lies in an open recess.
    */
   sync(
     director: DungeonDirector,
     activeNodeId: number,
     getMountAnchors?: (nodeId: number) => readonly WallMountAnchor[],
-    getSuspension?: (nodeId:number) => ((x:number,z:number) => [number,number,number]) | undefined
+    getSuspension?: (nodeId:number) => ((x:number,z:number) => [number,number,number]) | undefined,
+    alcoves: readonly TileAlcoveVolume[] = []
   ): void {
     if (this.lastDirectorSeed !== director.worldSeed) {
       this.clear();
       this.lastDirectorSeed = director.worldSeed;
     }
 
-    this.space.sync(director, activeNodeId);
     const vis = director.getVisibleWorld(activeNodeId);
     // Settle items while the departing visits still say which floor they lie on.
     this.homes.track(director);
+    this.space.sync(director, activeNodeId, alcoves);
     this.homes.sync(director, activeNodeId);
     // Return departing chain buffers before acquiring any for new cells.
     const visibleNodeIds = new Set(vis.cells.map(c => c.virtualNodeId));
@@ -353,7 +356,6 @@ export class WorldPropManager {
       const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
       if (item && this.parts.seat(item, mechanisms, director)) this.takeSeated(item, director, haptics);
     }
-    this.parts.leaveBaskets(mechanisms);
     // Mechanism rollback and shared gates advance exactly once per frame.
     const free: Partial<Record<HandSide, HandState>> = {};
     for (const slot of this.handList)
@@ -363,6 +365,8 @@ export class WorldPropManager {
         sound: this.sound,
         pulse: side => actuator(haptics, side),
         loose: () => this.loosePlaces(lanternWorldPos),
+        touching: side => this.touching(this.hands[side], available[side]!),
+        dust: (pos, normal) => this.effects.emitDust(pos, normal, 4, 1.3),
         load: part => this.parts.load(part, lanternOwner ? undefined : lanternWorldPos),
         reward: (id, nodeId, pos, part, gem) => {
           // Loot leaves a wall pocket at the front and a free-standing box at the top.
@@ -675,8 +679,8 @@ export class WorldPropManager {
       }
     }
 
-    const {target,direct,score} = this.findGrabbableForHand(slot, handPos, hand.pullDir ?? aimDir);
-    if (!direct && this.chains.tryGrab(hand, haptics, slot.side)) {
+    const {target,direct,score,away} = this.findGrabbableForHand(slot, hand, hand.pullDir ?? aimDir);
+    if (this.chains.tryGrab(hand, haptics, slot.side, direct ? away : Infinity)) {
       if (this.chains.heldBy(slot.side)) slot.gripCommitted = true;
       return;
     }
@@ -689,7 +693,8 @@ export class WorldPropManager {
       this.showFocus(slot, [target], dt, haptics);
       if (hand.gripPressed) {
         this.highlights.delete(target.built.root);
-        if (target.shelfNormal) this.sound.playContact("scrape", .33, 0, 0, target.built.root.position);
+        const recessed = !!target.shelfNormal || !!this.space.mouth(target.built.root.position);
+        if (recessed) this.sound.playContact("scrape", .33, 0, 0, target.built.root.position);
         if (direct) this.grabProp(slot, target, haptics, hand.quat, handPos);
         else {
           const goal = slot.grip.pull(target.body);
@@ -698,7 +703,7 @@ export class WorldPropManager {
           this.pullStats.launched++;
           slot.gripCommitted = true;
           slot.flight = { prop: target, start, lip, elapsed: 0, goal,
-            duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: !!target.shelfNormal };
+            duration: Math.min(.42, .2 + start.distanceTo(handPos) * .23), fromShelf: recessed };
           actuator(haptics, slot.side)(.16, 12);
         }
       }
@@ -875,7 +880,7 @@ export class WorldPropManager {
     const f = slot.flight!;
     const g = f.prop;
     if (!hand.gripDown || !hand.pos || !this.space.clear(f.lip, hand.pos) ||
-        !this.space.visible(g.ownerNodeId, g.built.root.position)) {
+        !this.space.connected(g.ownerNodeId)) {
       this.cancelFlight(slot);
       return;
     }
@@ -895,10 +900,19 @@ export class WorldPropManager {
     } else if (f.elapsed > f.duration + .3) this.cancelFlight(slot);
   }
 
+  /** How far a closing hand is from the nearest loose thing it can take, also out of the other hand. */
+  private touching(slot: PropHand, hand: HandState) {
+    const other = this.hands[slot.side === "left" ? "right" : "left"];
+    const offered = other.heldPropId && this.items.byId.get(other.heldPropId);
+    const { direct, away } = this.findGrabbableForHand(slot, hand, null);
+    return Math.min(direct ? away : Infinity, offered ? this.closestLocalPointOnProp(offered, hand.pos!).dist : Infinity);
+  }
+
   private findGrabbableForHand(slot: PropHand,
-    handPos: THREE.Vector3,
+    hand: HandState,
     aimDir: THREE.Vector3 | null
   ) {
+    const handPos = hand.pos!;
     let bestDirect: LiveGrabbable | null = null;
     let bestDirectDist = DIRECT_GRAB_RADIUS;
     let bestAssist: LiveGrabbable | null = null;
@@ -913,8 +927,11 @@ export class WorldPropManager {
       if (com) com.getWorldPosition(wp);
       else g.built.root.getWorldPosition(wp);
 
-      if (!this.space.visible(g.ownerNodeId, wp) || !this.space.canReach(wp, g.shelfNormal, handPos)) continue;
       const surfaceDist = this.closestLocalPointOnProp(g, handPos).dist;
+      // A hand finds in the dark what it touches. Only what comes flying has to be seen first.
+      const touched = surfaceDist < DIRECT_GRAB_RADIUS && hand.source !== "desktop";
+      if (!(touched ? this.space.connected(g.ownerNodeId) : this.space.visible(g.ownerNodeId, wp)) ||
+          !this.space.canReach(wp, g.shelfNormal, handPos)) continue;
       const dist = wp.distanceTo(handPos);
       if (surfaceDist < DIRECT_GRAB_RADIUS) {
         if (surfaceDist < bestDirectDist) {
@@ -933,7 +950,7 @@ export class WorldPropManager {
         }
       }
     }
-    return {target:bestDirect ?? bestAssist, direct:!!bestDirect, score:bestAssistScore};
+    return {target:bestDirect ?? bestAssist, direct:!!bestDirect, score:bestAssistScore, away:bestDirectDist};
   }
 
   private grabProp(

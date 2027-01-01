@@ -23,7 +23,7 @@ async function walkedCourse() {
   const center = (node: number, y = 0.02) => gridToWorld(director.session.getNodes()[node]!.tile, director.transform, y);
   const go = (node: number) => {
     tiles.sync(director, node);
-    manager.sync(director, node, id => tiles.getTileMountAnchors(id));
+    manager.sync(director, node, id => tiles.getTileMountAnchors(id), undefined, tiles.alcoves);
     for (let i = 0; i < 60; i++) physics.step(1 / 60);
   };
   go(0);

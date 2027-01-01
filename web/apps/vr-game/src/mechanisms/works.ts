@@ -56,12 +56,13 @@ function runBack(old: number, dt: number, blocked: boolean, motion: Motion, soun
   return next;
 }
 
-interface Fist { readonly way: 1 | -1; y: number; owed: number }
+interface Fist { readonly way: 1 | -1; y: number; owed: number; atEnd: boolean }
 
 /**
  * One closed chain over a wheel, with the gate on it. Down on the right and up on the left are the same pull, and
  * each works the other way round too. The chain goes where the fists on it go. Without a fist the gate runs back
- * down, so one hand has to hold while the other takes the next grip. Only a fully raised gate locks.
+ * down, so one hand has to hold while the other takes the next grip. Only a fully raised gate locks. A fist stops
+ * where the strand runs onto the wheel, and where it leaves the sill, because no chain goes past there.
  */
 export const hoist: Mechanism = {
   latch: 1,
@@ -71,7 +72,8 @@ export const hoist: Mechanism = {
   maxHoldRadius: 0.95,
   idle: runBack,
   begin(start): Gesture | undefined {
-    const take = ({ x, y }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y, owed: 0 });
+    const onStrand = (y: number) => MathUtils.clamp(y, HOIST.low, HOIST.high);
+    const take = ({ x, y }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y: onStrand(y), owed: 0, atEnd: onStrand(y) !== y });
     const { x, y } = start.point;
     if (Math.abs(Math.abs(x) - HOIST.strand) > 0.075 || y < HOIST.low || y > HOIST.high + 0.06) return;
     const own = take(start.point);
@@ -83,7 +85,14 @@ export const hoist: Mechanism = {
     start.sound.playContact("iron", 0.3);
     // The weight of the gate drops into the hand.
     start.pulse(start.progress ? 0.5 : 0.24, 24);
-    const track = (fist: Fist, y: number) => {
+    const track = (fist: Fist, hand: number, { sound, pulse }: Contact) => {
+      const y = onStrand(hand), atEnd = y !== hand;
+      if (atEnd && !fist.atEnd) {
+        sound.playContact(y > 0 ? "wood" : "iron", 0.5);
+        pulse(0.5, 26);
+      }
+      // A hand that trembles at the end does not knock again and again.
+      if (atEnd || (hand > HOIST.low + 0.02 && hand < HOIST.high - 0.02)) fist.atEnd = atEnd;
       // More than this and the chain slips through the fist.
       fist.owed = MathUtils.clamp(fist.owed + fist.way * (fist.y - y), -0.14, 0.14);
       fist.y = y;
@@ -92,9 +101,9 @@ export const hoist: Mechanism = {
       step(c) {
         if (!c.gripDown) return;
         if (c.desktop) own.owed = 0.05;
-        else track(own, c.point.y);
+        else track(own, c.point.y, c);
         if (!c.helper) other = undefined;
-        else if (other) track(other, c.helper.y);
+        else if (other) track(other, c.helper.y, c);
         else other = take(c.helper);
         // Two fists on one chain share it. One that only holds keeps the other from getting far.
         const before = haul.owed = other ? (own.owed + other.owed) / 2 : own.owed;
@@ -106,7 +115,7 @@ export const hoist: Mechanism = {
       // The fist stays on its link, and the link trails behind the hand.
       gripPoint(helper) {
         const fist = helper && other ? other : own;
-        return new Vector3(fist.way * HOIST.strand, MathUtils.clamp(fist.y + fist.way * fist.owed, HOIST.low, HOIST.high), HOIST.depth);
+        return new Vector3(fist.way * HOIST.strand, onStrand(fist.y + fist.way * fist.owed), HOIST.depth);
       },
     };
   },

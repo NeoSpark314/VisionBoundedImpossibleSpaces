@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LEAF_REBOUND } from "../audio/effects/contacts.js";
 import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
 import type { FrameInput, HandSide, HandState } from "../core/types.js";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
@@ -65,10 +66,16 @@ export interface MechanismEffects {
   extract(part: MechanismPart, item: string, distance: number, side: HandSide): void;
   /** Places of everything that lies around loose, the lantern included. */
   loose(): Iterable<THREE.Vector3>;
+  /** How far this hand is from the nearest loose thing it could take instead. */
+  touching(side: HandSide): number;
+  /** Something heavy has hit the floor here. */
+  dust(pos: THREE.Vector3, normal: THREE.Vector3): void;
   detach(part: MechanismPart, fragment: MechanismFragment, hands: Iterable<HandSide>): void;
 }
 
 const SIDES = ["right", "left"] as const;
+
+const normalOut = (root: THREE.Object3D) => new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);
 
 function computeLocalBounds(node: THREE.Object3D): THREE.Box3 {
   node.updateMatrixWorld(true);
@@ -101,6 +108,8 @@ export class MechanismSystem {
   private impactDelay = 0;
   /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
   private readonly leafSpeeds = new WeakMap<MechanismPart, number>();
+  /** Leaves that have slammed and jump once more before they rest. `height` is in progress. */
+  private readonly rebounds = new Map<MechanismPart, { age: number; readonly height: number }>();
   private poses = new WeakMap<MechanismPart, number>();
   private readonly point = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
@@ -166,6 +175,7 @@ export class MechanismSystem {
     this.closures.clear();
     this.cancel();
     this.returns.clear();
+    this.rebounds.clear();
     this.click = undefined;
     this.impactDelay = 0;
   }
@@ -223,6 +233,12 @@ export class MechanismSystem {
     return held && Math.hypot(p.x, p.y) > stray ? undefined : p;
   }
 
+  /** How far the hand at `p` is from the handle of `part`. Without a known handle only a thing inside the fist comes first. */
+  private handleAt(part: MechanismPart, p: THREE.Vector3, progress: number) {
+    const place = mechanisms[part.kind].gripAt?.(progress, p) ?? (part.grip && part.root.worldToLocal(part.grip.getWorldPosition(this.origin)));
+    return place ? Math.min(0.03, place.distanceTo(p) - 0.03) : 0.005;
+  }
+
   /** Let one hand work the part it holds, or the first one it can begin. */
   private work(side: HandSide, hand: HandState, dt: number, parts: readonly MechanismPart[], director: DungeonDirector,
                active: number | undefined, input: FrameInput, fog: THREE.Vector2, blocked: ReadonlySet<string>,
@@ -230,6 +246,7 @@ export class MechanismSystem {
     const progress = director.mechanismProgress, desktop = side === "right" && input.rightHandPos === null;
     const pulse = effects.pulse(side);
     let hold = this.holds[side];
+    const loose = !hold && hand.gripPressed && !desktop ? effects.touching(side) : Infinity;
     for (const part of parts) {
       const behavior = mechanisms[part.kind];
       if (!behavior.begin || (hold && hold.part !== part)) continue;
@@ -244,10 +261,12 @@ export class MechanismSystem {
           !director.session.getNeighbors(active).includes(part.nodeId))) continue;
       const p = this.reach(part, hand, input, desktop, !!hold);
       if (!p) continue;
-      // The lantern has to reach the place where the hand works, which can be far from the hinge.
-      const lit = desktop ? (part.grip ?? root).getWorldPosition(this.origin) : hand.pos!;
-      if (Math.hypot(lit.x - fog.x, lit.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) continue;
+      // A hand works in the dark what it can touch. Only the ray of the desktop view has to see it.
+      const lit = desktop && (part.grip ?? root).getWorldPosition(this.origin);
+      if (lit && Math.hypot(lit.x - fog.x, lit.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) continue;
       const old = progress.get(key) ?? 0;
+      // A fist takes what it is closest to, so a handle cannot steal what lies beside it.
+      if (loose < this.handleAt(part, p, old)) continue;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const sound = this.speaker(part, effects.sound);
       const contact: Contact = {
@@ -339,6 +358,7 @@ export class MechanismSystem {
         if (mounted.has(part)) continue;
         this.mountedParts.delete(part);
         this.poses.delete(part);
+        this.rebounds.delete(part);
       }
       for (const [part, list] of this.closures) {
         if (mounted.has(part)) continue;
@@ -423,7 +443,15 @@ export class MechanismSystem {
       const tug = SIDES.map(side => this.holds[side]).find(hold => hold?.part === part)?.gesture;
       const machine = part.drop && parts.find(other => other.lift && other.opens === key);
       const led = machine ? machine.lift! * (progress.get(machine.key) ?? 0) : 0;
-      const t = Math.max(progress.get(key) ?? 0, led, tug instanceof Stuck ? tug.give : 0);
+      // Whoever lifts it again ends the jump, so that the next fall is heard.
+      if (led) this.rebounds.delete(part);
+      const rebound = this.rebounds.get(part);
+      let jump = 0;
+      if (rebound) {
+        const at = (rebound.age += dt) / LEAF_REBOUND;
+        if (at < 1) jump = rebound.height * 4 * at * (1 - at);
+      }
+      const t = Math.max(progress.get(key) ?? 0, led, jump, tug instanceof Stuck ? tug.give : 0);
       const prev = this.poses.get(part);
       // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
       if (!this.mountedParts.has(part)) {
@@ -441,10 +469,16 @@ export class MechanismSystem {
       if (machine && prev !== undefined) {
         const before = this.leafSpeeds.get(part) ?? 0;
         this.leafSpeeds.set(part, (t - prev) / dt);
-        if (t === 0) {
+        if (t === 0 && rebound) {
+          this.rebounds.delete(part);
+          for (const side of SIDES) effects.pulse(side)(18 * rebound.height, 30);
+        } else if (t === 0) {
           const weight = Math.min(1, .15 + .45 * Math.abs(before));
           this.speaker(part, effects.sound).playSlam(weight);
-          for (const side of SIDES) effects.pulse(side)(.6 * weight, 40);
+          for (const side of SIDES) effects.pulse(side)(weight, 70);
+          this.rebounds.set(part, { age: 0, height: .018 * weight });
+          if (weight > .4) for (const x of [-.7, 0, .7])
+            effects.dust(root.localToWorld(new THREE.Vector3(x * part.drop!.max.x, .01, 0)), normalOut(root));
         }
       }
       // Detach physical falling pieces only on live forward transitions (not remounts).

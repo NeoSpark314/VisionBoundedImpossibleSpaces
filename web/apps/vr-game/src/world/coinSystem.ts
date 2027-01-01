@@ -32,6 +32,7 @@ interface LiveCoin extends LiveCoinTarget {
     startPos: THREE.Vector3;
     startQuat: THREE.Quaternion;
     exit: THREE.Vector3;
+    recessed: boolean;
     arcMid: THREE.Vector3;
   } | null;
   collected: boolean;
@@ -310,10 +311,12 @@ export class CoinSystem {
     this.dirty = true;
   }
 
-  private canTakeCoin(coin: LiveCoin, hand: THREE.Vector3) {
+  /** The lantern has to show a coin that is not within reach of the hand itself. */
+  private canTakeCoin(coin: LiveCoin, hand: THREE.Vector3, desktop: boolean) {
+    const touched = !desktop && coin.pos.distanceTo(hand) <= DIRECT_COIN_RADIUS;
     return (
       !coin.locked &&
-      this.space.visible(coin.ownerNodeId, coin.pos) &&
+      (touched ? this.space.connected(coin.ownerNodeId) : this.space.visible(coin.ownerNodeId, coin.pos)) &&
       this.space.canReach(coin.pos, coin.shelfNormal, hand)
     );
   }
@@ -325,7 +328,7 @@ export class CoinSystem {
     let bestScore = Infinity;
     const toCoin = new THREE.Vector3();
     for (const coin of this.coins.values()) {
-      if (coin.collected || coin.pull || !this.canTakeCoin(coin, handPos)) continue;
+      if (coin.collected || coin.pull || !this.canTakeCoin(coin, handPos, hand.source === "desktop")) continue;
       toCoin.subVectors(coin.pos, handPos);
       const dist = toCoin.length();
       if (dist > FORCE_PULL_RANGE) continue;
@@ -356,8 +359,9 @@ export class CoinSystem {
       const startPos = coin.pos.clone();
       const startQuat = coin.quat.clone();
       // Extract straight through the opening before steering sideways or down.
-      const exit = this.space.lip(startPos, coin.shelfNormal);
-      if (coin.shelfNormal) exit.y += 0.018;
+      const exit = this.space.lip(startPos, coin.shelfNormal).clone();
+      const recessed = !exit.equals(startPos);
+      if (recessed) exit.y += 0.018;
       const arcMid = exit.clone().lerp(handPos, 0.5);
       arcMid.y += 0.12 + Math.min(0.18, dist * 0.12);
       coin.body?.setEnabled(false);
@@ -369,6 +373,7 @@ export class CoinSystem {
         startPos,
         startQuat,
         exit,
+        recessed,
         arcMid,
       };
       launchBatch++;
@@ -405,7 +410,7 @@ export class CoinSystem {
         coin.pull &&
         (!handPos ||
           !this.space.canReach(coin.pull.startPos, coin.shelfNormal, handPos) ||
-          !this.space.visible(coin.ownerNodeId, coin.pos) ||
+          !this.space.connected(coin.ownerNodeId) ||
           coin.locked)
       ) {
         this.cancel(coin);
@@ -422,7 +427,7 @@ export class CoinSystem {
         }
         coin.pull.elapsed += dt * speed;
         const t = Math.min(1, coin.pull.elapsed / coin.pull.duration);
-        const split = coin.shelfNormal ? 0.35 : 0;
+        const split = coin.pull.recessed ? 0.35 : 0;
         const u = Math.max(0, (t - split) / (1 - split));
         const ease = u * u * (3 - 2 * u);
         const inv = 1 - ease;
@@ -467,7 +472,7 @@ export class CoinSystem {
       }
 
       // Resting coins stay physically still (zero flat arcade spin and zero per-frame matrix churn).
-      if (handPos && coin.pos.distanceToSquared(handPos) <= 0.015 && this.canTakeCoin(coin, handPos)) {
+      if (handPos && coin.pos.distanceToSquared(handPos) <= 0.015 && this.canTakeCoin(coin, handPos, hands[side]!.source === "desktop")) {
         this.collectCoin(coin, director, haptics, side);
         this.coins.delete(id);
       }

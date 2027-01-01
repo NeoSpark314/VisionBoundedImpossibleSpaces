@@ -676,7 +676,7 @@ describe("Milestone 1 — VR Interactions, Force-Pull Coins, Smashable Vases & C
     const tiles = new TileReconciler(physics, mats);
     const manager = new WorldPropManager(physics, mats, createMockSound());
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
     expect(tiles.mechanisms.map(p => p.kind).sort()).toEqual(["bolt","crank","fracture","gate","lever","pull","trace"]);
     expect(manager.getActiveCounts().chains).toBe(1);
     expect(manager.root.children.filter(o => o.name === "prop_shelf_urn").length).toBeGreaterThan(2);
@@ -1488,8 +1488,6 @@ describe("Recessed exploration mechanisms", () => {
       return part.root.localToWorld(new THREE.Vector3(span ? 0.123*Math.cos(angle) : 0,
         span ? 0.123*Math.sin(angle) : kind === "bolt" ? t * .155 : 0, 0.045 + (kind === "pull" ? 0.12*t : 0)));
     };
-    mats.setLanternFogPosition(center.clone().addScalar(2));
-    frame(point(0), grip);
     mats.setLanternFogPosition(center);
     frame(point(0), grip, true);
     expect(director.mechanismProgress.size).toBe(0);
@@ -1517,11 +1515,7 @@ describe("Recessed exploration mechanisms", () => {
     expect(expectedLoot).toBeGreaterThanOrEqual(3);
     if (kind === "fracture" || span) expect(expectedLoot).toBe(5);
     const coinPos = manager.getCoinPositions()[0]!;
-    if (span) {
-      frame(coinPos.clone(), {});
-      expect(manager.getTotalCoins()).toBe(0); // lantern still at the distant control
-    }
-    mats.setLanternFogPosition(coinPos);
+    // The lantern is still at the control, which can be far away. A hand finds the coins without it.
     frame(coinPos.clone(), {});
     // All pocket items (gold coins + any cut gem) are collected; getTotalCoins counts gold coins
     expect(manager.getActiveCounts().coins).toBe(0);
@@ -1560,7 +1554,7 @@ describe("Recessed exploration mechanisms", () => {
     const manager = new WorldPropManager(physics, mats, sound);
 
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
     const head = gridToWorld(director.startTile, director.transform, 1.6);
     const tick = (hand: HandState, active = id) => {
       physics.step(1 / 60);
@@ -1772,7 +1766,7 @@ describe("Recessed exploration mechanisms", () => {
 
     // Gloves cast & receive lantern shadows and emit pooled dust puffs on fracture.
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
     const head = gridToWorld(director.startTile, director.transform, 1.6);
     manager.update(1 / 60, makeInput(head, makeHand({ pos: head })), head, director, haptics, false, id, tiles.mechanisms);
     const glove = manager.root.getObjectByName("right_gauntlet") as THREE.SkinnedMesh;
@@ -1965,7 +1959,7 @@ describe("Recessed exploration mechanisms", () => {
     const tiles = new TileReconciler(physics, mats);
     const manager = new WorldPropManager(physics, mats, sound);
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
 
     const heavyObj = manager.root.children.find(o => o.name === "prop_heavy_stone")!;
     expect(heavyObj).toBeTruthy();
@@ -2037,7 +2031,7 @@ describe("Recessed exploration mechanisms", () => {
     const tiles = new TileReconciler(physics, mats);
     const manager = new WorldPropManager(physics, mats, sound);
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
 
     // Spawn a fresh ruby-red potion vial (variant 1) directly on the start tile for slosh + smash testing.
     expect(manager.spawnLabItem("potion_vial", director, id)).toBe(true);
@@ -2087,7 +2081,7 @@ describe("Recessed exploration mechanisms", () => {
     manager.clear(false);
     expect(manager.getActiveCounts().splats).toBe(0);
     expect(marks.visible).toBe(false);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
     expect(manager.getActiveCounts().splats).toBeGreaterThanOrEqual(1);
     expect(marks.visible).toBe(true);
 
@@ -2106,7 +2100,7 @@ describe("Recessed exploration mechanisms", () => {
       const tiles = new TileReconciler(physics, mats);
       const manager = new WorldPropManager(physics, mats, createMockSound(), tiles.root);
       tiles.sync(director, id);
-      manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+      manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
       const cell = director.getVisibleWorld(id).cells.find(c => c.virtualNodeId === id)!;
       if (!cell.walls[dx > 0 ? "E" : dx < 0 ? "W" : dz > 0 ? "S" : "N"]) continue;
       expect(manager.spawnLabItem("potion_vial", director, id)).toBe(true);
@@ -2141,7 +2135,7 @@ describe("Recessed exploration mechanisms", () => {
       const shown = manager.getActiveCounts().splats;
       manager.clear(false);
       expect(manager.getActiveCounts().splats).toBe(0);
-      manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+      manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
       expect(manager.getActiveCounts().splats).toBe(shown);
       tiles.clear();
       manager.dispose();
@@ -2159,7 +2153,7 @@ describe("Recessed exploration mechanisms", () => {
     const tiles = new TileReconciler(physics, mats);
     const manager = new WorldPropManager(physics, mats, sound);
     tiles.sync(director, id);
-    manager.sync(director, id, n => tiles.getTileMountAnchors(n));
+    manager.sync(director, id, n => tiles.getTileMountAnchors(n), undefined, tiles.alcoves);
 
     const saddle = [...manager.hooks()].find(h => h.name === "hook_saddle")!;
     expect(saddle).toBeTruthy();

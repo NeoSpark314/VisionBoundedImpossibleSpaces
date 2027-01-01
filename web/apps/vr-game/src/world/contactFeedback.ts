@@ -1,9 +1,7 @@
 import { mechanisms } from "../mechanisms/registry.js";
 import type { Pulse } from "./interactionContracts.js";
-import { FOG_FAR_RATIO } from "../graphics/lighting.js";
 import * as THREE from "three";
 import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
-import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { groups, type PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { HandState } from "../core/types.js";
@@ -16,7 +14,7 @@ export function foleyToAcoustic(foley: ItemFoleyKind): AcousticMaterial {
 }
 
 export class ContactFeedback {
-  constructor(private mats: MaterialLibrary, private sound: SoundEngine, private physics: PhysicsWorld) {}
+  constructor(private sound: SoundEngine, private physics: PhysicsWorld) {}
   private tapDelay = 0;
   private shakeDelay = 0;
   private readonly lastVelocity = new THREE.Vector3();
@@ -80,8 +78,6 @@ export class ContactFeedback {
     const hit = world.castRay(new rapier.Ray(origin, dir), .46, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, groups.occupied);
     if (!hit) return;
     const point = origin.addScaledVector(dir, hit.timeOfImpact);
-    const fog = this.mats.lanternXZUniform.value;
-    if (Math.hypot(point.x - fog.x, point.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) return;
     const hollow = this.hollowAt(point, parts, director);
     const kind: AcousticMaterial = hollow ? "hollow" : surfaces.get(hit.collider.handle) ?? "stone";
     const energy = Math.min(.85, .21 + hand.linearVel.length() * .28);

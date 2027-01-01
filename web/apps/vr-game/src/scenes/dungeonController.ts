@@ -574,7 +574,7 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     s.reconciler.sync(director, activeNodeId, s.getDecoOverrides());
     s.worldProps.sync(director, activeNodeId, (nid) => s.reconciler.getTileMountAnchors(nid),
-      nid => s.reconciler.getSuspension(nid));
+      nid => s.reconciler.getSuspension(nid), s.reconciler.alcoves);
   }
 
   private makePauseCallbacks(): PauseMenuCallbacks {

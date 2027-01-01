@@ -290,7 +290,7 @@ export class DescentController implements GamePhaseController {
       const id = s.guard.getActiveNodeId();
       s.reconciler.sync(director, id, s.getDecoOverrides());
       s.worldProps.sync(director, id, n => s.reconciler.getTileMountAnchors(n),
-        n => s.reconciler.getSuspension(n));
+        n => s.reconciler.getSuspension(n), s.reconciler.alcoves);
       s.worldProps.root.visible = true;
       const rest = liftLayout(director).lamp;
       s.carry.place(rest);

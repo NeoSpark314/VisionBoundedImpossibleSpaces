@@ -61,27 +61,17 @@ export class LooseParts {
     item.body.setTranslation(com, true);
   }
 
-  /** Kilograms in the basket of `part`. Things in there can be reached through the opening of the wall. */
+  /** Kilograms in the basket of `part`. */
   load(part: MechanismPart, lantern: THREE.Vector3 | undefined) {
     const { node, inside } = part.pan!;
     let kg = lantern && inside.containsPoint(node.worldToLocal(this.point.copy(lantern))) ? LANTERN_KG : 0;
     for (const item of this.items.byId.values()) {
       if (item.broken || item.held || item === this.hung || !inside.containsPoint(node.worldToLocal(this.point.copy(item.body.worldCom())))) continue;
       kg += item.behavior.massKg;
-      item.shelfNormal ??= new THREE.Vector3(0, 0, 1).transformDirection(node.matrixWorld);
       // The floor sinks away below a sleeping body.
       item.body.wakeUp();
     }
     return kg;
-  }
-
-  /** Forget the wall opening of everything that no basket holds any more. */
-  leaveBaskets(parts: readonly MechanismPart[]) {
-    for (const item of this.items.byId.values()) {
-      if (!item.shelfNormal || item.shelfOrigin) continue;
-      const inPan = parts.some(({ pan }) => pan?.inside.containsPoint(pan.node.worldToLocal(this.point.copy(item.body.worldCom()))));
-      if (!inPan) item.shelfNormal = undefined;
-    }
   }
 
   /** Catch a part that was let go at the hook. */

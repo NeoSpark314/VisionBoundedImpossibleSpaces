@@ -22,7 +22,7 @@ it("knocks on what the hand points at, with the sound of its material", async ()
     playImpact.mockClear();
     const hand: HandState = { pos: new THREE.Vector3(x, 1, 0), aimDir: new THREE.Vector3(0, 0, aim), quat: new THREE.Quaternion(),
       linearVel: new THREE.Vector3(), gripDown: false, gripPressed: false, gripReleased: false, triggerDown: true, triggerPressed: true, triggerReleased: false };
-    new ContactFeedback(mats, { playImpact } as unknown as SoundEngine, physics).gesture(hand, undefined, [], director, pulse);
+    new ContactFeedback({ playImpact } as unknown as SoundEngine, physics).gesture(hand, undefined, [], director, pulse);
     return playImpact.mock.calls[0];
   };
   expect(knock(-1)?.[1]).toBe("wood");

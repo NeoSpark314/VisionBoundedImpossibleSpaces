@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { worldToTile } from "../core/types.js";
+import type { ContactSpace } from "./contactSpace.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { LiveItems } from "./liveItems.js";
 import type { LiveGrabbable } from "./propHand.js";
@@ -16,7 +17,7 @@ export class ItemHomes {
   private readonly nodes = new Map<string, number>();
   private readonly com = new THREE.Vector3();
 
-  constructor(private readonly items: LiveItems) {}
+  constructor(private readonly items: LiveItems, private readonly space: ContactSpace) {}
 
   /** Adopt the mounted visits. Call `track` first while the previous ones still apply. */
   sync(director: DungeonDirector, activeNodeId: number) {
@@ -31,8 +32,13 @@ export class ItemHomes {
 
   trackItem(item: LiveGrabbable, director: DungeonDirector) {
     if (item.shelfNormal) return;
-    const tile = worldToTile(this.com.copy(item.body.worldCom()), director.transform)?.tile;
-    // A niche reaches behind its wall into a tile that no mounted visit occupies.
+    // A recess reaches behind its wall, into a tile that is empty now and may be another visit later.
+    const mouth = this.space.mouth(this.com.copy(item.body.worldCom()));
+    if (mouth) {
+      item.ownerNodeId = mouth.nodeId;
+      return;
+    }
+    const tile = worldToTile(this.com, director.transform)?.tile;
     item.ownerNodeId = (tile && this.nodes.get(tile.join())) ?? item.ownerNodeId;
   }
 

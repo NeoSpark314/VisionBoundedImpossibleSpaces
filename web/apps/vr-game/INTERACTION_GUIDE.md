@@ -12,7 +12,11 @@
 
 **Every grip answers**: A fist that closes on anything solid gets a haptic pulse and a sound, also when the thing is locked, finished or not usable yet. `needs` holds the hand on the part and rattles with every tug (`Stuck`). [GripTouch](src/world/gripTouch.ts) answers for everything else, so a new part needs no extra code.
 
-**Light where the hands are**: The lantern lights about 0.9 of a tile, and only what it lights can be used. Measure from the hand, not from a hinge. Place a hook, or an alcove or shelf, only where a task needs both hands, and within about 0.2 m of the work.
+**Light where the hands are**: The lantern lights about 0.9 of a tile. A hand can use whatever it touches, also in the dark, because people put the lantern down anywhere. Only what is chosen from afar (pulling, the desktop ray) has to be lit. Place a hook, or an alcove or shelf, only where a task needs both hands, and within about 0.2 m of the work.
+
+**The closest thing wins**: A closing fist takes what it is closest to: a handle, a chain, or something loose beside it. Never let one kind of object always go first.
+
+**Nothing gets lost in a wall**: Whatever fits into an opening can be taken out again. Declare every opening in `contacts.opening`, and [ContactSpace](src/world/contactSpace.ts) lets hands through it for all items. [reach.test.ts](test/reach.test.ts) drops every item into every opening and works every gripped part in the dark, so new ones are covered without a new test.
 
 Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (art + sliding reward shutter), [eulerGraph.ts](src/mechanisms/eulerGraph.ts) (auto-generated Eulerian puzzles), and [trace.ts](src/mechanisms/trace.ts) (free-order one-stroke gesture).
 

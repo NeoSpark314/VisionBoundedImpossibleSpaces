@@ -156,7 +156,8 @@ export async function createReplay(
     director,
     startNodeId,
     (nid) => reconciler.getTileMountAnchors(nid),
-    (nid) => reconciler.getSuspension(nid)
+    (nid) => reconciler.getSuspension(nid),
+    reconciler.alcoves
   );
   lighting?.applyDungeonMode(fit.tileSize, studioLight);
 
@@ -197,7 +198,8 @@ export async function createReplay(
           director,
           guardRes.activeNodeId,
           (nid) => reconciler.getTileMountAnchors(nid),
-          (nid) => reconciler.getSuspension(nid)
+          (nid) => reconciler.getSuspension(nid),
+          reconciler.alcoves
         );
       }
       const curNode = director.session.getNodes()[guardRes.activeNodeId];

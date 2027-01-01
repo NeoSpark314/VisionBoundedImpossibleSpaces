@@ -25,7 +25,7 @@ export async function course(node: number, content?: PlannedProp[]) {
   const tiles = new TileReconciler(physics, mats);
   const manager = new WorldPropManager(physics, mats, sound);
   tiles.sync(director, node);
-  manager.sync(director, node, id => tiles.getTileMountAnchors(id), id => tiles.getSuspension(id));
+  manager.sync(director, node, id => tiles.getTileMountAnchors(id), id => tiles.getSuspension(id), tiles.alcoves);
   const center = gridToWorld(director.session.getNodes()[node]!.tile, director.transform, 0);
   mats.setLanternFogPosition(center);
   const haptics = { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() };
