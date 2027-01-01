@@ -101,7 +101,9 @@ export function cutPiece(batch: GeometryBatcher, mat: THREE.Material, outline: r
   const colors = new Float32Array(at.count * 3);
   for (let i = 0; i < at.count; i++) {
     const x = at.getX(i), y = at.getY(i), side = Math.abs(n.getZ(i)) < 0.9;
-    uv.setXY(i, shift + (y * cos - x * sin + (side ? at.getZ(i) : 0)) * across, shift + (x * cos + y * sin) * along);
+    // An edge that runs across the grain shows its depth along the grain. Otherwise both would share one direction.
+    const edge = Math.abs(n.getZ(i)) < 0.1 ? at.getZ(i) : 0, end = Math.abs(n.getX(i) * cos + n.getY(i) * sin) > Math.abs(n.getY(i) * cos - n.getX(i) * sin);
+    uv.setXY(i, shift + (y * cos - x * sin + (end ? 0 : edge)) * across, shift + (x * cos + y * sin + (end ? edge : 0)) * along);
     const light = (tint?.(x, y) ?? 1) * (!side ? 1 : Math.abs(n.getZ(i)) > 0.1 ? 1.3 : 0.82);
     for (let k = 0; k < 3; k++) colors[3 * i + k] = tone[k]! * light;
   }
