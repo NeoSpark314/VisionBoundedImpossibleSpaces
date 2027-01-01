@@ -30,6 +30,8 @@ export interface Contact {
   normalSpeed: number;
   blocked: boolean;
   sound: Cues;
+  /** Kilograms that lie in the part, for parts with a `pan`. */
+  load: number;
   /** Optional Eulerian trace puzzle bound to this wall mechanism. */
   tracePuzzle?: EulerPuzzle;
   /** True when completing the trace opens a recessed stone reward drawer. */
@@ -45,7 +47,37 @@ export interface Gesture {
   step(contact: Contact): number | undefined;
   /** Release continuous effects on interruption, tracking loss or unmount. */
   end?(): void;
-  gripPoint?(): Vector3;
+  /** Where the hand holds the part, or where the one that only helps does. */
+  gripPoint?(helper?: boolean): Vector3;
+}
+
+/** A hand that pulls at a part which something else still holds. It hangs on, and the part rattles with every tug. */
+export class Stuck implements Gesture {
+  private readonly last: Vector3;
+  /** How far the part gives, in the unit of progress. */
+  give = 0;
+
+  constructor(start: Contact, private readonly play: number) {
+    this.last = start.point.clone();
+    this.rattle(start, 0.35);
+  }
+
+  private rattle({ sound, pulse }: Contact, strength: number) {
+    sound.playContact("iron", strength);
+    sound.playContact("wood", strength * 0.9, 0, 0.05);
+    pulse(strength, 26);
+  }
+
+  step(c: Contact) {
+    if (!c.gripDown) return;
+    const pull = this.last.distanceTo(c.point);
+    if (pull > 0.025) {
+      this.last.copy(c.point);
+      this.give = this.give ? 0 : this.play;
+      this.rattle(c, Math.min(0.6, 0.3 + pull / c.dt * 0.15));
+    }
+    return c.progress;
+  }
 }
 
 /** `load` is the weight in kilograms that lies in the part, for parts with a `pan`. */
@@ -61,6 +93,8 @@ export interface Mechanism {
   readonly twoHanded?: boolean;
   /** How far a holding hand may stray, measured in the wall plane or around a free-standing part (default 0.34 m). */
   readonly maxHoldRadius?: number;
+  /** How far the part rattles while something locks it, in the unit of progress. */
+  readonly play?: number;
   readonly cooldown?: number;
   /** How far a hand may pass through the wall face while working this part (default 45 mm). */
   readonly through?: number;

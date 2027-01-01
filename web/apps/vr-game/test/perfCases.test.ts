@@ -57,10 +57,14 @@ describe("Quest performance cases", () => {
     const replay = await createReplay(await test.load(), { act: test.act, sound }, { fixed: test.room! });
     try {
       const worked = new Set<string>();
+      let highest = 0;
       for (const _ of replay.steps()) {
         if (!test.id.startsWith("hand/")) continue;
         if (replay.props.busy("right")) worked.add("busy");
-        for (const [key, progress] of Object.entries(replay.report().mechanismProgress)) if (progress === 1) worked.add(key);
+        for (const [key, progress] of Object.entries(replay.report().mechanismProgress)) {
+          highest = Math.max(highest, progress);
+          if (progress === 1) worked.add(key);
+        }
       }
       const { duration, offPathFrames, brokenProps, mechanismProgress } = replay.report();
       expect(duration).toBeGreaterThan(SETTLE + 4);
@@ -70,7 +74,9 @@ describe("Quest performance cases", () => {
       expect(brokenProps).toBe(broken);
       if (test.id.startsWith("hand/")) {
         expect(worked).toContain("busy");
-        for (const key of Object.keys(mechanismProgress)) expect(worked).toContain(key);
+        // One hand alone moves these, but cannot finish them.
+        if (["hand/hoist", "hand/basket"].includes(test.id)) expect(highest).toBeGreaterThan(0.15);
+        else for (const key of Object.keys(mechanismProgress)) expect(worked).toContain(key);
       }
       if (["hand/chest", "hand/winch", "hand/push_stone", "hand/bolt"].includes(test.id)) {
         expect(located).toBeGreaterThan(0);

@@ -1,4 +1,5 @@
 import { CURTAIN_CHAINS, CURTAIN_DROP } from "../generators/props/interactive/chainCurtain.js";
+import { GripTouch } from "./gripTouch.js";
 import { ItemHomes } from "./itemHomes.js";
 import { LiveItems } from "./liveItems.js";
 import { LooseParts } from "./looseParts.js";
@@ -77,6 +78,7 @@ export class WorldPropManager {
   private readonly items: LiveItems;
   private readonly homes: ItemHomes;
   private readonly parts: LooseParts;
+  private readonly touch: GripTouch;
   private readonly chains: ChainSystem;
   private readonly mountedFixtures: LiveFixture[] = [];
   /** Moving parts that stand in a tile instead of belonging to its walls. */
@@ -154,6 +156,7 @@ export class WorldPropManager {
     this.items = new LiveItems(this.root, physics, this.templates);
     this.homes = new ItemHomes(this.items);
     this.parts = new LooseParts(this.items, physics, this.root, mats);
+    this.touch = new GripTouch(physics, mats, sound);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
     this.slosh = new PotionSlosh(mats);
     this.mats = mats;
@@ -186,6 +189,12 @@ export class WorldPropManager {
   busy(side: HandSide) {
     const hand = this.hands[side];
     return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.controls.holding(side));
+  }
+
+  /** Whether the closed hand has something in it. */
+  private gripping(side: HandSide) {
+    const hand = this.hands[side];
+    return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.controls.gripping(side));
   }
 
   getHeldPropId(side: HandSide = "right"): string | null {
@@ -308,7 +317,7 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : rightHand;
       if (!tracked?.gripDown) slot.gripCommitted = false;
-      else if (lanternOwner === slot.side || this.busy(slot.side)) slot.gripCommitted = true;
+      else if (lanternOwner === slot.side || this.gripping(slot.side)) slot.gripCommitted = true;
     }
     this.space.eye.copy(input.headPos);
     this.space.focus(director, activeNodeId, this.mats.lanternXZUniform.value);
@@ -370,7 +379,7 @@ export class WorldPropManager {
             strength => { for (const side of hands) actuator(haptics, side)(strength); });
         },
       });
-    for (const slot of this.handList) if (this.controls.holding(slot.side)) slot.gripCommitted = true;
+    for (const slot of this.handList) if (this.controls.gripping(slot.side)) slot.gripCommitted = true;
     this.coins.syncBodiesAndPockets(director);
     for (const slot of this.handList) {
       const hand = available[slot.side];
@@ -380,6 +389,9 @@ export class WorldPropManager {
       if (!wall && !inDual) {
         if (slot.flight) this.stepFlight(slot, stepDt, hand, haptics);
         else this.handleHandActions(slot, hand, available, haptics, activeNodeId, stepDt);
+        // A fist that closes on something solid always feels and hears it, whether or not it can be used.
+        if (hand.gripPressed && !slot.gripCommitted && !this.gripping(slot.side))
+          this.touch.answer(hand.pos, mechanisms, this.mountedFixtures, actuator(haptics, slot.side));
       }
       const hit = slot.palm.update(this.space.eye, hand.pos, !!(slot.heldPropId || slot.flight), stepDt, hand.quat);
       const pulse = actuator(haptics, slot.side);

@@ -8,7 +8,7 @@ import type { KinematicBoxHandle, PhysicsWorld } from "../physics/physicsWorld.j
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { Pulse } from "./interactionContracts.js";
 import { pocketLoot } from "./pocketLoot.js";
-import type { Contact, Gesture, Motion } from "../mechanisms/mechanism.js";
+import { Stuck, type Contact, type Gesture, type Motion } from "../mechanisms/mechanism.js";
 import { mechanisms } from "../mechanisms/registry.js";
 
 /** One per used part. Read its current world pose only when a cue actually fires. */
@@ -43,6 +43,8 @@ interface Hold {
   gesture?: Gesture;
   /** Hand in the frame of the part. */
   readonly point: THREE.Vector3;
+  /** A closed hand owns what it holds. An open one only pushes and may still take something else. */
+  readonly closed: boolean;
 }
 
 interface LiveClosure {
@@ -115,6 +117,10 @@ export class MechanismSystem {
     return this.holds[side] !== undefined;
   }
 
+  gripping(side: HandSide) {
+    return this.holds[side]?.closed === true;
+  }
+
   isHeld(key: string) {
     return SIDES.some(side => this.holds[side]?.part.key === key);
   }
@@ -126,7 +132,8 @@ export class MechanismSystem {
     const place = mechanisms[part.kind].gripAt?.(this.poses.get(part) ?? 0, hold.point);
     if (place) return part.root.localToWorld(place);
     const knob = part.grip?.getWorldPosition(new THREE.Vector3());
-    const local = gesture?.gripPoint?.();
+    const local = gesture ? gesture.gripPoint?.()
+      : this.holds[side === "left" ? "right" : "left"]?.gesture?.gripPoint?.(true);
     if (!local) return knob;
     const rim = part.root.localToWorld(local);
     return knob && knob.distanceTo(rim) < .07 ? knob : rim;
@@ -242,30 +249,32 @@ export class MechanismSystem {
         triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
         gripDown: hand.gripDown, gripPressed: hand.gripPressed,
         normalSpeed: hand.linearVel.dot(normal), sound, pulse,
+        load: part.pan ? effects.load(part) : 0,
         tracePuzzle: part.tracePuzzle,
         hasRewardShelf: Boolean(part.shelf),
         setTraceVisual: part.onTrace,
         afterClick: () => { this.click = { side, delay: .062 }; },
         extract: (item, distance) => effects.extract(part, item, distance, side),
       };
-      if (!hold && old === 0 && part.needs?.some(need => progress.get(need) !== 1)) {
-        if (behavior.begin(contact) === undefined) continue;
-        // Still locked. It rattles, so the player looks for what holds it.
-        sound.playContact("iron", .34);
-        sound.playContact("wood", .3, 0, .05);
-        pulse(.35, 26);
-        return true;
-      }
+      const locked = old === 0 && part.needs?.some(need => progress.get(need) !== 1);
       if (hold) hold.point.copy(p);
+      // The last lock just opened, maybe by the other hand. The same grip goes on with the real part.
+      if (!locked && hold?.gesture instanceof Stuck) hold.gesture = undefined;
       if (shared && other.gesture) {
         // The first hand moves the part. This one adds its strength.
         if (!hold && behavior.begin(contact) === undefined) continue;
-        this.holds[side] ??= { part, point: p.clone() };
+        if (!hold) {
+          sound.playGrabPop(true);
+          pulse(.24, 18);
+        }
+        this.holds[side] ??= { part, point: p.clone(), closed: hand.gripDown };
         return true;
       }
       // A helper takes over when the first hand lets go.
-      const action = hold?.gesture ?? behavior.begin(contact);
+      let action = hold?.gesture ?? behavior.begin(contact);
       if (action === undefined) continue;
+      // It rattles, so the player looks for what holds it.
+      if (locked && !hold?.gesture) action = new Stuck(contact, behavior.play ?? 0);
       const next = typeof action === "number" ? action : action.step(contact);
       if (next === undefined) {
         if (!hold && typeof action !== "number") action.end?.();
@@ -273,7 +282,7 @@ export class MechanismSystem {
       }
       if (typeof action !== "number") {
         if (hold) hold.gesture = action;
-        else hold = this.holds[side] = { part, gesture: action, point: p.clone() };
+        else hold = this.holds[side] = { part, gesture: action, point: p.clone(), closed: hand.gripDown };
         if (behavior.idle) this.returns.set(key, { grace: .15, speed: 0 });
       }
       // Manual player interaction always overrides an in-progress counterweight auto-close!
@@ -371,7 +380,8 @@ export class MechanismSystem {
     }
     for (const part of parts) {
       const { key, root, nodeId } = part;
-      const t = progress.get(key) ?? 0;
+      const tug = SIDES.map(side => this.holds[side]).find(hold => hold?.part === part)?.gesture;
+      const t = Math.max(progress.get(key) ?? 0, tug instanceof Stuck ? tug.give : 0);
       const prev = this.poses.get(part);
       // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
       if (!this.mountedParts.has(part)) {

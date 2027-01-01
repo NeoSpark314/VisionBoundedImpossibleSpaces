@@ -40,18 +40,18 @@ export const STROKES: Record<MechanismKind, Stroke | null> = {
   balcony_door: { seconds: 1, grip: true, at: u => [0, -0.12 + 0.36 * u, 0.04] },
   clamp: { seconds: 0.9, grip: true, at: hinged(0.071, Math.PI / 4, 0.85 * CLAMP_SWING) },
   lid: { seconds: 2.6, grip: true, at: u => hinged(0.352, Math.PI / 2 - 0.068, -0.85 * LID_SWING)(u) },
-  // Six pulls. The open hand goes back up between them.
+  // Six pulls. The other hand has the lantern, so the gate runs back while this one goes up again.
   hoist: { seconds: 7, grip: u => (u * 6) % 1 < 0.7 && u < 1, at: u => {
     const v = (u * 6) % 1;
     return [HOIST.strand, v < 0.7 ? lerp(0.3, -0.15, v / 0.7) : lerp(-0.15, 0.3, (v - 0.7) / 0.3), HOIST.depth];
   } },
   gear_crank: { seconds: 6, grip: true, at: around(CRANK.radius, CRANK.start, -2.1 * Math.PI * CRANK.turns, -0.02) },
-  // These only follow another part or what lies on them.
+  scale: { seconds: 3, at: u => [0.04, lerp(0.08, -0.3, u), -0.1] },
+  // These only follow another part.
   gate: null,
   rising_gate: null,
   driven_gate: null,
   axle: null,
-  scale: null,
 };
 
 const REACH = 0.45, REST = 0.35;

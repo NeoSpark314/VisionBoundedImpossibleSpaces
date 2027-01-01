@@ -25,11 +25,14 @@ export const WORKS_LOCAL_WALK: readonly Tile[] = [
   [1, 3], // 12: chest
 ];
 
-/** Machines, and where the lantern hangs beside them. Fractions of a tile. */
-const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook: readonly [number, number]; yaw: number }> = {
-  1: { wall: "E", kit: "chain_hoist", hook: [0.22, 0.38], yaw: -Math.PI / 2 },
-  5: { wall: "E", kit: "gear_machine", hook: [-0.16, -0.22], yaw: 0 },
-  8: { wall: "S", kit: "weigh_basket", hook: [0.38, 0.22], yaw: Math.PI },
+/**
+ * Machines, and where the lantern hangs beside one that needs both hands. The hook is close, because light fades
+ * within a hand's breadth or two. Everything else is done with the lantern in hand.
+ */
+const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook?: boolean }> = {
+  1: { wall: "E", kit: "chain_hoist", hook: true },
+  5: { wall: "E", kit: "gear_machine" },
+  8: { wall: "S", kit: "weigh_basket" },
 };
 
 /** Rough versions of the v0.5.0 machines, one after the other, to judge how they feel in the headset (`mode: "works"`). */
@@ -67,7 +70,7 @@ export class WorksWalk implements AuthoredFixture {
     const props: PlannedProp[] = [], machine = MACHINES[id];
     const item = (propId: string, x: number, z: number, n = 0) => props.push({
       id: `works_${id}_${propId}_${n}`, role: "grabbable", propId, variantSeed: n, localPos: [x * s, 0.004, z * s], localYaw: 0.3 + n });
-    if (machine) props.push({ id: `works_hook_${id}`, role: "hook", localPos: [machine.hook[0] * s, 1.62, machine.hook[1] * s], localYaw: machine.yaw });
+    if (machine?.hook) props.push({ id: `works_hook_${id}`, role: "hook", localPos: [s / 2 - 0.05, 1.62, 0.19], localYaw: -Math.PI / 2 });
     if (id === 3) item("oak_gear", -0.18, -0.18);
     if (id === 7) {
       item("iron_weight", 0.26, 0.26);

@@ -22,7 +22,7 @@ afterAll(() => mats.dispose());
 async function works(node: number) {
   const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, "works");
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
-  const contact = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : vi.fn() }) as SoundEngine;
+  const felt = vi.fn(), contact = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : vi.fn() }) as SoundEngine;
   const manager = new WorldPropManager(physics, mats, sound);
   let center = new THREE.Vector3(), held: Partial<Record<HandSide, THREE.Vector3>> = {};
   const lantern = new THREE.Vector3(0, -9, 0);
@@ -35,22 +35,22 @@ async function works(node: number) {
     for (const part of tiles.mechanisms) part.root.updateMatrixWorld(true);
   };
   go(node);
-  const frame = (hands: Partial<Record<HandSide, THREE.Vector3>> = {}, turn = new THREE.Quaternion(), owner?: HandSide) => {
+  const frame = (hands: Partial<Record<HandSide, THREE.Vector3>> = {}, turn = new THREE.Quaternion(), owner?: HandSide, open: Partial<Record<HandSide, THREE.Vector3>> = {}) => {
     physics.step(1 / 72);
     // A hand that is no longer given opens for one frame where it was.
-    const state = (side: HandSide): HandState | undefined => (hands[side] ?? held[side]) && { pos: (hands[side] ?? held[side]!).clone(), quat: turn, aimDir: new THREE.Vector3(0, 1, 0),
+    const state = (side: HandSide): HandState | undefined => (hands[side] ?? open[side] ?? held[side]) && { pos: (hands[side] ?? open[side] ?? held[side]!).clone(), quat: turn, aimDir: new THREE.Vector3(0, 1, 0),
       linearVel: new THREE.Vector3(), gripDown: !!hands[side], gripPressed: !!hands[side] && !held[side], gripReleased: !hands[side], triggerDown: false, triggerPressed: false, triggerReleased: false };
     const leftHand = state("left"), rightHand = state("right");
     held = { ...hands };
     manager.update(1 / 72, { headPos: center.clone().setY(1.6), lanternTargetPos: center, leftHandPos: leftHand?.pos ?? null, rightHandPos: rightHand?.pos ?? null, leftHand, rightHand,
       uiRaycaster: new THREE.Raycaster(), uiTriggerDown: false, uiTriggerPressed: false, uiTriggerReleased: false, stickX: 0, stickY: 0,
-    } as unknown as FrameInput, lantern, director, { pulseLeftHaptic: vi.fn(), pulseRightHaptic: vi.fn() }, false, node, tiles.mechanisms, undefined, owner);
+    } as unknown as FrameInput, lantern, director, { pulseLeftHaptic: felt, pulseRightHaptic: felt }, false, node, tiles.mechanisms, undefined, owner);
   };
   const part = (kind: string) => tiles.mechanisms.find(m => m.kind === kind && m.nodeId === node)!;
   const progress = (key = gateKey(node)) => director.mechanismProgress.get(key) ?? 0;
   const items = (manager as unknown as { items: LiveItems }).items;
   const item = (id: string) => [...items.byId.values()].find(g => g.propId === id)!;
-  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
+  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
 }
 
 it("is a real walk with three gates that only machines open", async () => {
@@ -67,42 +67,114 @@ it("is a real walk with three gates that only machines open", async () => {
   w.dispose();
 });
 
-it("raises the first gate hand over hand, holds it in between, and lowers it with the other strand", async () => {
+/** Hands on the chain of the first gate. Heights are in the frame of the hoist. */
+async function onChain() {
   const w = await works(1), root = w.part("hoist").root;
   const at = (side: -1 | 1, y: number) => root.localToWorld(new THREE.Vector3(side * HOIST.strand, y, HOIST.depth));
-  const pull = (hand: HandSide, side: -1 | 1, seconds = 0.9) => {
-    for (let i = 0; i <= seconds * 72; i++) w.frame({ [hand]: at(side, 0.35 - 0.5 * i / (seconds * 72)) });
+  /** Move one hand along its strand while the other one may hold still. */
+  const pull = (hand: HandSide, side: -1 | 1, from: number, to: number, hold?: [HandSide, -1 | 1, number], seconds = 0.9) => {
+    for (let i = 0, n = Math.round(seconds * 72); i <= n; i++)
+      w.frame({ [hand]: at(side, from + (to - from) * i / n), ...(hold && { [hold[0]]: at(hold[1], hold[2]) }) });
   };
-  pull("right", 1);
-  const once = w.progress();
-  expect(once).toBeGreaterThan(0.15);
-  expect(once).toBeLessThan(0.3);
-  for (let i = 0; i < 72; i++) w.frame();
-  expect(w.progress()).toBe(once);
-  pull("left", -1);
-  expect(w.progress()).toBeLessThan(once);
+  return { w, at, pull };
+}
 
-  let pulls = 0;
-  while (w.progress() < 1 && pulls < 9) pull(pulls++ % 2 ? "left" : "right", 1);
-  expect(pulls).toBeGreaterThan(3);
-  expect(pulls).toBeLessThan(7);
+it("is one connected chain: down on the right and up on the left both raise the gate", async () => {
+  const { w, pull } = await onChain();
+  pull("right", 1, 0.3, -0.2);
+  const right = w.progress();
+  expect(right).toBeGreaterThan(0.15);
+  expect(right).toBeLessThan(0.3);
+  // The same hand lets it down again under control.
+  pull("right", 1, -0.2, 0.3);
+  expect(w.progress()).toBeLessThan(0.06);
+  for (let i = 0; i < 72; i++) w.frame();
+  pull("left", -1, -0.2, 0.3);
+  expect(w.progress()).toBeCloseTo(right, 1);
+  w.dispose();
+});
+
+it("runs back when nobody holds it, and stays where a hand holds it", async () => {
+  const { w, at, pull } = await onChain();
+  pull("right", 1, 0.3, -0.2);
+  const up = w.progress();
+  for (let i = 0; i < 72; i++) w.frame({ right: at(1, -0.2) });
+  expect(w.progress()).toBeGreaterThanOrEqual(up);
+  expect(w.progress()).toBeLessThan(up + 0.08);
+  for (let i = 0; i < 20; i++) w.frame();
+  expect(w.progress()).toBeLessThan(up);
+  for (let i = 0; i < 72; i++) w.frame();
+  expect(w.progress()).toBe(0);
+  w.dispose();
+});
+
+it("opens the gate hand over hand, one always holding, and then locks", async () => {
+  const { w, at, pull } = await onChain();
+  let turns = 0;
+  for (let low = -0.2; w.progress() < 1 && turns < 9; turns++) {
+    const [hand, rest] = turns % 2 ? ["left", "right"] as const : ["right", "left"] as const;
+    if (turns) for (let i = 0; i < 12; i++) w.frame({ [rest]: at(1, low), [hand]: at(1, 0.3) });
+    pull(hand, 1, 0.3, low);
+  }
+  expect(turns).toBeGreaterThan(3);
+  expect(turns).toBeLessThan(8);
   expect(w.director.isEdgeBlocked(1, 2)).toBe(false);
-  // Finished means finished.
   w.frame();
-  pull("right", -1);
+  pull("right", -1, 0.3, -0.2);
+  for (let i = 0; i < 72; i++) w.frame();
   expect(w.progress()).toBe(1);
   w.dispose();
 });
 
-it("hands the chain from one fist to the other without losing it", async () => {
-  const w = await works(1), root = w.part("hoist").root;
-  const at = (y: number) => root.localToWorld(new THREE.Vector3(HOIST.strand, y, HOIST.depth));
-  let y = 0.3;
-  for (; y > -0.1; y -= 0.007) w.frame({ right: at(y) });
-  for (let i = 0; i < 10; i++) w.frame({ right: at(y -= 0.005), left: at(0.35) });
-  const before = w.progress();
-  for (let to = 0.35; to > -0.1; to -= 0.007) w.frame({ left: at(to) });
-  expect(w.progress()).toBeGreaterThan(before + 0.15);
+it("moves with both hands at once, one up and one down", async () => {
+  const { w, at } = await onChain();
+  for (let i = 0; i <= 50; i++) w.frame({ right: at(1, 0.3 - 0.01 * i), left: at(-1, -0.2 + 0.01 * i) });
+  expect(w.progress()).toBeGreaterThan(0.2);
+  w.dispose();
+});
+
+it("lets a hand push the basket down against its spring, but not open the gate", async () => {
+  const w = await works(8), pan = w.part("scale").pan!.node, root = w.part("scale").root;
+  const press = (down: number, seconds: number, x = 0.05) => {
+    const n = Math.round(seconds * 72);
+    for (let i = 0; i <= n; i++) w.frame({}, undefined, undefined, { right: root.localToWorld(new THREE.Vector3(x, 0.05 - down * Math.min(1, 2 * i / n), -0.1)) });
+  };
+  press(0.12, 1.5);
+  const light = w.progress();
+  expect(light).toBeGreaterThan(0.1);
+  press(0.4, 2);
+  expect(w.progress()).toBeGreaterThan(light + 0.2);
+  expect(w.progress()).toBeLessThan(0.7);
+  expect(w.director.isEdgeBlocked(8, 9)).toBe(true);
+  for (let i = 0; i < 72 * 3; i++) w.frame();
+  expect(w.progress()).toBeLessThan(0.02);
+  // By the rim, with a closed hand.
+  for (let i = 0; i < 72; i++) w.frame({ right: root.localToWorld(new THREE.Vector3(0, 0.04 - i * 0.003, 0)) });
+  expect(w.progress()).toBeGreaterThan(0.3);
+  expect(pan.position.y).toBeLessThan(-0.1);
+  w.dispose();
+});
+
+it("answers every grip on something solid, even if it cannot be used", async () => {
+  const w = await works(5), axle = w.part("axle"), crank = w.part("gear_crank");
+  const grip = (at: THREE.Vector3) => {
+    w.frame();
+    w.felt.mockClear();
+    w.frame({ right: at });
+    return w.felt.mock.calls.length;
+  };
+  expect(grip(w.center().clone().setY(1.2))).toBe(0);
+  // The locked crank rattles again with every tug, and the hand stays on it.
+  const knob = new THREE.Vector3(0, -CRANK.radius, -0.02);
+  expect(grip(crank.root.localToWorld(knob.clone()))).toBeGreaterThan(0);
+  w.felt.mockClear();
+  for (let i = 0; i < 30; i++) w.frame({ right: crank.root.localToWorld(knob.clone().setX(i * 0.005)) });
+  expect(w.felt.mock.calls.length).toBeGreaterThan(2);
+  expect(w.progress()).toBe(0);
+  // A gear that turns with the machine, and the stone beside it.
+  const gear = gearTrain()[2]!;
+  expect(grip(crank.root.localToWorld(new THREE.Vector3(gear.x, gear.y, -0.11)))).toBeGreaterThan(0);
+  expect(grip(axle.root.localToWorld(new THREE.Vector3(-0.19, 0, 0.12)))).toBeGreaterThan(0);
   w.dispose();
 });
 

@@ -2,6 +2,12 @@
 
 **Core principle — Physical & reversible affordances**: Everything that looks interactive must respond physically with motion, weight, clearance, and sound—never silent teleports or dead end-states. Reversible mechanisms stay operable in every state and from every reachable side (what opens can be closed or caught mid-motion; automated returns animate with audio rather than snapping).
 
+**Real before convenient**: Interaction and puzzles are the game, so parts behave as they would in the world. What is connected moves together from every place a hand can hold it. A load that nobody holds runs back. A hand can do what a weight can, as far as its strength goes.
+
+**Every grip answers**: A fist that closes on anything solid gets a haptic pulse and a sound, also when the thing is locked, finished or not usable yet. `needs` holds the hand on the part and rattles with every tug (`Stuck`). [GripTouch](src/world/gripTouch.ts) answers for everything else, so a new part needs no extra code.
+
+**Light where the hands are**: The lantern lights about 0.9 of a tile, and only what it lights can be used. Measure from the hand, not from a hinge. Place a hook, or an alcove or shelf, only where a task needs both hands, and within about 0.2 m of the work.
+
 Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (art + sliding reward shutter), [eulerGraph.ts](src/mechanisms/eulerGraph.ts) (auto-generated Eulerian puzzles), and [trace.ts](src/mechanisms/trace.ts) (free-order one-stroke gesture).
 
 ## Controls

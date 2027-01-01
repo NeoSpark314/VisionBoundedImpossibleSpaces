@@ -58,7 +58,7 @@ export const chainHoistKit: WallKitSpec = {
     root.position.set(0, y, face);
     host.add(root);
     solid(m.timberWood, l, r, top - 0.05, top, -0.13, 0.004, AGED_OAK);
-    const axis = top - y - 0.12;
+    const axis = top - y - 0.05 - WHEEL - 0.036;
     for (const side of [-1, 1]) {
       const strand = new THREE.Group(), links = new GeometryBatcher();
       strand.name = "works_chain";
@@ -174,7 +174,7 @@ export const weighBasketKit: WallKitSpec = {
     host.add(root);
     solid(m.timberWood, l, r, top - 0.05, top, -0.17, 0.004, AGED_OAK);
     pan.name = "works_basket";
-    const w = 0.122, back = -0.192, front = -0.012, wall = 0.012, low = 0.055, high = 0.1, mid = (front + back) / 2;
+    const { width: w, back, front, rim: low } = SCALE, wall = 0.012, high = 0.1, mid = (front + back) / 2;
     // Floor, front, back and sides. Each is drawn and solid.
     const boxes = [
       [-w, w, -0.02, 0, back, front],

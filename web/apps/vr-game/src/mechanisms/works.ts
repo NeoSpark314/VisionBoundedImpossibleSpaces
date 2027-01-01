@@ -1,11 +1,11 @@
 import { MathUtils, Vector3 } from "three";
-import type { Contact, Gesture, Mechanism } from "./mechanism.js";
+import type { Contact, Gesture, Mechanism, Motion } from "./mechanism.js";
 
 /** Measures shared by the machines of The Works and the hands that run them. Metres in the frame of each root. */
-export const HOIST = { chain: 1.8, strand: 0.06, depth: -0.06, low: -0.5, high: 0.52, teeth: 18 } as const;
+export const HOIST = { chain: 1.8, strand: 0.085, depth: -0.06, low: -0.5, high: 0.4, teeth: 18 } as const;
 export const CRANK = { turns: 3, radius: 0.105, start: -Math.PI / 2, teeth: 24 } as const;
-/** `full` stays below the sum of both iron weights, so they always suffice. */
-export const SCALE = { full: 6.6, travel: 0.32, clicks: 12 } as const;
+/** `full` stays below the sum of both iron weights, so they always suffice. A `hand` alone cannot open the gate. */
+export const SCALE = { full: 6.6, hand: 4, travel: 0.32, clicks: 12, width: 0.122, back: -0.192, front: -0.012, rim: 0.055 } as const;
 
 const clamp = (n: number) => MathUtils.clamp(n, 0, 1);
 
@@ -48,38 +48,70 @@ class Haul {
   }
 }
 
-/** A closed chain. The right strand raises the load and the left one lowers it. Hands may take turns or pull together. */
+interface Fist { readonly way: 1 | -1; y: number; owed: number }
+
+/**
+ * One closed chain over a wheel, with the gate on it. Down on the right and up on the left are the same pull, and
+ * each works the other way round too. The chain goes where the fists on it go. Without a fist the gate runs back
+ * down, so one hand has to hold while the other takes the next grip. Only a fully raised gate locks.
+ */
 export const hoist: Mechanism = {
   requiresGrip: true,
   twoHanded: true,
   through: 0.14,
   maxHoldRadius: 0.95,
-  gripAt: (_, p) => new Vector3(p.x < 0 ? -HOIST.strand : HOIST.strand, MathUtils.clamp(p.y, HOIST.low, HOIST.high), HOIST.depth),
+  idle(old, dt, blocked, motion, sound) {
+    if (blocked) {
+      motion.speed = 0;
+      return old;
+    }
+    motion.speed = Math.min(1.5, motion.speed + dt * 2.6);
+    const next = Math.max(0, old - motion.speed * dt / HOIST.chain);
+    if (next === 0) {
+      sound.playContact("iron", 0.5 + motion.speed * 0.3);
+      sound.playContact("wood", 0.5 + motion.speed * 0.3, 0, 0.03);
+    } else if (Math.floor(old * HOIST.teeth) !== Math.floor(next * HOIST.teeth)) {
+      sound.playContact("iron", 0.25 + motion.speed * 0.25);
+    }
+    return next;
+  },
   begin(start): Gesture | undefined {
+    const take = ({ x, y }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y, owed: 0 });
     const { x, y } = start.point;
-    if (Math.abs(x) > HOIST.strand + 0.06 || y < HOIST.low || y > HOIST.high + 0.06) return;
-    const way = x < 0 ? -1 : 1;
-    let last = y, slack = 0;
+    if (Math.abs(Math.abs(x) - HOIST.strand) > 0.075 || y < HOIST.low || y > HOIST.high + 0.06) return;
+    const own = take(start.point);
+    let other: Fist | undefined;
     const haul = new Haul(HOIST.chain, HOIST.teeth, 0.7, (c, strength) => {
       c.sound.playContact("iron", strength);
       c.sound.playContact("wood", strength * 0.5, 0, 0.03);
     });
     start.sound.playContact("iron", 0.3);
-    start.pulse(0.24, 18);
+    // The weight of the gate drops into the hand.
+    start.pulse(start.progress ? 0.5 : 0.24, 24);
+    const track = (fist: Fist, y: number) => {
+      // More than this and the chain slips through the fist.
+      fist.owed = MathUtils.clamp(fist.owed + fist.way * (fist.y - y), -0.14, 0.14);
+      fist.y = y;
+    };
     return {
       step(c) {
-        // The links run into the floor of the niche, and so would the hand.
-        if (!c.gripDown || c.point.y < HOIST.low) return;
-        let down = c.desktop ? c.dt * 0.5 : last - c.point.y;
-        last = c.point.y;
-        // Going up, the hand first slides along a hanging chain.
-        slack = MathUtils.clamp(slack - down, 0, 0.03);
-        if (slack > 0) down = Math.min(0, down);
-        if (down > 0) haul.owed += way * down;
-        else haul.owed = 0;
-        // More than this and the chain slips through the fist.
-        if (Math.abs(haul.owed) > 0.14) haul.owed = way * 0.14;
-        return haul.step(c);
+        if (!c.gripDown) return;
+        if (c.desktop) own.owed = 0.05;
+        else track(own, c.point.y);
+        if (!c.helper) other = undefined;
+        else if (other) track(other, c.helper.y);
+        else other = take(c.helper);
+        // Two fists on one chain share it. One that only holds keeps the other from getting far.
+        const before = haul.owed = other ? (own.owed + other.owed) / 2 : own.owed;
+        const next = haul.step(c), moved = before - haul.owed;
+        own.owed -= moved;
+        if (other) other.owed -= moved;
+        return next;
+      },
+      // The fist stays on its link, and the link trails behind the hand.
+      gripPoint(helper) {
+        const fist = helper && other ? other : own;
+        return new Vector3(fist.way * HOIST.strand, MathUtils.clamp(fist.y + fist.way * fist.owed, HOIST.low, HOIST.high), HOIST.depth);
       },
     };
   },
@@ -134,27 +166,72 @@ export const axle: Mechanism = {
   },
 };
 
-/** Basket on a chain. It sinks with the weight that lies in it, and a catch holds it at the bottom. */
+/** Move the basket toward the place where `kg` is in balance. Only `weight`, which lies in it, can lock it at the bottom. */
+function sink(old: number, dt: number, kg: number, weight: number, blocked: boolean, motion: Motion, sound: Contact["sound"]) {
+  const target = clamp(kg / SCALE.full);
+  if (Math.abs(target - old) < 0.002 && Math.abs(motion.speed) < 0.01) return old;
+  motion.speed += ((target - old) * 10 - motion.speed * 4.5) * dt;
+  const next = clamp(old + motion.speed * dt);
+  if (blocked && next < old) {
+    motion.speed = 0;
+    return old;
+  }
+  if (weight >= SCALE.full && next > 0.985) {
+    sound.playContact("iron", 1);
+    sound.playContact("wood", 0.9, 0, 0.05);
+    return 1;
+  }
+  if (Math.floor(old * SCALE.clicks) !== Math.floor(next * SCALE.clicks)) {
+    sound.playContact("iron", 0.45);
+    sound.playContact("wood", 0.25, 0, 0.04);
+  }
+  return Math.min(next, 0.985);
+}
+
+/** Half the thickness of a hand, and how far it has to press before it gives all its strength. */
+const PALM_HALF = 0.03, PRESS = 0.06;
+
+/**
+ * Basket on a chain. It sinks with the weight that lies in it, and a catch holds it at the bottom. A hand can push
+ * down its floor or pull down its rim, but it comes up again as soon as the hand lets go.
+ */
 export const scale: Mechanism = {
-  idle(old, dt, blocked, motion, sound) {
-    const target = clamp((motion.load ?? 0) / SCALE.full);
-    if (Math.abs(target - old) < 0.002 && Math.abs(motion.speed) < 0.01) return old;
-    motion.speed += ((target - old) * 10 - motion.speed * 4.5) * dt;
-    const next = clamp(old + motion.speed * dt);
-    if (blocked && next < old) {
-      motion.speed = 0;
-      return old;
-    }
-    if (target === 1 && next > 0.985) {
-      sound.playContact("iron", 1);
-      sound.playContact("wood", 0.9, 0, 0.05);
-      return 1;
-    }
-    if (Math.floor(old * SCALE.clicks) !== Math.floor(next * SCALE.clicks)) {
-      sound.playContact("iron", 0.45);
-      sound.playContact("wood", 0.25, 0, 0.04);
-    }
-    return Math.min(next, 0.985);
+  through: 0.26,
+  maxHoldRadius: 0.6,
+  idle: (old, dt, blocked, motion, sound) => sink(old, dt, motion.load ?? 0, motion.load ?? 0, blocked, motion, sound),
+  begin(start): Gesture | undefined {
+    const { x, y, z } = start.point, { width, back, front, rim } = SCALE;
+    const floor = -SCALE.travel * start.progress;
+    if (start.progress === 1) return;
+    const up = y - floor, atRim = Math.abs(z - front) < 0.05 && up > -0.06 && up < rim + 0.05;
+    const gripped = start.gripPressed && (start.desktop || atRim);
+    const inside = z < front && z > back - 0.02 && up < PALM_HALF && up > -0.03;
+    if (Math.abs(x) > width + 0.02 || !(gripped || (inside && !start.desktop && !start.gripPressed))) return;
+    // Where the hand sits on the basket. From here on it can only press.
+    const seat = gripped ? MathUtils.clamp(up, 0, rim) : PALM_HALF, hand = start.point.clone(), motion: Motion = { grace: 0, speed: 0 };
+    let pressed = 0, pan = floor;
+    if (gripped) start.sound.playContact("iron", 0.4);
+    start.pulse(0.22, 18);
+    return {
+      step(c) {
+        // An open hand may still close around a weight.
+        if (gripped ? !c.gripDown : c.gripPressed) return;
+        hand.copy(c.point);
+        const depth = c.desktop ? PRESS : seat - SCALE.travel * c.progress - c.point.y;
+        if (!gripped && (depth < -0.02 || Math.abs(c.point.x) > width + 0.04 || c.point.z > front + 0.03)) return;
+        const force = clamp(depth / PRESS);
+        if (Math.floor(force * 4) > Math.floor(pressed * 4)) c.pulse(0.15 + 0.35 * force, 18);
+        pressed = force;
+        const next = sink(c.progress, c.dt, c.load + force * SCALE.hand, c.load, c.blocked, motion, c.sound);
+        pan = -SCALE.travel * next;
+        if (next === 1) {
+          c.pulse(0.9, 45);
+          c.afterClick();
+        } else if (Math.floor(next * SCALE.clicks) !== Math.floor(c.progress * SCALE.clicks)) c.pulse(0.3, 16);
+        return next;
+      },
+      gripPoint: () => new Vector3(MathUtils.clamp(hand.x, -width, width), pan + seat, gripped ? front : hand.z),
+    };
   },
 };
 

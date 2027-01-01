@@ -67,6 +67,7 @@ export const lid: Mechanism = {
   requiresGrip: true,
   twoHanded: true,
   maxHoldRadius: 0.75,
+  play: 0.014,
   idle(old, dt, blocked, motion, sound) {
     if ((motion.grace -= dt) > 0) return old;
     const opening = old >= LID_BALANCE;
@@ -100,8 +101,8 @@ export const lid: Mechanism = {
           pulse(0.24, 18);
         }
         const target = c.desktop ? closing ? 0 : 1 : helper ? (wanted(c.point) + wanted(helper)) / 2 : wanted(c.point);
-        // A single hand that races ahead of the weight loses its hold.
-        if (!helper && !c.desktop && target - old > 0.6) return;
+        // A single hand that races ahead feels the whole weight.
+        if (!helper && !c.desktop && target - old > 0.3) pulse(0.3, 12);
         // It gets lighter the higher it stands.
         const lift = helper ? 1.6 : 0.3 + 0.4 * old;
         const next = MathUtils.clamp(MathUtils.clamp(target, old - c.dt * 2.2, old + c.dt * lift), 0, 1);
