@@ -229,9 +229,26 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
   }
 });
 
+it("resolves gold once and bounds simultaneous pickups without muting the next handful", () => {
+  const { Context, oscillators, buffersStarted } = makeAudioContextStub();
+  const ctx = new Context(), sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const initial = oscillators.length, readers = buffersStarted.length;
+  for (let i = 0; i < 16; i++) {
+    sound.playCoinPling(Math.min(i, 7));
+    ctx.currentTime += 0.1;
+  }
+  expect(oscillators.length - initial).toBe(12);
+  for (let i = 0; i < 12; i++) sound.playCoinPling(7);
+  expect(buffersStarted.length - readers).toBe(17);
+  ctx.currentTime += 1;
+  sound.playCoinPling(0);
+  expect(oscillators.length - initial).toBe(14);
+});
+
 it("shares buffers and bounds source creation across full mechanism gestures", () => {
   // Includes delayed details. A frame-by-frame retrigger of the slide or detents would exceed these budgets.
-  const budgets = { crack_cache: 20, chest_drop: 18, oak_shutter: 34, loose_brick: 15, stone_drawer: 23 };
+  const budgets = { basket: 55, crack_cache: 20, chest_drop: 18, oak_shutter: 34, loose_brick: 15, stone_drawer: 23 };
   for (const id of Object.keys(budgets) as (keyof typeof budgets)[]) {
     const { Context, oscillators, buffersStarted } = makeAudioContextStub();
     const ctx = new Context();

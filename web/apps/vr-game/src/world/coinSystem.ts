@@ -534,7 +534,7 @@ export class CoinSystem {
     } else {
       this.totalCoins++;
       director.onTreasure?.("gold");
-      this.sound.playCoinPling(this.plingStreak);
+      this.sound.playCoinPling(this.plingStreak, coin.pos);
       this.plingStreak = Math.min(7, this.plingStreak + 1);
       this.plingIdleTimer = 0.85;
       actuator(haptics, side)(0.36, 18);

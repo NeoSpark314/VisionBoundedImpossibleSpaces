@@ -29,6 +29,7 @@ export const LEAF_REBOUND = 0.17;
  * and routes through the shared AudioMixer (stereo pan + stone-crypt reverb).
  */
 export class Contacts {
+  private readonly lastTouch: Partial<Record<AcousticMaterial, number>> = {};
   private lastClankTime = -Infinity;
   private readonly chain: ReturnType<typeof forgeHangingChain>;
   private lastChainDetail = -Infinity;
@@ -110,10 +111,21 @@ export class Contacts {
     const bodyDuration = minRate ? this.mixer.impactBody.duration / minRate : 0;
     if (!this.claimVoice(start, Math.max(maxDecay, bodyDuration), energy > 0.65)) return;
 
+    // A palm resting against the surface damps its modes. Keep the attack on quick
+    // taps, but let the first knock and a deliberate hard strike ring more freely.
+    const touched = matA === "glove" ? matB : matB === "glove" ? matA : undefined;
+    let damping = 1;
+    if (touched) {
+      const previous = this.lastTouch[touched] ?? -Infinity;
+      this.lastTouch[touched] = Math.max(start, previous);
+      const recovery = Math.min(1, Math.max(0, (start - previous) / 0.42));
+      damping = (0.46 + 0.54 * recovery) * (0.55 + 0.45 * energy);
+    }
+
     // Keep detail close to the hand distinct from the gate and the far wall.
     const near = opts?.pos && (matA === "glove" || matA === "ratchet" || (matA === "wood" && matB === "wood"));
     const detail = near ? Math.min(1, 1.65 - spatial.distGain) : 1;
-    const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale * detail;
+    const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale * detail * damping;
     const bus = this.mixer.createVoiceBus(spatial.pan, reverbAmount);
 
     // Hertzian contact pulse cutoff: softer exciters (gloves) naturally roll off sharp highs.
@@ -127,9 +139,9 @@ export class Contacts {
     const weightA = sameMat ? 1.0 : matA === "glove" ? 0.36 : matB === "glove" ? 0.92 : 0.68;
     const weightB = sameMat ? 0 : matB === "glove" ? 0.36 : matA === "glove" ? 0.92 : 0.68;
 
-    this.triggerResonator(bus, profA, level * weightA, hardness, bright, exciterCutoff, start, massPitchScale(opts?.massA));
+    this.triggerResonator(bus, profA, level * weightA * (matA === touched ? damping : 1), hardness, bright, exciterCutoff, start, massPitchScale(opts?.massA));
     if (weightB > 0) {
-      this.triggerResonator(bus, profB, level * weightB, hardness, bright, exciterCutoff, start, massPitchScale(opts?.massB));
+      this.triggerResonator(bus, profB, level * weightB * (matB === touched ? damping : 1), hardness, bright, exciterCutoff, start, massPitchScale(opts?.massB));
     }
 
     // Contact transient noise burst shaped by the exciter hardness & surface grit
@@ -140,7 +152,7 @@ export class Contacts {
     );
     const noiseDur = dominantNoise.noiseDuration * (1.25 - 0.45 * hardness);
     const noiseGain = level * dominantNoise.noiseGain * (0.52 + 0.55 * energy);
-    this.mixer.playNoiseBurst(bus, start, noiseDur, noiseFreq, dominantNoise.noiseQ, noiseGain);
+    this.mixer.playNoiseBurst(bus, start, noiseDur, noiseFreq, dominantNoise.noiseQ, noiseGain * (touched ? 1.35 : 1));
 
     if (minRate) {
       const source = ctx.createBufferSource();

@@ -1,3 +1,4 @@
+import { scale } from "../src/mechanisms/works.js";
 import { Vector3 } from "three";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
 import type { Contact, Gesture, Mechanism } from "../src/mechanisms/mechanism.js";
@@ -8,7 +9,7 @@ import { trace, TRACE_DRAWER_START } from "../src/mechanisms/trace.js";
 
 type Schedule = (time: number, play: () => void) => void;
 
-const actions = { fracture, lid, balcony_door, pull, trace };
+const actions = { scale, fracture, lid, balcony_door, pull, trace };
 type Action = keyof typeof actions;
 
 /** Drive real gesture and return logic on the offline audio clock, without physics or secondary prop collisions. */
@@ -48,6 +49,7 @@ function audition(kind: Action, dur: number, heldFrames: number) {
 }
 
 export const mechanismCues = {
+  basket: audition("scale", 3.5, 105),
   crack_cache: audition("fracture", 2.2, 0),
   chest_drop: audition("lid", 2.6, 62),
   oak_shutter: audition("balcony_door", 2.1, 17),

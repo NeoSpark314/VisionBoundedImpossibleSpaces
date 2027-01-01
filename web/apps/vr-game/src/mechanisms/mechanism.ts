@@ -6,6 +6,7 @@ import type { EulerPuzzle, TraceVisualState } from "./eulerGraph.js";
 type Cues = Pick<
   SoundEngine,
   | "playContact"
+  | "playChainClank"
   | "playImpact"
   | "startElectricArc"
   | "playTraceStart"

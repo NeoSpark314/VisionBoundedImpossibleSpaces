@@ -28,6 +28,10 @@ class PartSpeaker {
     this.engine.playImpact(a, b, strength, { ...options, pos: this.position() });
   }
 
+  playChainClank(intensity?: number, pan?: number, wall?: boolean, mode?: Parameters<SoundEngine["playChainClank"]>[3]) {
+    this.engine.playChainClank(intensity, pan, wall, mode, this.position());
+  }
+
   playLatch(weight: number) { this.engine.playLatch(weight, this.position()); }
   playSlam(weight: number) { this.engine.playSlam(weight, this.position()); }
   playGrabPop(grab: boolean) { this.engine.playGrabPop(grab, this.position()); }

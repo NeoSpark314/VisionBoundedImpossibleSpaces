@@ -244,9 +244,12 @@ function sink(old: number, dt: number, kg: number, weight: number, blocked: bool
     return old;
   }
   if (weight >= SCALE.full && next > 0.985) return 1;
-  if (Math.floor(old * SCALE.clicks) !== Math.floor(next * SCALE.clicks)) {
-    sound.playContact("iron", 0.45);
-    sound.playContact("wood", 0.25, 0, 0.04);
+  const tooth = Math.floor(next * SCALE.clicks);
+  if (Math.floor(old * SCALE.clicks) !== tooth) {
+    const speed = Math.min(1, Math.abs(motion.speed));
+    const force = (next > old ? 0.19 : 0.12) + 0.31 * speed;
+    sound.playChainClank(force * 1.4, 0, false, next > old && tooth % 4 === 1 ? "tug" : "rattle");
+    if (tooth % 3 === 0) sound.playImpact("wood", "wood", force * 0.72, { massA: 4, delay: 0.037 });
   }
   return Math.min(next, 0.985);
 }
@@ -275,7 +278,7 @@ export const scale: Mechanism = {
     // Where the hand sits on the basket. From here on it can only press.
     const seat = gripped ? MathUtils.clamp(up, 0, rim) : PALM_HALF, hand = start.point.clone(), motion: Motion = { grace: 0, speed: 0 };
     let pressed = 0, pan = floor;
-    if (gripped) start.sound.playContact("iron", 0.4);
+    if (gripped) start.sound.playChainClank(0.5, 0, false, "grab");
     start.pulse(0.22, 18);
     return {
       step(c) {

@@ -1,6 +1,11 @@
+import { resonator } from "./resonator.js";
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
+const GOLD_NOTES = [1174.66, 1318.51, 1479.98, 1760, 1975.53, 2349.32];
+
 export class ItemSounds {
+  private readonly gold: AudioBuffer;
+  private lastGold = -Infinity;
   private readonly noiseBuf: AudioBuffer;
   private readonly fracture: AudioBuffer;
   private readonly clay: AudioBuffer;
@@ -12,36 +17,49 @@ export class ItemSounds {
   constructor(private readonly mixer: AudioMixer) {
     this.ctx = mixer.ctx;
     this.noiseBuf = mixer.noiseBuffer;
+    this.gold = this.ctx.createBuffer(1, 4800, 24000);
+    const out = this.gold.getChannelData(0), ring = resonator(out, 24000);
+    const noise = this.noiseBuf.getChannelData(0);
+    // Rim strike, then a smaller coin skips against its neighbour.
+    for (const [at, pitch, force] of [[0, 1, 1], [0.026, 1.17, 0.54]] as const) {
+      for (const hz of [863, 1723, 2440, 3218, 3971, 4012, 5765]) {
+        ring(at, hz * pitch, 0.028 * force, 0.024);
+      }
+      const start = Math.round(at * 24000);
+      for (let i = 0; i < 480; i++) out[start + i] = out[start + i]! + noise[i]! * 0.16 * force * Math.exp(-i / 90);
+    }
     this.fracture = this.buildFracture();
     this.clay = this.buildShards(false);
     this.glass = this.buildShards(true);
   }
 
-  /**
-   * Dungeons-of-Eternity-style rising-pitch antique gold coin chime ("pling-pling-pling!").
-   * `streakIndex` climbs a bright pentatonic scale across staggered force-pull arrivals.
-   */
+  // Resolve on the octave once. A large handful keeps clinking without repeating the top note.
   playCoinPling(streakIndex = 0, pos?: SoundVec3): void {
-    const output = this.mixer.roomOutput(pos);
     const now = this.ctx.currentTime;
-    // D6 major pentatonic climb: D6, E6, F#6, A6, B6, D7, E7, F#7
-    const scale = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53, 2349.32, 2637.02, 2959.96];
-    const base = scale[Math.min(scale.length - 1, Math.max(0, Math.floor(streakIndex)))]!;
-    const shimmer = [1, 2.01, 3.04];
+    if (now - this.lastGold < 0.032) return;
+    this.lastGold = now;
+    const output = this.mixer.roomOutput(pos);
+    const coin = this.ctx.createBufferSource();
+    coin.buffer = this.gold;
+    coin.playbackRate.value = 0.83 + this.mixer.random() * 0.32;
+    coin.connect(output);
+    coin.start(now);
+    this.mixer.stop(coin, output, now + this.gold.duration / coin.playbackRate.value);
 
-    for (let i = 0; i < shimmer.length; i++) {
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = i === 0 ? "sine" : "triangle";
-      osc.frequency.setValueAtTime(base * shimmer[i]!, now);
-      const amp = i === 0 ? 0.22 : i === 1 ? 0.1 : 0.045;
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(amp, now + 0.003);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + (i === 0 ? 0.24 : 0.11));
-      osc.connect(env);
-      env.connect(output);
+    const index = Math.max(0, Math.floor(streakIndex)), base = GOLD_NOTES[index];
+    if (!base) return;
+    const resolve = index === GOLD_NOTES.length - 1;
+    for (const ratio of [1, resolve ? 0.5 : 2.01]) {
+      const osc = this.ctx.createOscillator(), env = this.ctx.createGain();
+      const amp = (ratio === 1 ? 0.185 : resolve ? 0.084 : 0.044) / (1 + index * 0.19);
+      const end = now + (resolve ? 0.55 : ratio === 1 ? 0.29 : 0.115);
+      osc.frequency.setValueAtTime(base * ratio, now);
+      env.gain.setValueAtTime(0, now);
+      env.gain.linearRampToValueAtTime(amp, now + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0001, end);
+      osc.connect(env).connect(output);
       osc.start(now);
-      this.mixer.stop(osc, output, now + 0.26);
+      this.mixer.stop(osc, output, end);
     }
   }
 

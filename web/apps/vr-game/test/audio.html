@@ -221,7 +221,21 @@ const CUE_CATALOG = {
   vase_shatter:     { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
   coin_pling:       { dur: 0.65, run: (s) => s.playCoinPling(2) },
   gem_pickup:       { dur: 0.70, run: (s) => s.playGemPickup() },
-  coin_streak:      { dur: 1.20, run: (s, v, p, at) => { s.playCoinPling(0); for (let i = 1; i < 4; i++) at(i * 0.13, () => s.playCoinPling(i)); } },
+  coin_streak: { dur: 6, run: (s, v, p, at) => {
+    s.setDungeonAmbience(0.065);
+    s.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
+    for (const [start, count, x] of [[0.35, 1, -0.22], [1.35, 4, 0.18], [3, 16, -0.18]]) {
+      for (let i = 0; i < count; i++) at(start + i * 0.108, () => s.playCoinPling(Math.min(7, i), { x, y: 1.2, z: -0.4 }));
+    }
+  } },
+  knocks: { dur: 6, run: (s, v, p, at) => {
+    s.setDungeonAmbience(0.065);
+    for (const [i, material] of ["stone", "hollow", "wood", "iron"].entries()) {
+      for (const [delay, force] of [[0.15, 0.65], [0.36, 0.45], [0.5, 0.36], [0.95, 0.9]]) {
+        at(1.45 * i + delay, () => s.playImpact("glove", material, force));
+      }
+    }
+  } },
   grab_pop:         { dur: 0.45, run: (s) => s.playGrabPop(true) },
   water_drip:       { dur: 0.85, run: (s) => s.playWaterDrip(undefined, false) },
   water_drip_pool:  { dur: 0.85, run: (s) => s.playWaterDrip(undefined, true) },
