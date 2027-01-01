@@ -66,10 +66,12 @@ export function roundUv(geo: THREE.BufferGeometry, [across, along]: readonly [nu
 }
 
 /** Every part shows another patch of the one shared texture, so that no two look copied. */
-export function uvPatch(x: number, y: number, z: number): readonly [number, number] {
-  const spread = (a: number, b: number, c: number) => {
-    const s = Math.sin(Math.round(x * 1000) * a + Math.round(y * 1000) * b + Math.round(z * 1000) * c) * 43758.5453;
-    return s - Math.floor(s);
-  };
-  return [spread(0.129898, 0.78233, 0.37719), spread(0.269513, 0.183361, 0.631153)];
+export const uvPatch = (x: number, y: number, z: number): readonly [number, number] =>
+  [(x * 7.31 + z * 3.17 + 5) % 1, (y * 5.23 + z * 4.41 + 5) % 1];
+
+/** The same for a whole shape, by the middle of its vertices. */
+export function uvPatchOf(geo: THREE.BufferGeometry): readonly [number, number] {
+  const pos = geo.getAttribute("position"), middle = [0, 0, 0];
+  for (let i = 0; i < pos.count; i++) for (let k = 0; k < 3; k++) middle[k]! += pos.getComponent(i, k) / pos.count;
+  return uvPatch(middle[0]!, middle[1]!, middle[2]!);
 }

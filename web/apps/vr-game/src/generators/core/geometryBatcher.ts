@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { roundUv, uvPatch, uvRepeats } from "./roundUv.js";
+import { roundUv, uvPatch, uvPatchOf, uvRepeats } from "./roundUv.js";
 import { finish } from "./steps.js";
 
 export type RgbColor = readonly [number, number, number];
@@ -674,7 +674,7 @@ export class GeometryBatcher {
     const ao = opts.ao ?? 1.0;
 
     const round = opts.ownPatch || mat.userData.ownPatch ? roundUv(geo, uvRepeats(mat)) : undefined;
-    const phase = round ? uvPatch(posAttr.getX(0), posAttr.getY(0), posAttr.getZ(0)) : [0, 0] as const;
+    const phase = round ? uvPatchOf(geo) : [0, 0] as const;
 
     const m = opts.matrix;
     const normalMat = m ? new THREE.Matrix3().getNormalMatrix(m) : null;
