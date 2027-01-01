@@ -23,6 +23,7 @@ export const pushStoneKit: WallKitSpec = {
   id: "push_stone", label: "Odd push stone", artStatus: "polished",
   recessHalfWidthRatio: 0.19, recessDepthRatio: 0.15, maxChestProtrusionRatio: 0.07,
   allowOuterPerimeter: true,
+  opensGate: {},
   emit(ctx, batch, host) {
     // Anywhere from hip to eye height, so the player has to look around.
     const y = 0.86 + hashInt(ctx.faceSeed, ctx.nodeId, 401) * 0.6, half = 0.095;

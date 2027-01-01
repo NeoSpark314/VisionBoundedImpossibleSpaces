@@ -52,7 +52,7 @@ const needsDepth = (emit: WallKitSpec["emit"]): WallKitSpec["emit"] => (ctx, bat
 };
 
 export const chainHoistKit: WallKitSpec = {
-  id: "chain_hoist", label: "Chain hoist (rough)", ...frame,
+  id: "chain_hoist", label: "Chain hoist (rough)", ...frame, needsDepth: true, opensGate: {},
   emit: needsDepth((ctx, batch, host) => {
     const bottom = 0.8, top = Math.min(2, ctx.wallHeight - 0.34), bay = buildBay(ctx, batch, bottom, top);
     if (!bay) return;
@@ -110,7 +110,7 @@ export function gearTrain() {
 }
 
 export const gearMachineKit: WallKitSpec = {
-  id: "gear_machine", label: "Gear machine (rough)", ...frame,
+  id: "gear_machine", label: "Gear machine (rough)", ...frame, needsDepth: true, opensGate: { oak_gear: 1 },
   emit: needsDepth((ctx, batch, host) => {
     const bottom = 0.82, top = Math.min(2.02, ctx.wallHeight - 0.32), bay = buildBay(ctx, batch, bottom, top);
     if (!bay) return;
@@ -202,7 +202,7 @@ export const wheelLeverKit: WallKitSpec = {
 };
 
 export const weighBasketKit: WallKitSpec = {
-  id: "weigh_basket", label: "Weigh basket (rough)", ...frame,
+  id: "weigh_basket", label: "Weigh basket (rough)", ...frame, needsDepth: true, opensGate: { iron_weight: 2 },
   emit: needsDepth((ctx, batch, host) => {
     const top = Math.min(1.95, ctx.wallHeight - 0.34), bay = buildBay(ctx, batch, 0.68, top);
     if (!bay) return;

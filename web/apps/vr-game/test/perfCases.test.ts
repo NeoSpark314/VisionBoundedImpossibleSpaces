@@ -2,7 +2,7 @@ import { SoundEngine } from "../src/audio/soundEngine.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { buildSimulatedRoomPolygon } from "../src/input/xrRuntime.js";
-import { fitPlayAreaFromPolygon } from "../src/core/playArea.js";
+import { fitPlayAreaFromPolygon, fitPlayAreaManualGrid } from "../src/core/playArea.js";
 import { DEFAULT_TILE_SIZE } from "../src/core/types.js";
 import { createReplay } from "../src/development/replayRunner.js";
 import { listPropGenerators } from "../src/generators/core/registry.js";
@@ -46,6 +46,15 @@ describe("Quest performance cases", () => {
       for (const _ of replay.steps()) if (frames === 5) break;
       expect(frames).toBe(5);
     } finally { replay.dispose(); }
+  });
+
+  it("keeps the gate in every case that has one", () => {
+    const fit = fitPlayAreaManualGrid(6, 6, DEFAULT_TILE_SIZE);
+    for (const { id, room } of cases) {
+      if (room?.plan.gateNode === undefined) continue;
+      const director = new DungeonDirector(fit, 42, "course", { fixed: room });
+      expect(director.isEdgeBlocked(room.plan.gateNode - 1, room.plan.gateNode), id).toBe(true);
+    }
   });
 
   it.each(cases.filter(c => c.room))("$id plays without a headset", async test => {

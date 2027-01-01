@@ -1,5 +1,6 @@
 import { liftLanding } from "../graphics/biomeGrammar.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
+import { gateKey } from "../generators/walls/passageGate.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
@@ -288,6 +289,12 @@ export class TileReconciler {
     const built = yield* buildTileInSteps({ ...input, addMechanism: part => mechanisms.push(part) },
       director.worldSeed, director.transform, this.mats, this.overrides);
     yield;
+    // The planner only closes what can be opened. Should a tile ever come out without its opener, nobody may be stuck there.
+    const gate = director.placements.gateAt(id);
+    if (gate?.stoneNode === id && !mechanisms.some(part => part.opens === gateKey(id)) && !director.mechanismProgress.get(gateKey(id))) {
+      console.error(`Nothing opens the gate behind tile ${id}, so it stays open.`);
+      director.mechanismProgress.set(gateKey(id), 1);
+    }
     prepareCasters(built.group);
     prepareDecals(built.group);
     yield;

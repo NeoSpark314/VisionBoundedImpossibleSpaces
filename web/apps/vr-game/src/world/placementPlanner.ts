@@ -4,6 +4,8 @@ import type { Cardinal } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import { rollsBalcony } from "../graphics/biomeGrammar.js";
 import { hasInteriorBacking } from "../graphics/wallSpanPlanner.js";
+import { GateOpeners } from "./gateOpener.js";
+import type { AuthoredFixture } from "./interactionRoom.js";
 
 export interface PassageGate {
   /** Tile before the gate. Its push stone opens the gate. */
@@ -28,7 +30,7 @@ export interface PlacementSite {
   readonly worldSeed: number;
   readonly fit: PlayAreaFit;
   /** Authored rooms place their own content, except for the gates before these steps of the path. */
-  readonly fixture?: { readonly gateNodes?: readonly number[]; readonly drivenGates?: boolean };
+  readonly fixture?: AuthoredFixture;
   /** Lift tiles stay clear. */
   isLift(nodeId: number): boolean;
 }
@@ -48,7 +50,8 @@ export class PlacementPlanner {
   /**
    * The barred gate that `nodeId` belongs to, as its stone tile or as its gate tile.
    * Gates stand about every 10 to 16 steps on straight passages of the main path. The choice depends only
-   * on tiles up to one step ahead, so it never changes near the player.
+   * on tiles up to one step ahead, so it never changes near the player. No gate stands without what opens it: `GateOpeners`
+   * has to find that first, and otherwise the passage stays open.
    */
   gateAt(nodeId: number): PassageGate | undefined {
     const version = this.site.session.getGraphVersion();
@@ -95,10 +98,15 @@ export class PlacementPlanner {
     const { session, worldSeed, fixture } = this.site;
     const gates = new Map<number, PassageGate>();
     const nodes = session.getNodes(), path = session.getTimeline();
+    const openers = fixture?.drivenGates ? new GateOpeners(this.site, fixture) : undefined;
     const add = (stoneNode: number, gateNode: number) => {
+      // A push stone fits on every wall, but it needs one.
+      const closed = CARDINALS.filter(side => !session.getNeighbors(stoneNode).some(id => this.side(stoneNode, id) === side));
+      if (openers ? !openers.find(stoneNode, gateNode, closed) : !closed.length) return false;
       const gate = { stoneNode, gateNode, side: this.side(gateNode, stoneNode), driven: fixture?.drivenGates };
       gates.set(stoneNode, gate);
       gates.set(gateNode, gate);
+      return true;
     };
     if (fixture) {
       for (const at of fixture.gateNodes ?? []) add(path[at - 1]!, path[at]!);
@@ -113,8 +121,7 @@ export class PlacementPlanner {
         || this.site.isLift(before.id) || session.getNeighbors(at.id).length !== 2
         || session.getNeighbors(before.id).length > 3) continue;
       if (hashInt(worldSeed, at.id, 407) > 0.25 && i - last < 16) continue;
-      add(before.id, at.id);
-      last = i;
+      if (add(before.id, at.id)) last = i;
     }
     return gates;
   }

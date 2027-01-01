@@ -85,6 +85,10 @@ export interface WallKitSpec {
   readonly label?: string;
   /** Permit this recessed wall kit on outer-perimeter faces (sealed by bars/parapet, no physical opening). */
   readonly allowOuterPerimeter?: boolean;
+  /** This kit opens the gate behind its tile, with these loose items and how many of each. */
+  readonly opensGate?: Readonly<Record<string, number>>;
+  /** Works only on a wall that no other tile can see from behind (`backingClearance === "exclusive"`). */
+  readonly needsDepth?: boolean;
   /** Art production status (`"placeholder"` until upgraded by the art/geometry pass). */
   readonly artStatus?: PropArtStatus;
   /** Short 1-line sculpting brief shown in Generator Studio (`preview.html?mode=walls`). */
