@@ -40,4 +40,4 @@ Barred perimeter windows (`quarry_window`), cliff overlook balconies (`cliff_par
 - **Three depth layers**: Near stereo anchors (2–6 m cliff crags, chains), mid aqueducts/broken bridges/Escher stairs (12–35 m) with frothy waterfalls and sinkhole light shafts, and far cliffs + warm amber beacon/alcove glow pools (35–75 m).
 - **Zero-fade geometric occlusion**: Side-wall window embrasures (~42° baffle + closed opposite wall) and `balcony_door` shutters + 90° L-vestibules physically block `d_inf >= 2` and diagonal sightlines so visible vistas stay 100% bright with `alpha = 1.0`. Floor and ceiling kits stay opaque (shallow culverts/lightwells).
 
-See [ASSET_HANDOFF_CHECKLIST.md](ASSET_HANDOFF_CHECKLIST.md#reference-dimensions-and-lighting) for numeric limits and [INTERACTIVE_WORLD_PLAN.md](INTERACTIVE_WORLD_PLAN.md) for live QA.
+See [ASSET_HANDOFF_CHECKLIST.md](ASSET_HANDOFF_CHECKLIST.md#reference-dimensions-and-lighting) for numeric limits and [TESTING.md](../TESTING.md#manual-spot-checks) for checks in the game.

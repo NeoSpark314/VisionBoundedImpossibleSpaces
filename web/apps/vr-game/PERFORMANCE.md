@@ -16,7 +16,6 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 | `expedition` | The real game from the lobby through two floors, about 4 minutes. For the same occasions |
 | `wall/winch_gate`, `hand`, `walk` … | Single cases or groups, about 10 seconds each. `list` prints all names |
 | `check` | Looks at the headset and changes nothing |
-| `wifi`, `wifi-off` | Measures [without the cable](#without-the-cable) |
 | `restore` | Puts headset settings back after a run that was cut off |
 
 ## Before a run
@@ -27,20 +26,6 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 4. Close other heavy apps. Do not open the test page in a second tab.
 
 The runner then starts its own server on port 5175, opens the page in Quest Browser, starts it, and closes it at the end. If several devices are connected, set `ANDROID_SERIAL`. If ADB is not found, set `HZDB_ADB_PATH`.
-
-### Without the cable
-
-The headset can also be measured over Wi-Fi, for example while it sits on a stronger charger.
-
-```powershell
-npm run quest -- wifi
-```
-
-Run it once with the USB cable connected and both devices in the same home network. Then the cable can go. While both connections are open, the runner uses the cable. `wifi-off` ends it, and so does a restart of the headset.
-
-**This opens a debugging port in the home network.** It may stay on at home, but turn it off before the headset joins any other network. If the connection drops because the headset slept, run `adb connect` with the address that `wifi` printed.
-
-Compare only runs on the same connection and charger. The runner switches off the extra GPU speed that a charger allows, but faster charging also warms the battery.
 
 **Mind the heat.** Play warms the battery by 2 to 3 °C a minute, and a sleeping headset needs about two minutes to lose one. That is why there is no single run for everything. The runner starts below 39 °C and stops at 45 °C. A stopped run still reports what it measured. Let the headset rest, and play the remaining cases with `new`.
 

@@ -9,7 +9,7 @@ import type { AuthoredFixture } from "./interactionRoom.js";
 import { PuzzlePlanner } from "./puzzlePlanner.js";
 
 export interface PassageGate {
-  /** Tile before the gate. Its push stone opens the gate. */
+  /** Tile before the gate. What opens the gate is here. */
   readonly stoneNode: number;
   /** Tile behind the gate. The bars stand on its `side`. */
   readonly gateNode: number;

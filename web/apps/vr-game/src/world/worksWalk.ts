@@ -45,7 +45,7 @@ const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook?: boolean 
   18: { wall: "N", kit: "quarry_window" },
 };
 
-/** The the v0.5.0 machines, one after the other, to judge how they look and feel in the headset (`mode: "works"`). */
+/** The machines, one after the other, to judge how they look and feel in the headset (`mode: "works"`). */
 export class WorksWalk implements AuthoredFixture {
   readonly mode = "works" as const;
   readonly width = 4;

@@ -40,8 +40,8 @@ export function findAdb(env = process.env) {
 
 export class Headset {
   /** `exec` runs a program and returns its output. Tests pass a stand-in. */
-  constructor({ adb = findAdb(), serial, id = serial, stateFile, exec = run }) {
-    Object.assign(this, { adb, serial, id, stateFile, exec });
+  constructor({ adb = findAdb(), serial, stateFile, exec = run }) {
+    Object.assign(this, { adb, serial, stateFile, exec });
     this.metavr = join(dirname(adb), "metavr.exe");
     this.mappings = [];
   }
@@ -53,30 +53,8 @@ export class Headset {
       throw new Error("The headset has not allowed USB debugging yet. Put it on and accept the prompt.");
     const ready = rows.filter(([, state]) => state === "device");
     if (!ready.length) throw new Error("No headset found. Connect the Quest by USB and switch it on.");
-    // One headset shows up twice while it is connected by cable and over Wi-Fi. The cable wins.
-    const found = await Promise.all(ready.map(async ([serial]) =>
-      ({ serial, id: (await exec(adb, ["-s", serial, "shell", "getprop ro.serialno"])).trim() || serial })));
-    if (new Set(found.map(f => f.id)).size > 1) throw new Error("Several devices are connected. Set ANDROID_SERIAL to choose one.");
-    return new Headset({ adb, exec, stateFile, ...found.find(f => !f.serial.includes(":")) ?? found[0] });
-  }
-
-  /** Needs the cable once. Lasts until the headset restarts or `wifiOff`. Returns the address. */
-  async wifiOn() {
-    const ip = (await this.shell("ip -o -4 addr show wlan0")).match(/inet ([\d.]+)/)?.[1];
-    if (!ip) throw new Error("The headset is not in a Wi-Fi network.");
-    const address = ip + ":5555";
-    if (!this.serial.includes(":")) await this.command("tcpip", "5555");
-    for (let i = 0; i < 10; i++) {
-      if (/connected to/.test(await this.exec(this.adb, ["connect", address]).catch(() => ""))) return address;
-      await new Promise(next => setTimeout(next, 1000));
-    }
-    throw new Error("The headset does not answer over Wi-Fi. Is the computer in the same network?");
-  }
-
-  /** Closes the port in the home network again. */
-  async wifiOff() {
-    await this.command("usb");
-    await this.exec(this.adb, ["disconnect"]);
+    if (ready.length > 1) throw new Error("Several devices are connected. Set ANDROID_SERIAL to choose one.");
+    return new Headset({ adb, exec, stateFile, serial: ready[0][0] });
   }
 
   command(...args) { return this.exec(this.adb, ["-s", this.serial, ...args]); }
@@ -133,7 +111,7 @@ export class Headset {
     if (existsSync(this.stateFile)) throw new Error("Settings of an earlier run were never restored");
     const switchOff = [];
     for (const name of worn ? ["proximity"] : ["proximity", "boundary"]) if (!await this.isOff(name)) switchOff.push(name);
-    writeFileSync(this.stateFile, JSON.stringify({ serial: this.id, properties: await this.properties(), switchedOff: switchOff }), { flag: "wx" });
+    writeFileSync(this.stateFile, JSON.stringify({ serial: this.serial, properties: await this.properties(), switchedOff: switchOff }), { flag: "wx" });
     await this.setProperties(STEADY);
     for (const name of switchOff) await this.sensor(name, "disable");
     await this.shell("input keyevent KEYCODE_WAKEUP");
@@ -145,7 +123,7 @@ export class Headset {
   async restore() {
     if (!existsSync(this.stateFile)) return false;
     const saved = JSON.parse(readFileSync(this.stateFile, "utf8"));
-    if (saved.serial !== this.id) throw new Error("Connect the headset that the interrupted run used, to restore its settings");
+    if (saved.serial !== this.serial) throw new Error("Connect the headset that the interrupted run used, to restore its settings");
     const failed = [];
     const properties = Object.fromEntries(Object.entries(saved.properties).map(([name, value]) => [name, value || UNSET[name]]));
     await this.setProperties(properties).catch(error => failed.push(error));

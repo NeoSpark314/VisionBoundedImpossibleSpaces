@@ -85,5 +85,5 @@ On Windows, `.\dev.bat` starts both apps together over HTTPS on LAN for WebXR he
 
 Useful VR game development URLs (when running `dev:game` on `:5174`):
 - `http://localhost:5174/preview.html` — Procedural Generator & Wall Pose Studio
-- `http://localhost:5174/?lab=1&skip=1` / `?lab=open&skip=1` — Direct Shelf / Open-Floor Interaction Labs
+- `http://localhost:5174/?lab=1&skip=1`, `?course=1&skip=1`, `?mode=works&skip=1` — Lab, 4×4 Test Course and machine walk ([what they are for](web/apps/vr-game/TESTING.md#places-to-test-in))
 - `http://localhost:5174/test/audio.html` — Interactive Modal Impact & Chain Sound Workshop

@@ -374,8 +374,3 @@ export function minRevisitGap(walk: readonly Tile[]): number | null {
   }
   return best;
 }
-
-/** Check if two tiles are within Chebyshev distance 1. */
-export function inBoxRadius1(center: Tile, target: Tile): boolean {
-  return dInf(center, target) <= 1;
-}

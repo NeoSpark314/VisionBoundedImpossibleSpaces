@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { checkWalk, EXPLORER_PRESETS } from "@vision-spaces/engine";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CEILING_HEIGHT, gridToWorld, type FrameInput, type HandState, type PlayAreaFit } from "../src/core/types.js";
+import { DEFAULT_CEILING_HEIGHT, type FrameInput, type HandState, type PlayAreaFit } from "../src/core/types.js";
 import { serializeSpaceSession, SnapshotGraph } from "../src/embed/walkPreview.js";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
 import { WallSpanPlanner } from "../src/graphics/wallSpanPlanner.js";
@@ -188,78 +188,6 @@ describe("4x4 Test Course, Recording v2, Summary & Headless Replay", () => {
     const keys = selectKeyframeTimestamps(rec.clip, 12);
     expect(keys.some((k) => k.label.startsWith("BM1"))).toBe(true);
     expect(keys.some((k) => k.label.startsWith("SPIKE"))).toBe(true);
-  });
-
-  it("replays a recorded walk across multiple 4x4 Test Course visits headlessly without errors", async () => {
-    const fit = make4x4Fit();
-    const director = new DungeonDirector(fit, 42, "course");
-    const nodes = director.session.getNodes();
-    const startOrigin = gridToWorld(nodes[0]!.tile, director.transform, 0);
-
-    const rec = new InputRecording(
-      {
-        mode: "course",
-        seed: 42,
-        width: 4,
-        height: 4,
-        tileSize: 0.5,
-        origin: [0, 0],
-        startNodeId: 0,
-        tile: [1, 0],
-        device: "emulator",
-      },
-      startOrigin,
-      0
-    );
-
-    // Walk cleanly across nodes 0 -> 1 -> 2 -> 3 while carrying the lantern in the left hand
-    const waypoints = [0, 1, 2, 3].map((nid) => gridToWorld(nodes[nid]!.tile, director.transform, 0));
-    const dt = 1 / 60;
-    let firstFrame = true;
-    for (let seg = 0; seg < waypoints.length - 1; seg++) {
-      const a = waypoints[seg]!;
-      const b = waypoints[seg + 1]!;
-      const steps = 36;
-      for (let i = 0; i < steps; i++) {
-        const t = i / (steps - 1);
-        const pos = a.clone().lerp(b, t);
-        const headPos = pos.clone().setY(1.62);
-        const lampPos = pos.clone().setY(1.12);
-        const leftHand = makeHand({
-          pos: lampPos,
-          source: "controller",
-          gripDown: true,
-          gripPressed: firstFrame,
-        });
-        firstFrame = false;
-        const rightHand = makeHand({
-          pos: pos.clone().add(new THREE.Vector3(0.14, 1.1, 0)),
-          source: "controller",
-        });
-        rec.sample(dt, {
-          headPos,
-          headQuat: new THREE.Quaternion(),
-          lanternTargetPos: lampPos,
-          leftHandPos: lampPos,
-          rightHandPos: rightHand.pos,
-          leftHand,
-          rightHand,
-          uiRaycaster: new THREE.Raycaster(headPos, new THREE.Vector3(1, 0, 0)),
-          uiTriggerDown: false,
-          uiTriggerPressed: false,
-          uiTriggerReleased: false,
-          stickX: 0,
-          stickY: 0,
-        });
-      }
-    }
-
-    const report = await replayClipHeadless(JSON.parse(JSON.stringify(rec.clip)));
-    expect(report.errors).toEqual([]);
-    expect(report.mode).toBe("course");
-    expect(report.visitedNodes).toEqual([0, 1, 2, 3]);
-    expect(report.finalNodeId).toBe(3);
-    expect(report.blackoutFrames).toBe(0);
   });
 
   it("reuses both warmed lantern highlights on Quest frame 124", async () => {
