@@ -2,6 +2,21 @@
 
 Run `python build.py check web` from the repo root for sync checks, typechecking, tests, and production builds (`npm test` inside `web/apps/vr-game` for game tests; `npm run dev:game` in `web/` for dev server).
 
+## Places to test in
+
+Triple-tap the version stamp in VR, or press **F2** on desktop, and pick one in the debug panel. The links skip the lift on desktop.
+
+| Place | Good for |
+| --- | --- |
+| [Lab](http://localhost:5174/?lab=1&skip=1), one room that needs a clear 4×4 or 5×3 area | Trying one thing for long: carrying, stacking, throwing, spawning any item, winch and lever, bolt, loose stone, cache, trace seal |
+| [4×4 Test Course](http://localhost:5174/?course=1&skip=1), 16 fixed tiles | The same walk every time, for recordings and replays. Chains, hook, chest, chain curtain, push stone with its gate, and a wall that changes behind you |
+| [Machine walk](http://localhost:5174/?mode=works&skip=1), 19 fixed tiles in a clear 4×4 area | Hoist, gear machine, basket, warden, key chest, chalk and great wheel, each with its gate |
+| A normal run | How gates, hidden parts and rooms come together |
+
+**Desktop controls**: click to lock the mouse, `WASD` and mouse to walk and look, hold `F` or the right button to grip, left button to tap or throw, `V` for the left grip, `M` to pause.
+
+**Pause**: **Reset room** or **Reset course** puts everything back and keeps your tuning. **Haptics** and **Pull** change the feel. **Lab tools** spawns items, changes the grip strength and shows the studio light and the physics shapes. Switch those off before you [compare rendering cost](art/ASSET_HANDOFF_CHECKLIST.md#compare-rendering-cost).
+
 ## Title and lobby entry
 
 Run `npm run test:browser` in `web/apps/vr-game` for the local Vite smoke suite. It uses isolated headless Chrome, Chromium or Edge profiles. Set `TEST_BROWSER` to an executable path if needed. The suite exercises real WebGL, startup errors, hidden and reduced-motion rendering, desktop shortcuts, permission retry, VR fallback, switching between passthrough and VR, interrupted anchor restoration and repeated lift disposal. It simulates XR sessions. Verify tracking and passthrough on a headset separately.
@@ -18,7 +33,8 @@ Run `npm run test:browser` in `web/apps/vr-game` for the local Vite smoke suite.
 | Kit / material | [generators.test.ts](test/generators.test.ts) (incl. [coplanarCheck.ts](test/coplanarCheck.ts)), [playtest.test.ts](test/playtest.test.ts) | [ASSET_HANDOFF_CHECKLIST.md](art/ASSET_HANDOFF_CHECKLIST.md) & [lookdev.html](http://localhost:5174/test/lookdev.html) (`?prop=<id>`, `?wall=<id>`, `?mode=<name>`) |
 | Vistas & cableway | [vista.test.ts](test/vista.test.ts) (portals, balcony doors, 3D clearance, Z-fighting, occlusion) | Look-dev hero, 12-frame POV sequence & cutaway sheets in [lookdev.html](http://localhost:5174/test/lookdev.html); `?debug=1` **Depth lift** warp |
 | Toy / debris | [propWarmup.test.ts](test/propWarmup.test.ts), [physicalHandling.test.ts](test/physicalHandling.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1) near walls & shelves |
-| Control | [interactions.test.ts](test/interactions.test.ts), [oakChest.test.ts](test/oakChest.test.ts), [passageGate.test.ts](test/passageGate.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test Course](http://localhost:5174/?course=1&skip=1), [INTERACTIVE_WORLD_PLAN.md](art/INTERACTIVE_WORLD_PLAN.md) |
+| Control | [handsOn.test.ts](test/handsOn.test.ts) and [reach.test.ts](test/reach.test.ts) for every kind, then the test of that object, such as [works.test.ts](test/works.test.ts), [toys.test.ts](test/toys.test.ts), [oakChest.test.ts](test/oakChest.test.ts) or [interactions.test.ts](test/interactions.test.ts) | [What each thing should do](#what-each-thing-should-do), in [one of the test places](#places-to-test-in) |
+| Gates, hidden parts & placement | [solvable.test.ts](test/solvable.test.ts), [passageGate.test.ts](test/passageGate.test.ts), [barrelAndCurtain.test.ts](test/barrelAndCurtain.test.ts) | A normal run |
 | UI / audio / hands | [menu.test.ts](test/menu.test.ts), [lobbyLayout.test.ts](test/lobbyLayout.test.ts), [audio.test.ts](test/audio.test.ts), [jointHand.test.ts](test/jointHand.test.ts) | Compact + wide lifts, pause, [audio.html](http://localhost:5174/test/audio.html) (`?render=all&auto=1` -> `recordings/*.wav`) |
 | [Quest performance & replay](PERFORMANCE.md) | [perfCases.test.ts](test/perfCases.test.ts), [perfRunner.test.mjs](test/perfRunner.test.mjs), [renderQuality.test.ts](test/renderQuality.test.ts), [recordingAndCourse.test.ts](test/recordingAndCourse.test.ts) | [gpuWarmup.html?full](http://localhost:5174/test/gpuWarmup.html?full), [replay.html](http://localhost:5174/test/replay.html), [`npm run quest`](PERFORMANCE.md) with a headset |
 | Boundaries | [architecture.test.ts](test/architecture.test.ts) | Verify game and studio separately |
@@ -44,7 +60,28 @@ Run `npm run test:browser` in `web/apps/vr-game` for the local Vite smoke suite.
 - **Mid-dungeon Quarry Cableway & balconies**: `?debug=1` -> **Depth lift** -> pull `depth_lift_brake` and verify all 3 acts (vertical breakout, overhead-cable glide into the vaulted Gatehouse, span-fitted dock apron, opening/closing oak-and-iron hatch, zero vista bleed through doorways). On a `balcony_door`, confirm zero vista leak while closed and 100% brightness once raised.
 - **3-floor expedition & Surface Return**: Ride Quarry Cableway from Floor 1 → 2 → 3; confirm Floor 3 Final Vault spawns its celebratory hoard + votive alcoves, increments Runs on first entry, and pulling the iron brake ascends smoothly back into the Lobby with updated tablet counters and a fresh seed.
 - **Eulerian trace seal & quarry slates**: `npm test -- test/interactions.test.ts -t "Eulerian|traces"`, [studio pose slider](http://localhost:5174/preview.html?mode=walls&wall=trace_tablet&pose=.95&volumes=1), and live check (start on a brass stud, fill every edge once without retracing; verify smooth stone shutter lift + gem/coin pocket). Inspect `delver_slate` and `roman_plaque` in `preview.html?mode=walls`.
+- **Lantern**: The bail hangs upright while the wrist tilts, and only tips beyond about 55°. Swap hands by gripping the ring, pull the lantern up from the floor, hang it on a hook, and rest it in an alcove. A lantern that lies around never moves the dungeon on. **Pause > Retrieve lantern** brings back one that is out of reach.
+- **Hands**: Bare hands grip with middle, ring and little finger, pinch menus with thumb and index finger, and pause with a pinch of the left hand, palm up, held for 0.7 s. Controllers stretch the index finger when it leaves the trigger. The trail of sparks from an open palm stops at walls and closed barriers.
+- **Carrying**: One or two hands, with a hand-over that never drops the item. The 7.4 kg stone in the Lab drags with one hand and lifts with two.
 - **Recording & replay**: In **Lab** (`?lab=1`) or **Test Course** (`?course=1`), use **Pause -> Record 90 s** (Left-Stick / `B` to bookmark) -> **Save** to write `.rec.json` + `.summary.md` to `recordings/`; inspect via [test/replay.html](http://localhost:5174/test/replay.html).
+
+## What each thing should do
+
+| Thing | Do this | It should |
+| --- | --- | --- |
+| Vessel or item | Grip it nearby, or aim and hold the grip | Glow, clear the edge of its shelf and come to the palm. Letting go drops or throws it |
+| Treasure pot | Shake it, then hit something hard | Rattle, then break into shards and coins |
+| Coins | Touch them, or aim and hold the grip | Fly over one after the other with rising tones, never through a wall or closed bars |
+| Loose stone | Grip the notch and pull about 12 cm | Slide back if let go early, otherwise end in the hand |
+| Cracked wall | Strike it twice | Sound hollow at a gentle tap, then lose pieces at each strike |
+| Winch and lever | Turn the wheel once, or sweep the lever from right to left | Roll back if let go early, latch at the end, and work in reverse |
+| Bolt | Slide it up or down | Snap to the nearer end |
+| Trace seal | Start on a brass stud and trace every groove once | Tick at turns, reset when the finger lifts early, and open a shutter with gems and coins |
+| Chain | Brush, grip, twist and swing it | Sound different each time, then settle |
+| Chest | Throw both clamps down, then heave the lid | Rattle while a clamp bites. The lid slams if let go too early, but never on a hand |
+| Barrel | Pull the far rim, or lift with both hands | Tip and drag with one hand, lift with two, and carry the lantern on top |
+| Chain curtain | Walk through it | Swing aside, clank and settle |
+| Barred gate | Find what opens it on the tile before: a push stone, a lever, a machine or a warden | Stay shut until that has locked, then stay open. A push stone slides back after half a push |
 
 ## Listening to the dungeon
 
