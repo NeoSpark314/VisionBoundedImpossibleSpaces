@@ -102,6 +102,9 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
   passage gate travel and the top stop. The second scene uses the real Works crank, gate and
   room, with the hand starting about 10.35 s into the file. Listen for slack taking up, separate
   links over the continuous rub and a longer ring at the catch. Use `tension` for holds and reversal.
+  Compare against the [passage gate design](ARCHITECTURE.md#passage-gate-sound). In the headset,
+  turn away during the pull, then hold still. The crank should stay by your hand, the chain by
+  the gate, and fresh link hits should cease as soon as the leaf stops. Let the last ring die away.
 - `npm run test:audio -- landing drop_take1` drives a real gear train, releases at 5.5 s, lands near
   6 s, then leaves over four seconds for the room to settle. Listen for nearby bar chatter, slack
   links, a separate low blow across the passage and quieter debris before the draft returns.

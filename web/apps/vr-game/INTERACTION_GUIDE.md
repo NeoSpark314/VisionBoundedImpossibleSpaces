@@ -52,5 +52,9 @@ Reference implementation: [tracePanel.ts](src/generators/walls/tracePanel.ts) (a
 
 ## Subsystems & Audio
 
+For a heavy moving mechanism, follow the [passage gate sound](ARCHITECTURE.md#passage-gate-sound)
+example. Drive friction from speed, discrete contacts from displacement, and the final catch from
+the actual endpoint. Add a listening scene that exercises both a partial return and a complete pull.
+
 - Keep [WorldPropManager](src/world/worldPropManager.ts) thin; add new mechanics as focused modules under `src/world/` or `src/mechanisms/` with deterministic PRNGs and batched/instanced repeating meshes.
 - Tune cues in [sound workshop](http://localhost:5174/test/audio.html) (or export offline WAVs via `?render=<preset|cues>&auto=1`). Route impacts through `SoundEngine.playImpact`; keep continuous cues idempotent on stop and [drone](src/audio/ambience/dungeonAmbience.ts) fade independent.
