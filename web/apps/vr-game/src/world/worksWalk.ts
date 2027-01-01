@@ -21,8 +21,12 @@ export const WORKS_LOCAL_WALK: readonly Tile[] = [
   [1, 1], // 8: S weigh basket and second weight
   [0, 1], // 9: third gate
   [0, 2], // 10: empty
-  [0, 3], // 11: corner
-  [1, 3], // 12: locked chest
+  [0, 3], // 11: W warden, who has the key in view
+  [1, 3], // 12: fourth gate
+  [2, 3], // 13: corner
+  [3, 3], // 14: locked chest
+  [3, 2], // 15: E lever of the great wheel
+  [3, 1], // 16: S window to the great wheel
 ];
 
 /**
@@ -33,6 +37,7 @@ const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook?: boolean 
   1: { wall: "E", kit: "chain_hoist", hook: true },
   5: { wall: "E", kit: "gear_machine" },
   8: { wall: "S", kit: "weigh_basket" },
+  11: { wall: "W", kit: "warden" },
 };
 
 /** Rough versions of the v0.5.0 machines, one after the other, to judge how they feel in the headset (`mode: "works"`). */
@@ -40,7 +45,7 @@ export class WorksWalk implements AuthoredFixture {
   readonly mode = "works" as const;
   readonly width = 4;
   readonly height = 4;
-  readonly gateNodes = [2, 6, 9];
+  readonly gateNodes = [2, 6, 9, 12];
   readonly drivenGates = true;
   readonly walk: readonly Tile[];
 
@@ -79,9 +84,9 @@ export class WorksWalk implements AuthoredFixture {
       item("rubble_stone", -0.08, 0.28, 1);
     }
     if (id === 8) item("iron_weight", 0.24, -0.28, 1);
-    // Within sight of the chest, but low in a corner.
+    // Low in a corner that the warden can see.
     if (id === 10) item("iron_key", -0.26, 0.24);
-    if (id === 12) props.push({ id: "works_chest", role: "chest", locked: true, localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
+    if (id === 14) props.push({ id: "works_chest", role: "chest", locked: true, localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
     return props;
   }
 }

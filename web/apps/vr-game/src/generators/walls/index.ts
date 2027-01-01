@@ -10,6 +10,7 @@ import { cliffParapetKit } from "./balconyWalls.js";
 import { depthLiftBrakeKit } from "./depthLiftWall.js";
 import { pushStoneKit } from "./passageGate.js";
 import { chainHoistKit, gearMachineKit, weighBasketKit } from "./works.js";
+import { wardenKit } from "./warden.js";
 import {
   brickCrackedKit,
   brickPlainKit,
@@ -57,4 +58,5 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(chainHoistKit);
   registerWallKit(gearMachineKit);
   registerWallKit(weighBasketKit);
+  registerWallKit(wardenKit);
 }

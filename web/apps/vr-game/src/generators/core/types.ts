@@ -58,6 +58,8 @@ export interface MechanismPart {
   readonly pan?: { readonly node: THREE.Object3D; readonly inside: THREE.Box3 };
   /** Chains of this part that give way to whatever touches them. */
   readonly chains?: readonly import("../../mechanisms/slackChain.js").SlackChain[];
+  /** Stone eyes that follow the lantern. They look along their own z axis. */
+  readonly eyes?: readonly THREE.Object3D[];
   /** Key of another mechanism that starts to move once this one is complete. */
   readonly opens?: string;
   /**

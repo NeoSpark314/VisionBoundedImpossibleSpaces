@@ -20,6 +20,7 @@ import type { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, rotateLocalXZ, type FrameInput, type HandSide, type HandState } from "../core/types.js";
 import { oakChestParts } from "../generators/props/interactive/oakChest.js";
 import { MechanismSystem } from "./mechanismSystem.js";
+import { Wardens } from "./wardens.js";
 import type { PropBuildResult, MechanismPart, WallMountAnchor } from "../generators/core/types.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import type { ChainBrushDisturber } from "../physics/pendulumChain.js";
@@ -79,6 +80,7 @@ export class WorldPropManager {
   private readonly items: LiveItems;
   private readonly homes: ItemHomes;
   private readonly parts: LooseParts;
+  private readonly wardens: Wardens;
   private readonly touch: GripTouch;
   private readonly chains: ChainSystem;
   private readonly mountedFixtures: LiveFixture[] = [];
@@ -157,6 +159,7 @@ export class WorldPropManager {
     this.items = new LiveItems(this.root, physics, this.templates);
     this.homes = new ItemHomes(this.items, this.space);
     this.parts = new LooseParts(this.items, physics, this.root, mats);
+    this.wardens = new Wardens(sound);
     this.touch = new GripTouch(physics, mats, sound);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
     this.slosh = new PotionSlosh(mats);
@@ -422,6 +425,7 @@ export class WorldPropManager {
     }
     this.parts.update(lanternWorldPos, lanternOwner,
       item => this.handList.some(h => h.heldPropId === item.id || h.flight?.prop === item), director.transform.rotationYaw ?? 0);
+    this.wardens.update(stepDt, mechanisms, lanternWorldPos, this.handList.flatMap(h => available[h.side]?.pos ?? []), this.items.byId.values(), director, activeNodeId);
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
     // Before new impacts, so that a splash finds its walls one frame after the bottle broke.
@@ -484,6 +488,7 @@ export class WorldPropManager {
     this.coins.clear(resetCoins);
 
     this.parts.clear();
+    this.wardens.clear();
     this.items.clear();
 
     this.chains.clear();

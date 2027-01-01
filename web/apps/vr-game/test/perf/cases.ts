@@ -240,6 +240,8 @@ export const HAND_CASES: Record<MechanismKind, string | null> = {
   hoist: "hand/hoist", gear_crank: "hand/gears", scale: "hand/basket", axle: null, free_crank: null,
   // One small bronze part that turns. The lid of the same chest costs more.
   keyhole: null,
+  // A bar on a short chain. Cheaper than the hoist.
+  maw: null, gaze: null,
 };
 
 function handCases(): PerfCase[] {

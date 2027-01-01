@@ -3,12 +3,13 @@ import { afterAll, expect, it } from "vitest";
 import { KEY } from "../src/generators/props/dynamic/worksParts.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { bowAt, KEYHOLE } from "../src/mechanisms/keyhole.js";
+import { MAW } from "../src/mechanisms/maw.js";
 import { place } from "./playHarness.js";
 
 const mats = new MaterialLibrary(undefined, 64);
 afterAll(() => mats.dispose());
 
-const KEY_NODE = 10, CHEST_NODE = 12;
+const KEY_NODE = 10, WARDEN_NODE = 11, CHEST_NODE = 14;
 
 /** Player beside the chest with the key in the right hand, which points at the lock. */
 async function withKey() {
@@ -72,10 +73,63 @@ it("does not take the key from the side or backwards", async () => {
   w.dispose();
 });
 
-it("hides the key within eight steps of its chest, with no gate between", async () => {
+it("hides the key within eight steps before its chest, where the warden can see it", async () => {
   const w = await place(mats, "works", KEY_NODE);
   expect([...w.items.byId.values()].some(g => g.propId === "iron_key")).toBe(true);
   expect(CHEST_NODE - KEY_NODE).toBeLessThanOrEqual(8);
-  for (let n = KEY_NODE; n < CHEST_NODE; n++) expect(w.director.isEdgeBlocked(n, n + 1)).toBe(false);
+  expect(w.director.isEdgeBlocked(KEY_NODE, WARDEN_NODE)).toBe(false);
+  w.dispose();
+});
+
+/** Where a stone eye looks, as a unit vector in the world. */
+const gazeOf = (eye: THREE.Object3D) => new THREE.Vector3(0, 0, 1).transformDirection(eye.matrixWorld);
+const towards = (eye: THREE.Object3D, p: THREE.Vector3) => p.clone().sub(eye.getWorldPosition(new THREE.Vector3())).normalize().dot(gazeOf(eye));
+
+it("turns the eyes of a warden after the lantern, a moment late, and to a hand in its mouth", async () => {
+  const w = await place(mats, "works", WARDEN_NODE), face = w.parts().find(p => p.kind === "maw")!, eye = face.eyes![0]!;
+  const at = (x: number, y: number, z: number) => face.root.localToWorld(new THREE.Vector3(x, y, z));
+  const look = (frames: number) => { for (let i = 0; i < frames; i++) w.frame(); w.tiles.root.updateMatrixWorld(true); };
+  w.lantern.copy(at(0, 0.3, 0.8));
+  look(90);
+  expect(towards(eye, w.lantern)).toBeGreaterThan(0.97);
+  w.lantern.copy(at(0.4, 0.3, 0.7));
+  const before = gazeOf(eye);
+  look(12);
+  expect(gazeOf(eye).distanceTo(before)).toBe(0);
+  look(60);
+  expect(towards(eye, w.lantern)).toBeGreaterThan(0.97);
+  const hand = at(0, 0, -0.05);
+  for (let i = 0; i < 90; i++) w.frame({}, { open: { right: hand } });
+  w.tiles.root.updateMatrixWorld(true);
+  expect(gazeOf(eye).y).toBeLessThan(-0.35);
+  w.dispose();
+});
+
+it("lets a warden look at the key once nothing has happened for a minute", async () => {
+  const w = await place(mats, "works", WARDEN_NODE), face = w.parts().find(p => p.kind === "maw")!, eye = face.eyes![0]!;
+  const key = [...w.items.byId.values()].find(g => g.propId === "iron_key")!, there = new THREE.Vector3().copy(key.body.worldCom());
+  const side = (p: THREE.Vector3) => Math.sign(face.root.worldToLocal(p.clone()).x);
+  w.lantern.copy(face.root.localToWorld(new THREE.Vector3(-0.3 * side(there), 0.3, 0.7)));
+  const yaw = () => Math.sign(Math.round(eye.rotation.y * 5));
+  for (let i = 0; i < 72 * 30; i++) w.frame();
+  expect(yaw()).toBe(side(w.lantern));
+  for (let i = 0; i < 72 * 33; i++) w.frame();
+  expect(yaw()).toBe(side(there));
+  w.dispose();
+});
+
+it("opens the gate by the bar in its mouth, and only once that locks", async () => {
+  const w = await place(mats, "works", WARDEN_NODE), face = w.parts().find(p => p.kind === "maw")!, { mechanismProgress: progress } = w.director;
+  const pull = (from: number, to: number, frames: number) => {
+    for (let i = 0; i < frames; i++) w.frame({ right: face.root.localToWorld(new THREE.Vector3(0.01, 0, THREE.MathUtils.lerp(from, to, i / (frames - 1)))) });
+  };
+  pull(MAW.back, MAW.back + 0.08, 50);
+  expect(progress.get(face.key)).toBeGreaterThan(0.4);
+  expect(w.director.isEdgeBlocked(WARDEN_NODE, WARDEN_NODE + 1)).toBe(true);
+  for (let i = 0; i < 90; i++) w.frame();
+  expect(progress.get(face.key)).toBe(0);
+  pull(MAW.back, MAW.back + MAW.way + 0.03, 90);
+  expect(progress.get(face.key)).toBe(1);
+  expect(w.director.isEdgeBlocked(WARDEN_NODE, WARDEN_NODE + 1)).toBe(false);
   w.dispose();
 });

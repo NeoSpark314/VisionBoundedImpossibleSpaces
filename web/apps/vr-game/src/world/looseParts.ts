@@ -12,6 +12,9 @@ import type { LiveGrabbable } from "./propHand.js";
 
 /** How an item meets the part it `seats` on. `from` and `to` bound the place of its `at` along the z axis of that part. */
 interface Fit { at: THREE.Vector3; axis: THREE.Vector3; near: number; from: number; to: number; straight: number; eitherWay?: boolean }
+/** Items that some machine or lock is waiting for. */
+export const fitsSomewhere = (propId: string) => propId in FITS;
+
 const FITS: Record<string, Fit> = {
   oak_gear: { at: new THREE.Vector3(0, GEAR_THICKNESS / 2 + 0.01, 0), axis: new THREE.Vector3(0, 1, 0), near: 0.07, from: -0.05, to: 0.1, straight: 0.64, eitherWay: true },
   // Its tip finds the hole. Nobody can see that in front of their own hand.

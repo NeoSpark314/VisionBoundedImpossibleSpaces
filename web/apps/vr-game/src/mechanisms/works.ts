@@ -14,7 +14,7 @@ const clamp = (n: number) => MathUtils.clamp(n, 0, 1);
  * One loaded tooth after the other. The load sticks, gathers speed and trails behind the hand, which is what
  * makes it heavy. `owed` is how far the hand is ahead, in the unit of `travel`.
  */
-class Haul {
+export class Haul {
   owed = 0;
   private speed = 0;
 
@@ -45,7 +45,7 @@ class Haul {
  * Nobody holds the load, so the gate falls and drives the machine backwards. It stops on whatever is under it. The
  * clank at the end comes from the gate. Ticks are few, because all of this takes less than a second.
  */
-function runBack(old: number, dt: number, blocked: boolean, motion: Motion, sound: Contact["sound"]) {
+export function runBack(old: number, dt: number, blocked: boolean, motion: Motion, sound: Contact["sound"]) {
   if (blocked) {
     if (motion.speed > 0.4) sound.playContact("iron", 0.5);
     motion.speed = 0;
