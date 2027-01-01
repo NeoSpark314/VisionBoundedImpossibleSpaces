@@ -28,10 +28,6 @@ const tries = {
   noAntialias: { about: "no smoothing of edges", antialias: false },
   noHighlights: { about: "no glossy highlights", shader: [["reflectedLight.directSpecular += irradiance * BRDF_GGX(", "if (false) reflectedLight.directSpecular += irradiance * BRDF_GGX("]] },
   noRelief: { about: "stone without its normal map", shader: [["normal = normalize(tbn * relief);", ""]] },
-  doubleMaps: { about: "stone and iron maps of 2048 with added detail", params: { detail: "doubleFine" } },
-  fineTile: { about: "a small tile of fine detail over stone and iron", params: { detail: "tile" } },
-  bothSharp: { about: "stone and iron maps of 2048 with that tile over them", params: { detail: "both" } },
-  bothSharp4: { about: "the same with half the filtering of slanted views", params: { detail: "both4" } },
   noMist: { about: "no ground mist", shader: [["float mistAmt = groundH * groundH * mistWave * mistReach * 0.24;", "float mistAmt = 0.0;"]] },
 } satisfies Record<string, Try>;
 export const TRIES: Readonly<Record<string, Try>> = tries;

@@ -6,6 +6,14 @@ export interface BakedPbrTextures {
   readonly roughnessMap?: THREE.Texture;
 }
 
+export interface BakeOptions {
+  readonly size?: number;
+  /** Bake into this layer of the shared stone arrays. */
+  readonly layer?: number;
+  /** Also write the roughness, which the normal map's alpha always holds, to a map of its own. */
+  readonly roughnessMap?: boolean;
+}
+
 export interface MicroStoneRecipe {
   readonly kind: "micro_stone";
   readonly seed: number;
@@ -207,8 +215,6 @@ void main() {
 // Mode 0 = Albedo (sRGB), Mode 1 = Height(R) + Roughness(G)
 const MICRO_STONE_FRAG = /* glsl */ `
 ${NOISE_GLSL}
-${FINE_GLSL}
-uniform float uFine;
 uniform float uMode;
 uniform float uSeed;
 uniform vec3 uBaseRgb;
@@ -269,13 +275,6 @@ void main() {
     float wet = smoothstep(0.71 - uMoss * 0.28, 0.82 - uMoss * 0.18, runoff + 0.2 * (medium - 0.5) + 0.12 * (fine - 0.5));
     col *= 1.0 - 0.3 * wet;
     rough = mix(rough, 0.30 + fine * 0.34, wet);
-  }
-
-  if (uFine > 0.0) {
-    vec3 f = fineStone(uv * ${FINE_REPEATS}.0, uSeed + 601.0);
-    h += f.x * 0.055 * uFine;
-    col *= 1.0 + 0.55 * f.y * uFine;
-    rough += 0.3 * f.z * uFine;
   }
 
   if (uMode < 0.5) {
@@ -418,9 +417,6 @@ void main() {
 
 const FORGED_IRON_FRAG = /* glsl */ `
 ${NOISE_GLSL}
-${FINE_GLSL}
-uniform float uFine;
-uniform float uPores;
 uniform float uMode;
 uniform float uSeed;
 void main() {
@@ -436,14 +432,8 @@ void main() {
   float worn = 0.70 + 0.34 * dish + 0.26 * (tooth - 0.5) + 0.3 * (pores - 0.5) + 0.14 * (blow.z - 0.5);
   vec3 iron = mix(vec3(0.255, 0.25, 0.25), vec3(0.285, 0.215, 0.17), oxide);
   iron = mix(iron, vec3(0.33, 0.215, 0.145), bloom * 0.7) * worn;
-  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.05 * uPores * pores;
+  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.015 * pores;
   float rough = 0.42 + oxide * 0.30 + bloom * 0.12 + 0.14 * tooth;
-  if (uFine > 0.0) {
-    vec3 f = fineIron(vUv * ${FINE_REPEATS}.0, uSeed + 601.0, oxide);
-    h += f.x * 0.04 * uFine;
-    iron *= 1.0 + 0.7 * f.y * uFine;
-    rough += 0.3 * f.z * uFine;
-  }
   gl_FragColor = uMode < 0.5 ? vec4(pow(iron, vec3(2.2)), 1.0) : vec4(h, clamp(rough, 0.2, 0.98), 0.0, 1.0);
 }
 `;
@@ -551,9 +541,9 @@ void main() {
 /**
  * Hardware-accelerated WebGL procedural PBR texture baker.
  *
- * Bakes seamless periodic `1024 x 1024` albedo & pre-smoothed Sobel normal maps (plus
- * `512 x 512` roughness maps when needed) directly into mipmapped GPU WebGLRenderTargets
- * in ~1–2 ms per material — with zero CPU->GPU upload stalls and full WebXR state preservation.
+ * Bakes seamless periodic albedo & pre-smoothed Sobel normal maps, with roughness in the normal's alpha
+ * (and in a map of its own where asked for), directly into mipmapped GPU WebGLRenderTargets, with zero CPU->GPU upload stalls and full WebXR state
+ * preservation. All stone and iron maps of a floor take about 0.3 to 0.4 s on Quest 3, at 2048 x 2048.
  */
 export class GpuTextureBaker {
   readonly resolution: number;
@@ -584,10 +574,10 @@ export class GpuTextureBaker {
 
   private readonly ownedTargets: THREE.WebGLRenderTarget[] = [];
 
-  constructor(renderer: THREE.WebGLRenderer, resolution = 1024, anisotropy = 8) {
+  constructor(renderer: THREE.WebGLRenderer, resolution = 1024) {
     this.renderer = renderer;
     this.resolution = resolution;
-    this.maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
+    this.maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.scene = new THREE.Scene();
@@ -646,7 +636,7 @@ export class GpuTextureBaker {
     const target = this.stoneArray(false, size, 3);
     target.texture.anisotropy = 2;
     (["fine_stone", "fine_iron", "fine_rust"] as const).forEach((kind, layer) =>
-      this.pass({ kind, seed: 1613, normalStrength: 1.05 }, size, undefined, target, null, layer));
+      this.pass({ kind, seed: 1613, normalStrength: 1.05 }, size, undefined, target, layer));
     return target.texture;
   }
 
@@ -678,8 +668,6 @@ export class GpuTextureBaker {
         uRows: { value: 4 },
         uCols: { value: 3 },
         uCrack: { value: 0 },
-        uFine: { value: 0 },
-        uPores: { value: 1 },
       },
       depthTest: false,
       depthWrite: false,
@@ -707,11 +695,8 @@ export class GpuTextureBaker {
   /**
    * Bake one procedural PBR recipe into GPU textures (safely preserving WebXR & renderer state).
    */
-  bake(recipe: ProceduralTextureRecipe, includeRoughnessMap = false, layer?: number, size = this.resolution, fine = 0): BakedPbrTextures {
+  bake(recipe: ProceduralTextureRecipe, { size = this.resolution, layer, roughnessMap = false }: BakeOptions = {}): BakedPbrTextures {
     const mat = this.getRecipeMaterial(recipe.kind);
-    mat.uniforms.uFine!.value = fine;
-    // The finest noise lies on a square grid, which doubled maps would show on iron.
-    mat.uniforms.uPores!.value = size > 1024 ? 0.3 : 1;
 
     if (recipe.kind === "micro_stone") {
       (mat.uniforms.uBaseRgb!.value as THREE.Vector3).set(
@@ -745,13 +730,9 @@ export class GpuTextureBaker {
       : this.stoneTargets ??= [this.stoneArray(true, size), this.stoneArray(false, size)];
     const albedoRt = arrays?.[0] ?? this.createOutputTarget(size, true);
     const normalRt = arrays?.[1] ?? this.createOutputTarget(size, false);
-    const roughRt = !arrays && includeRoughnessMap
-      ? this.createOutputTarget(Math.max(256, size >> 1), false)
-      : null;
-    this.pass(recipe, size, albedoRt, normalRt, roughRt, layer ?? 0);
-    return roughRt
-      ? { map: albedoRt.texture, normalMap: normalRt.texture, roughnessMap: roughRt.texture }
-      : { map: albedoRt.texture, normalMap: normalRt.texture };
+    const roughRt = roughnessMap ? this.createOutputTarget(Math.max(256, size >> 1), false) : undefined;
+    this.pass(recipe, size, albedoRt, normalRt, layer, roughRt);
+    return { map: albedoRt.texture, normalMap: normalRt.texture, ...(roughRt && { roughnessMap: roughRt.texture }) };
   }
 
   private pass(
@@ -759,8 +740,8 @@ export class GpuTextureBaker {
     size: number,
     albedoRt: THREE.WebGLRenderTarget | undefined,
     normalRt: THREE.WebGLRenderTarget,
-    roughRt: THREE.WebGLRenderTarget | null,
-    layer: number
+    layer = 0,
+    roughRt?: THREE.WebGLRenderTarget
   ): void {
     const mat = this.getRecipeMaterial(recipe.kind);
     mat.uniforms.uSeed!.value = recipe.seed;
@@ -803,7 +784,7 @@ export class GpuTextureBaker {
       this.renderer.setRenderTarget(normalRt, layer);
       this.renderer.render(this.scene, this.camera);
 
-      // Pass 3 (optional): Roughness -> roughRt (512x512)
+      // Pass 3 (optional): Roughness -> roughRt
       if (roughRt) {
         this.roughMat.uniforms.uHeightTex!.value = heightRt.texture;
         this.quadMesh.material = this.roughMat;

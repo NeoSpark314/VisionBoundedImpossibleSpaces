@@ -5,7 +5,7 @@ import { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, type PlayAreaFit } from "../core/types.js";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import { LightingRig } from "../graphics/lighting.js";
-import { MaterialLibrary, type CloseUpDetail } from "../graphics/materialLibrary.js";
+import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import { LanternRig } from "../physics/lanternRig.js";
 import { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -43,7 +43,6 @@ export interface VisualReplayOptions {
   readonly studioLight?: boolean;
   readonly showPhysics?: boolean;
   readonly textureSize?: number;
-  readonly closeUp?: CloseUpDetail;
   /** Render a single full-res frame at this timestamp (seconds) instead of a contact sheet. */
   readonly inspectTime?: number;
   readonly maxKeyframes?: number;
@@ -106,12 +105,12 @@ export interface ReplayOptions extends Partial<VisualReplayOptions> {
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, closeUp, studioLight = false, showPhysics = false, act, sound = new SoundEngine() }: ReplayOptions = {},
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act, sound = new SoundEngine() }: ReplayOptions = {},
   directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
   const physics = await PhysicsWorld.create();
-  const mats = new MaterialLibrary(renderer, textureSize, closeUp);
+  const mats = new MaterialLibrary(renderer, textureSize);
   if (renderer) mats.ensureFloorReady();
   const lighting = renderer && new LightingRig(scene, renderer);
   const fit = buildReplayFit(clip);

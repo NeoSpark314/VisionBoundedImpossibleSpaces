@@ -9,7 +9,7 @@ import { DEFAULT_TILE_SIZE, gridToWorld, worldToTile, type GamePhase } from "./t
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { AmbientDust, AmbientWaterDrips } from "../graphics/atmosphere.js";
-import { MaterialLibrary, closeUpFrom } from "../graphics/materialLibrary.js";
+import { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import { DesktopInput } from "../input/desktopInput.js";
 import { XrInput } from "../input/xrInput.js";
@@ -119,7 +119,7 @@ export class GameApp {
 
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
-    const mats = new MaterialLibrary(renderer, 1024, closeUpFrom(new URLSearchParams(location.search)));
+    const mats = new MaterialLibrary(renderer, 1024);
     const quality = new RenderQuality(new URLSearchParams(location.search));
     const meter = new FrameMeter(renderer);
     renderer.shadowMap.type = THREE.PCFShadowMap;
