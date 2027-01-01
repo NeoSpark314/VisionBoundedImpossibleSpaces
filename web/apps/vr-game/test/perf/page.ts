@@ -319,7 +319,7 @@ async function prepare() {
     renderer.setPixelRatio(1);
     renderer.setSize(800, 800);
     document.body.append(renderer.domElement);
-    sheet = plan.cases.length > 4 ? new ContactSheet(200, 9) : new ContactSheet(800, 2);
+    sheet = plan.cases.length > 6 ? new ContactSheet(200, 9) : new ContactSheet(800, 2);
   } else if (!await navigator.xr?.isSessionSupported(mode)) throw new Error("This browser has no immersive mode");
   const stage = plan.kind === "expedition" ? await expeditionStage(mode === "immersive-ar" && !plan.desktop) : await replayStage(plan.cases.map(findCase));
 
