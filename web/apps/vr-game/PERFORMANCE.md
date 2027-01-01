@@ -55,6 +55,15 @@ npm run quest -- expedition --passes 0 --live
 
 Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
+### Full VR, an option for later
+
+The lobby keeps passthrough for now, which costs performance in the whole dungeon. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. Keep this in reserve for when new features need more room.
+
+- **Switching in the dark lift shows.** WebXR [allows one immersive session at a time](https://www.w3.org/TR/webxr/#dom-xrsystem-requestsession), so passthrough has to end first. Quest Browser then starts VR without another button press, if the last one is less than 5 seconds old, and the position in the room stays the same. But about 5.4 seconds pass until the first VR picture, and the player sees the real room and the browser window meanwhile. Waiting before the request did not change that. Tried on 2027-01-01 with Quest Browser 158. The test is on the branch `test/passthrough-to-vr` and can be repeated after a browser update.
+- **No way was found to turn passthrough off** inside a running session, neither in the standard nor in Meta's documentation.
+- **Starting in VR** works today and gives the whole gain, but the lobby and the start of the lift ride lose the view of the real room.
+- **Not tried:** giving the dungeon its own page and moving there while immersed (`sessiongranted`). It is unknown whether that can go from passthrough to VR and what the player sees. Two pages are too risky for now.
+
 ## Reports and the baseline
 
 Each run writes a readable `.perf.md` and a `.perf.json` with all readings to `recordings/`, which Git ignores. Read **What stands out** first. It lists failures, slower cases, cases whose worst second does not fit into a frame, and shaders or buffers that were created during play instead of while loading.
@@ -88,7 +97,7 @@ The expedition is played by a script through the real game ([expedition.ts](test
 ## Find the cause of a slow case
 
 1. Repeat only that case, such as `npm run quest -- wall/winch_gate --passes 3`.
-2. **GPU time is up.** Compare draws and triangles with the baseline. If they are the same, look at shader cost, overlapping transparent surfaces and shadows. `--shadow 0` shows how much the shadows cost.
+2. **GPU time is up.** Compare draws and triangles with the baseline. If they are the same, look at shader cost, overlapping transparent surfaces and shadows. `--try shadow0,noRelief` plays the case again without shadows, and again without the stone's normal map. `tries` lists everything that can be taken out. Combine with `+`.
 3. **Something loads during play.** Compare the `cacheKey` of the new entry in `renderer.info.programs` with the older ones to see which shader it is. Things outside the view are not drawn while loading, and the headset sees other things than the computer. Match [warmup](src/graphics/geometryWarmup.ts) to the real pass: output color space, tone mapping, lights, shadow type, instancing, transparency and shader cache keys. Use detached probes with the actual materials and buffers, and check that loading still fits the [descent budget](ARCHITECTURE.md#streaming--gpu-warmup). `test/gpuWarmup.html?full` checks the same on the computer.
 4. **Single long frames.** Play the same case in a desktop browser with its profiler. For recordings, [replay.html](test/replay.html) shows the moment. In the bundled walk, frame 106 first showed prop highlights, frame 124 the lantern's brass and glass highlights, frame 262 a chain shadow, and frame 314 the buffers of a potion splash. Usual causes are work that can be split over several frames (`TileReconciler.stream`), sounds that create many voices at once (`AudioMixer.later`), and rays against drawn triangles instead of physics shapes.
 5. **Still unclear.** Record a trace while the case runs, in a separate run, because tracing costs time itself.
