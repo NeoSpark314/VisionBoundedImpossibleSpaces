@@ -35,6 +35,24 @@ it("keeps the tile counts, precise metric dimensions and adjustment actions toge
   expect(callbacks.onSaveAndDoneAdjust).toHaveBeenCalledOnce();
 });
 
+it("offers the other view only where there is one", () => {
+  let menu!: PanelRenderContent;
+  const panel = { setSize: vi.fn(), setContent: (c: PanelRenderContent) => { menu = c; } }, onSwitchView = vi.fn(), nothing = () => {};
+  const show = (view: { passthrough?: boolean; onSwitchView?: () => void }, mode: "ready" | "adjust" = "ready") => {
+    renderLobbyMenu(panel as unknown as SpatialPanel, new MultiTapTrigger(), { width: 5, height: 5, tileSize: 0.55, ceilingHeight: 3 },
+      "dungeon", mode, true, false, { ...view, onEnterAdjustMode: nothing, onSaveAndDoneAdjust: nothing, onAdjustTileSize: nothing,
+        onAdjustGridSize: nothing, onRotateQuarterTurn: nothing, onAutoFit: nothing, onVersionStampTripleTap: nothing }, "");
+    return menu.buttons.find(b => b.id === "switch_view");
+  };
+  expect(show({ passthrough: true })).toBeUndefined();
+  expect(show({ passthrough: true, onSwitchView }, "adjust")).toBeUndefined();
+  expect(show({ passthrough: false, onSwitchView })!.label).toBe("Mixed reality");
+  const button = show({ passthrough: true, onSwitchView })!;
+  expect(button.label).toContain("VR");
+  button.onClick!();
+  expect(onSwitchView).toHaveBeenCalledOnce();
+});
+
 it("batches each frame once and keeps its backing behind the UI plane", () => {
   for (const slate of [false, true]) {
     const frame = buildMenuFrame(0.54, 0.66, slate, new THREE.MeshBasicMaterial());

@@ -206,6 +206,7 @@ export class GameApp {
       playSpace,
       debug,
       getRuntime: () => appRef.activeRuntime,
+      getViewSwitch: () => appRef.entry?.viewSwitch,
       getDirector: () => appRef.director,
       setDirector: (d) => {
         appRef.director = d;

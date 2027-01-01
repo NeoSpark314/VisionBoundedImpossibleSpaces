@@ -74,13 +74,12 @@ Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms misse
 
 The cost is in shading pixels, not in triangles. Nearly all of the price of shadows was the smoothing of their edges: nine samples, each of which looked for the cube face again. [lanternShadow.ts](src/graphics/lanternShadow.ts) now blends four neighboring texels instead, which looks the same and saves 2.2 ms. The numbers for shadows above are from before that.
 
-### Full VR, an option for later
+### Full VR, a choice in the lobby
 
-The lobby keeps passthrough for now, which costs performance in the whole dungeon. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. That was before the cheaper shadow edges, which gained more in passthrough than this. Keep this in reserve for when new features need more room.
+The game starts in passthrough, which costs performance in the whole dungeon. Players can switch to VR in the lobby menu, and the game remembers it. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. That was before the cheaper shadow edges, which gained more in passthrough than this.
 
 - **Switching in the dark lift shows.** WebXR [allows one immersive session at a time](https://www.w3.org/TR/webxr/#dom-xrsystem-requestsession), so passthrough has to end first. Quest Browser then starts VR without another button press, if the last one is less than 5 seconds old, and the position in the room stays the same. But about 5.4 seconds pass until the first VR picture, and the player sees the real room and the browser window meanwhile. Waiting before the request did not change that. Tried on 2027-01-01 with Quest Browser 158. The test is on the branch `test/passthrough-to-vr` and can be repeated after a browser update.
 - **No way was found to turn passthrough off** inside a running session, neither in the standard nor in Meta's documentation.
-- **Starting in VR** works today and gives the whole gain, but the lobby and the start of the lift ride lose the view of the real room.
 - **Not tried:** giving the dungeon its own page and moving there while immersed (`sessiongranted`). It is unknown whether that can go from passthrough to VR and what the player sees. Two pages are too risky for now.
 
 ## Reports and the baseline
