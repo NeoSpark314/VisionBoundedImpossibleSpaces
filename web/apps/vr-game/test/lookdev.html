@@ -72,7 +72,7 @@
     const CELL_W = isSeqMode ? 450 : 600;
     const CELL_H = isSeqMode ? 320 : 460;
     const COLS = isSeqMode ? 4 : 3;
-    const ROWS = isSeqMode || modeParam === "workshop" ? 3 : 2;
+    const ROWS = isSeqMode || ["workshop", "works"].includes(modeParam) ? 3 : 2;
 
     const statusEl = document.getElementById("status");
     const outEl = document.getElementById("out");
@@ -1829,6 +1829,57 @@
         { at: [0, 1.16, -0.2], cam: [0.13, 1.34, 0.2], look: [0, 1.18, -0.22], light: [-0.12, 1.36, 0.06] }),
     ];
 
+    // The machines and what belongs to them, as they stand in a passage (`?mode=works`).
+    function machinePanel(kit, title, subtitle, o = {}) {
+      return (scene, s, seed) => {
+        const tf = { width: 1, height: 1, tileSize: s, ceilingHeight: DEFAULT_CEILING_HEIGHT };
+        const res = addTiles(scene, [{
+          cell: makeCell(0, 0, 90, "spur", { N: true, W: true, E: true, S: false }),
+          virtualCoord: [0, 0], backboneIndex: 90, doorwayArches: [], backingClearance: { N: o.backing ?? "exclusive" },
+          forcedDecoration: makeDeco({
+            wallKits: { N: kit, W: "irregular_stones", E: "brick_plain" }, floorKit: "flagstone", ceilingKit: "timber_rafters",
+          }),
+        }], tf, seed);
+        poseMechanisms(scene, o.pose ?? 0);
+        const props = (o.props ?? []).map(([id, at, yaw = 0]) => {
+          const prop = getPropGenerator(id).build(mats, undefined, 1);
+          prop.root.position.set(...at);
+          prop.root.rotation.y = yaw;
+          prepareCasters(prop.root);
+          scene.add(prop.root);
+          return prop;
+        });
+        const camera = new THREE.PerspectiveCamera(o.fov ?? 62, CELL_W / CELL_H, 0.02, 15);
+        camera.position.set(...(o.cam ?? [0.06, 1.5, 0.42]));
+        camera.lookAt(...(o.look ?? [0, 1.38, -0.3]));
+        camera.setViewOffset(CELL_W, CELL_H, 0, 21, CELL_W, CELL_H);
+        const light = new THREE.Vector3(...(o.light ?? [-0.07, 1.42, -0.06]));
+        mats.setLanternFogPosition(light);
+        scene.fog = new THREE.Fog(0x050608, s * FOG_NEAR_RATIO, s * FOG_FAR_RATIO);
+        scene.add(makeLanternLight(light, 5.2, true));
+        addAmbientFill(scene, 0.12);
+        return { title, subtitle, camera, draws: res.draws, tris: res.tris,
+          dispose() { for (const prop of props) prop.dispose(); res.dispose(); } };
+      };
+    }
+    const PARTS_VIEW = { cam: [0.1, 0.5, 0.34], look: [0, 0.02, -0.02], light: [-0.07, 0.5, 0.1], fov: 60 };
+    const WORKS_PANELS = [
+      machinePanel("chain_hoist", "1. Chain hoist", "Oak wheel, two strands"),
+      machinePanel("gear_machine", "2. Gear machine, one gear missing", "The bare axle is rubbed bright"),
+      machinePanel("gear_machine", "3. Gear machine, complete", "Crank turned half way", { pose: 1 }),
+      machinePanel("weigh_basket", "4. Weigh basket", "Two weights open the gate",
+        { cam: [0.08, 1.5, 0.42], look: [0, 1.2, -0.3], props: [["iron_weight", [-0.05, 1.062, -0.6]]] }),
+      machinePanel("warden", "5. Warden with its bar", "Looks back, and wants a hand in its mouth",
+        { cam: [0.05, 1.45, 0.42], look: [0, 1.2, -0.3], fov: 62 }),
+      machinePanel("gate_lever", "6. Gate lever", "Bronze bars name the gate", { look: [0, 1.26, -0.5], fov: 50 }),
+      machinePanel("wheel_lever", "7. Wheel lever", "Bronze waves name the water", { look: [0, 1.26, -0.5], fov: 50 }),
+      machinePanel("irregular_stones", "8. Gear, weight, key and chalk", "On the floor, with a coin to compare", { ...PARTS_VIEW,
+        props: [["oak_gear", [-0.16, 0, -0.04]], ["iron_weight", [0.07, 0, -0.14], 0.4], ["iron_key", [0.08, 0, 0.04], 0.5],
+          ["chalk_stub", [0.2, 0, 0.0], 0.9], ["gold_coin", [0.0, 0, 0.13]]] }),
+      machinePanel("irregular_stones", "9. The same beside the chest", "Chest and barrel set the standard", { cam: [0.1, 0.95, 0.5], look: [0, 0.15, -0.08], light: [-0.07, 0.8, 0.16],
+        props: [["oak_chest", [0.1, 0, -0.2]], ["oak_gear", [-0.24, 0, 0.0]], ["iron_weight", [-0.02, 0, 0.12], 0.4], ["iron_key", [0.18, 0, 0.12], 0.5]] }),
+    ];
+
     // A thrown vial, frame by frame, through the real physics and effects (`?mode=splash`).
     // The first eight panels follow one throw at the wall. The rest are other ways to break one.
     let splashPhysics = null;
@@ -1907,6 +1958,7 @@
           : modeParam === "surfaces" ? SURFACE_PANELS
           : modeParam === "fittings" ? FITTING_PANELS
           : modeParam === "workshop" ? WORKSHOP_PANELS
+          : modeParam === "works" ? WORKS_PANELS
           : modeParam === "splash" ? SPLASH_PANELS
           : modeParam === "ceilings"
             ? CEILING_PANELS
