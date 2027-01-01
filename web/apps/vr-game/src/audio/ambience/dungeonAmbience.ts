@@ -18,7 +18,7 @@ export class DungeonAmbience {
   private level = 0;
   private fall = 0;
 
-  constructor(private readonly mixer: AudioMixer) {
+  constructor(private readonly mixer: AudioMixer, private readonly link: AudioBuffer) {
     // Build the continuous graph at unlock, never on a tile boundary.
     this.ctx = mixer.ctx;
     this.ambientGain = this.startAmbientDrone();
@@ -50,13 +50,33 @@ export class DungeonAmbience {
     this.nextFall = Math.max(this.nextFall, now + 4);
   }
 
-  /** A distant seam sheds grit occasionally. No timer or extra continuous graph in the lobby. */
+  /** Leave gaps between distant sounds. Only the listener tick can start a new one. */
   listen(head: SoundVec3): void {
     const now = this.ctx.currentTime;
     if (now < this.nextFall) return;
     const angle = ++this.fall * 2.4;
     this.nextFall = now + 12 + 4 * Math.sin(angle * 3);
-    const pos = { x: head.x + 4 * Math.cos(angle), y: head.y + 2, z: head.z + 4 * Math.sin(angle) };
+    const range = 4.6 + 1.4 * Math.cos(angle);
+    const pos = { x: head.x + range * Math.cos(angle), y: head.y + 2, z: head.z + range * Math.sin(angle) };
+    // A distant drip into a puddle. A nearby pool already supplies its own droplets.
+    if (this.fall % 3 === 2 && this.water.level < 0.1) {
+      this.playWaterDrip(pos, true);
+      return;
+    }
+    if (this.fall % 4 === 3) {
+      // Muffle a distant settling link so it cannot be confused with a local pull.
+      const source = this.ctx.createBufferSource(), stone = this.ctx.createBiquadFilter();
+      source.buffer = this.link;
+      source.playbackRate.value = 0.59 + 0.08 * Math.cos(angle);
+      stone.type = "lowpass";
+      stone.frequency.value = 680;
+      const bus = this.mixer.atPosition(pos, 1);
+      bus.gain.value *= this.level * 3.8;
+      source.connect(stone).connect(bus);
+      source.start(now);
+      this.mixer.stop(source, bus, now + this.link.duration / source.playbackRate.value);
+      return;
+    }
     const sp = this.mixer.spatialize(pos);
     const bus = this.mixer.createVoiceBus(sp.pan, 1);
     const level = this.level * sp.distGain;
@@ -201,6 +221,7 @@ export class DungeonAmbience {
       const phase = 2 * Math.PI * i / air.length;
       air[i] = noise[i]! + 0.065 * Math.sin(396 * phase) + 0.035 * Math.sin(594 * phase);
     }
+    // Slow independent lulls reveal the low fifth and the spaces between impacts.
     for (const side of [-1, 1]) {
       const wind = this.ctx.createBufferSource();
       wind.buffer = draft;
@@ -212,13 +233,16 @@ export class DungeonAmbience {
       stone.frequency.value = 315 + side * 68;
       stone.Q.value = 1.35;
       this.modulate(stone.frequency, side < 0 ? 0.083 : 0.131, 105);
-      wind.connect(stone);
+      const draftGain = this.ctx.createGain();
+      draftGain.gain.value = 0.64;
+      this.modulate(draftGain.gain, side < 0 ? 0.048 : 0.069, 0.36);
+      wind.connect(stone).connect(draftGain);
       if (typeof this.ctx.createStereoPanner === "function") {
         const pan = this.ctx.createStereoPanner();
         pan.pan.value = side * 0.72;
-        stone.connect(pan).connect(ambientGain);
+        draftGain.connect(pan).connect(ambientGain);
       } else {
-        stone.connect(ambientGain);
+        draftGain.connect(ambientGain);
       }
       wind.start(0, side < 0 ? 0 : 0.47);
     }

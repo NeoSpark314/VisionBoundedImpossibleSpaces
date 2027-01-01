@@ -39,6 +39,10 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 
 ### Audio scheduling
 
+Pass world positions to the mixer for local sounds. WebXR supplies the head pose. The mixer
+uses horizontal stereo pan, distance and filtering. Use `follow` and update it for sustained
+world sources. Keep diffuse sound around the rider separate from positioned interactions.
+
 - Build the continuous graph and shared procedural buffers once per context in `SoundEngine.unlock`.
   Use the dry master for menus, `roomOutput` for ordinary cues and `atPosition` for material-specific sends.
   Reserve distant returns for heavy impacts and catches.

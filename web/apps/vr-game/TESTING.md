@@ -93,6 +93,9 @@ and dry comparisons with `?render=hall&reverb=0&auto=1`.
 
 | Preset or cue IDs | Listen for |
 | --- | --- |
+| `lift_descent` | Full lobby ride through the brake, landing and dungeon reveal |
+| `coin_streak,knocks,basket` | Single coin through a full chest, repeated taps and a loaded basket returning |
+| `depths` | Quiet corridor with a head turn and distant events over 42 seconds |
 | `chains` | Brush, grip, taut pull, quiet hold, wall strike and settling, then isolated cues |
 | `gate_only,lift_gate` | Isolated gate travel followed by the same mechanism under hand control |
 | `tension,landing` | Hold, reverse, drop and catch, then a separate landing with time for the room to settle |

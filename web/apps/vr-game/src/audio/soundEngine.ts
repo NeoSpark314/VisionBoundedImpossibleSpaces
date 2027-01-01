@@ -45,7 +45,7 @@ export class SoundEngine {
       this.interfaceSounds = new InterfaceSounds(mixer);
       this.liftSounds = new LiftSounds(mixer, chain.links);
       this.itemSounds = new ItemSounds(mixer);
-      this.dungeonAmbience = new DungeonAmbience(mixer);
+      this.dungeonAmbience = new DungeonAmbience(mixer, chain.links[3]!);
       this.mixer = mixer;
       this.ctx = ctx;
     }
