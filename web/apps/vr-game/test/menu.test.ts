@@ -46,9 +46,10 @@ it("offers the other view only where there is one", () => {
   };
   expect(show({ passthrough: true })).toBeUndefined();
   expect(show({ passthrough: true, onSwitchView }, "adjust")).toBeUndefined();
-  expect(show({ passthrough: false, onSwitchView })!.label).toBe("Mixed reality");
+  expect(show({ passthrough: false, onSwitchView })!.label).toBe("Switch to mixed reality");
   const button = show({ passthrough: true, onSwitchView })!;
   expect(button.label).toContain("VR");
+  expect(button.quiet).toBe(true);
   button.onClick!();
   expect(onSwitchView).toHaveBeenCalledOnce();
 });

@@ -56,7 +56,7 @@ export class BrowserEntry {
 
   /** Switches between passthrough and VR. Missing where the headset only has one of them. */
   get viewSwitch(): (() => void) | undefined {
-    return this.bothViews && !this.switching && this.s.renderer.xr.getSession() ? this.armViewSwitch : undefined;
+    return this.bothViews && this.s.renderer.xr.getSession() ? this.armViewSwitch : undefined;
   }
 
   /** The menu reacts when the trigger is pressed, but the browser only counts it as a gesture on release. */

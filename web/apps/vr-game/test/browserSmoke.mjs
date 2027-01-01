@@ -136,10 +136,12 @@ async function run() {
     const { lobby } = app.services, draw = lobby.menuPanel.setContent;
     let menu;
     lobby.menuPanel.setContent = function(content) { menu = content; draw.call(this, content); };
-    // Press the button in the real menu. The browser reports the gesture when the trigger is released.
+    app.lobbyCtrl.rebuild("", true);
+    // Press the button in the menu as the player finds it, without drawing it again first. The browser reports the gesture when the trigger is released.
     const press = () => {
-      app.lobbyCtrl.rebuild("", true);
-      menu.buttons.find(b => b.id === "switch_view").onClick();
+      const button = menu.buttons.find(b => b.id === "switch_view");
+      assert(button, "No way to switch the view");
+      button.onClick();
       session.dispatchEvent(new Event("select"));
     };
     const before = session, count = requests.length;
