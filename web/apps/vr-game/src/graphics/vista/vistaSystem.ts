@@ -113,7 +113,8 @@ export class VistaSystem {
   private readonly matLib?: MaterialLibrary;
 
   private activeSlotCount = 0;
-  private maxPortalProximity = 0;
+  private portalProximity = 0;
+  private audioPortal: WorldVistaPortal | null = null;
   private openMode = false;
   private elapsed = 0;
 
@@ -239,9 +240,14 @@ export class VistaSystem {
     return this.activeSlotCount;
   }
 
-  /** Strongest active portal visibility (0..1) this frame, used to drive ambient cavern draft audio. */
+  /** Nearest visible portal's gate-adjusted volume (0..1) this frame, used to drive ambient cavern draft audio. */
   get proximity(): number {
-    return this.maxPortalProximity;
+    return this.portalProximity;
+  }
+
+  /** The very same opening used for volume. Open-mode vistas surround the listener. */
+  get audioPosition(): THREE.Vector3 | null {
+    return this.audioPortal?.worldPos ?? null;
   }
 
   /** Yield representative meshes for `GeometryWarmup` under the elevator blackout veil. */
@@ -299,7 +305,8 @@ export class VistaSystem {
       }
     }
     this.activeSlotCount = enabled && visibility > 0.001 ? 1 : 0;
-    this.maxPortalProximity = enabled ? visibility : 0;
+    this.audioPortal = null;
+    this.portalProximity = enabled ? visibility : 0;
   }
 
   /**
@@ -344,7 +351,8 @@ export class VistaSystem {
     ranked.sort((a, b) => a.distSq - b.distSq);
 
     this.activeSlotCount = Math.min(MAX_PORTAL_SLOTS, ranked.length);
-    this.maxPortalProximity = ranked[0]?.audioProx ?? 0;
+    this.audioPortal = ranked[0]?.portal ?? null;
+    this.portalProximity = ranked[0]?.audioProx ?? 0;
 
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i]!;
@@ -394,7 +402,8 @@ export class VistaSystem {
   clear(): void {
     this.openMode = false;
     this.activeSlotCount = 0;
-    this.maxPortalProximity = 0;
+    this.audioPortal = null;
+    this.portalProximity = 0;
     for (const slot of this.slots) {
       slot.group.visible = false;
       slot.mats.setStencil(slot.ref);

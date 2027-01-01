@@ -86,6 +86,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     vista.update(1 / 60, [gatedBalcony], new THREE.Vector2(0, 0), s, progress);
     expect(vista.activePortals).toBe(0);
     expect(vista.proximity).toBe(0);
+    expect(vista.audioPosition).toBeNull();
 
     progress.set("balcony_door:21", 0.35);
     vista.update(1 / 60, [gatedBalcony], new THREE.Vector2(0, 0), s, progress);
@@ -138,15 +139,20 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     vista.update(1 / 60, portals, new THREE.Vector2(0, 0), 0.5);
     expect(vista.activePortals).toBe(2);
     expect(vista.proximity).toBe(1);
+    expect(vista.audioPosition).toBe(portals[0]!.worldPos);
+    vista.update(1 / 60, portals, new THREE.Vector2(0.5, 0), 0.5);
+    expect(vista.audioPosition).toBe(portals[1]!.worldPos);
 
     // Moving past 1.4s culls all portals cleanly (zero active draws)
     vista.update(1 / 60, portals, new THREE.Vector2(5, 5), 0.5);
     expect(vista.activePortals).toBe(0);
     expect(vista.proximity).toBe(0);
+    expect(vista.audioPosition).toBeNull();
 
     // Open 360 mode activates slot 0 without stencil clipping
     vista.setOpenMode(true, new THREE.Vector3(0, 0, 0), 0.5, 0.85, -2);
     expect(vista.activePortals).toBe(1);
+    expect(vista.audioPosition).toBeNull();
     expect(vista.proximity).toBeCloseTo(0.85, 4);
 
     vista.setOpenMode(false);

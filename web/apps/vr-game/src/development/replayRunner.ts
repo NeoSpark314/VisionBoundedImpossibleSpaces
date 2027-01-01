@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { FrameInput } from "../core/types.js";
 import type { MechanismPart } from "../generators/core/types.js";
-import type { SoundEngine } from "../audio/soundEngine.js";
+import { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, type PlayAreaFit } from "../core/types.js";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import { LightingRig } from "../graphics/lighting.js";
@@ -55,39 +55,6 @@ export interface VisualReplayResult {
   readonly keyframes: readonly KeyframeTarget[];
 }
 
-function createSilentSound(): SoundEngine {
-  const noop = () => {};
-  const silentScrape = () => ({ setIntensity: noop, stop: noop });
-  return {
-    unlock: noop,
-    setListener: noop,
-    setDungeonAmbience: noop,
-    playUiHover: noop,
-    playUiClick: noop,
-    playHandleSnap: noop,
-    playDebugToggle: noop,
-    playPedestalPress: noop,
-    playElevatorDescent: noop,
-    playLanternClank: noop,
-    playCoinPling: noop,
-    playGemPickup: noop,
-    playCeramicShatter: noop,
-    playGlassPop: noop,
-    playLiquidSlosh: noop,
-    playBoneClatter: noop,
-    playContact: noop,
-    playImpact: noop,
-    playChainClank: noop,
-    playGrabPop: noop,
-    startScrape: silentScrape,
-    startElectricArc: () => ({ setState: noop, stop: noop }),
-    playTraceStart: noop,
-    playTraceNodeSnap: noop,
-    playTraceBreak: noop,
-    playTraceSolve: noop,
-  } as unknown as SoundEngine;
-}
-
 /** Reconstruct a clean deterministic PlayAreaFit that hosts `clip.fixture` identically. */
 export function buildReplayFit(clip: InputClip): PlayAreaFit {
   const f = clip.fixture;
@@ -138,7 +105,7 @@ export interface ReplayOptions extends Partial<VisualReplayOptions> {
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act, sound = createSilentSound() }: ReplayOptions = {},
+  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act, sound = new SoundEngine() }: ReplayOptions = {},
   directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
@@ -202,6 +169,10 @@ export async function createReplay(
 
   function* steps() {
     for (const { dt, input } of replayInputs(clip, startOrigin)) {
+      const headFwd = input.headQuat
+        ? new THREE.Vector3(0, 0, -1).applyQuaternion(input.headQuat).normalize()
+        : input.uiRaycaster.ray.direction.clone().normalize();
+      sound.setListener(input.headPos, headFwd);
       act?.(elapsed, { director, mechanisms: [...reconciler.mechanisms, ...props.standingParts], dt, input });
       frames++;
       elapsed += dt;
@@ -240,9 +211,6 @@ export async function createReplay(
       if (guardRes.lanternOffPath) offPathFrames++;
       if (guardRes.headOutOfBounds) blackoutFrames++;
 
-      const headFwd = input.headQuat
-        ? new THREE.Vector3(0, 0, -1).applyQuaternion(input.headQuat).normalize()
-        : input.uiRaycaster.ray.direction.clone().normalize();
       props.update(
         dt,
         input,

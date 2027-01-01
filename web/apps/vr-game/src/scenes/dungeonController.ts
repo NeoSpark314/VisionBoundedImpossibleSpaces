@@ -302,7 +302,7 @@ export class DungeonController implements GamePhaseController {
       director.transform.tileSize,
       director.mechanismProgress
     );
-    s.sound.setVistaProximity(s.vista.proximity, s.reconciler.vistaPortals[0]?.worldPos ?? null);
+    s.sound.setVistaProximity(s.vista.proximity, s.vista.audioPosition);
 
     s.worldProps.update(
       dt,

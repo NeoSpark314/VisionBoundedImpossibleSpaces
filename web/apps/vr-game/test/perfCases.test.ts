@@ -1,3 +1,4 @@
+import { SoundEngine } from "../src/audio/soundEngine.js";
 import { Matrix4, Quaternion, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { buildSimulatedRoomPolygon } from "../src/input/xrRuntime.js";
@@ -21,6 +22,30 @@ describe("Quest performance cases", () => {
     expect(missing).toEqual([]);
     for (const id of [...Object.values(MODEL_CASES).filter(id => id !== null), ...Object.values(PLACEMENT_CASES), ...Object.values(HAND_CASES).filter(id => id !== null), ...cases.flatMap(c => c.plain ?? [])]) expect(ids).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("updates the listener from the recorded head before playing each frame's cues", async () => {
+    const test = cases.find(c => c.id === "moment/audio")!;
+    const sound = new SoundEngine();
+    let updates = 0, frames = 0;
+    const head = new Vector3(), forward = new Vector3();
+    sound.setListener = (pos, dir) => {
+      updates++;
+      head.copy(pos);
+      forward.copy(dir);
+    };
+    const replay = await createReplay(await test.load(), {
+      sound,
+      act(_, { input }) {
+        expect(updates).toBe(++frames);
+        expect(head).toEqual(input.headPos);
+        expect(forward.distanceTo(new Vector3(0, 0, -1).applyQuaternion(input.headQuat!))).toBeLessThan(1e-6);
+      },
+    }, { fixed: test.room! });
+    try {
+      for (const _ of replay.steps()) if (frames === 5) break;
+      expect(frames).toBe(5);
+    } finally { replay.dispose(); }
   });
 
   it.each(cases.filter(c => c.room))("$id plays without a headset", async test => {
