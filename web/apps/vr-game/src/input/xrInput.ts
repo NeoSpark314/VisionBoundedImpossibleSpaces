@@ -8,6 +8,18 @@ export type XrFrameInput = FrameInput;
 /** Quest Browser already supplies a good hand-tracking target ray. */
 const IS_QUEST_BROWSER = typeof navigator !== "undefined" && /OculusBrowser/i.test(navigator.userAgent);
 
+// Temporary A/B switch for headset testing on the development server.
+const PALM_PULL = import.meta.env.DEV && typeof location !== "undefined" &&
+  new URLSearchParams(location.search).get("pull") === "palm";
+
+function shoulderRay(origin: THREE.Vector3, left: boolean, head: THREE.Vector3, rotation: THREE.Quaternion) {
+  const yaw = new THREE.Euler().setFromQuaternion(rotation, "YXZ").y;
+  const shoulder = new THREE.Vector3(left ? -.17 : .17, -.2, .02)
+    .applyQuaternion(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw)).add(head);
+  const dir = origin.clone().sub(shoulder);
+  return dir.lengthSq() > 1e-6 ? dir.normalize() : undefined;
+}
+
 class HandTracker {
   readonly joints = new JointHand();
   private prevPos: THREE.Vector3 | null = null;
@@ -69,6 +81,7 @@ class HandTracker {
     const pose = grip?.visible ? grip : ctrl;
     const pos = pose.getWorldPosition(new THREE.Vector3());
     const rawQuat = pose.getWorldQuaternion(new THREE.Quaternion());
+    ctrl.updateWorldMatrix(true, false);
     const aimDir = new THREE.Vector3(0, 0, -1).transformDirection(ctrl.matrixWorld);
 
     // Align physical controller gripSpace to the anatomical Glove/JointHand frame:
@@ -149,7 +162,7 @@ class HandTracker {
       source: 'controller',
       curls,
       indexTip,
-      pullDir: palmNormal(src.handedness === 'left' ? 'left' : 'right', quat),
+      pullDir: PALM_PULL ? palmNormal(src.handedness === "left" ? "left" : "right", quat) : aimDir.clone(),
       linearVel: this.vel.clone(),
       gripDown,
       gripPressed,
@@ -166,7 +179,7 @@ class HandTracker {
  * - Supports `immersive-ar` passthrough (preferred) with automatic fallback to `immersive-vr`
  * - Requests optional `anchors` feature for Tier 1 persistent room anchoring (`anchorService`)
  * - Reads `XRBoundedReferenceSpace.boundsGeometry` for real room-scale floor discretization
- * - Each side independently supplies grip poses or tracked joints and palm-normal pickup aim
+ * - Each side independently supplies grip poses or tracked joints and target-ray pickup aim
  * - Right target ray supplies UI selection via pinch or trigger, continuous drag and thumbstick
  *   fine-nudge, and subtle tactile haptics for Lobby handles & SpatialPanels
  */
@@ -428,9 +441,23 @@ export class XrInput {
     }
   }
 
+  /** Override only the outgoing pull direction. JointHand retains its anatomical
+   * palm normal for pause gestures and tracking-loss recovery. */
+  private handPull(hand: HandState, ray: THREE.XRTargetRaySpace | null, left: boolean,
+    head: THREE.Vector3, rotation: THREE.Quaternion): HandState {
+    if (PALM_PULL || hand.source !== "joints" || !hand.pos) return hand;
+    if (ray?.visible) {
+      ray.updateWorldMatrix(true, false);
+      const dir = new THREE.Vector3(0, 0, -1).transformDirection(ray.matrixWorld);
+      if (dir.lengthSq() > .99) return { ...hand, pullDir: dir };
+    }
+    // A fist can hide the pointer. Aim through the palm anchor, independent of finger curl.
+    return { ...hand, pullDir: shoulderRay(hand.pos, left, head, rotation) ?? hand.aimDir?.clone() };
+  }
+
   /**
    * Browsers other than Quest Browser (e.g. visionOS Safari) report a hand target ray that
-   * simply extends out of the wrist. Replace it with a shoulder-to-fingertip ray, which
+   * simply extends out of the wrist. Replace it with a shoulder-to-palm ray, which
    * points where the hand points, and align the pointer line with it.
    */
   private applyShoulderRay(hand: HandState, headPos: THREE.Vector3, headQuat: THREE.Quaternion): void {
@@ -444,12 +471,8 @@ export class XrInput {
     // Palm anchor (wrist-to-knuckle blend) is unaffected by pinching, unlike the fingertips.
     const origin = hand.pos;
     if (!origin) return;
-    const yaw = new THREE.Euler().setFromQuaternion(headQuat, "YXZ").y;
-    const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
-    const shoulder = new THREE.Vector3(0.17, -0.2, 0.02).applyQuaternion(yawQuat).add(headPos);
-    const dir = origin.clone().sub(shoulder);
-    if (dir.lengthSq() < 1e-6) return;
-    dir.normalize();
+    const dir = shoulderRay(origin, false, headPos, headQuat);
+    if (!dir) return;
     this.raycaster.ray.origin.copy(origin);
     this.raycaster.ray.direction.copy(dir);
 
@@ -539,8 +562,8 @@ export class XrInput {
       lanternTargetPos,
       leftHandPos,
       rightHandPos,
-      leftHand,
-      rightHand,
+      leftHand: this.handPull(leftHand, this.leftController, true, headPos, headQuat),
+      rightHand: this.handPull(rightHand, this.rightController, false, headPos, headQuat),
       uiRaycaster: this.raycaster,
       uiTriggerDown: this.triggerDown,
       uiTriggerPressed,

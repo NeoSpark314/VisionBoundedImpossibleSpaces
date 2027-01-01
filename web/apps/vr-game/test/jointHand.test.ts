@@ -69,7 +69,7 @@ it("routes a WebXR pinch only to UI and switches back to physical controllers cl
   fire("squeezestart");
   const ctrl = read();
   expect(ctrl.rightHand?.gripPressed).toBe(true);
-  expect(ctrl.rightHand?.pullDir?.x).toBe(-1);
+  expect(ctrl.rightHand?.pullDir).toEqual(ctrl.rightHand?.aimDir);
   expect(ctrl.rightHand?.aimDir?.z).toBe(-1);
   xr.onSessionEnded();
   expect(read().rightHand?.pos).toBeNull();
@@ -145,7 +145,7 @@ it("aligns Quest controller glove orientation with targetRaySpace while preservi
   // Glove fingers (-Z) follow the natural pointing ray instead of tilting 45 deg into the ceiling.
   expect(fingers.dot(hand.aimDir!)).toBeCloseTo(1, 5);
   expect(thumbUp.y).toBeGreaterThan(0.99);
-  expect(hand.pullDir!.x).toBeLessThan(-0.99);
+  expect(hand.pullDir).toEqual(hand.aimDir);
   expect(hand.indexTip!.z).toBeLessThan(hand.pos!.z - 0.09);
 });
 
@@ -315,4 +315,38 @@ it("stays the same hand while some fingertips are hidden, but needs the joints t
   space.joints.wrist!.visible = false;
   for (let i = 0; i < 10; i++) hand.sample(space, "right", 1 / 72);
   expect(hand.sample(space, "right", 1 / 72)).toBeUndefined();
+});
+
+it("aims pulls along each native ray and uses the matching shoulder when the ray disappears", () => {
+  const rays = [new Group(), new Group()], spaces = [sampleHand(), sampleHand()];
+  const camera = new PerspectiveCamera();
+  const xr = new XrInput({ xr: {
+    getController: (i: number) => rays[i], getControllerGrip: () => new Group(),
+    getHand: (i: number) => spaces[i], getCamera: () => camera,
+  }} as unknown as WebGLRenderer, new Group());
+  const read = () => xr.update(camera, false, .016);
+  let pauses = 0;
+  xr.setPauseCallback(() => pauses++);
+  for (const [i, ray] of rays.entries()) {
+    ray.dispatchEvent({ type: "connected", data: { handedness: i ? "right" : "left", hand: {} } } as never);
+    ray.rotation.x = i ? -.6 : 1.2;
+  }
+  const left = spaces[0]!, joints = left.joints;
+  left.add(...Object.values(joints) as Group[]);
+  joints["thumb-tip"]!.position.copy(joints["index-finger-tip"]!.position);
+  for (let i = 0; i < 50; i++) read();
+  const aimed = read();
+  expect(aimed.leftHand!.pullDir!.y).toBeCloseTo(Math.sin(1.2));
+  expect(aimed.rightHand!.pullDir!.y).toBeCloseTo(Math.sin(-.6));
+  expect(pauses).toBe(0);
+  // A palm-up pinch pauses even with a horizontal targeting ray.
+  rays[0]!.rotation.x = 0;
+  left.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 50; i++) read();
+  expect(pauses).toBe(1);
+  for (const ray of rays) ray.visible = false;
+  const fallback = read();
+  expect(fallback.leftHand!.pullDir!.x).toBeGreaterThan(0);
+  expect(fallback.rightHand!.pullDir!.x).toBeLessThan(0);
+  expect(fallback.rightHand!.pullDir!.length()).toBeCloseTo(1);
 });
