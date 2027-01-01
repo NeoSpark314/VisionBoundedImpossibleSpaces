@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lanternShadowPars } from "./lanternShadow.js";
 import { buildLiquidMarkAtlas } from "./liquidMarkAtlas.js";
 import { DELVER_LORE_PLATES, LORE_COLUMNS, LORE_HEIGHT, LORE_ROWS, LORE_WIDTH } from "../generators/core/delverLore.js";
 import {
@@ -81,6 +82,7 @@ gl_FragColor.rgb = mix( gl_FragColor.rgb, vec3( 0.20, 0.17, 0.14 ), mistAmt );`
       .replace("#include <lights_pars_begin>", THREE.ShaderChunk.lights_pars_begin.replace(
         "pow( lightDistance, decayExponent )", "pow( length(vec2(lightDistance, 0.235)), decayExponent )"
       ))
+      .replace("#include <shadowmap_pars_fragment>", lanternShadowPars)
       .replace("#include <lights_physical_pars_fragment>", physicalPars)
       .replace(
         "#include <fog_pars_fragment>",
@@ -1127,7 +1129,10 @@ diffuseColor.a = arcAlpha;`
     const glassProbe = new THREE.Mesh(makeColoredQuad(0.05), this.vialGlass);
     glassProbe.receiveShadow = true;
 
-    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe, glassProbe];
+    // 7. lanternGlass — the lantern can hang outside the view until after the ride
+    const lanternProbe = new THREE.Mesh(makeColoredQuad(0.05), this.lanternGlass);
+
+    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe, glassProbe, lanternProbe];
     return {
       probes,
       dispose: () => {

@@ -6,13 +6,16 @@ import { AmbientDust, AmbientWaterDrips } from "../../src/graphics/atmosphere.js
 import { RenderQuality } from "../../src/graphics/renderQuality.js";
 import { findCase, HZ, SETTLE, type PerfCase } from "./cases.js";
 import { buildsTiles, continues, EXPEDITION_CASES, ExpeditionPlayer, loadsShaders } from "./expedition.js";
+import { findTry, patchShaders } from "./tries.js";
 import { FirstUse, replayDisplay, replayTransform, summarizeFrames, type FrameSample, type Visit } from "./metrics.js";
 
 /** One page load runs one batch in one immersive session. */
-interface Plan { readonly kind: "replays" | "expedition"; readonly cases: readonly string[]; readonly desktop: boolean }
+interface Plan { readonly kind: "replays" | "expedition"; readonly cases: readonly string[]; readonly live: boolean; readonly desktop: boolean }
 
 const status = document.querySelector("pre")!, button = document.querySelector("button")!;
 const params = new URLSearchParams(location.search);
+const attempt = findTry(params.get("try") ?? "again");
+for (const [key, value] of Object.entries(attempt.params ?? {})) params.set(key, value);
 const quality = new RenderQuality(params);
 
 const post = async (type: string, data: object = {}) => {
@@ -26,11 +29,13 @@ async function fail(error: unknown) {
   await post("failed", { message }).catch(() => {});
 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+const renderer = new THREE.WebGLRenderer({ antialias: attempt.antialias ?? true, alpha: true, stencil: true });
+const checkShaders = patchShaders(renderer.getContext() as WebGL2RenderingContext, attempt);
 renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = attempt.shadowType ?? THREE.PCFShadowMap;
+renderer.xr.setFramebufferScaleFactor(attempt.scale ?? 1);
 renderer.info.autoReset = false;
 const firstUse = new FirstUse(() => renderer.info.programs ?? [], renderer.getContext() as WebGL2RenderingContext);
 
@@ -58,23 +63,26 @@ function pointCamera(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, quat: 
 class ContactSheet {
   private readonly shots: { id: string; image: HTMLCanvasElement }[] = [];
 
+  /** Few pictures are shown large enough to compare details. */
+  constructor(private readonly size: number, private readonly columns: number) {}
+
   add(id: string) {
     const image = document.createElement("canvas");
-    image.width = image.height = 200;
-    image.getContext("2d")!.drawImage(renderer.domElement, 0, 0, 200, 200);
+    image.width = image.height = this.size;
+    image.getContext("2d")!.drawImage(renderer.domElement, 0, 0, this.size, this.size);
     this.shots.push({ id, image });
   }
 
   async save(name: string) {
-    const columns = 9, sheet = document.createElement("canvas"), context = sheet.getContext("2d")!;
-    sheet.width = columns * 204;
-    sheet.height = Math.ceil(this.shots.length / columns) * 220;
+    const { size, columns } = this, sheet = document.createElement("canvas"), context = sheet.getContext("2d")!;
+    sheet.width = columns * (size + 4);
+    sheet.height = Math.ceil(this.shots.length / columns) * (size + 20);
     context.fillStyle = "#e2eced";
     context.font = "12px system-ui";
     for (const [i, { id, image }] of this.shots.entries()) {
-      const x = i % columns * 204, y = Math.floor(i / columns) * 220;
+      const x = i % columns * (size + 4), y = Math.floor(i / columns) * (size + 20);
       context.drawImage(image, x, y);
-      context.fillText(id, x + 2, y + 213, 200);
+      context.fillText(id, x + 2, y + size + 13, size);
     }
     await fetch("/__dev/recordings/sheet", { method: "POST", body: JSON.stringify({ name, pngDataUrl: sheet.toDataURL("image/png") }) });
   }
@@ -158,13 +166,13 @@ async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
       const { input } = step.value;
       pointCamera(camera, input.headPos, input.headQuat!, viewer);
       renderer.info.reset();
-      renderer.render(replay.scene, camera);
+      renderer.render(attempt.empty ? blank : replay.scene, camera);
     };
     return { replay, frames, draw, test };
   }
 
-  current = await load(cases[0]!);
   const blank = new THREE.Scene();
+  current = await load(cases[0]!);
   return (now, viewer) => {
     if (!current) {
       if (index >= cases.length) return false;
@@ -305,12 +313,13 @@ async function runOnDesktop(stage: Stage) {
 
 async function prepare() {
   const plan: Plan = await (await fetch("/__perf/plan" + location.search)).json();
-  const mode: XRSessionMode = plan.kind === "expedition" && await navigator.xr?.isSessionSupported("immersive-ar") ? "immersive-ar" : "immersive-vr";
+  // Players get passthrough, which limits the headset's clocks. Real play has to be measured with it.
+  const mode: XRSessionMode = (plan.live || plan.kind === "expedition") && await navigator.xr?.isSessionSupported("immersive-ar") ? "immersive-ar" : "immersive-vr";
   if (plan.desktop) {
     renderer.setPixelRatio(1);
     renderer.setSize(800, 800);
     document.body.append(renderer.domElement);
-    sheet = new ContactSheet();
+    sheet = plan.cases.length > 6 ? new ContactSheet(200, 9) : new ContactSheet(800, 2);
   } else if (!await navigator.xr?.isSessionSupported(mode)) throw new Error("This browser has no immersive mode");
   const stage = plan.kind === "expedition" ? await expeditionStage(mode === "immersive-ar" && !plan.desktop) : await replayStage(plan.cases.map(findCase));
 
@@ -325,7 +334,8 @@ async function prepare() {
         await renderer.xr.setSession(session);
         await runImmersive(stage, session, replayDisplay(remote));
       }
-      await sheet?.save(`perf_${plan.kind}`);
+      checkShaders();
+      await sheet?.save(`perf_${plan.kind}${params.has("try") ? "_" + params.get("try")!.replace(/\W/g, "_") : ""}`);
       say("Done");
       await post("done");
     } catch (error) { await fail(error); }

@@ -53,7 +53,7 @@ async function run() {
   const { GameApp } = await import("../src/core/gameApp.ts");
   const { defaultPlaySpaceStorage, savePlaySpaceStorage } = await import("../src/core/playSpaceStorage.ts");
   const requests = [];
-  let app, session, resolveRestore;
+  let app, session, resolveRestore, refuse = false;
   const releases = [];
   if (scenario === "xr") {
     savePlaySpaceStorage({ ...defaultPlaySpaceStorage(),
@@ -64,8 +64,12 @@ async function run() {
     isSessionSupported: async () => scenario === "xr",
     async requestSession(mode) {
       requests.push(mode);
+      if (refuse) {
+        refuse = false;
+        throw new DOMException("Refused", "NotSupportedError");
+      }
       if (requests.length === 1) throw new DOMException("Denied", "NotAllowedError");
-      return {
+      return Object.assign(new EventTarget(), {
         requestReferenceSpace: async () => new EventTarget(),
         deletePersistentAnchor: async () => {},
         restorePersistentAnchor: async () => requests.length === 3
@@ -75,7 +79,7 @@ async function run() {
           session = null;
           app.services.renderer.xr.dispatchEvent({ type: "sessionend" });
         },
-      };
+      });
     },
   } });
   if (scenario === "webgl") {
@@ -126,6 +130,41 @@ async function run() {
     }
     releases.push(released);
   }
+  async function checkViewSwitch() {
+    let permitted = false;
+    Object.defineProperty(navigator, "userActivation", { value: { get isActive() { return permitted; } } });
+    const { lobby } = app.services, draw = lobby.menuPanel.setContent;
+    let menu;
+    lobby.menuPanel.setContent = function(content) { menu = content; draw.call(this, content); };
+    app.lobbyCtrl.rebuild("", true);
+    // Press the button in the menu as the player finds it, without drawing it again first. The browser reports the gesture when the trigger is released.
+    const press = () => {
+      const button = menu.buttons.find(b => b.id === "switch_view");
+      assert(button, "No way to switch the view");
+      button.onClick();
+      session.dispatchEvent(new Event("select"));
+    };
+    const before = session, count = requests.length;
+    press();
+    assert(session === before && requests.length === count && menu.lines.some(l => l.includes("Try again")), "Switch without a gesture");
+    permitted = true;
+    press();
+    assert(!boot.hidden && info.textContent.includes("Switching to VR") && app.entry.tick(0, null), "Notice while switching");
+    await waitFor(() => boot.hidden, "switch to VR");
+    assert(requests.at(-1) === "immersive-vr" && !getRuntime().isPassthrough() && app.currentPhase === "lobby", "VR lobby");
+    press();
+    await waitFor(() => boot.hidden && getRuntime().isPassthrough(), "switch back to passthrough");
+    refuse = true;
+    press();
+    await waitFor(ready, "title after a failed switch");
+    assert(info.textContent.includes("passthrough") && !session, "Failed switch keeps the old choice");
+    watchLift();
+    primary.click();
+    await waitFor(() => boot.hidden && getRuntime().isPassthrough(), "entry after a failed switch");
+    press();
+    await waitFor(() => boot.hidden && !getRuntime().isPassthrough(), "VR again");
+    lobby.menuPanel.setContent = draw;
+  }
   watchLift();
   primary.click();
   primary.click();
@@ -154,10 +193,12 @@ async function run() {
   resolveRestore({ anchorSpace: {}, delete() { discarded = true; } });
   await waitFor(() => discarded, "stale anchor cleanup");
   assert(state.originOffsetX === .2 && boot.hidden, "Late restore modified the new session");
+  await checkViewSwitch();
   await session.end();
   await waitFor(ready, "last exit");
   assert(releases.every(list => list.length === 4 && new Set(list).size === 4), "Lift disposal");
-  return "XR retry, fallback, repeated exit, interrupted restore and resource disposal";
+  assert(info.textContent.includes("Starts in VR") && primary.offsetWidth, "Remembered VR");
+  return "XR retry, fallback, view switch, repeated exit, interrupted restore and resource disposal";
 }
 
 window.addEventListener("error", event => report({ error: event.message }));

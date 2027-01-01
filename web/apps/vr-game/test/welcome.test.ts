@@ -13,6 +13,8 @@ it("prefers passthrough and keeps VR available when AR probing fails", async () 
     if (mode === "immersive-ar") throw new Error("unsupported");
     return true;
   } })).toBe("immersive-vr");
+  expect(await detectMode({ isSessionSupported: async () => true }, "immersive-vr")).toBe("immersive-vr");
+  expect(await detectMode({ isSessionSupported: async mode => mode === "immersive-ar" }, "immersive-vr")).toBe("immersive-ar");
   expect(await detectMode()).toBe("desktop");
   expect(await detectMode({ isSessionSupported: async () => false })).toBe("desktop");
 });

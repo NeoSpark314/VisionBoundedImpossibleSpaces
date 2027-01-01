@@ -7,6 +7,8 @@ export type PanelButtonRowItem = {
   readonly label: string;
   readonly weight?: number;
   readonly primary?: boolean;
+  /** Small text without a frame, for choices nobody needs in order to play. */
+  readonly quiet?: boolean;
   readonly disabled?: boolean;
 } & (
   | { readonly caption: "label" | "value"; readonly onClick?: never }
@@ -300,6 +302,11 @@ export class SpatialPanel {
         continue;
       }
       const hover = !b.disabled && b.id === this.hoveredButtonId;
+      if (b.quiet) {
+        text(b.label, x, y+bh/2, bw, 23, hover ? ivory : "#afa592", true);
+        if (hover) ctx.fillRect(x, y+bh/2+15, Math.min(bw, ctx.measureText(b.label).width), 2);
+        continue;
+      }
       const fill = ctx.createLinearGradient(0,y,0,y+bh);
       fill.addColorStop(0, b.primary ? hover ? "#ffe39b" : "#e4bd70" : hover ? "#716044" : "#484640");
       fill.addColorStop(1, b.primary ? hover ? "#e5b358" : "#b6873e" : hover ? "#50422d" : "#302f2c");

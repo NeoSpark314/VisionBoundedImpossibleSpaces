@@ -94,6 +94,8 @@ export class LobbyController implements GamePhaseController {
     });
   }
 
+  get isActive(): boolean { return this.active; }
+
   isDraggingHandle(): boolean {
     return this.router.isDragging() || this.services.lobby.handles.isDragging();
   }
@@ -466,8 +468,13 @@ export class LobbyController implements GamePhaseController {
   }
 
   private makeLobbyCallbacks(): LobbyCallbacks {
-    const s = this.services;
+    const s = this.services, switchView = s.getViewSwitch();
     return {
+      passthrough: s.getRuntime().isPassthrough(),
+      onSwitchView: switchView && (() => {
+        s.sound.playUiClick();
+        switchView();
+      }),
       onEnterAdjustMode: () => {
         s.sound.playUiClick();
         this.mode = "adjust";

@@ -14,6 +14,9 @@ import { THEME, type MultiTapTrigger } from "./theme.js";
 export type LobbyMode = "ready" | "adjust";
 
 export interface LobbyCallbacks {
+  readonly passthrough?: boolean;
+  /** Missing where only one view is available. */
+  readonly onSwitchView?: () => void;
   readonly onEnterAdjustMode: () => void;
   readonly onSaveAndDoneAdjust: () => void;
   readonly onAdjustTileSize: (deltaMeters: number) => void;
@@ -80,9 +83,13 @@ export function renderLobbyMenu(
       ...stamp,
       title: `${fixture}${tf.width} × ${tf.height} tiles`,
       lines,
-      buttons: layoutButtonRows([{ items: [{
+      buttons: [...layoutButtonRows([{ items: [{
         id: "adjust_space", label: "Adjust play area", primary: !canDescend, onClick: cb.onEnterAdjustMode,
-      }] }], { top: 0.6, bottom: 0.86, marginX: 0.1 }),
+      }] }], { top: 0.6, bottom: 0.86, marginX: 0.1 }), ...(cb.onSwitchView ? [{
+        // In the margin beside the version, so it does not look like a step towards starting the game.
+        id: "switch_view", label: cb.passthrough ? "Switch to VR" : "Switch to mixed reality", quiet: true, onClick: cb.onSwitchView,
+        x: 0.1, y: 0.885, w: 0.5, h: 0.11,
+      }] : [])],
     });
     return;
   }

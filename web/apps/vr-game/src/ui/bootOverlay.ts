@@ -1,4 +1,6 @@
-export type EntryMode = "immersive-ar" | "immersive-vr" | "desktop";
+import { loadView, type ImmersiveView } from "../core/viewPreference.js";
+
+export type EntryMode = ImmersiveView | "desktop";
 
 type XrProbe = Pick<XRSystem, "isSessionSupported">;
 
@@ -17,9 +19,15 @@ async function supports(xr: XrProbe | undefined, mode: XRSessionMode): Promise<b
   }
 }
 
-export async function detectMode(xr?: XrProbe): Promise<EntryMode> {
+/** Both kinds of session, so the lobby can switch between them. */
+export async function supportsBothViews(xr?: XrProbe): Promise<boolean> {
   const vr = supports(xr, "immersive-vr");
-  if (await supports(xr, "immersive-ar")) return "immersive-ar";
+  return await supports(xr, "immersive-ar") && await vr;
+}
+
+export async function detectMode(xr?: XrProbe, preferred = loadView()): Promise<EntryMode> {
+  const vr = supports(xr, "immersive-vr");
+  if (await supports(xr, "immersive-ar")) return preferred === "immersive-vr" && await vr ? "immersive-vr" : "immersive-ar";
   return await vr ? "immersive-vr" : "desktop";
 }
 
@@ -48,7 +56,8 @@ export function showBootFailure(root: HTMLElement, error: unknown): void {
 }
 
 /** One explicit choice before gameplay. Do not consume the WebXR user gesture with an async probe. */
-export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: EntryMode) => Promise<void>) {
+export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: EntryMode) => Promise<void>,
+  bothViews = false) {
   const button = root.querySelector<HTMLButtonElement>("#btn-enter-vr")!;
   const fallback = root.querySelector<HTMLButtonElement>("#vr-fallback")!;
   const desktop = root.querySelector<HTMLElement>("#desktop-option")!;
@@ -56,6 +65,7 @@ export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: E
   const info = root.querySelector<HTMLElement>("#entry-info")!;
   const error = root.querySelector<HTMLElement>("#entry-error")!;
   const start = mode === "immersive-ar" ? "Start in passthrough to set up your play area."
+    : mode === "immersive-vr" && bothViews ? "Starts in VR, as you chose. The lobby menu switches back to mixed reality."
     : mode === "immersive-vr" ? "Set up your play area in VR. Passthrough is unavailable."
     : window.isSecureContext ? "Open this page in Meta Quest Browser to enter the lobby in passthrough."
     : "Open the HTTPS address in your headset to enable WebXR.";

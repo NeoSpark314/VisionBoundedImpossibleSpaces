@@ -55,6 +55,8 @@ export interface GameServices {
   readonly playSpace: PlaySpaceManager;
   readonly debug: DebugConfig;
   getRuntime(): IXrRuntime;
+  /** Switches between passthrough and VR. Undefined where the headset or emulator cannot. */
+  getViewSwitch(): (() => void) | undefined;
   getDirector(): DungeonDirector;
   setDirector(director: DungeonDirector): void;
   getWorldSeed(): number;
