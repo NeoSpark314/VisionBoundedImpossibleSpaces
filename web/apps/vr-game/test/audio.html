@@ -53,6 +53,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
 <section id="legacy"></section>
 
 <script type="module">
+import { auditWav, encodeWavStereo16 } from "./audioWav.ts";
 import { SoundEngine } from "../src/audio/soundEngine.ts";
 const sound = new SoundEngine();
 const el = id => document.getElementById(id);
@@ -192,13 +193,13 @@ const CUE_CATALOG = {
     at(0.3, () => rub.setIntensity(v));
     at(0.85, () => rub.stop());
   } },
-  passage: { dur: 12, run: (s, v, p, at) => {
+  passage: { dur: 12, run: (s, v, p, at, reverb) => {
     const head = { x: 0, y: 1.6, z: 0 };
     const pool = { x: -0.65, y: 0, z: -0.45 };
     const arch = { x: 1, y: 1.5, z: -0.7 };
     s.setListener(head, { x: 0, y: 0, z: -1 });
     s.setDungeonAmbience(0.065);
-    s.setReverbLevel(num("reverb"));
+    s.setReverbLevel(reverb);
     at(1.2, () => s.playWaterDrip(arch));
     at(2, () => s.setWaterProximity(pool));
     at(2.8, () => s.playWaterDrip(pool, true));
@@ -240,36 +241,6 @@ const PRESETS = {
   world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],
 };
 
-function encodeWavStereo16(left, right, sampleRate) {
-  const numFrames = left.length;
-  const dataBytes = numFrames * 4;
-  const buf = new ArrayBuffer(44 + dataBytes);
-  const view = new DataView(buf);
-  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + dataBytes, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
-  view.setUint16(22, 2, true); // stereo
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 4, true);
-  view.setUint16(32, 4, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, "data");
-  view.setUint32(40, dataBytes, true);
-  let off = 44;
-  for (let i = 0; i < numFrames; i++) {
-    const l = Math.max(-1, Math.min(1, left[i]));
-    const r = Math.max(-1, Math.min(1, right[i]));
-    view.setInt16(off, l < 0 ? l * 0x8000 : l * 0x7fff, true);
-    view.setInt16(off + 2, r < 0 ? r * 0x8000 : r * 0x7fff, true);
-    off += 4;
-  }
-  return new Uint8Array(buf);
-}
-
 function bytesToBase64(bytes) {
   let bin = "";
   const chunk = 0x8000;
@@ -280,6 +251,7 @@ function bytesToBase64(bytes) {
 }
 
 async function renderOfflineSheet() {
+  const audit = params.get("audit") === "1";
   const raw = (el("renderCues").value || "potion").trim();
   const name = (el("renderName").value || "sfx_sheet").trim();
   const tokens = raw.split(",").map(s => s.trim()).filter(Boolean);
@@ -317,7 +289,7 @@ async function renderOfflineSheet() {
       const at = (time, play) => events.push(offline.suspend(lead / sampleRate + time).then(() => {
         try { play(); } finally { void offline.resume(); }
       }));
-      def.run(eng, strength, pan, at);
+      def.run(eng, strength, pan, at, reverb);
       await offline.resume();
       const [rendered] = await Promise.all([rendering, ...events]);
       const ch0 = rendered.getChannelData(0).subarray(lead);
@@ -339,7 +311,7 @@ async function renderOfflineSheet() {
       const peakDb = peak > 1e-6 ? (20 * Math.log10(peak)).toFixed(1) : "-inf";
       const rmsDb = sumSq > 1e-12 ? (20 * Math.log10(Math.sqrt(sumSq / frames))).toFixed(1) : "-inf";
       reports.push(`${id} (${def.dur.toFixed(2)}s, peak=${peakDb} dBFS, rms=${rmsDb} dBFS, clip=${clipped})`);
-      chunks.push({ ch0, ch1, frames });
+      chunks.push({ id, ch0, ch1, frames });
       totalFrames += frames + gapFrames;
     }
 
@@ -353,6 +325,14 @@ async function renderOfflineSheet() {
     }
 
     const wavBytes = encodeWavStereo16(outL, outR, sampleRate);
+    if (audit) {
+      if (totalClipped) throw new Error(reports.filter(line => !line.endsWith("clip=0)")).join("\n"));
+      const peak = auditWav(wavBytes, chunks, gapFrames);
+      const result = { cues: cueIds.length, peakDb: 20 * Math.log10(peak) };
+      el("renderStatus").textContent = JSON.stringify(result);
+      await fetch("/__audio_result", { method: "POST", body: JSON.stringify(result) });
+      return;
+    }
     const blobUrl = URL.createObjectURL(new Blob([wavBytes], { type: "audio/wav" }));
     const audioEl = el("renderAudio");
     if (audioEl.src) URL.revokeObjectURL(audioEl.src);
@@ -374,6 +354,7 @@ async function renderOfflineSheet() {
     }
   } catch (err) {
     el("renderStatus").textContent = `ERROR: ${err instanceof Error ? err.message : String(err)}`;
+    if (audit) await fetch("/__audio_result", { method: "POST", body: JSON.stringify({ error: String(err) }) });
   } finally {
     el("renderBtn").disabled = false;
   }

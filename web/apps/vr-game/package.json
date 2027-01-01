@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4174",
     "test": "vitest run",
+    "test:audio": "node test/runAudio.mjs",
     "quest": "node test/perf/run.mjs",
     "typecheck": "tsc --noEmit"
   },

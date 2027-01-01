@@ -32,6 +32,12 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 
 ## Listening to the dungeon
 
+Run `npm run test:audio` from `web/apps/vr-game` to render the full catalogue in a headless browser.
+Set `AUDIO_BROWSER` to your Chrome, Chromium or Edge executable if it is outside the detected locations.
+The command checks each cue before encoding and again in the stereo WAV. It fails on silence, invalid
+samples or clipping and leaves your saved recordings alone. The regular Vitest suite also feeds the
+encoder deliberately silent, clipped and truncated examples.
+
 Open [the sound workshop](http://localhost:5174/test/audio.html). The buttons use the live engine.
 Use headphones to compare the same material pair at different masses and pans. Start at a low volume
 for the stress test. To audition a recording, choose a preset, give it a filename and use **Render & Save WAV**.
