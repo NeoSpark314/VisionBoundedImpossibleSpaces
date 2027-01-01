@@ -176,8 +176,13 @@ export class AudioMixer {
   /** Route a voice output node into stereo dry bus + optional shared stone-chamber reverb bus. */
   createVoiceBus(pan: number, reverbAmount: number): GainNode {
     const input = this.ctx.createGain();
-    if (typeof this.ctx.createStereoPanner === "function") {
-      const panner = this.ctx.createStereoPanner();
+    this.route(input, pan, reverbAmount);
+    return input;
+  }
+
+  private route(input: GainNode, pan: number, reverbAmount: number): StereoPannerNode | undefined {
+    const panner = this.ctx.createStereoPanner?.();
+    if (panner) {
       panner.pan.value = Math.max(-1, Math.min(1, pan));
       input.connect(panner);
       panner.connect(this.dryBus);
@@ -190,7 +195,25 @@ export class AudioMixer {
       input.connect(send);
       send.connect(this.reverbSend);
     }
-    return input;
+    return panner;
+  }
+
+  /** A sustained arc stays at the tablet while the listener turns. */
+  follow(position: SoundVec3, send: number) {
+    const pos = { x: position.x, y: position.y, z: position.z };
+    const sp = this.spatialize(pos);
+    const input = this.ctx.createGain();
+    input.gain.value = sp.distGain;
+    const panner = this.route(input, sp.pan, send * sp.reverbScale);
+    return {
+      input,
+      update: () => {
+        const next = this.spatialize(pos);
+        const t = this.ctx.currentTime;
+        panner?.pan.setTargetAtTime(next.pan, t, 0.025);
+        input.gain.setTargetAtTime(next.distGain, t, 0.025);
+      },
+    };
   }
 
   /** One panner and send per event, shared by all shards, splashes and resonances. */

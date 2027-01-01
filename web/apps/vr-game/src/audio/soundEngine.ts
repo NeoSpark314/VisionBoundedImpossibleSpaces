@@ -66,24 +66,24 @@ export class SoundEngine {
     return this.scrape?.start();
   }
 
-  startElectricArc(): ElectricArcCue | undefined {
-    return this.traceSounds?.startElectricArc();
+  startElectricArc(pos?: SoundVec3): ElectricArcCue | undefined {
+    return this.traceSounds?.startElectricArc(pos);
   }
 
-  playTraceStart(): void {
-    this.traceSounds?.playTraceStart();
+  playTraceStart(pos?: SoundVec3): void {
+    this.traceSounds?.playTraceStart(pos);
   }
 
-  playTraceNodeSnap(completedEdges = 1, totalEdges = 4): void {
-    this.traceSounds?.playTraceNodeSnap(completedEdges, totalEdges);
+  playTraceNodeSnap(completedEdges = 1, totalEdges = 4, pos?: SoundVec3): void {
+    this.traceSounds?.playTraceNodeSnap(completedEdges, totalEdges, pos);
   }
 
-  playTraceBreak(): void {
-    this.traceSounds?.playTraceBreak();
+  playTraceBreak(pos?: SoundVec3): void {
+    this.traceSounds?.playTraceBreak(pos);
   }
 
-  playTraceSolve(): void {
-    this.traceSounds?.playTraceSolve();
+  playTraceSolve(pos?: SoundVec3): void {
+    this.traceSounds?.playTraceSolve(pos);
   }
 
   playImpact(
@@ -141,8 +141,8 @@ export class SoundEngine {
     this.liftSounds?.playElevatorDescent(durationSec);
   }
 
-  playCoinPling(streakIndex = 0): void {
-    this.itemSounds?.playCoinPling(streakIndex);
+  playCoinPling(streakIndex = 0, pos?: SoundVec3): void {
+    this.itemSounds?.playCoinPling(streakIndex, pos);
   }
 
   playGemPickup(): void {
@@ -161,12 +161,12 @@ export class SoundEngine {
     this.itemSounds?.playLiquidSlosh(intensity, pos);
   }
 
-  playBoneClatter(intensity = 0.6): void {
-    this.itemSounds?.playBoneClatter(intensity);
+  playBoneClatter(intensity = 0.6, pos?: SoundVec3): void {
+    this.itemSounds?.playBoneClatter(intensity, pos);
   }
 
-  playGrabPop(isGrab: boolean): void {
-    this.itemSounds?.playGrabPop(isGrab);
+  playGrabPop(isGrab: boolean, pos?: SoundVec3): void {
+    this.itemSounds?.playGrabPop(isGrab, pos);
   }
 
   setDungeonAmbience(level: number): void {

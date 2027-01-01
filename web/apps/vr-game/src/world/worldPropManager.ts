@@ -649,7 +649,7 @@ export class WorldPropManager {
       this.showFocus(slot, [target], dt, haptics);
       if (hand.gripPressed) {
         this.highlights.delete(target.built.root);
-        if (target.shelfNormal) this.sound.playContact("scrape", .33);
+        if (target.shelfNormal) this.sound.playContact("scrape", .33, 0, 0, target.built.root.position);
         if (direct) this.grabProp(slot, target, haptics, hand.quat, handPos);
         else {
           const goal = slot.grip.pull(target.body);

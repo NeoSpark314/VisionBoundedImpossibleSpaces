@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { SoundEngine } from "../audio/soundEngine.js";
+import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
 import type { FrameInput, HandSide, HandState } from "../core/types.js";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
 import type { MechanismClosure, MechanismFragment, MechanismPart } from "../generators/core/types.js";
@@ -10,6 +10,32 @@ import type { Pulse } from "./interactionContracts.js";
 import { pocketLoot } from "./pocketLoot.js";
 import type { Contact, Gesture, Motion } from "../mechanisms/mechanism.js";
 import { mechanisms } from "../mechanisms/registry.js";
+
+/** One per used part. Read its current world pose only when a cue actually fires. */
+class PartSpeaker {
+  private readonly point = new THREE.Vector3();
+
+  constructor(readonly engine: SoundEngine, private readonly source: THREE.Object3D) {}
+
+  private position() { return this.source.getWorldPosition(this.point); }
+
+  playContact(kind: Parameters<SoundEngine["playContact"]>[0], strength: number, pan = 0, delay = 0) {
+    this.engine.playContact(kind, strength, pan, delay, this.position());
+  }
+
+  playImpact(a: AcousticMaterial, b: AcousticMaterial, strength: number) {
+    this.engine.playImpact(a, b, strength, { pos: this.position() });
+  }
+
+  playGrabPop(grab: boolean) { this.engine.playGrabPop(grab, this.position()); }
+  playBoneClatter(intensity?: number) { this.engine.playBoneClatter(intensity, this.position()); }
+  playCoinPling(index?: number) { this.engine.playCoinPling(index, this.position()); }
+  startElectricArc() { return this.engine.startElectricArc(this.position()); }
+  playTraceStart() { this.engine.playTraceStart(this.position()); }
+  playTraceNodeSnap(edges?: number, total?: number) { this.engine.playTraceNodeSnap(edges, total, this.position()); }
+  playTraceBreak() { this.engine.playTraceBreak(this.position()); }
+  playTraceSolve() { this.engine.playTraceSolve(this.position()); }
+}
 
 interface Hold {
   part: MechanismPart;
@@ -58,6 +84,7 @@ function computeLocalBounds(node: THREE.Object3D): THREE.Box3 {
  * or both work one. Only numbers survive streaming. Object references expire with the visual tile.
  */
 export class MechanismSystem {
+  private readonly speakers = new WeakMap<MechanismPart, PartSpeaker>();
   private readonly holds: Partial<Record<HandSide, Hold>> = {};
   private readonly returns = new Map<string, Motion>();
   private readonly closures = new Map<MechanismPart, LiveClosure[]>();
@@ -72,6 +99,15 @@ export class MechanismSystem {
   private readonly worldQuat = new THREE.Quaternion();
 
   constructor(private readonly physics: PhysicsWorld) {}
+
+  private speaker(part: MechanismPart, sound: SoundEngine): PartSpeaker {
+    let speaker = this.speakers.get(part);
+    if (!speaker || speaker.engine !== sound) {
+      speaker = new PartSpeaker(sound, part.grip ?? part.root);
+      this.speakers.set(part, speaker);
+    }
+    return speaker;
+  }
 
   holding(side: HandSide) {
     return this.holds[side] !== undefined;
@@ -177,7 +213,7 @@ export class MechanismSystem {
                active: number | undefined, input: FrameInput, fog: THREE.Vector2, blocked: ReadonlySet<string>,
                effects: MechanismEffects): boolean {
     const progress = director.mechanismProgress, desktop = side === "right" && input.rightHandPos === null;
-    const { sound } = effects, pulse = effects.pulse(side);
+    const pulse = effects.pulse(side);
     let hold = this.holds[side];
     for (const part of parts) {
       const behavior = mechanisms[part.kind];
@@ -196,6 +232,7 @@ export class MechanismSystem {
       if (!p) continue;
       const old = progress.get(key) ?? 0;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
+      const sound = this.speaker(part, effects.sound);
       const contact: Contact = {
         point: p, helper: shared ? other.point : undefined, progress: old, dt, desktop, blocked: blocked.has(key),
         triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
@@ -264,7 +301,6 @@ export class MechanismSystem {
       }
     }
 
-    const { sound } = effects;
     const progress = director.mechanismProgress;
     if (this.click && (this.click.delay -= dt) <= 0) {
       effects.pulse(this.click.side)(.4, 22);
@@ -291,7 +327,8 @@ export class MechanismSystem {
     }
     // Advance a shared winch or auto-closing balcony shutter once, regardless of which slices are mounted.
     const stepped = new Set<string>();
-    for (const { key, kind } of parts) {
+    for (const part of parts) {
+      const { key, kind } = part;
       const idle = mechanisms[kind].idle;
       if ((!idle && !director.autoClosingDoors.has(key)) || stepped.has(key) || this.isHeld(key)) continue;
       stepped.add(key);
@@ -303,6 +340,7 @@ export class MechanismSystem {
           continue;
         }
         if (blocked.has(key)) continue;
+        const sound = this.speaker(part, effects.sound);
         const motion = this.returns.get(key) ?? { grace: 0, speed: 1.65 };
         this.returns.set(key, motion);
         // Snappy gravity-accelerated counterweight descent (~0.28 s full close) with wood/iron cues
@@ -323,7 +361,7 @@ export class MechanismSystem {
       if (!idle || old === 1 || old === 0) { this.returns.delete(key); continue; }
       const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
       this.returns.set(key, motion);
-      progress.set(key, idle(old, dt, blocked.has(key), motion, sound));
+      progress.set(key, idle(old, dt, blocked.has(key), motion, this.speaker(part, effects.sound)));
     }
     for (const part of parts) {
       const { key, root, nodeId } = part;

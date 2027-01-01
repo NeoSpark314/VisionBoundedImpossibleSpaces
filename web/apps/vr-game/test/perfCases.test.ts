@@ -49,7 +49,12 @@ describe("Quest performance cases", () => {
   });
 
   it.each(cases.filter(c => c.room))("$id plays without a headset", async test => {
-    const replay = await createReplay(await test.load(), { act: test.act }, { fixed: test.room! });
+    const sound = new SoundEngine();
+    let located = 0;
+    sound.playContact = (_kind, _strength, _pan, _delay, pos) => {
+      if (pos && Number.isFinite(pos.x + pos.y + pos.z)) located++;
+    };
+    const replay = await createReplay(await test.load(), { act: test.act, sound }, { fixed: test.room! });
     try {
       const worked = new Set<string>();
       for (const _ of replay.steps()) {
@@ -66,6 +71,9 @@ describe("Quest performance cases", () => {
       if (test.id.startsWith("hand/")) {
         expect(worked).toContain("busy");
         for (const key of Object.keys(mechanismProgress)) expect(worked).toContain(key);
+      }
+      if (["hand/chest", "hand/winch", "hand/push_stone", "hand/bolt"].includes(test.id)) {
+        expect(located).toBeGreaterThan(0);
       }
       if (test.id === "hand/chest") expect(mechanismProgress["chest:1:lid"]).toBe(1);
       if (test.id === "hand/push_stone") expect(mechanismProgress[gateKey(1)]).toBeGreaterThan(0.5);

@@ -762,8 +762,9 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
       }
       expect(director.mechanismProgress.get(door.key)).toBe(0);
       expect(director.autoClosingDoors.has(door.key)).toBe(false);
-      expect(sound.playImpact).toHaveBeenCalledWith("wood", "stone", expect.any(Number));
-      expect(sound.playImpact).toHaveBeenCalledWith("iron", "stone", expect.any(Number));
+      const pos = (door.grip ?? door.root).getWorldPosition(new THREE.Vector3());
+      expect(sound.playImpact).toHaveBeenCalledWith("wood", "stone", expect.any(Number), { pos });
+      expect(sound.playImpact).toHaveBeenCalledWith("iron", "stone", expect.any(Number), { pos });
     } finally {
       walls.reset();
       disposeOwnedGeometries(built.group);

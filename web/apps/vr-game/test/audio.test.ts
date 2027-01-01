@@ -5,6 +5,7 @@ import { MATERIAL_PROFILES, massPitchScale } from "../src/audio/materials.js";
 
 function makeAudioContextStub() {
   const gains: GainNode[] = [];
+  const pans: ReturnType<typeof makeParam>[] = [];
   const oscillators: Array<{ type: string; freq: number; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
   const buffersStarted: number[] = [];
   const resume = vi.fn(async () => {});
@@ -73,8 +74,10 @@ function makeAudioContextStub() {
       };
     }
     createStereoPanner() {
+      const pan = makeParam(0);
+      pans.push(pan);
       return {
-        pan: makeParam(0),
+        pan,
         connect: vi.fn(function (this: unknown, dest: unknown) { return dest; }),
       };
     }
@@ -96,7 +99,7 @@ function makeAudioContextStub() {
     }
   }
 
-  return { Context, gains, oscillators, buffersStarted, resume };
+  return { Context, gains, pans, oscillators, buffersStarted, resume };
 }
 
 it("unlocks one mix per session, enables stone reverb with ambience, and stays silent before unlock", () => {
@@ -256,6 +259,32 @@ it("tracks head turns, attenuates rear highs and skips stale delayed details", (
     vi.runAllTimers();
     expect(detail).not.toHaveBeenCalled();
   } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a sustained trace at its source during a head turn and snapshots delayed detents", () => {
+  const { Context, pans } = makeAudioContextStub();
+  const ctx = new Context();
+  const sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const head = { x: 0, y: 1.6, z: 0 };
+  const source = { ...head, x: 0.6 };
+  sound.setListener(head, { x: 0, y: 0, z: -1 });
+  const arc = sound.startElectricArc(source)!;
+  const pan = pans.at(-1)!;
+  expect(pan.value).toBe(1);
+  vi.useFakeTimers();
+  try {
+    sound.playContact("iron", 0.6, 0, 0.05, source);
+    source.x = -1;
+    sound.setListener(head, { x: 0, y: 0, z: 1 });
+    arc.setState(0.5, 0.4, 0);
+    expect(pan.setTargetAtTime).toHaveBeenCalledWith(-1, ctx.currentTime, 0.025);
+    vi.runAllTimers();
+    expect(pans.at(-1)!.value).toBe(-1);
+  } finally {
+    arc.stop();
     vi.useRealTimers();
   }
 });

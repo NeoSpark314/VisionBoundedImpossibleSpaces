@@ -1,4 +1,4 @@
-import type { AudioMixer } from "../mixer.js";
+import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
 /** Continuous procedural electric arc cue owned by an active trace gesture. */
 export interface ElectricArcCue {
@@ -42,8 +42,10 @@ export class TraceSounds {
     }
   }
 
-  startElectricArc(): ElectricArcCue {
+  startElectricArc(pos?: SoundVec3): ElectricArcCue {
     const ctx = this.ctx;
+    const follow = pos && this.mixer.follow(pos, 0.52);
+    const output = follow?.input ?? this.output;
     const now = ctx.currentTime;
 
     // Layer 1: Smooth warm voltaic plasma hum (pure sine fundamental + soft triangle overtone, zero harsh buzz)
@@ -98,10 +100,10 @@ export class TraceSounds {
     tickGain.gain.setValueAtTime(0.0001, now);
     tickGain.gain.setTargetAtTime(0.065, now, 0.02);
 
-    humOsc.connect(humGain).connect(this.output);
-    shimmerOsc.connect(shimmerFilter).connect(shimmerGain).connect(this.output);
-    crackleSrc.connect(crackleBp).connect(crackleGain).connect(this.output);
-    crackleSrc.connect(tickHp).connect(tickGain).connect(this.output);
+    humOsc.connect(humGain).connect(output);
+    shimmerOsc.connect(shimmerFilter).connect(shimmerGain).connect(output);
+    crackleSrc.connect(crackleBp).connect(crackleGain).connect(output);
+    crackleSrc.connect(tickHp).connect(tickGain).connect(output);
 
     humOsc.start(now);
     shimmerOsc.start(now);
@@ -113,6 +115,7 @@ export class TraceSounds {
       setState(speed, progress, tension) {
         if (stopped) return;
         const t = ctx.currentTime;
+        follow?.update();
         const sp = Math.max(0, Math.min(1, speed));
         const pr = Math.max(0, Math.min(1, progress));
         const tn = Math.max(0, Math.min(1, tension));
@@ -150,7 +153,8 @@ export class TraceSounds {
   }
 
   /** Crisp magnetic spark ignition when touching any node to begin tracing. */
-  playTraceStart(): void {
+  playTraceStart(pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
     const now = this.ctx.currentTime;
 
     // Crisp air-gap spark transient
@@ -163,7 +167,7 @@ export class TraceSounds {
     sGain.gain.setValueAtTime(0.0001, now);
     sGain.gain.linearRampToValueAtTime(0.32, now + 0.0015);
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
-    spark.connect(hp).connect(sGain).connect(this.output);
+    spark.connect(hp).connect(sGain).connect(output);
     spark.start(now, this.mixer.random() * 0.15);
     spark.stop(now + 0.05);
 
@@ -176,7 +180,7 @@ export class TraceSounds {
     env.gain.setValueAtTime(0.0001, now);
     env.gain.linearRampToValueAtTime(0.22, now + 0.003);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
-    osc.connect(env).connect(this.output);
+    osc.connect(env).connect(output);
     osc.start(now);
     osc.stop(now + 0.105);
   }
@@ -184,7 +188,8 @@ export class TraceSounds {
   /**
    * Crisp electric arc snap + rising D-major pentatonic harmonic ping when locking onto a node.
    */
-  playTraceNodeSnap(completedEdges = 1, totalEdges = 4): void {
+  playTraceNodeSnap(completedEdges = 1, totalEdges = 4, pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
     const now = this.ctx.currentTime;
     const scale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98];
     const frac = Math.max(0, Math.min(1, (completedEdges - 1) / Math.max(1, totalEdges - 1)));
@@ -202,7 +207,7 @@ export class TraceSounds {
     sGain.gain.setValueAtTime(0.0001, now);
     sGain.gain.linearRampToValueAtTime(0.42, now + 0.0012);
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
-    spark.connect(bp).connect(sGain).connect(this.output);
+    spark.connect(bp).connect(sGain).connect(output);
     spark.start(now, this.mixer.random() * 0.15);
     spark.stop(now + 0.055);
 
@@ -220,14 +225,15 @@ export class TraceSounds {
       env.gain.setValueAtTime(0.0001, now);
       env.gain.linearRampToValueAtTime(amp, now + 0.002);
       env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(env).connect(this.output);
+      osc.connect(env).connect(output);
       osc.start(now);
       osc.stop(now + dur + 0.015);
     }
   }
 
   /** Tactile electric discharge / power-down fizzle when pulling past the restart threshold. */
-  playTraceBreak(): void {
+  playTraceBreak(pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
     const now = this.ctx.currentTime;
 
     const noise = this.ctx.createBufferSource();
@@ -241,7 +247,7 @@ export class TraceSounds {
     nGain.gain.setValueAtTime(0.0001, now);
     nGain.gain.linearRampToValueAtTime(0.28, now + 0.003);
     nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.125);
-    noise.connect(bp).connect(nGain).connect(this.output);
+    noise.connect(bp).connect(nGain).connect(output);
     noise.start(now, this.mixer.random() * 0.4);
     noise.stop(now + 0.135);
 
@@ -253,13 +259,14 @@ export class TraceSounds {
     env.gain.setValueAtTime(0.0001, now);
     env.gain.linearRampToValueAtTime(0.19, now + 0.003);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-    osc.connect(env).connect(this.output);
+    osc.connect(env).connect(output);
     osc.start(now);
     osc.stop(now + 0.14);
   }
 
   /** Triumphant energized electric chord surge on solving the trace seal (D major). */
-  playTraceSolve(): void {
+  playTraceSolve(pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.output;
     const now = this.ctx.currentTime;
 
     // Bright electric crackle cascade
@@ -274,7 +281,7 @@ export class TraceSounds {
     sGain.gain.setValueAtTime(0.0001, now);
     sGain.gain.linearRampToValueAtTime(0.30, now + 0.005);
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.30);
-    spark.connect(bp).connect(sGain).connect(this.output);
+    spark.connect(bp).connect(sGain).connect(output);
     spark.start(now, 0.08);
     spark.stop(now + 0.32);
 
@@ -289,7 +296,7 @@ export class TraceSounds {
       env.gain.setValueAtTime(0.0001, t);
       env.gain.linearRampToValueAtTime(0.15 - i * 0.015, t + 0.008);
       env.gain.exponentialRampToValueAtTime(0.0001, t + 0.48);
-      osc.connect(env).connect(this.output);
+      osc.connect(env).connect(output);
       osc.start(t);
       osc.stop(t + 0.50);
     }

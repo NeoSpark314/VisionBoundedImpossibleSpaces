@@ -16,7 +16,8 @@ export class ItemSounds {
    * Dungeons-of-Eternity-style rising-pitch antique gold coin chime ("pling-pling-pling!").
    * `streakIndex` climbs a bright pentatonic scale across staggered force-pull arrivals.
    */
-  playCoinPling(streakIndex = 0): void {
+  playCoinPling(streakIndex = 0, pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.masterGain;
     const now = this.ctx.currentTime;
     // D6 major pentatonic climb: D6, E6, F#6, A6, B6, D7, E7, F#7
     const scale = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53, 2349.32, 2637.02, 2959.96];
@@ -33,7 +34,7 @@ export class ItemSounds {
       env.gain.linearRampToValueAtTime(amp, now + 0.003);
       env.gain.exponentialRampToValueAtTime(0.0001, now + (i === 0 ? 0.24 : 0.11));
       osc.connect(env);
-      env.connect(this.masterGain);
+      env.connect(output);
       osc.start(now);
       osc.stop(now + 0.26);
     }
@@ -257,11 +258,12 @@ export class ItemSounds {
   }
 
   /** Hollow bone/skull knock on stone flagstones. */
-  playBoneClatter(intensity = 0.6): void {
+  playBoneClatter(intensity = 0.6, pos?: SoundVec3): void {
     const now = this.ctx.currentTime;
     if (now - this.lastBoneTime < 0.075) return;
     this.lastBoneTime = now;
 
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.masterGain;
     const gain = Math.min(0.85, Math.max(0.1, intensity));
     for (const freq of [640, 1080]) {
       const osc = this.ctx.createOscillator();
@@ -273,14 +275,15 @@ export class ItemSounds {
       env.gain.linearRampToValueAtTime(gain * 0.18, now + 0.003);
       env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
       osc.connect(env);
-      env.connect(this.masterGain);
+      env.connect(output);
       osc.start(now);
       osc.stop(now + 0.075);
     }
   }
 
   /** Subtle tactile pop when grabbing or releasing a physical prop. */
-  playGrabPop(isGrab: boolean): void {
+  playGrabPop(isGrab: boolean, pos?: SoundVec3): void {
+    const output = pos ? this.mixer.atPosition(pos, 0.52) : this.masterGain;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const env = this.ctx.createGain();
@@ -290,7 +293,7 @@ export class ItemSounds {
     env.gain.setValueAtTime(0.09, now);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
     osc.connect(env);
-    env.connect(this.masterGain);
+    env.connect(output);
     osc.start(now);
     osc.stop(now + 0.055);
   }
