@@ -18,6 +18,7 @@ import {
   type Cardinal,
   type VistaPortalAnchor,
   type WallBackingClearance,
+  type WallKitId,
   type WallMountAnchor,
   type MechanismPart,
 } from "../generators/core/types.js";
@@ -31,7 +32,7 @@ import {
   type NodeDecoration,
 } from "./biomeGrammar.js";
 import type { MaterialLibrary } from "./materialLibrary.js";
-import { hasInteriorBacking, type TileCorners, type WallSpanAssignment } from "./wallSpanPlanner.js";
+import { hasInteriorBacking, kitThatFits, type TileCorners, type WallSpanAssignment } from "./wallSpanPlanner.js";
 import { excludeFromDecals } from "./surfaceDecal.js";
 
 export interface BuiltTileAssembly {
@@ -82,6 +83,8 @@ export interface TileBuildInput {
   readonly cutaway?: TileCutawayOptions;
   /** This tile holds the push stone of the barred gate ahead. */
   readonly pushStone?: boolean;
+  /** A puzzle builds this on one wall. */
+  readonly puzzleWall?: { readonly kit: WallKitId; readonly side: Cardinal };
   /** A barred gate closes the open face `side`, and `stoneNode` holds its push stone. */
   readonly gate?: { readonly side: Cardinal; readonly stoneNode: number };
   /** Explicit room or fixture palette. */
@@ -198,7 +201,8 @@ export function* buildTileInSteps(
         resolveLoreIndex: input.resolveLoreIndex,
       }
     );
-  const deco = input.pushStone ? withPushStone(palette, cell.walls, worldSeed, cell.virtualNodeId) : palette;
+  const dressed = input.pushStone ? withPushStone(palette, cell.walls, worldSeed, cell.virtualNodeId) : palette;
+  const deco = input.puzzleWall ? { ...dressed, wallKits: { ...dressed.wallKits, [input.puzzleWall.side]: input.puzzleWall.kit } } : dressed;
   const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
   const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
 
@@ -271,12 +275,10 @@ export function* buildTileInSteps(
     const requested = getWallKit(planned?.kitId ?? deco.wallKits[f.dir]);
     const hasBacking = !input.playArea || hasInteriorBacking(input.playArea, cell.tile, f.dir, planned);
     const isOuterPerimeter = Boolean(input.playArea) && !hasBacking;
-    const excludeBay =
-      requested.recessDepthRatio > 0 && isOuterPerimeter && !requested.allowOuterPerimeter;
-    const kit = excludeBay ? getWallKit(planned ? "guild_relief_wall" : "irregular_stones") : requested;
+    const kit = kitThatFits(requested, input.playArea, cell.tile, f.dir, planned);
     const [straightL, straightR] = input.straightEdges?.[f.dir] ?? [false, false];
     const clearance: WallBackingClearance =
-      !excludeBay && hasBacking ? (input.backingClearance?.[f.dir] ?? "corner_shared") : "corner_shared";
+      hasBacking ? (input.backingClearance?.[f.dir] ?? "corner_shared") : "corner_shared";
     const cosY = Math.cos(f.angleY);
     const sinY = Math.sin(f.angleY);
     batcher.withTransform(f.angleY, 0, 0, 0, () => {

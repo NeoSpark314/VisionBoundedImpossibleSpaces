@@ -1,3 +1,4 @@
+import { mechanismCues } from "./audioMechanisms.js";
 import { AudioMixer } from "../src/audio/mixer.js";
 import { expect, it, vi } from "vitest";
 import { SoundEngine } from "../src/audio/soundEngine.js";
@@ -209,7 +210,7 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
   const sound = new SoundEngine();
   sound.unlock(ctx as unknown as AudioContext);
   for (const play of [
-    () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playBoneClatter(),
+    () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playStoneBreak(),
     () => sound.playUiHover(), () => sound.playLanternClank(0.2), () => sound.playChainClank(0.2),
   ]) {
     const before = oscillators.length;
@@ -218,6 +219,52 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
     expect(after).toBeGreaterThan(before);
     play();
     expect(oscillators).toHaveLength(after);
+  }
+});
+
+it("shares buffers and bounds source creation across full mechanism gestures", () => {
+  // Includes delayed details. A frame-by-frame retrigger of the slide or detents would exceed these budgets.
+  const budgets = { crack_cache: 20, chest_drop: 18, oak_shutter: 34, loose_brick: 15, stone_drawer: 23 };
+  for (const id of Object.keys(budgets) as (keyof typeof budgets)[]) {
+    const { Context, oscillators, buffersStarted } = makeAudioContextStub();
+    const ctx = new Context();
+    Object.assign(ctx, { startRendering: vi.fn() });
+    const sound = new SoundEngine();
+    sound.unlock(ctx as unknown as AudioContext);
+    const allocate = vi.spyOn(ctx, "createBuffer");
+    const initial = oscillators.length + buffersStarted.length;
+    const steps: (() => void)[] = [];
+    mechanismCues[id].run(sound, 1, 0, (time, play) => steps.push(() => {
+      ctx.currentTime = 3 + time;
+      play();
+    }));
+    for (const step of steps) step();
+    expect(allocate, id).not.toHaveBeenCalled();
+    const count = oscillators.length + buffersStarted.length - initial;
+    expect(count, id).toBeGreaterThan(0);
+    expect(count, id).toBeLessThanOrEqual(budgets[id]);
+  }
+});
+
+it("reuses the compression pulse and schedules a longer release for heavier loads", () => {
+  const { Context } = makeAudioContextStub();
+  const ctx = new Context();
+  const sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const allocate = vi.spyOn(ctx, "createBuffer");
+  const sources = vi.spyOn(ctx, "createBufferSource");
+  sound.playImpact("stone", "stone", 0.8, { massA: 0.25 });
+  sound.playImpact("stone", "stone", 0.8, { massA: 8 });
+  expect(allocate).not.toHaveBeenCalled();
+  const bodies = sources.mock.results.map(result => result.value).filter(s => s.playbackRate.value !== 1);
+  expect(bodies).toHaveLength(2);
+  const [light, heavy] = bodies;
+  expect(light.buffer).toBeTruthy();
+  expect(heavy.buffer).toBe(light.buffer);
+  expect(heavy.playbackRate.value).toBeLessThan(light.playbackRate.value);
+  for (const body of bodies) {
+    expect(body.stop).toHaveBeenCalledOnce();
+    expect(body.stop.mock.calls[0][0]).toBeCloseTo(ctx.currentTime + body.buffer.duration / body.playbackRate.value, 6);
   }
 });
 
@@ -231,12 +278,13 @@ it("bounds simultaneous heavy contacts, ignores zero energy and recovers after r
   expect(buffersStarted).toHaveLength(initial);
   for (let frame = 0; frame < 8; frame++) {
     for (let i = 0; i < 40; i++) sound.playImpact("stone", "iron", 1);
-    expect(buffersStarted.length - initial).toBe(Math.min(14, (frame + 1) * 3));
+    // Each admitted impact starts the surface noise and one shared body sample.
+    expect(buffersStarted.length - initial).toBe(2 * Math.min(14, (frame + 1) * 3));
     ctx.currentTime += 0.012;
   }
   ctx.currentTime += 1;
   sound.playImpact("stone", "iron", 1);
-  expect(buffersStarted).toHaveLength(initial + 15);
+  expect(buffersStarted).toHaveLength(initial + 2 * 15);
 });
 
 it("tracks head turns, attenuates rear highs and skips stale delayed details", () => {
@@ -345,6 +393,14 @@ it("takes every finished cue out of the audio graph and lets late details back i
     impact: () => sound.playImpact("iron", "stone", 0.8, { pos }),
     brush: () => sound.playChainClank(0.8, 0, false, "brush", pos),
     strike: () => sound.playChainClank(0.8, 0, true, "strike", pos),
+    travel: () => {
+      const travel = sound.startTravel(pos)!;
+      travel.update(0.3);
+      travel.update(-1.2);
+      travel.stop();
+      travel.stop();
+    },
+    slam: () => sound.playSlam(1, pos),
     latch: () => sound.playLatch(1, pos),
     lantern: () => sound.playLanternClank(0.8, "stone", pos),
     drip: () => sound.playWaterDrip(pos, true),
@@ -353,7 +409,7 @@ it("takes every finished cue out of the audio graph and lets late details back i
     ceramic: () => sound.playCeramicShatter(0.8, pos),
     glass: () => sound.playGlassPop(0.8, pos),
     slosh: () => sound.playLiquidSlosh(0.8, pos),
-    bone: () => sound.playBoneClatter(0.8, pos),
+    fracture: () => sound.playStoneBreak(0.8, pos),
     grab: () => sound.playGrabPop(true),
     press: () => sound.playPedestalPress(),
     descent: () => sound.playElevatorDescent(),

@@ -3,7 +3,7 @@ import type { SpaceSession, Tile, VirtualNode } from "@vision-spaces/engine";
 import * as THREE from "three";
 import type { InputClip } from "../../src/development/inputRecording.js";
 import type { ReplayOptions } from "../../src/development/replayRunner.js";
-import { listCeilingKits, listFloorKits, listWallKits } from "../../src/generators/core/registry.js";
+import { getWallKit, listCeilingKits, listFloorKits, listWallKits } from "../../src/generators/core/registry.js";
 import type { Cardinal } from "../../src/generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../../src/generators/index.js";
 import { listItemBehaviors, type ItemBreakEffect } from "../../src/generators/props/items.js";
@@ -264,8 +264,10 @@ function handCases(): PerfCase[] {
   ];
 }
 
-/** A machine on the west wall that raises the gate ahead. */
-const machine = (kit: string): RoomPlan => ({ gateNode: 2, drivenGates: true, walls: node => node === 1 ? { W: kit } : {} });
+/** A machine on the west wall that raises the gate ahead. What it needs lies behind the player, or there would be no gate. */
+const machine = (kit: string): RoomPlan => ({ gateNode: 2, drivenGates: true, walls: node => node === 1 ? { W: kit } : {},
+  props: node => node ? [] : Object.entries(getWallKit(kit).opensGate ?? {}).flatMap(([propId, count]) => Array.from({ length: count }, (_, i): PlannedProp => (
+    { id: `needed_${propId}_${i}`, role: "grabbable", propId, variantSeed: 0, localPos: [0.12 * i - 0.06, 0.004, 0.1], localYaw: 0 }))) });
 
 /** The gear is on its axle from the start. */
 const withGear = (test: PerfCase): PerfCase => ({ ...test, act(elapsed, world) {
@@ -346,7 +348,7 @@ export const moments = (): PerfCase[] =>
 /** Where each big object of the dungeon is measured. A new kind does not compile without its entry. */
 export const PLACEMENT_CASES: Record<Placement["kind"], string> = {
   gate: "hand/push_stone", gate_stone: "wall/push_stone", balcony: "moment/balcony_view",
-  barrel: "hand/barrel", chest: "hand/chest", curtain: "moment/through_the_curtain",
+  barrel: "hand/barrel", chest: "hand/chest", curtain: "moment/through_the_curtain", part: "item/oak_gear",
 };
 
 export const RECORDED = "recorded/quest3_course_sample.rec.json.gz";

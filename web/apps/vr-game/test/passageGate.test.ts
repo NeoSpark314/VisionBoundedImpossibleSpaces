@@ -3,7 +3,7 @@ import { afterAll, expect, it, vi } from "vitest";
 import type { SoundEngine } from "../src/audio/soundEngine.js";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandState } from "../src/core/types.js";
-import { gateKey } from "../src/generators/walls/passageGate.js";
+import { gateKey, machineKey } from "../src/generators/walls/passageGate.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
@@ -16,7 +16,7 @@ afterAll(() => mats.dispose());
 const area = (preset: number) => fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[preset]!, 0.5);
 
 async function atGate(director: DungeonDirector) {
-  const gate = director.session.getTimeline().map(id => director.placements.gateAt(id)).find(g => g)!;
+  const gate = director.session.getTimeline().map(id => director.placements.gateAt(id)).find(g => g && !g.driven)!;
   const physics = await PhysicsWorld.create();
   const tiles = new TileReconciler(physics, mats);
   const sound = new Proxy({}, { get: () => vi.fn() }) as SoundEngine;
@@ -82,7 +82,7 @@ it.each(["course", "dungeon"] as const)("raises the gate for good once the stone
   dispose();
 });
 
-it("always shows the push stone on the tile before the gate, and never moves a gate that is near", async () => {
+it("always shows what opens the gate on the tile before the gate, and never moves a gate that is near", async () => {
   const counts: number[] = [];
   for (const preset of [1, 2]) for (let seed = 1; seed <= 3; seed++) {
     const director = new DungeonDirector(area(preset), seed);
@@ -103,7 +103,7 @@ it("always shows the push stone on the tile before the gate, and never moves a g
       gates.add(id);
       tiles.sync(director, id);
       const keys = tiles.mechanisms.filter(m => m.nodeId === id || m.nodeId === gate.gateNode).map(m => m.key);
-      expect(keys).toContain(`push_stone:${id}`);
+      expect(keys).toContain(gate.driven ? machineKey(id) : `push_stone:${id}`);
       expect(keys).toContain(gateKey(id));
       expect(director.isEdgeBlocked(id, gate.gateNode)).toBe(true);
     }

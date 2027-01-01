@@ -12,7 +12,7 @@ const EYE = 0.043, EYE_Y = 1.43, APART = 0.072;
 
 /** Stone face with a wide mouth. Its eyes turn on their own, and on a deep wall there is a bar to pull in its mouth. */
 export const wardenKit: WallKitSpec = {
-  id: "warden", label: "Warden (rough)", artStatus: "placeholder", ...recess,
+  id: "warden", label: "Warden (rough)", artStatus: "placeholder", ...recess, needsDepth: true, opensGate: {},
   emit(ctx, batch, host) {
     const bottom = 1.02, top = 1.22, deep = ctx.backingClearance === "exclusive", bay = buildBay(ctx, batch, bottom, top);
     if (!bay) return;

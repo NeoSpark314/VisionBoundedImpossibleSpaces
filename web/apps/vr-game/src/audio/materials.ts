@@ -10,6 +10,7 @@ export type AcousticMaterial =
   | "hollow"
   | "wood"
   | "iron"
+  | "ratchet"
   | "brass"
   | "chain"
   | "ceramic"
@@ -72,18 +73,18 @@ export const MATERIAL_PROFILES: Readonly<Record<AcousticMaterial, MaterialAcoust
     ],
     noiseHz: 1180,
     noiseQ: 1.15,
-    noiseGain: 0.72,
-    noiseDuration: 0.024,
+    noiseGain: 1.08,
+    noiseDuration: 0.049,
     thumpHz: 96,
     thumpGain: 0.32,
     reverbSend: 0.55,
   },
   hollow: {
     hardness: 0.76,
-    baseHz: 158,
+    baseHz: 128,
     modes: [
-      { ratio: 1.0, amp: 0.38, decay: 0.24, type: "sine" },
-      { ratio: 1.62, amp: 0.26, decay: 0.19, type: "triangle" },
+      { ratio: 1.0, amp: 0.34, decay: 0.34, type: "sine" },
+      { ratio: 1.73, amp: 0.22, decay: 0.23, type: "triangle" },
       { ratio: 2.48, amp: 0.15, decay: 0.13, type: "sine" },
       { ratio: 3.71, amp: 0.07, decay: 0.075, type: "sine" },
     ],
@@ -107,29 +108,46 @@ export const MATERIAL_PROFILES: Readonly<Record<AcousticMaterial, MaterialAcoust
     noiseHz: 980,
     noiseQ: 1.35,
     noiseGain: 0.55,
-    noiseDuration: 0.022,
+    noiseDuration: 0.035,
     thumpHz: 112,
     thumpGain: 0.28,
     reverbSend: 0.48,
   },
   iron: {
     hardness: 0.95,
-    baseHz: 560,
+    baseHz: 425,
     modes: [
-      { ratio: 1.0, amp: 0.26, decay: 0.24, type: "triangle", beat: 1.006 },
-      { ratio: 1.61, amp: 0.22, decay: 0.21, type: "sine" },
-      { ratio: 2.54, amp: 0.2, decay: 0.17, type: "sine", beat: 1.009 },
+      { ratio: 1.0, amp: 0.19, decay: 0.24, type: "sine", beat: 1.012 },
+      { ratio: 1.61, amp: 0.16, decay: 0.18, type: "sine" },
+      { ratio: 2.54, amp: 0.16, decay: 0.15, type: "sine" },
       { ratio: 3.82, amp: 0.15, decay: 0.13, type: "sine" },
       { ratio: 5.47, amp: 0.11, decay: 0.095, type: "sine" },
       { ratio: 7.36, amp: 0.07, decay: 0.065, type: "sine" },
     ],
-    noiseHz: 4600,
-    noiseQ: 1.8,
-    noiseGain: 0.65,
-    noiseDuration: 0.014,
-    thumpHz: 170,
-    thumpGain: 0.16,
+    noiseHz: 3150,
+    noiseQ: 1.05,
+    noiseGain: 1.12,
+    noiseDuration: 0.027,
+    thumpHz: 132,
+    thumpGain: 0.24,
     reverbSend: 0.85,
+  },
+  // The pawl stays pressed against the next tooth, damping the iron almost immediately.
+  ratchet: {
+    hardness: 0.91,
+    baseHz: 286,
+    modes: [
+      { ratio: 1, amp: 0.25, decay: 0.095 },
+      { ratio: 2.71, amp: 0.15, decay: 0.064 },
+      { ratio: 5.86, amp: 0.13, decay: 0.042 },
+    ],
+    noiseHz: 2180,
+    noiseQ: 0.82,
+    noiseGain: 1.24,
+    noiseDuration: 0.036,
+    thumpHz: 109,
+    thumpGain: 0.18,
+    reverbSend: 0.62,
   },
   brass: {
     hardness: 0.94,

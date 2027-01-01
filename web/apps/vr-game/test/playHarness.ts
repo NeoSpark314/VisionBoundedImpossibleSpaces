@@ -4,6 +4,7 @@ import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset, fitPlayAreaManualGrid } fr
 import { gridToWorld, type FrameInput, type HandSide, type HandState } from "../src/core/types.js";
 import type { MechanismPart, WallKitId } from "../src/generators/core/types.js";
 import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { gateKey } from "../src/generators/walls/passageGate.js";
 import type { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
@@ -40,6 +41,8 @@ export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], n
       return n.id === at ? { ...plan, decoration: { ...plan.decoration, wallKits: { ...plan.decoration.wallKits, E: kit } } } : plan;
     };
   }
+  // Whatever opened the gate behind it is gone.
+  if (kit) director.mechanismProgress.set(gateKey(at), 1);
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
   /** Cues and pulses since the start. */
   const sensed = { sounds: 0, pulses: 0 };

@@ -1,5 +1,6 @@
 import { liftLanding } from "../graphics/biomeGrammar.js";
 import { ensureGeneratorsRegistered } from "../generators/index.js";
+import { gateKey } from "../generators/walls/passageGate.js";
 import { prepareCasters } from "../graphics/renderQuality.js";
 import * as THREE from "three";
 import { doorwayMark, type DoorwayMark } from "../generators/structures/doorwayArches.js";
@@ -148,7 +149,7 @@ export class TileReconciler {
     if (director !== this.director) {
       this.clear();
       this.director = director;
-      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.placements.gateAt(id) !== undefined);
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.placements.gateAt(id) !== undefined || director.placements.wallAt(id) !== undefined);
     }
     this.overrides = overrides;
   }
@@ -226,8 +227,8 @@ export class TileReconciler {
           return { ...liftLanding, floorDepth: director.depth, wallKits };
         })()
       : fixture?.decoration;
-    const gate = director.placements.gateAt(id);
-    const wallSpans = isLiftTile || (gate && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
+    const gate = director.placements.gateAt(id), puzzleWall = director.placements.wallAt(id);
+    const wallSpans = isLiftTile || ((gate || puzzleWall) && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
     const topology = isLiftTile
@@ -257,8 +258,9 @@ export class TileReconciler {
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
     const gateTag = gate ? gate.stoneNode === id ? "s" : "g" + gate.side : "";
+    const puzzleTag = puzzleWall ? puzzleWall.kit + puzzleWall.side : "";
     const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
-    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
+    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}${puzzleTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     const ready = current?.signature === sig ? current : this.spare.get(sig);
     return { signature: sig, ready, build: () => this.assemble(cell, sig, {
@@ -266,6 +268,7 @@ export class TileReconciler {
       playArea: director.fit.mask,
       liveShelves: true,
       forcedDecoration,
+      puzzleWall,
       pushStone: gate?.stoneNode === id && !gate.driven,
       gate: gate?.gateNode === id ? gate : undefined,
       floorDepth: director.depth,
@@ -288,6 +291,12 @@ export class TileReconciler {
     const built = yield* buildTileInSteps({ ...input, addMechanism: part => mechanisms.push(part) },
       director.worldSeed, director.transform, this.mats, this.overrides);
     yield;
+    // The planner only closes what can be opened. Should a tile ever come out without its opener, nobody may be stuck there.
+    const gate = director.placements.gateAt(id);
+    if (gate?.stoneNode === id && !mechanisms.some(part => part.opens === gateKey(id)) && !director.mechanismProgress.get(gateKey(id))) {
+      console.error(`Nothing opens the gate behind tile ${id}, so it stays open.`);
+      director.mechanismProgress.set(gateKey(id), 1);
+    }
     prepareCasters(built.group);
     prepareDecals(built.group);
     yield;

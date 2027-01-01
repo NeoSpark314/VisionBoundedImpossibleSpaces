@@ -1,5 +1,5 @@
 import type { Tile, WalkableMask, SpaceSession, TileWalls, VirtualNode } from "@vision-spaces/engine";
-import { listMultiTileWallKits } from "../generators/core/registry.js";
+import { getWallKit, listMultiTileWallKits, type WallKitSpec } from "../generators/core/registry.js";
 import type { Cardinal, WallBackingClearance, WallKitId, WallLineEnds, WallSpanContext } from "../generators/core/types.js";
 import { hashInt } from "../generators/core/uvTools.js";
 import { FACE_AROUND_CORNER, FACE_RIGHT, FACE_STEP } from "../generators/core/wallCorners.js";
@@ -27,6 +27,13 @@ export function hasInteriorBacking(mask: WalkableMask, tile: Tile, dir: Cardinal
         mask.blocked.some(([bx, by]) => bx === x && by === y)) return false;
   }
   return true;
+}
+
+/** What is really built where `kit` was asked for. A recess has no room on the edge of the play area. */
+export function kitThatFits(kit: WallKitSpec, mask: WalkableMask | undefined, tile: Tile, dir: Cardinal,
+                            span?: Pick<WallSpanAssignment, "index" | "length">): WallKitSpec {
+  if (!mask || kit.recessDepthRatio === 0 || kit.allowOuterPerimeter || hasInteriorBacking(mask, tile, dir, span)) return kit;
+  return getWallKit(span ? "guild_relief_wall" : "irregular_stones");
 }
 
 function faceKey(nodeId: number, dir: Cardinal): string {
