@@ -1,5 +1,5 @@
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
-import { GateChain } from "./gateChain.js";
+import type { GateChain } from "./gateChain.js";
 
 /** A continuous stone rub. The source buffer is shared, each gesture owns its envelope. */
 export interface ContinuousCue {
@@ -24,10 +24,8 @@ export type TravelKind = keyof typeof TRAVEL;
 export class Scrape {
   private readonly rough: AudioBuffer;
   private readonly iron: AudioBuffer;
-  private readonly chain: GateChain;
 
-  constructor(private readonly mixer: AudioMixer) {
-    this.chain = new GateChain(mixer);
+  constructor(private readonly mixer: AudioMixer, private readonly chain: GateChain) {
     // Uneven stick-slip pulses excite both timber and stone. One short loop shared by every mechanism.
     const { ctx, noiseBuffer } = mixer;
     const sr = ctx.sampleRate, noise = noiseBuffer.getChannelData(0);

@@ -3,31 +3,14 @@ import type { AudioMixer } from "../mixer.js";
 export class LiftSounds {
   private readonly ctx: BaseAudioContext;
 
-  constructor(private readonly mixer: AudioMixer) {
+  constructor(private readonly mixer: AudioMixer, private readonly links: readonly AudioBuffer[]) {
     this.ctx = mixer.ctx;
   }
 
-  /** Satisfying heavy mechanical brass button press detent (used on Lift Pedestal & future switches). */
   playPedestalPress(): void {
     const now = this.ctx.currentTime;
-    const output = this.mixer.roomOutput();
-    for (const [freq, endFreq, dur, amp] of [
-      [210, 92, 0.14, 0.28],
-      [680, 420, 0.08, 0.14],
-    ] as const) {
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(endFreq, now + dur);
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(amp, now + 0.008);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.02);
-      osc.connect(env);
-      env.connect(output);
-      osc.start(now);
-      this.mixer.stop(osc, output, now + dur + 0.03);
-    }
+    this.hit(this.mixer.impactBody, now, 1.65, 0.41);
+    this.hit(this.links[2]!, now + 0.016, 1.72, 0.16);
   }
 
   /** Twelve metres of oak give way far out in the cistern: one dull jerk, a long falling groan and water behind it. */
@@ -66,94 +49,87 @@ export class LiftSounds {
     mixer.stop(water, output, now + 7.7);
   }
 
-  /**
-   * Deep mechanical winch choreography matching the slow-breakaway 7.6 s descent:
-   * - Brake latch clack -> slow accelerating gear ratchet ticks -> steady deep winch rumble
-   *   -> heavy iron brake -> warm arrival brass bell chime.
-   */
+  // The cage surrounds the rider. Reuse the gate's forged links at a lower pitch,
+  // with independent timing so the hoist never consumes a gate's contact budget.
+  private hit(buffer: AudioBuffer, at: number, rate: number, gain: number, pan = 0): void {
+    const source = this.ctx.createBufferSource(), bus = this.mixer.createVoiceBus(pan, 0.86);
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    bus.gain.value = gain;
+    source.connect(bus);
+    source.start(at);
+    this.mixer.stop(source, bus, at + buffer.duration / rate);
+  }
+
   playElevatorDescent(durationSec = 7.6): void {
-    const now = this.ctx.currentTime;
-    const output = this.mixer.roomOutput();
+    const { ctx, mixer } = this, now = ctx.currentTime;
+    const time = (fraction: number) => now + durationSec * fraction;
+    this.hit(mixer.impactBody, time(0.11), 0.74, 0.79);
+    this.hit(this.links[0]!, time(0.11) + 0.028, 0.81, 0.63, -0.23);
 
-    // 1. Brake latch clack at t = 0.11 * dur
-    const tLatch = now + durationSec * 0.11;
-    const lOsc = this.ctx.createOscillator();
-    const lEnv = this.ctx.createGain();
-    lOsc.type = "triangle";
-    lOsc.frequency.setValueAtTime(220, tLatch);
-    lOsc.frequency.exponentialRampToValueAtTime(88, tLatch + 0.12);
-    lEnv.gain.setValueAtTime(0.001, tLatch);
-    lEnv.gain.linearRampToValueAtTime(0.24, tLatch + 0.01);
-    lEnv.gain.exponentialRampToValueAtTime(0.001, tLatch + 0.15);
-    lOsc.connect(lEnv);
-    lEnv.connect(output);
-    lOsc.start(tLatch);
-    this.mixer.stop(lOsc, output, tLatch + 0.17);
-
-    // 2. Rhythmic mechanical winch ratchet ticks accelerating during slow breakaway (t = 0.14..0.52)
-    const tickTimes = [0.14, 0.21, 0.27, 0.32, 0.365, 0.405, 0.44, 0.47, 0.5, 0.53, 0.56];
-    for (const frac of tickTimes) {
-      this.mixer.later(now + durationSec * frac, tt => {
-        this.mixer.playNoiseBurst(output, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
-        const tOsc = this.ctx.createOscillator();
-        const tEnv = this.ctx.createGain();
-        tOsc.type = "triangle";
-        tOsc.frequency.setValueAtTime(165, tt);
-        tOsc.frequency.exponentialRampToValueAtTime(72, tt + 0.045);
-        tEnv.gain.setValueAtTime(0.0001, tt);
-        tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
-        tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
-        tOsc.connect(tEnv);
-        tEnv.connect(output);
-        tOsc.start(tt);
-        this.mixer.stop(tOsc, output, tt + 0.06);
+    // Take up the slack, gather speed, then coast into the brake.
+    const teeth = [0.147, 0.232, 0.305, 0.363, 0.418, 0.46, 0.496, 0.533, 0.566, 0.603, 0.646, 0.702, 0.765];
+    teeth.forEach((fraction, i) => {
+      mixer.later(time(fraction), at => {
+        const accent = i % 4 === 0;
+        this.hit(this.links[1 + i % 3]!, at, 0.69 + 0.18 * Math.sin(i * 4.1),
+          accent ? 0.37 : 0.19 + 0.07 * Math.cos(i * 2.5), 0.35 * Math.cos(i * 1.7));
+        if (accent) this.hit(mixer.impactBody, at + 0.053, 0.85, 0.34);
       });
+    });
+
+    // A guide binds as the deck takes the load and again under braking.
+    for (const fraction of [0.125, 0.723]) {
+      const start = time(fraction), end = time(fraction + 0.13);
+      const rub = ctx.createBufferSource(), rail = ctx.createBiquadFilter(), env = ctx.createGain();
+      rub.buffer = mixer.noiseBuffer;
+      rub.loop = true;
+      rail.type = "bandpass";
+      rail.Q.value = 24;
+      rail.frequency.setValueAtTime(252, start);
+      rail.frequency.linearRampToValueAtTime(168, start + (end - start) * 0.4);
+      rail.frequency.linearRampToValueAtTime(127, end);
+      env.gain.setValueAtTime(0, start);
+      env.gain.linearRampToValueAtTime(2.2, start + 0.09);
+      env.gain.linearRampToValueAtTime(0, end);
+      const bus = mixer.roomOutput();
+      rub.connect(rail).connect(env).connect(bus);
+      rub.start(start, fraction);
+      mixer.stop(rub, bus, end);
     }
 
-    // 3. Low mechanical winch rumble following the deliberate slow-start velocity curve
-    const tStart = now + durationSec * 0.13;
-    const tEnd = now + durationSec * 0.88;
-    const osc = this.ctx.createOscillator();
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    const env = this.ctx.createGain();
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(28, tStart);
-    osc.frequency.linearRampToValueAtTime(36, now + durationSec * 0.36);
-    osc.frequency.linearRampToValueAtTime(56, now + durationSec * 0.62);
-    osc.frequency.linearRampToValueAtTime(26, tEnd);
-
-    lfo.frequency.setValueAtTime(3.2, tStart);
-    lfo.frequency.linearRampToValueAtTime(8.5, now + durationSec * 0.58);
-    lfo.frequency.linearRampToValueAtTime(2.8, tEnd);
-    lfoGain.gain.value = 4.5;
-    lfo.connect(lfoGain);
-    lfoGain.connect(osc.frequency);
-
-    const lowpass = this.ctx.createBiquadFilter();
-    lowpass.type = "lowpass";
-    lowpass.frequency.value = 140;
-
-    env.gain.setValueAtTime(0.001, tStart);
-    env.gain.linearRampToValueAtTime(0.14, now + durationSec * 0.30);
-    env.gain.linearRampToValueAtTime(0.19, now + durationSec * 0.55);
-    env.gain.setValueAtTime(0.17, now + durationSec * 0.72);
-    env.gain.exponentialRampToValueAtTime(0.001, tEnd);
-
-    osc.connect(lowpass);
-    lowpass.connect(env);
-    env.connect(output);
-    osc.start(tStart);
-    lfo.start(tStart);
-    this.mixer.stop(osc, output, tEnd + 0.06);
-    this.mixer.stop(lfo, output, tEnd + 0.06);
-
+    // Broadband shaft air and rough timber under load, both driven by the travel curve.
+    for (const [from, peak, q, level, offset] of [
+      [75, 118, 3.2, 1.65, 0], [175, 330, 12, 0.44, 0.52], [320, 920, 0.8, 0.21, 0.83],
+    ] as const) {
+      const wind = ctx.createBufferSource(), band = ctx.createBiquadFilter(), env = ctx.createGain();
+      wind.buffer = mixer.noiseBuffer;
+      wind.loop = true;
+      wind.playbackRate.value = 0.74 + offset;
+      band.type = "bandpass";
+      band.Q.value = q;
+      band.frequency.setValueAtTime(from, time(0.12));
+      band.frequency.linearRampToValueAtTime(peak, time(0.54));
+      band.frequency.linearRampToValueAtTime(from, time(0.85));
+      env.gain.setValueAtTime(0, time(0.12));
+      env.gain.linearRampToValueAtTime(level * 0.53, time(0.23));
+      env.gain.linearRampToValueAtTime(level, time(0.55));
+      env.gain.linearRampToValueAtTime(0, time(0.87));
+      const bus = mixer.roomOutput();
+      wind.connect(band).connect(env).connect(bus);
+      wind.start(time(0.12), offset);
+      mixer.stop(wind, bus, time(0.87));
+    }
   }
 
   // Trigger from the visual landing, even when GPU preparation delayed the ride.
   playLiftArrival(): void {
-    this.playPedestalPress();
-    const tBell = this.ctx.currentTime + .075;
+    const now = this.ctx.currentTime;
+    this.hit(this.mixer.impactBody, now, 0.66, 1.05);
+    this.hit(this.links[0]!, now + 0.018, 0.72, 0.8);
+    this.hit(this.links[2]!, now + 0.19, 0.91, 0.29, 0.32);
+    this.hit(this.links[3]!, now + 0.39, 0.78, 0.13, -0.26);
+    const tBell = now + 0.31;
     const output = this.mixer.roomOutput();
     for (const freq of [330, 663, 995, 1574]) {
       const bOsc = this.ctx.createOscillator();

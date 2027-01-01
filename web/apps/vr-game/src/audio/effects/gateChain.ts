@@ -40,7 +40,7 @@ function forgeLink(mixer: AudioMixer, variant: number): AudioBuffer {
 
 /** Shared across all passage gates. One source per articulated clank, including its whole decay. */
 export class GateChain {
-  private readonly links: AudioBuffer[];
+  readonly links: readonly AudioBuffer[];
   private readonly ends = new Float64Array(7);
   private last = -Infinity;
 

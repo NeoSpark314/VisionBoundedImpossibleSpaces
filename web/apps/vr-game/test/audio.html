@@ -297,7 +297,13 @@ const CUE_CATALOG = {
   } },
   ui_click:         { dur: 0.40, run: (s) => s.playUiClick() },
   lift_arrival:     { dur: 2.20, run: (s) => s.playLiftArrival() },
-  lift_descent:     { dur: 3.50, run: (s) => s.playElevatorDescent(3.2) },
+  lift_descent: { dur: 10, run: (s, v, p, at) => {
+    s.setDungeonAmbience(0);
+    s.playPedestalPress();
+    at(0.42, () => s.playElevatorDescent(7.6));
+    at(0.42 + 7.6 * 0.87, () => s.playLiftArrival());
+    at(0.42 + 7.6, () => s.setDungeonAmbience(0.065));
+  } },
   trace_start:      { dur: 0.35, run: (s) => s.playTraceStart() },
   trace_arc:        { dur: 1.10, run: (s, v, p, at) => { const c = s.startElectricArc(); c?.setState(v, 0.45, 0.2); at(0.55, () => c?.stop()); } },
   trace_snap:       { dur: 0.55, run: (s) => s.playTraceNodeSnap(3, 5) },
