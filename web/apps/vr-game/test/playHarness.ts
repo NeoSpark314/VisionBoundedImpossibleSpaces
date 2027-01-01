@@ -30,7 +30,7 @@ type Hands = Partial<Record<HandSide, THREE.Vector3>>;
  * edge have nothing behind them. It has two simulated hands and everything they hear and feel. `kit` replaces
  * what stands on the east wall there.
  */
-export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], node?: number, kit?: WallKitId) {
+export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], node?: number, kit?: WallKitId, engine?: SoundEngine) {
   const director = new DungeonDirector(mode === "works" ? fitPlayAreaManualGrid(4, 4, 0.5) : fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, mode);
   let at = node ?? director.startNodeId;
   if (kit) {
@@ -48,7 +48,7 @@ export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], n
   const sensed = { sounds: 0, pulses: 0 };
   const sound = new Proxy({}, { get: (_, key) => () => { if (String(key).startsWith("play")) sensed.sounds++; } }) as SoundEngine;
   const pulse = () => { sensed.pulses++; };
-  const manager = new WorldPropManager(physics, mats, sound, tiles.root), inner = manager as unknown as Inner;
+  const manager = new WorldPropManager(physics, mats, engine ?? sound, tiles.root), inner = manager as unknown as Inner;
   const lantern = new THREE.Vector3(0, -9, 0);
   let center = new THREE.Vector3(), before: Hands = {}, closed: Hands = {};
   const go = (to: number) => {

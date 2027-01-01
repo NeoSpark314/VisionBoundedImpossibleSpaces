@@ -98,6 +98,15 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 `?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
 `reverb=0` for the dry comparison.
 
+- `npm run test:audio -- gameplay works_take1` saves a checked stereo reference in
+  `recordings/works_take1.wav`. Use a fresh name for the next mix and compare at the same playback volume.
+  At 1 and 2 s listen for dry clay versus wet glass (scripted break calls without loose shards).
+  At 3 s the hand turns the loaded crank, releases at 5.5 s, then turns again from 7 s until it locks.
+  Listen for the gate accelerating into the slam, a different final catch and the return to room tone.
+  The Works fixture uses real physics, a seated gear, a stationary listener and the shared 72 Hz hand stroke.
+  For a new interaction, follow `audioGameplay.ts` with `place` and `STROKES`, check the motion endpoints
+  and register the scene in `CUE_CATALOG` with a quiet `room` window and foreground windows in seconds.
+  The full audit includes new entries and checks that each foreground window clears the room by 1 dB.
 - `passage` starts in a quiet corridor, approaches water on the left and a chain on the right,
   turns toward the vista, breaks a potion and fades back to silence.
 - `mechanisms` runs the two cache strikes, a dropped chest lid, a returning oak shutter, brick extraction
