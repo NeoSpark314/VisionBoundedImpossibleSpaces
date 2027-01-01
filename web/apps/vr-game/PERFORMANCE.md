@@ -47,11 +47,12 @@ npm run quest -- expedition --passes 0 --live
 
 `--live` plays with passthrough and the headset's own clocks, without the charger's extra speed. With `--passes 0` only that is played. Judge with it whether a hitch is really gone, by **Missed per s**.
 
-| Walk, one run each, January 2027 | Fixed clocks, 1920/545 MHz | Real play, GPU at 456 MHz | The same in an `immersive-vr` session, GPU at 456 to 545 MHz |
-| --- | --- | --- | --- |
-| Floor 1, 34 to 37 s | 100 missed | 376 missed | 118 missed |
-| Floor 2, 37 to 38 s | 123 missed | 358 missed | 154 missed |
-| GPU time of the headset's own compositor | 1.8 ms | 2.1 ms | 0.8 ms |
+| Walk, one run each, January 2027 | Fixed clocks, 1920/545 MHz | Real play, GPU at 456 MHz | The same in an `immersive-vr` session, GPU at 456 to 545 MHz | Real play with cheaper shadow edges |
+| --- | --- | --- | --- | --- |
+| Floor 1, 34 to 37 s | 100 missed | 376 missed | 118 missed | 79 missed |
+| Floor 2, 37 to 39 s | 123 missed | 358 missed | 154 missed | 134 missed |
+| GPU time of the game, on average | – | 8.2 ms | 7.0 ms | 6.0 ms |
+| GPU time of the headset's own compositor | 1.8 ms | 2.1 ms | 0.8 ms | – |
 
 Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
@@ -75,7 +76,7 @@ The cost is in shading pixels, not in triangles. Nearly all of the price of shad
 
 ### Full VR, an option for later
 
-The lobby keeps passthrough for now, which costs performance in the whole dungeon. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. Keep this in reserve for when new features need more room.
+The lobby keeps passthrough for now, which costs performance in the whole dungeon. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. That was before the cheaper shadow edges, which gained more in passthrough than this. Keep this in reserve for when new features need more room.
 
 - **Switching in the dark lift shows.** WebXR [allows one immersive session at a time](https://www.w3.org/TR/webxr/#dom-xrsystem-requestsession), so passthrough has to end first. Quest Browser then starts VR without another button press, if the last one is less than 5 seconds old, and the position in the room stays the same. But about 5.4 seconds pass until the first VR picture, and the player sees the real room and the browser window meanwhile. Waiting before the request did not change that. Tried on 2027-01-01 with Quest Browser 158. The test is on the branch `test/passthrough-to-vr` and can be repeated after a browser update.
 - **No way was found to turn passthrough off** inside a running session, neither in the standard nor in Meta's documentation.
