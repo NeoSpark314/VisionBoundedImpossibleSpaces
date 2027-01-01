@@ -56,6 +56,57 @@ npm run quest -- expedition --passes 0 --live
 
 Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
+### Version 0.5.0
+
+Measured on 2027-01-01 at commit `c3ef499`. The headset lay at an open window in cool air, so its temperatures do not compare with other runs. The walk is not the one in the table above, because its seed now passes the hoist, the basket and the gear machine.
+
+| Real play, 1382 to 1651/456 MHz | Missed | Missed per s | GPU ms | Highest second |
+| --- | --- | --- | --- | --- |
+| Floor 1, started at 36 °C | 143 in 34 s | 4.2 | 6.43 | 8.17 |
+| Floor 1, started at 33 °C | 115 in 33 s | 3.5 | 6.68 | 8.96 |
+| Floor 2, same run as the line above | 260 in 53 s | 4.9 | 6.82 | 10.26 |
+
+The first run got too hot on floor 2 and stopped there. The second reached the third floor with the battery at 41 °C.
+
+**Where the missed frames come from.** Floor 1 misses them at the same places in both runs, and 16 late frames have the same number in both. They also appear on the cool headset.
+
+- **Seconds in which the picture needs more than 7 ms of GPU time.** They are a third of floor 1 and hold 63% of its missed frames. On floor 2 they hold 56%.
+- **Entering a tile.** About 10 ms of our own time in one frame, up to 15 ms. This is the most common late frame on floor 1, with 11 of 29 and 13 of 31.
+- **Building the next tiles ahead.** The most common one on floor 2, with 30 of 77. Most steps need 8 to 20 ms, and a single one needed 43 ms.
+- **Single events.** Building the next lift (17 to 27 ms, once per floor), an item that breaks (12 to 16 ms, twice) and the start of the lift (12 to 26 ms).
+- **Not the cause:** shaders. None is compiled while walking. One is compiled when the lift of floor 2 starts.
+
+The walk always plays the same frames, also on the computer. Timers around the parts of the game there show what happens in a frame that was late on the headset.
+
+| Single cases, one pass, 1920/545 MHz | GPU ms | Peak | Earlier that day |
+| --- | --- | --- | --- |
+| `hand/basket` | 8.06 | 8.12 | 6.92 |
+| `hand/gears` | 8.02 | 8.29 | 6.73 |
+| `wall/quarry_window` | 7.63 | 8.73 | 6.46 |
+| `moment/balcony_view` | 7.52 | 7.91 | 7.12 |
+| `hand/hoist` | 7.26 | 7.33 | 6.39 |
+| `hand/chest` | 7.20 | 7.33 | – |
+| `hand/chalk` | 6.59 | 6.77 | 5.61 |
+| `wall/gear_machine` | 6.54 | 7.86 | – |
+| `wall/warden` | 6.40 | 7.71 | 5.12, 5.40 |
+| `wall/gate_lever` | 6.33 | 7.74 | – |
+| `plain/wall` | 6.22 | 7.67 | 4.82, 4.76 |
+| `wall/chain_hoist` | 6.20 | 7.38 | 4.97 |
+| `moment/audio` | 6.09 | 6.88 | – |
+| `wall/weigh_basket` | 6.02 | 7.30 | – |
+
+None of them missed more than 0.2 frames per second, except `moment/audio` with 1.3.
+
+Everything got slower, also the plain wall, so the machines are not the reason. Runs of four versions within 20 minutes show what is:
+
+| GPU ms | Now | Now, without the fine layer on stone | `926cc93`, before the sharper textures | `06e9419`, the earlier numbers |
+| --- | --- | --- | --- | --- |
+| `plain/wall` | 6.01, 5.78 | 5.59 | 5.31 | 5.11 |
+| `plain/ahead` | 5.83, 6.29 | 5.42 | 5.08 | 4.80 |
+| `hand/chest` | 7.28, 7.20 | 6.60 | 6.24 | 6.20 |
+
+The sharper stone and iron cost 0.6 to 1 ms, and about half of that or more is the fine layer. The headset itself was up to 0.35 ms slower than earlier that day with the same version.
+
 ### What the picture costs
 
 `--try` takes one thing out at a time. The plain wall on 2027-01-01, at 545 MHz, in two runs that needed 7.25 and 7.02 ms themselves. Differences below 0.3 ms are noise.
