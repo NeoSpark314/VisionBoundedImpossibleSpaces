@@ -61,6 +61,7 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 
 - `passage` starts in a quiet corridor, approaches water on the left and a chain on the right,
   turns toward the vista, breaks a potion and fades back to silence.
+- `metal` includes the latch and gate slam. Compare the chain against the heavier gate and listen for the rebound.
 - `stress` requests 40 simultaneous heavy impacts plus glass, clay and a chain strike.
   The contact budget should thin out excess hits. Check the report for zero clipped frames.
 - `all` covers the catalogue including those scenes. For shorter auditions use `controls`, `metal`,

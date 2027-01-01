@@ -177,6 +177,8 @@ const CUE_CATALOG = {
   vase_wood:        { dur: 0.90, run: (s, v, p) => s.playImpact("ceramic", "wood", v, { pan: p, massA: 0.65 }) },
   vial_stone:       { dur: 0.90, run: (s, v, p) => s.playImpact("glass", "stone", v, { pan: p, massA: 0.3 }) },
   skull_stone:      { dur: 0.90, run: (s, v, p) => s.playImpact("bone", "stone", v, { pan: p, massA: 0.55 }) },
+  latch:            { dur: 1.15, run: (s, v) => s.playLatch(v) },
+  gate_slam:        { dur: 3.60, run: (s, v) => s.playSlam(v) },
   chain_brush:      { dur: 0.90, run: (s, v, p) => s.playChainClank(v, p, false, "brush") },
   chain_tug:        { dur: 0.95, run: (s, v, p) => s.playChainClank(v, p, false, "tug") },
   chain_strike:     { dur: 1.10, run: (s, v, p) => s.playChainClank(v, p, true, "strike") },
@@ -239,7 +241,7 @@ const PRESETS = {
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
   trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve", "gem_pickup"],
   impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
-  metal:   ["chain_brush", "chain_tug", "chain_strike", "lantern_hook", "lantern_stone", "coin_pling"],
+  metal:   ["chain_brush", "chain_tug", "chain_strike", "latch", "gate_slam", "lantern_hook", "lantern_stone", "coin_pling"],
   world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],
 };
 

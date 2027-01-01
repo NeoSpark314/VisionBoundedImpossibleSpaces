@@ -89,12 +89,21 @@ export class Contacts {
     const hardness = Math.min(profA.hardness, profB.hardness);
     const bright = 0.32 + 0.68 * Math.pow(energy, 0.65);
 
+    // Lower playback rates let the same frame vibration linger under a heavier load.
+    const mass = Math.max(opts?.massA ?? 0, opts?.massB ?? 0);
+    const massScale = massPitchScale(mass);
+    const bodyHz = profA.thumpHz && profB.thumpHz
+      ? (profA.thumpHz + profB.thumpHz) * 0.5
+      : profA.thumpHz ?? profB.thumpHz;
+    const minRate = bodyHz && level > 0.08
+      ? Math.max(0.72, bodyHz / 96 * massScale * (1.14 - 0.14 * energy)) : 0;
     const maxDecay = Math.max(
       profA.modes[0]?.decay ?? 0.08,
       profB.modes[0]?.decay ?? 0.08,
-      profA.noiseDuration, profB.noiseDuration, 0.073
+      profA.noiseDuration, profB.noiseDuration
     ) * 1.25 + 0.012;
-    if (!this.claimVoice(start, maxDecay, energy > 0.65)) return;
+    const bodyDuration = minRate ? this.mixer.impactBody.duration / minRate : 0;
+    if (!this.claimVoice(start, Math.max(maxDecay, bodyDuration), energy > 0.65)) return;
 
     const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale;
     const bus = this.mixer.createVoiceBus(spatial.pan, reverbAmount);
@@ -125,30 +134,18 @@ export class Contacts {
     const noiseGain = level * dominantNoise.noiseGain * (0.52 + 0.55 * energy);
     this.mixer.playNoiseBurst(bus, start, noiseDur, noiseFreq, dominantNoise.noiseQ, noiseGain);
 
-    // Tactile low-end body thump for fists, stone, wood, and heavy drops
-    const thumpHz = profA.thumpHz && profB.thumpHz
-      ? (profA.thumpHz + profB.thumpHz) * 0.5
-      : profA.thumpHz ?? profB.thumpHz;
-    const thumpGain = Math.max(profA.thumpGain ?? 0, profB.thumpGain ?? 0);
-    if (thumpHz && thumpGain > 0 && level > 0.08) {
-      const massScale = massPitchScale(
-        opts?.massA && opts?.massB ? Math.max(opts.massA, opts.massB) : opts?.massA ?? opts?.massB
-      );
-      const osc = ctx.createOscillator();
+    if (minRate) {
+      const source = ctx.createBufferSource();
+      source.buffer = this.mixer.impactBody;
+      // Tiny changes in contact point keep repeated hits from phasing together.
+      const variation = 1 + this.mixer.random() * 0.07;
+      source.playbackRate.value = minRate * variation;
       const env = ctx.createGain();
-      const f0 = thumpHz * massScale * (0.94 + this.mixer.random() * 0.12);
-      const dur = 0.048 + 0.025 * (1 - hardness);
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(f0 * 1.28, start);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(38, f0 * 0.64), start + dur);
-      const amp = Math.min(0.42, level * thumpGain * (0.6 + 0.55 * energy));
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.linearRampToValueAtTime(Math.max(0.0002, amp), start + 0.003);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-      osc.connect(env);
-      env.connect(bus);
-      osc.start(start);
-      this.mixer.stop(osc, bus, start + dur + 0.01);
+      const coupling = Math.max(profA.thumpGain ?? 0, profB.thumpGain ?? 0);
+      env.gain.value = Math.min(0.56, level * coupling * (0.6 + 0.78 * energy) / massScale);
+      source.connect(env).connect(bus);
+      source.start(start);
+      this.mixer.stop(source, bus, start + bodyDuration / variation);
     }
   }
 
@@ -379,27 +376,27 @@ export class Contacts {
 
     const bus = this.mixer.createVoiceBus(pan, 0.78 * reverbScale);
 
-    // Sharp steel-on-steel micro-click (5–8 kHz)
+    // Broad steel-on-steel attack
     this.mixer.playNoiseBurst(
       bus,
       start,
-      heavy ? 0.01 : 0.006,
-      Math.min(nyquist, (5400 + this.mixer.random() * 2200) * pitchScale),
-      2.3,
-      level * (heavy ? 0.58 : 0.46),
+      heavy ? 0.024 : 0.011,
+      Math.min(nyquist, (3900 + this.mixer.random() * 2100) * pitchScale),
+      1.15,
+      level * (heavy ? 1.08 : 0.72),
       "bandpass"
     );
 
     // Forged steel link eigenmodes (dense inharmonic upper cluster + beating twin partials)
-    const base = (heavy ? 1240 : 1820) * pitchScale * (0.95 + this.mixer.random() * 0.1);
+    const base = (heavy ? 940 : 1680) * pitchScale * (0.95 + this.mixer.random() * 0.1);
     const modes: readonly (readonly [number, number, number, number?])[] = heavy
       ? [
-          [0.52, 0.22, 0.21, 1.007], // heavier mid-iron clank body
-          [1.0, 0.24, 0.18, 1.009],
+          [0.31, 0.28, 0.21],
+          [0.57, 0.21, 0.15],
+          [1.0, 0.18, 0.18],
           [1.46, 0.22, 0.15],
           [2.13, 0.2, 0.125, 1.012],
           [2.89, 0.16, 0.095],
-          [3.74, 0.12, 0.072],
           [4.82, 0.08, 0.052],
         ]
       : [
@@ -414,7 +411,7 @@ export class Contacts {
       const [ratio, amp, decay, beat] = modes[i]!;
       const hz = base * ratio;
       if (hz > nyquist) continue;
-      const a = level * amp * (hz > 4800 ? 0.58 : 0.84);
+      const a = level * amp * (hz > 4800 ? 0.46 : 0.72);
       const d = decay * durScale * (0.9 + this.mixer.random() * 0.2);
       this.spawnPartial(bus, i === 1 ? "triangle" : "sine", hz, a, start, d);
       if (beat && a > 0.025) {
