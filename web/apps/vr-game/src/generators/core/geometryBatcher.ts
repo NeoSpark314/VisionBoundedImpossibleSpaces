@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { roundUv, uvPatch, uvPatchOf, uvRepeats } from "./roundUv.js";
 import { finish } from "./steps.js";
 
 export type RgbColor = readonly [number, number, number];
@@ -114,6 +115,8 @@ export interface BeveledStoneOptions {
 }
 
 export interface BatchedBoxOptions {
+  /** Show an own patch of the texture where no phase is given. Iron always does. */
+  readonly ownPatch?: boolean;
   readonly cx: number;
   readonly cy: number;
   readonly cz: number;
@@ -581,7 +584,8 @@ export class GeometryBatcher {
     const hx = sx / 2, hy = sy / 2, hz = sz / 2;
     const cos = Math.cos(rotZ), sin = Math.sin(rotZ);
     const inv = 1 / (opts.metersPerRepeat ?? 1);
-    const phX = (opts.uvPhaseX ?? 0) * inv, phY = (opts.uvPhaseY ?? 0) * inv;
+    const own = opts.ownPatch || mat.userData.ownPatch ? uvPatch(cx + rotZ, cy, cz) : [0, 0] as const;
+    const phX = (opts.uvPhaseX ?? own[0]) * inv, phY = (opts.uvPhaseY ?? own[1]) * inv;
     const shade = (ao: number): RgbColor => [tone[0] * ao, tone[1] * ao, tone[2] * ao];
     const cF = shade(opts.aoFront ?? 1), cS = shade(opts.aoSide ?? 0.92), cB = shade(opts.aoBack ?? 0.72);
     const { chamfer: size = 0, edgeShade = 1 } = mat.userData as EdgeFinish;
@@ -643,6 +647,8 @@ export class GeometryBatcher {
       readonly matrix?: THREE.Matrix4;
       readonly tone?: RgbColor;
       readonly ao?: number;
+      /** Show an own patch of the texture, at true scale on round stock shapes. Iron always does. */
+      readonly ownPatch?: boolean;
       readonly disposeInput?: boolean;
     } = {}
   ): void {
@@ -666,6 +672,9 @@ export class GeometryBatcher {
     const base = b.positions.length / 3;
     const tone = opts.tone ?? WHITE;
     const ao = opts.ao ?? 1.0;
+
+    const round = opts.ownPatch || mat.userData.ownPatch ? roundUv(geo, uvRepeats(mat)) : undefined;
+    const phase = round ? uvPatchOf(geo) : [0, 0] as const;
 
     const m = opts.matrix;
     const normalMat = m ? new THREE.Matrix3().getNormalMatrix(m) : null;
@@ -691,7 +700,9 @@ export class GeometryBatcher {
       if (layer >= 0) this.stoneLayer.push(layer, 0, 0);
       b.positions.push(wx, wy, wz);
       b.normals.push(nx, ny, nz);
-      if (uvAttr) {
+      if (round) {
+        b.uvs.push(round[2 * i]! + phase[0], round[2 * i + 1]! + phase[1]);
+      } else if (uvAttr) {
         b.uvs.push(uvAttr.getX(i), uvAttr.getY(i));
       } else {
         b.uvs.push(0, 0);

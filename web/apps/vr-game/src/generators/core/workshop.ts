@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
 import type { BatchedBoxOptions, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
 import { loft, type Point3 } from "./loft.js";
+import { uvRepeats } from "./roundUv.js";
 
 /**
  * Parts shared by everything the player can work with, so all of it reads as made by one
@@ -25,42 +26,15 @@ export const OAK_UV = [3.8, 1.95] as const;
 
 const FRONT = new THREE.Vector3(0, 0, 1);
 
-/** Every part shows another patch of the one shared texture, so that no two look copied. */
-const patch = (x: number, y: number, z: number) => [(x * 7.31 + z * 3.17 + 5) % 1, (y * 5.23 + z * 4.41 + 5) % 1] as const;
-/** Texture repeats per metre, across and along. Only oak differs from the rest. */
-const repeats = (mat: THREE.Material): readonly [number, number] => mat.userData.repeats ?? [1, 1];
-
 /** Box cut from the shared texture at its true scale, with the grain along its longest side. */
 export function addBar(batch: GeometryBatcher, mat: THREE.Material, o: BatchedBoxOptions) {
-  const [u, v] = patch(o.cx + (o.rotZ ?? 0), o.cy, o.cz);
-  const across = repeats(mat)[1];
-  batch.addBox(mat, { uvPhaseX: u, uvPhaseY: v, metersPerRepeat: 1 / across, alignVToLongest: across > 1, ...o });
+  const along = uvRepeats(mat)[1];
+  batch.addBox(mat, { ownPatch: true, metersPerRepeat: 1 / along, alignVToLongest: along > 1, ...o });
 }
 
-/**
- * Cylinder, ring, disc or ball with the shared texture at its true scale. Three.js stretches one whole texture around
- * each of them. Here the texture runs out and back again around the part, which leaves no seam.
- */
+/** Cylinder, ring, disc or ball with the shared texture at its true scale and without a seam. */
 export function addRound(batch: GeometryBatcher, mat: THREE.Material, geometry: THREE.BufferGeometry, { tone }: { tone: RgbColor }) {
-  const uv = geometry.getAttribute("uv"), at = geometry.getAttribute("position"), [across, along] = repeats(mat);
-  const mean = [0, 0, 0];
-  for (let i = 0; i < at.count; i++) for (let k = 0; k < 3; k++) mean[k]! += at.getComponent(i, k) / at.count;
-  const [pu, pv] = patch(mean[0]!, mean[1]!, mean[2]!), around = (t: number) => 1 - Math.abs(2 * t - 1);
-  const set = (i: number, u: number, v: number) => uv.setXY(i, pu + u * across, pv + v * along);
-  const disc = (i: number, r: number) => set(i, uv.getX(i) * 2 * r, uv.getY(i) * 2 * r);
-  for (let i = 0; i < uv.count; i++) {
-    const u = uv.getX(i), v = uv.getY(i);
-    if (geometry instanceof THREE.CylinderGeometry) {
-      const { radiusTop: r, height, radialSegments, heightSegments } = geometry.parameters;
-      if (i < (radialSegments + 1) * (heightSegments + 1)) set(i, around(u) * Math.PI * r, v * height);
-      else disc(i, r);
-    } else if (geometry instanceof THREE.TorusGeometry) {
-      const { radius, tube, arc } = geometry.parameters;
-      set(i, around(v) * Math.PI * tube, (arc < 6 ? u : around(u) / 2) * arc * radius);
-    } else if (geometry instanceof THREE.CircleGeometry) disc(i, geometry.parameters.radius);
-    else if (geometry instanceof THREE.SphereGeometry) set(i, around(u) * Math.PI * geometry.parameters.radius, v * geometry.parameters.thetaLength * geometry.parameters.radius);
-  }
-  batch.addBufferGeometry(mat, geometry, { tone });
+  batch.addBufferGeometry(mat, geometry, { tone, ownPatch: true });
 }
 
 /** Square hand-forged bolt head standing on a surface. */

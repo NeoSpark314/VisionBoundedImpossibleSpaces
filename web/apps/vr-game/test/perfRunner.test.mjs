@@ -82,9 +82,9 @@ describe("Quest report", () => {
 });
 
 describe("Quest settings", () => {
-  let folder, stateFile, properties, proximity, boundary, refuse;
+  let folder, stateFile, properties, proximity, boundary, refuse, devices;
   const exec = async (_file, args) => {
-    if (args[0] === "devices") return "List of devices attached\nQUEST\tdevice\n\n";
+    if (args[0] === "devices") return `List of devices attached\n${devices.map(d => d + "\tdevice\n").join("")}\n`;
     if (args.includes("boundary")) {
       const action = args.at(-1);
       if (action !== "status") boundary = action === "enable";
@@ -106,6 +106,7 @@ describe("Quest settings", () => {
     properties = { "debug.oculus.gpuLevel": "2" };
     proximity = boundary = true;
     refuse = undefined;
+    devices = ["QUEST"];
   });
   afterEach(() => rmSync(folder, { recursive: true }));
   const connect = () => Headset.connect({ stateFile, adb: "adb", exec, wanted: undefined });
@@ -130,6 +131,18 @@ describe("Quest settings", () => {
     expect([proximity, boundary]).toEqual([false, true]);
     await headset.hold(true);
     expect(boundary).toBe(true);
+  });
+
+  it("takes the cable when one headset is also on Wi-Fi, and restores a run over the other connection", async () => {
+    properties["ro.serialno"] = "QUEST";
+    devices = ["192.168.0.9:5555", "QUEST"];
+    const cable = await connect();
+    expect(cable.serial).toBe("QUEST");
+    await cable.hold();
+    devices = ["192.168.0.9:5555"];
+    const wifi = await connect();
+    expect(wifi.serial).toBe("192.168.0.9:5555");
+    expect(await wifi.restore()).toBe(true);
   });
 
   it("keeps its notes until every setting is really back", async () => {

@@ -3,6 +3,7 @@ import { lanternShadowPars } from "./lanternShadow.js";
 import { buildLiquidMarkAtlas } from "./liquidMarkAtlas.js";
 import { DELVER_LORE_PLATES, LORE_COLUMNS, LORE_HEIGHT, LORE_ROWS, LORE_WIDTH } from "../generators/core/delverLore.js";
 import {
+  FINE_REPEATS,
   GpuTextureBaker,
   type BakedPbrTextures,
   type ProceduralTextureRecipe,
@@ -107,6 +108,18 @@ gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
   return mat;
 }
 
+// The fine tile lies turned over the large maps, so its repeats do not line up with theirs.
+const FINE_TILE_GLSL = `
+const mat2 fineTurn = mat2(0.8, 0.6, -0.6, 0.8) * ${FINE_REPEATS}.3;
+uniform highp sampler2DArray fineTile;
+// Slope in xy, tint in z and roughness in w, all around zero.
+vec4 fineAt(vec2 at, float layer) {
+  vec4 f = texture(fineTile, vec3(fineTurn * at, layer)) * 2.0 - 1.0;
+  f.xy = f.xy * mat2(0.8, 0.6, -0.6, 0.8);
+  return f;
+}
+`;
+
 export interface MaterialWarmupStatus {
   readonly completed: number;
   readonly total: number;
@@ -189,6 +202,8 @@ export class MaterialLibrary {
   private totalBakeMs = 0;
   private currentFloorIndex = 0;
 
+  private fineTile?: THREE.Texture;
+
   constructor(renderer?: THREE.WebGLRenderer, resolution = 1024) {
     this.resolution = resolution;
     this.gpuBaker = renderer ? new GpuTextureBaker(renderer, resolution) : null;
@@ -258,6 +273,7 @@ export class MaterialLibrary {
 
     this.ironGrate.userData.chamfer = 0.0028;
     this.ironGrate.userData.edgeShade = 1.45;
+    this.ironGrate.userData.ownPatch = true;
 
     this.brass = this.createFoggedShell({
       color: 0xc2984b,
@@ -789,16 +805,17 @@ diffuseColor.a = arcAlpha;`
 
   /** The standalone prop materials use a fixed layer. Tile architecture
    * selects the same maps per triangle, so batching never changes the art. */
-  private bindStone(mat: THREE.MeshStandardMaterial, maps: BakedPbrTextures, layer?: number) {
+  private bindStone(mat: THREE.MeshStandardMaterial, maps: BakedPbrTextures, fine: THREE.Texture, layer?: number) {
     if (mat.userData.stoneArray) return;
     mat.userData.stoneArray = true;
     const fog = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => "quarry-array-v3-" + (layer ?? "mesh");
+    mat.customProgramCacheKey = () => "quarry-array-v4-" + (layer ?? "mesh");
     mat.color.setHex(0xffffff);
     mat.onBeforeCompile = (shader, renderer) => {
       fog.call(mat, shader, renderer);
       shader.uniforms.quarryColor = { value: maps.map };
       shader.uniforms.quarrySurface = { value: maps.normalMap };
+      shader.uniforms.fineTile = { value: fine };
       shader.vertexShader = `
         ${layer === undefined ? "attribute vec3 stoneLayer; varying vec2 stoneWeather;" : ""}
         varying vec3 quarryUV;
@@ -811,6 +828,7 @@ diffuseColor.a = arcAlpha;`
         ${layer === undefined ? "varying vec2 stoneWeather;" : "const vec2 stoneWeather = vec2(0.0);"}
         uniform highp sampler2DArray quarryColor;
         uniform highp sampler2DArray quarrySurface;
+        ${FINE_TILE_GLSL}
       ` + shader.fragmentShader
         .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin
           .replace("vUv", "quarryUV.xy")
@@ -824,6 +842,10 @@ diffuseColor.a = arcAlpha;`
           float layerId = floor(quarryUV.z + 0.5);
           vec4 grain = texture(quarryColor, quarryUV);
           diffuseColor.rgb *= grain.rgb;
+          vec4 fine = fineAt(quarryUV.xy, 0.0) * (0.45 + 0.9 * grain.a);
+          // Wet stone is smooth. Full relief there would glitter.
+          fine.xy *= smoothstep(0.1, 0.8, surface.a);
+          diffuseColor.rgb *= 1.0 + 0.55 * fine.z;
         `)
         // The grain in alpha breaks up moss and edge wear, which vertices only place roughly.
         .replace("#include <color_fragment>", `
@@ -834,33 +856,68 @@ diffuseColor.a = arcAlpha;`
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.006, 0.010, 0.002), vec3(0.056, 0.070, 0.015), grain.a * grain.a * 1.4)
             * (0.3 + 0.7 * min(1.0, vColor.g * 1.5)), moss);
         `)
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(surface.a, 0.96, moss);")
+        .replace("#include <roughnessmap_fragment>", `float roughnessFactor = mix(clamp(surface.a + 0.3 * fine.w, 0.16, 0.98), 0.96, moss);`)
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = 0.0;")
         .replace("#include <normal_fragment_maps>", `
           vec3 relief = surface.xyz * 2.0 - 1.0;
           relief.xy *= layerId == 0.0 ? 0.64 : (layerId == 1.0 ? 0.65 : (layerId == 2.0 ? 0.70 : 0.72));
           relief.xy *= 1.0 + 1.3 * moss;
+          relief.xy += fine.xy * relief.z * (1.0 - 0.6 * moss);
           normal = normalize(tbn * relief);
         `);
     };
     mat.needsUpdate = true;
   }
 
+  /** Lay the fine tile over the forged iron. Bare metal gets scratches, rust gets pits and flakes. */
+  private bindFineIron(mat: THREE.MeshStandardMaterial, fine: THREE.Texture): void {
+    if (mat.userData.fineTile) return;
+    mat.userData.fineTile = true;
+    mat.roughness = 1;
+    const fog = mat.onBeforeCompile;
+    mat.customProgramCacheKey = () => "lantern_xz_fog_fine_iron_v1";
+    mat.onBeforeCompile = (shader, renderer) => {
+      fog.call(mat, shader, renderer);
+      shader.uniforms.fineTile = { value: fine };
+      shader.fragmentShader = FINE_TILE_GLSL + shader.fragmentShader
+        // The large roughness map knows where rust has spread.
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          // The normal map keeps the roughness in its alpha, which saves a map and a lookup.
+          vec4 ironSurface = texture2D(normalMap, vNormalMapUv);
+          roughnessFactor *= ironSurface.a;
+          vec4 fine = fineAt(vMapUv, roughnessFactor < 0.64 ? 1.0 : 2.0);
+          diffuseColor.rgb *= 1.0 + 0.7 * fine.z;
+          roughnessFactor = clamp(roughnessFactor + 0.3 * fine.w, 0.2, 0.98);`)
+        .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps
+          .replace("texture2D( normalMap, vNormalMapUv ).xyz", "ironSurface.xyz")
+          .replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale;\n\tmapN.xy += fine.xy * mapN.z;"));
+    };
+  }
+
   private bakeIntoMaterial(
     target: THREE.MeshStandardMaterial,
     recipe: ProceduralTextureRecipe,
-    includeRoughnessMap: boolean
+    roughnessMap = false
   ): void {
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
       const layer = this.stoneLayers.indexOf(target);
-      if (layer >= 0) {
-        const maps = this.gpuBaker.bake(recipe, includeRoughnessMap, layer);
-        this.bindStone(target, maps, layer);
-        if (layer === 0) this.bindStone(this.quarry, maps);
-        return;
+      // Hands and eyes get closest to stone and iron, so their maps have twice the size.
+      const close = layer >= 0 || target === this.ironGrate;
+      const baked = this.gpuBaker.bake(recipe, {
+        size: close ? this.resolution * 2 : this.resolution,
+        layer: layer < 0 ? undefined : layer,
+        roughnessMap,
+      });
+      if (close) {
+        const fine = this.fineTile ??= this.gpuBaker.bakeFineTile(this.resolution >> 1);
+        if (layer >= 0) {
+          this.bindStone(target, baked, fine, layer);
+          if (layer === 0) this.bindStone(this.quarry, baked, fine);
+          return;
+        }
+        this.bindFineIron(target, fine);
       }
-      const baked: BakedPbrTextures = this.gpuBaker.bake(recipe, includeRoughnessMap);
       if (recipe.kind !== "mortar_bed") target.color.setHex(0xffffff);
       target.map = baked.map;
       target.normalMap = baked.normalMap;
@@ -906,7 +963,6 @@ diffuseColor.a = arcAlpha;`
       readonly label: string;
       readonly mat: THREE.MeshStandardMaterial;
       readonly recipe: ProceduralTextureRecipe;
-      readonly roughMap: boolean;
     }> = [
       {
         label: "stoneBlock",
@@ -919,7 +975,6 @@ diffuseColor.a = arcAlpha;`
           roughnessBase: 0.9,
           normalStrength: 1.85,
         },
-        roughMap: true,
       },
       {
         label: "stoneMortarBed",
@@ -929,7 +984,6 @@ diffuseColor.a = arcAlpha;`
           seed: 919 + seedShift,
           normalStrength: 1.05,
         },
-        roughMap: false,
       },
       {
         label: "trimStone",
@@ -942,7 +996,6 @@ diffuseColor.a = arcAlpha;`
           roughnessBase: 0.88,
           normalStrength: 1.6,
         },
-        roughMap: true,
       },
       {
         label: "ceilingStone",
@@ -955,13 +1008,11 @@ diffuseColor.a = arcAlpha;`
           roughnessBase: 0.9,
           normalStrength: 1.75,
         },
-        roughMap: true,
       },
       {
         label: "ironGrate",
         mat: this.ironGrate,
         recipe: { kind: "forged_iron", seed: 195 + seedShift, normalStrength: 1.9 },
-        roughMap: true,
       },
       {
         label: "timberWood",
@@ -971,14 +1022,13 @@ diffuseColor.a = arcAlpha;`
           seed: 808 + seedShift,
           normalStrength: 1.95,
         },
-        roughMap: false,
       },
     ];
 
     for (const s of specs) {
       this.warmupQueue.push({
         label: s.label,
-        run: () => this.bakeIntoMaterial(s.mat, s.recipe, s.roughMap),
+        run: () => this.bakeIntoMaterial(s.mat, s.recipe),
       });
     }
 
@@ -1007,6 +1057,7 @@ diffuseColor.a = arcAlpha;`
       task.run();
       this.completedTasks++;
       n--;
+      if (!this.warmupQueue.length) this.gpuBaker?.releaseScratch();
     }
     return this.warmupQueue.length === 0;
   }
@@ -1017,6 +1068,7 @@ diffuseColor.a = arcAlpha;`
       const task = this.warmupQueue.shift()!;
       task.run();
       this.completedTasks++;
+      if (!this.warmupQueue.length) this.gpuBaker?.releaseScratch();
     }
   }
 
