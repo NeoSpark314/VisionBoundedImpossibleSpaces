@@ -55,6 +55,24 @@ npm run quest -- expedition --passes 0 --live
 
 Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
+### What the picture costs
+
+`--try` takes one thing out at a time. The plain wall on 2027-01-01, at 545 MHz, in two runs that needed 7.25 and 7.02 ms themselves. Differences below 0.3 ms are noise.
+
+| Without, or with less | GPU ms saved |
+| --- | --- |
+| Everything, an empty picture | 6.6 |
+| All shading and shadows, only geometry in one color | 5.9 |
+| Shadows | 2.9 |
+| Smooth shadow edges, as they were until then | 2.1 |
+| 80% / 90% of the resolution per axis | 1.6 / 0.8 |
+| Glossy highlights | 0.8 |
+| Shadow map 256 instead of 512 | 0.6 |
+| The stone's normal map, ground mist | 0.25, 0.2 |
+| Antialiasing | none, it got 0.6 slower |
+
+The cost is in shading pixels, not in triangles. Nearly all of the price of shadows was the smoothing of their edges: nine samples, each of which looked for the cube face again. [lanternShadow.ts](src/graphics/lanternShadow.ts) now blends four neighboring texels instead, which looks the same and saves 2.2 ms. The numbers for shadows above are from before that.
+
 ### Full VR, an option for later
 
 The lobby keeps passthrough for now, which costs performance in the whole dungeon. In one run each, the same walk in an `immersive-vr` session missed 69% fewer frames on floor 1 and 57% fewer on floor 2, with the same picture. Keep this in reserve for when new features need more room.
