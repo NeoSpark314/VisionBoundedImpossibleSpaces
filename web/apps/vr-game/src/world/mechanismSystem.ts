@@ -229,10 +229,11 @@ export class MechanismSystem {
       // Contacts cannot reach through a closed wall to a different virtual visit.
       if (active === undefined || (active !== part.nodeId &&
           !director.session.getNeighbors(active).includes(part.nodeId))) continue;
-      const center = root.getWorldPosition(this.origin);
-      if (Math.hypot(center.x - fog.x, center.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) continue;
       const p = this.reach(part, hand, input, desktop, !!hold);
       if (!p) continue;
+      // The lantern has to reach the place where the hand works, which can be far from the hinge.
+      const lit = desktop ? (part.grip ?? root).getWorldPosition(this.origin) : hand.pos!;
+      if (Math.hypot(lit.x - fog.x, lit.z - fog.y) >= director.transform.tileSize * FOG_FAR_RATIO) continue;
       const old = progress.get(key) ?? 0;
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const sound = this.speaker(part, effects.sound);

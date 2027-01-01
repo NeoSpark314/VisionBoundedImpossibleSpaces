@@ -41,7 +41,9 @@ export async function course(node: number, content?: PlannedProp[]) {
   const dispose = () => { manager.dispose(); tiles.clear(); mats.dispose(); };
   const { walls } = director.getVisibleWorld(node).cells.find(c => c.virtualNodeId === node)!;
   const open = new THREE.Vector3(+!walls.E - +!walls.W, 0, +!walls.S - +!walls.N);
-  return { physics, mats, sound, director, haptics, contact, manager, open, center, frame, barrel, clanks, dispose };
+  /** Where the lantern shines. It starts in the middle of the tile. */
+  const light = (at: THREE.Vector3) => mats.setLanternFogPosition(at);
+  return { physics, light, mats, sound, director, haptics, contact, manager, open, center, frame, barrel, clanks, dispose };
 }
 
 export const grab = (pos: THREE.Vector3, first: boolean): HandState => ({

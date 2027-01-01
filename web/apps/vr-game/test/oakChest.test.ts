@@ -79,6 +79,15 @@ it("comes up slowly with one hand and easily with two", () => {
   expect(progress("lid")).toBe(1);
 });
 
+it("opens by the light of a lantern held in front of it", () => {
+  world.light(at(0, 1, 0.45));
+  bothClamps();
+  wait(0.5);
+  expect([progress("left"), progress("right")]).toEqual([1, 1]);
+  pull(0.8, { right: heave(0, 0.6) });
+  expect(progress("lid")).toBeGreaterThan(0.1);
+});
+
 it("does not slam while the other hand reaches into it", () => {
   bothClamps();
   wait(0.5);
