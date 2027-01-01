@@ -78,7 +78,7 @@ export class HandVisual {
     mesh.visible = !!hand?.pos && (this.showDesktop || hand.source !== "desktop");
     this.marker.visible = false;
     if (!mesh.visible || !hand?.pos) {
-      this.shown = false;
+      this.hide();
       return;
     }
     mesh.quaternion.copy(grip && hand.quat ? hand.quat : palm.rotation);
@@ -155,7 +155,11 @@ export class HandVisual {
     this.seenTurn.copy(mesh.quaternion);
   }
 
-  hide() { this.shown = false; this.marker.visible = this.glove.mesh.visible = false; }
+  hide() {
+    this.rest.left = 0;
+    this.shown = false;
+    this.marker.visible = this.glove.mesh.visible = false;
+  }
   dispose() {
     this.marker.removeFromParent();
     this.marker.material.dispose();

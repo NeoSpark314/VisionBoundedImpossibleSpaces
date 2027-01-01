@@ -28,6 +28,7 @@ export class PropHand {
   /** Body-local surface anchor for dual-grip or heavy-block glove placement. */
   readonly holdLocalPoint = new THREE.Vector3();
   hasHoldPoint = false;
+  private source?: HandState["source"];
   private readonly comScratch = new THREE.Vector3();
   private readonly anchorScratch = new THREE.Vector3();
 
@@ -37,6 +38,18 @@ export class PropHand {
     this.grip = new PhysicalGrab(physics);
     this.palm = new PhysicalPalm(physics, side);
     this.feedback = new ContactFeedback(sound, physics);
+  }
+
+  /** A controller left behind and a newly tracked wrist can be on opposite sides
+   * of a wall. Rebuild only the contact proxy through PhysicalPalm's safe spawn.
+   * JointHand owns temporary occlusion and neither path changes grip ownership. */
+  syncTracking(hand?: HandState) {
+    if (!hand?.pos || !hand.source || hand.source === this.source) return;
+    if (this.source) {
+      this.palm.clear();
+      this.visual.hide();
+    }
+    this.source = hand.source;
   }
 
   present(stepDt: number, tracked?: HandState, item?: LiveGrabbable, handle?: THREE.Vector3, style?: GripStyle) {
@@ -66,6 +79,7 @@ export class PropHand {
   }
 
   clear() {
+    this.source = undefined;
     this.aimed = "";
     this.guide.sparks.visible = false;
     this.visual.hide();

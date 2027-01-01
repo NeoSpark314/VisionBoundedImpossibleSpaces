@@ -332,6 +332,7 @@ export class WorldPropManager {
     if (lanternOwner !== "left" && input.leftHand?.pos) available.left = input.leftHand;
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : rightHand;
+      slot.syncTracking(tracked);
       if (!tracked?.gripDown) slot.gripCommitted = false;
       else if (lanternOwner === slot.side || this.gripping(slot.side)) slot.gripCommitted = true;
     }
@@ -475,6 +476,7 @@ export class WorldPropManager {
     for (const slot of this.handList) {
       slot.guide.sparks.visible = false;
       const hand = slot.side === "left" ? input.leftHand : input.rightHand;
+      slot.syncTracking(hand);
       const handle = owner === slot.side ? bail : driver === slot.side ? brake : undefined;
       if (hand?.pos && hand.source !== "desktop" && !handle)
         slot.palm.update(input.headPos,hand.pos,false,dt,hand.quat);

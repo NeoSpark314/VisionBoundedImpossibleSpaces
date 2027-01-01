@@ -3,6 +3,8 @@ import { afterAll, expect, it } from "vitest";
 import type { HandState } from "../src/core/types.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { HandVisual, type GripStyle } from "../src/hands/handVisual.js";
+import { PropHand } from "../src/world/propHand.js";
+import { SoundEngine } from "../src/audio/soundEngine.js";
 import type { PhysicalPalm } from "../src/physics/physicalPalm.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 
@@ -66,5 +68,36 @@ it.each(["left", "right"] as const)("poses the %s controller after contact witho
     expect(quat.toArray()).toEqual([0, 0, 0, 1]);
   } finally {
     visual.dispose();
+  }
+});
+
+it("rebuilds the free palm and discards a pending glide when the tracking source changes", async () => {
+  const root = new THREE.Group(), physics = await PhysicsWorld.create();
+  const slot = new PropHand("right", root, physics, mats, new SoundEngine());
+  const glove = root.children.find(c => c.name.endsWith("gauntlet"))!;
+  const eye = new THREE.Vector3(0, 1.6, 0), dt = 1 / 72;
+  const frame = (source: "controller" | "joints", pos: THREE.Vector3, handle?: THREE.Vector3) => {
+    const hand = { source, pos, quat: new THREE.Quaternion(), gripDown: true } as HandState;
+    slot.syncTracking(hand);
+    slot.palm.update(eye, pos, false, dt, hand.quat);
+    slot.present(dt, hand, undefined, handle);
+  };
+  const old = new THREE.Vector3(.5, 1, -.4), wrist = new THREE.Vector3(-.2, 1.3, -.24);
+  try {
+    frame("controller", old);
+    frame("controller", old, new THREE.Vector3(.2, 1, -.4));
+    slot.gripCommitted = true;
+    frame("joints", wrist);
+    expect(glove.position.distanceTo(wrist)).toBeLessThan(.001);
+    expect(slot.gripCommitted).toBe(true);
+    // Without a physics step, another sample of the same hand must not teleport its proxy.
+    frame("joints", old);
+    expect(glove.position.distanceTo(wrist)).toBeLessThan(.001);
+    frame("controller", old);
+    expect(glove.position.distanceTo(old)).toBeLessThan(.001);
+  } finally {
+    slot.clear();
+    slot.visual.dispose();
+    slot.guide.dispose();
   }
 });
