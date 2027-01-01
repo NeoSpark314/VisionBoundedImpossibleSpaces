@@ -9,7 +9,7 @@ import { buildsTiles, continues, EXPEDITION_CASES, ExpeditionPlayer, loadsShader
 import { FirstUse, replayDisplay, replayTransform, summarizeFrames, type FrameSample, type Visit } from "./metrics.js";
 
 /** One page load runs one batch in one immersive session. */
-interface Plan { readonly kind: "replays" | "expedition"; readonly cases: readonly string[]; readonly desktop: boolean }
+interface Plan { readonly kind: "replays" | "expedition"; readonly cases: readonly string[]; readonly live: boolean; readonly desktop: boolean }
 
 const status = document.querySelector("pre")!, button = document.querySelector("button")!;
 const params = new URLSearchParams(location.search);
@@ -305,7 +305,8 @@ async function runOnDesktop(stage: Stage) {
 
 async function prepare() {
   const plan: Plan = await (await fetch("/__perf/plan" + location.search)).json();
-  const mode: XRSessionMode = plan.kind === "expedition" && await navigator.xr?.isSessionSupported("immersive-ar") ? "immersive-ar" : "immersive-vr";
+  // Players get passthrough, which limits the headset's clocks. Real play has to be measured with it.
+  const mode: XRSessionMode = (plan.live || plan.kind === "expedition") && await navigator.xr?.isSessionSupported("immersive-ar") ? "immersive-ar" : "immersive-vr";
   if (plan.desktop) {
     renderer.setPixelRatio(1);
     renderer.setSize(800, 800);

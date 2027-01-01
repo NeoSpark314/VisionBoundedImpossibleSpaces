@@ -29,16 +29,17 @@ export function summarize(visits, windows, pinnedMHz) {
   const byId = new Map();
   for (const { visit, windows } of placed) {
     const kept = windows.filter(w => w.gpuMHz === gpuMHz);
-    const entry = byId.get(visit.id) ?? { visits: [], gpu: [], stale: [], windows: 0, dropped: 0 };
+    const entry = byId.get(visit.id) ?? { visits: [], gpu: [], stale: [], clocks: new Set(), windows: 0, dropped: 0 };
     entry.visits.push(visit);
     entry.windows += kept.length;
     entry.dropped += windows.length - kept.length;
     entry.stale.push(...windows.map(w => w.stale ?? 0));
+    for (const w of windows) entry.clocks.add(`${w.cpuMHz}/${w.gpuMHz}`);
     entry.gpu.push(...kept.map(w => w.appMs));
     byId.set(visit.id, entry);
   }
   const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN)).map(([id, e]) => [id, mean(e.gpu)]));
-  const cases = [...byId].map(([id, { visits, gpu, stale, windows, dropped }]) => {
+  const cases = [...byId].map(([id, { visits, gpu, stale, clocks, windows, dropped }]) => {
     const over = plainGpu.get(visits[0].plain), of = key => mean(visits.map(v => v[key]));
     const gpuMs = windows < MIN_WINDOWS ? null : mean(gpu);
     return {
@@ -50,6 +51,7 @@ export function summarize(visits, windows, pinnedMHz) {
       late: visits.reduce((n, v) => n + v.missedSlots, 0), frames: visits.reduce((n, v) => n + v.frames, 0),
       // The headset's own count of pictures it had to show twice, per second. More reliable than our estimate.
       missed: round(mean(stale), 1),
+      clocks: [...clocks].join(", "),
       worstMs: round(Math.max(...visits.map(v => v.worstMs))),
       programs: [...new Set(visits.flatMap(v => v.programs))], buffers: Math.max(...visits.map(v => v.buffers)),
       errors: [...new Set(visits.flatMap(v => v.errors))],
@@ -110,7 +112,7 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
     if (summary.driftMs > DRIFT_MS) out.push(`- **The plain passage drifted by ${summary.driftMs} ms during the run.** Repeat it with a cooler headset before trusting small differences.`);
     if (baseline && baseline.gpuMHz !== summary.gpuMHz) out.push(`- The baseline was measured at ${baseline.gpuMHz} MHz, so GPU times are not compared.`);
   }
-  out.push("", "## What stands out", "");
+  if (rows.length) out.push("", "## What stands out", "");
   const notes = [
     ...failed.map(r => `**${r.id} failed:** ${r.errors.join("; ")}`),
     ...slower.map(r => `**${r.id} got slower:** GPU ${change(r.gpu)} ms, CPU ${change(r.cpu)} ms`),
@@ -119,15 +121,15 @@ export function toMarkdown({ title, hz, facts, summary, baseline, live }) {
     ...(thin.length ? [`Too few steady GPU readings for: ${thin.map(r => r.id).join(", ")}`] : []),
     ...(baseline ? [] : ["There is no baseline yet, so nothing is judged slower or faster."]),
   ];
-  out.push(...(notes.length ? notes.map(n => `- ${n}`) : ["- Nothing. No case got slower and nothing loads during play."]));
-  out.push("", "## Cases", "", "| Case | GPU ms | Peak | Over plain | vs. baseline | CPU ms | CPU p95 | vs. baseline | Missed per s | Late frames | Worst ms | Draws | Triangles |",
+  if (rows.length) out.push(...(notes.length ? notes.map(n => `- ${n}`) : ["- Nothing. No case got slower and nothing loads during play."]));
+  if (rows.length) out.push("", "## Cases", "", "| Case | GPU ms | Peak | Over plain | vs. baseline | CPU ms | CPU p95 | vs. baseline | Missed per s | Late frames | Worst ms | Draws | Triangles |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map(r => `| ${[r.id + (r.isNew ? " (new)" : ""), cell(r.gpuMs), cell(r.gpuPeak), cell(r.overPlain), change(r.gpu), cell(r.cpuMs), cell(r.cpuP95),
       change(r.cpu), cell(r.missed), `${r.late}/${r.frames}`, cell(r.worstMs), r.draws, r.triangles].join(" | ")} |`));
   if (live) out.push("", `## Real play at ${hz} Hz`, "", "The headset chose its own clocks, without the extra speed it gets from a charger.", "",
-    "| Case | Late frames | Share | Worst ms |", "| --- | --- | --- | --- |",
-    ...[...live.cases].sort((a, b) => b.late / b.frames - a.late / a.frames)
-      .map(r => `| ${r.id} | ${r.late}/${r.frames} | ${(100 * r.late / r.frames).toFixed(2)}% | ${cell(r.worstMs)} |`));
+    "| Case | Missed per s | GPU ms | CPU/GPU MHz | Late frames | Worst ms |", "| --- | --- | --- | --- | --- | --- |",
+    ...[...live.cases].sort((a, b) => (b.missed ?? 0) - (a.missed ?? 0))
+      .map(r => `| ${r.id} | ${cell(r.missed)} | ${cell(r.gpuMs)} | ${cell(r.clocks)} | ${r.late}/${r.frames} | ${cell(r.worstMs)} |`));
   return out.join("\n") + "\n";
 }
 

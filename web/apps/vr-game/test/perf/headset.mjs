@@ -59,7 +59,9 @@ export class Headset {
 
   command(...args) { return this.exec(this.adb, ["-s", this.serial, ...args]); }
   shell(line) { return this.command("shell", line); }
-  proximity(action) { return this.exec(this.metavr, ["--device", this.serial, "device", "proximity", action]); }
+  /** `sensor` is "proximity", which wakes and sleeps the headset, or "boundary", whose dialogs can block a session. */
+  sensor(name, action) { return this.exec(this.metavr, ["--device", this.serial, "device", name, action]); }
+  async isOff(name) { return /disabled|\boff\b|false/i.test(await this.sensor(name, "status")); }
 
   /** Read-only. `problems` are reasons not to start. */
   async preflight() {
@@ -101,14 +103,17 @@ export class Headset {
     if (wrong.length) throw new Error("The headset refused these settings: " + wrong.join(", "));
   }
 
-  /** Remember the current settings, then hold clocks and foveation still and keep the headset awake. */
-  async hold() {
+  /**
+   * Remember the current settings, then hold clocks and foveation still and keep the headset awake.
+   * The boundary only pauses while nobody wears the headset.
+   */
+  async hold(worn = false) {
     if (existsSync(this.stateFile)) throw new Error("Settings of an earlier run were never restored");
-    const status = await this.proximity("status");
-    const off = /disabled|\boff\b|false/i.test(status);
-    writeFileSync(this.stateFile, JSON.stringify({ serial: this.serial, properties: await this.properties(), proximityOff: off }), { flag: "wx" });
+    const switchOff = [];
+    for (const name of worn ? ["proximity"] : ["proximity", "boundary"]) if (!await this.isOff(name)) switchOff.push(name);
+    writeFileSync(this.stateFile, JSON.stringify({ serial: this.serial, properties: await this.properties(), switchedOff: switchOff }), { flag: "wx" });
     await this.setProperties(STEADY);
-    if (!off) await this.proximity("disable");
+    for (const name of switchOff) await this.sensor(name, "disable");
     await this.shell("input keyevent KEYCODE_WAKEUP");
   }
 
@@ -122,7 +127,7 @@ export class Headset {
     const failed = [];
     const properties = Object.fromEntries(Object.entries(saved.properties).map(([name, value]) => [name, value || UNSET[name]]));
     await this.setProperties(properties).catch(error => failed.push(error));
-    if (!saved.proximityOff) await this.proximity("enable").catch(error => failed.push(error));
+    for (const name of saved.switchedOff) await this.sensor(name, "enable").catch(error => failed.push(error));
     if (failed.length) throw new AggregateError(failed, "Some headset settings are not restored yet. Run `npm run quest -- restore`.");
     rmSync(this.stateFile);
     return true;

@@ -21,7 +21,7 @@ Run it from `web/apps/vr-game` with Node 22+. `npm run quest` alone lists everyt
 ## Before a run
 
 1. Connect the Quest by USB and accept USB debugging in the headset. Charge it to at least 25%.
-2. Start the browser once in the headset, and answer any question about the boundary or about entering VR and AR.
+2. Start the browser once in the headset, and answer any question about entering VR and AR. The runner pauses the boundary during a run, except with `--worn`.
 3. Take the headset off and leave it still, with its cameras free. **The picture moves on its own during a run, so nobody should wear it.** With `--worn` the wearer sees a calm screen, which costs some GPU time.
 4. Close other heavy apps. Do not open the test page in a second tab.
 
@@ -31,13 +31,28 @@ The runner then starts its own server on port 5175, opens the page in Quest Brow
 
 ## What makes runs comparable
 
-- **Headset settings.** The runner fixes the CPU at level 4 and the GPU at level 4 (545 MHz), turns off dynamic foveation and the extra speed a charger allows, and keeps the headset awake. It writes the old values to `recordings/` first, and puts them back afterwards, also after errors and Ctrl+C. If it could not, the next run or `restore` does. See [headset.mjs](test/perf/headset.mjs).
+- **Headset settings.** The runner fixes the CPU at level 4 and the GPU at level 4 (545 MHz), turns off dynamic foveation and the extra speed a charger allows, keeps the headset awake and pauses the boundary. It writes the old values to `recordings/` first, and puts them back afterwards, also after errors and Ctrl+C. If it could not, the next run or `restore` does. See [headset.mjs](test/perf/headset.mjs).
 - **Same clock.** Only GPU readings at that clock count. If the browser ignores the fixed level, the report says so and uses the clock seen most often.
 - **Same play.** Every case is scripted input at a fixed simulation step, so a slow frame makes a run longer but never different. The first two seconds of a case do not count.
 - **Same view without the object.** Cases run in a shuffled but repeatable order, after the plain passage. A long run plays that again at the end. **Over plain** in the report is what the object itself costs. If the plain passage drifts, the headset got warmer and the report warns.
 - **Known noise.** Once is enough. Averages of two runs of one build differed by about 0.1 ms, at most 0.23 ms, so a case counts as slower from 0.3 ms GPU or 0.5 ms CPU time on. Repeat a case only when its result surprises you.
 
-`--live` adds a pass at the headset's own clock speeds, without the charger's extra speed. It shows how many frames would be late in real play.
+## What players get
+
+The fixed clocks are for comparing builds. They are faster than real play, so they hide hitches. The game runs in a passthrough session, and while that is open [Quest 3 allows at most CPU level 3 and GPU level 2](https://developers.meta.com/vr/documentation/native/android/os-cpu-gpu-levels), 1.65 GHz and 456 MHz, also in the dungeon where no passthrough is visible. The fixed level overrides that limit.
+
+```powershell
+npm run quest -- expedition --passes 0 --live
+```
+
+`--live` plays with passthrough and the headset's own clocks, without the charger's extra speed. With `--passes 0` only that is played. Judge with it whether a hitch is really gone, by **Missed per s**.
+
+| Walk, January 2027 | Fixed clocks, 1920/545 MHz | Real play, about 1382/456 MHz |
+| --- | --- | --- |
+| Floor 1, 34 to 37 s | 100 missed | 376 missed |
+| Floor 2, 37 to 38 s | 123 missed | 358 missed |
+
+Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
 ## Reports and the baseline
 
@@ -53,7 +68,7 @@ GPU times come from the headset's own log, about one reading per second. A singl
 2. `npm run quest -- hand moment --desktop`. Check the pictures, and look for shaders or buffers that are created during play.
 3. `npm run quest -- quick`. Read **What stands out**, and **Missed per s** of the `hand` cases. A hitch while touching something breaks the illusion more than a slightly lower frame rate.
 4. `npm run quest -- new --save-baseline`, and commit the baseline.
-5. Before a release also `expedition`, for hitches while walking, and `objects`.
+5. Before a release also `expedition --live`, for hitches while walking, and `objects`.
 
 ## New objects and features
 
@@ -73,7 +88,7 @@ The expedition is played by a script through the real game ([expedition.ts](test
 
 1. Repeat only that case, such as `npm run quest -- wall/winch_gate --passes 3`.
 2. **GPU time is up.** Compare draws and triangles with the baseline. If they are the same, look at shader cost, overlapping transparent surfaces and shadows. `--shadow 0` shows how much the shadows cost.
-3. **Something loads during play.** Match [warmup](src/graphics/geometryWarmup.ts) to the real pass: output color space, tone mapping, lights, shadow type, instancing, transparency and shader cache keys. Use detached probes with the actual materials and buffers, and check that loading still fits the [descent budget](ARCHITECTURE.md#streaming--gpu-warmup). `test/gpuWarmup.html?full` checks the same on the computer.
+3. **Something loads during play.** Compare the `cacheKey` of the new entry in `renderer.info.programs` with the older ones to see which shader it is. Things outside the view are not drawn while loading, and the headset sees other things than the computer. Match [warmup](src/graphics/geometryWarmup.ts) to the real pass: output color space, tone mapping, lights, shadow type, instancing, transparency and shader cache keys. Use detached probes with the actual materials and buffers, and check that loading still fits the [descent budget](ARCHITECTURE.md#streaming--gpu-warmup). `test/gpuWarmup.html?full` checks the same on the computer.
 4. **Single long frames.** Play the same case in a desktop browser with its profiler. For recordings, [replay.html](test/replay.html) shows the moment. In the bundled walk, frame 106 first showed prop highlights, frame 124 the lantern's brass and glass highlights, frame 262 a chain shadow, and frame 314 the buffers of a potion splash. Usual causes are work that can be split over several frames (`TileReconciler.stream`), sounds that create many voices at once (`AudioMixer.later`), and rays against drawn triangles instead of physics shapes.
 5. **Still unclear.** Record a trace while the case runs, in a separate run, because tracing costs time itself.
 

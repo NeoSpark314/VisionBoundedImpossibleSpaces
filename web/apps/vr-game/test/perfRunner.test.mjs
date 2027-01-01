@@ -51,6 +51,13 @@ describe("Quest report", () => {
     expect(summarize(other.visits, other.windows, 545)).toMatchObject({ gpuMHz: 599, pinned: false });
   });
 
+  it("shows real play on its own, with missed frames and the clocks the headset chose", () => {
+    const { visits, windows } = session([["walk/floor_1", 8]], () => 456);
+    const text = toMarkdown({ title: "T", hz: 90, facts: [], summary: summarize([], windows, 545), live: summarize(visits, windows, null) });
+    expect(text).toMatch(/walk\/floor_1 \| 1 \| 8 \| \d+\/456 \|/);
+    expect(text).not.toContain("What stands out");
+  });
+
   it("calls a case slower only beyond the noise between runs", () => {
     const measure = ms => { const s = session([["plain/wall", 6], ["wall/a", ms]]); return summarize(s.visits, s.windows, 545); };
     const baseline = toBaseline(measure(7), { browser: "1", shadow: "512", commit: "abc", date: "2026-01-01" });
@@ -75,9 +82,14 @@ describe("Quest report", () => {
 });
 
 describe("Quest settings", () => {
-  let folder, stateFile, properties, proximity, refuse;
+  let folder, stateFile, properties, proximity, boundary, refuse;
   const exec = async (_file, args) => {
     if (args[0] === "devices") return "List of devices attached\nQUEST\tdevice\n\n";
+    if (args.includes("boundary")) {
+      const action = args.at(-1);
+      if (action !== "status") boundary = action === "enable";
+      return boundary ? "Guardian: enabled" : "Guardian: disabled (paused)";
+    }
     if (args.includes("proximity")) {
       const action = args.at(-1);
       if (action !== "status") proximity = action === "enable";
@@ -92,7 +104,7 @@ describe("Quest settings", () => {
     folder = mkdtempSync(join(tmpdir(), "quest-"));
     stateFile = join(folder, "state.json");
     properties = { "debug.oculus.gpuLevel": "2" };
-    proximity = true;
+    proximity = boundary = true;
     refuse = undefined;
   });
   afterEach(() => rmSync(folder, { recursive: true }));
@@ -101,21 +113,23 @@ describe("Quest settings", () => {
   it("holds the clocks still and puts everything back, also from a later run", async () => {
     await (await connect()).hold();
     expect(properties).toMatchObject({ "debug.oculus.gpuLevel": "4", "debug.crcs.disable_charging_boost": "1", "debug.oculus.foveation.dynamic": "0" });
-    expect(proximity).toBe(false);
+    expect([proximity, boundary]).toEqual([false, false]);
     const later = await connect();
     await expect(later.hold()).rejects.toThrow("never restored");
     expect(await later.restore()).toBe(true);
     expect(properties).toEqual({ "debug.oculus.gpuLevel": "2", "debug.oculus.cpuLevel": "-1", "debug.crcs.disable_charging_boost": "0", "debug.oculus.foveation.dynamic": "" });
-    expect(proximity).toBe(true);
+    expect([proximity, boundary]).toEqual([true, true]);
     expect(await later.restore()).toBe(false);
   });
 
-  it("leaves a proximity sensor off that was off before", async () => {
+  it("leaves off what was off before, and keeps the boundary for somebody who wears the headset", async () => {
     proximity = false;
     const headset = await connect();
     await headset.hold();
     await headset.restore();
-    expect(proximity).toBe(false);
+    expect([proximity, boundary]).toEqual([false, true]);
+    await headset.hold(true);
+    expect(boundary).toBe(true);
   });
 
   it("keeps its notes until every setting is really back", async () => {

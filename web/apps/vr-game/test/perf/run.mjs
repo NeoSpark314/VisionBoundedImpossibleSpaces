@@ -28,7 +28,8 @@ const HELP = `npm run quest -- <what> [options]
   restore           put back headset settings after a run that was cut off
 
   --passes N        play every case N times and average (default 1)
-  --live            add a pass at the headset's own clock speeds, to count late frames
+  --live            add a pass as players get it, with passthrough and the headset's own clock speeds.
+                    With --passes 0 only that one
   --save-baseline   keep the result as the baseline for later runs
   --worn            show a calm screen, for a person who wears the headset
   --shadow N        shadow quality 0, 256, 512 or 1024 (default 512)
@@ -180,7 +181,7 @@ async function main() {
     chosen = [...new Set([...plain, ...chosen])];
     const inReplays = chosen.filter(id => !EXPEDITION_CASES.includes(id)), expedition = chosen.length > inReplays.length;
     const passes = values.desktop ? 1 : Number(values.passes ?? 1);
-    if (!Number.isInteger(passes) || passes < 1) throw new Error("--passes needs a whole number");
+    if (!Number.isInteger(passes) || passes < (values.live ? 0 : 1)) throw new Error("--passes needs a whole number, and 0 only works with --live");
     if (!["0", "256", "512", "1024"].includes(values.shadow)) throw new Error("--shadow needs 0, 256, 512 or 1024");
     const commit = git("rev-parse", "--short", "HEAD"), dirty = git("status", "--porcelain", "--", ":/", ":(exclude)test/perf/baseline.json") !== "";
     if (values["save-baseline"]) {
@@ -200,7 +201,7 @@ async function main() {
     runs.forEach((batch, i) => {
       batch.key = `${runId}-${i}`;
       batch.url = `${base}?batch=${batch.key}&shadow=${values.shadow}`;
-      plans.set(batch.key, { kind: batch.kind, cases: batch.cases, desktop: !!values.desktop });
+      plans.set(batch.key, { kind: batch.kind, cases: batch.cases, live: batch.live, desktop: !!values.desktop });
     });
 
     let facts = [];
@@ -213,7 +214,7 @@ async function main() {
       facts.push(`Quest Browser ${state.browser}, battery ${state.battery}%, ${state.celsius} °C at the start`);
       if (!values.worn) say("Leave the headset off your head, still, and with its cameras free.");
       await headset.map(PORT);
-      await headset.hold();
+      await headset.hold(values.worn);
       heat = setInterval(() => void headset.tooHot().then(hot => {
         if (hot) stop.abort(Object.assign(new Error("Stopped, because the headset got too hot. Let it cool down first."), { hot: true }));
       }, () => {}), 20000);
