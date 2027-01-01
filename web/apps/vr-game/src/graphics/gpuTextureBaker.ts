@@ -420,6 +420,7 @@ const FORGED_IRON_FRAG = /* glsl */ `
 ${NOISE_GLSL}
 ${FINE_GLSL}
 uniform float uFine;
+uniform float uPores;
 uniform float uMode;
 uniform float uSeed;
 void main() {
@@ -435,7 +436,7 @@ void main() {
   float worn = 0.70 + 0.34 * dish + 0.26 * (tooth - 0.5) + 0.3 * (pores - 0.5) + 0.14 * (blow.z - 0.5);
   vec3 iron = mix(vec3(0.255, 0.25, 0.25), vec3(0.285, 0.215, 0.17), oxide);
   iron = mix(iron, vec3(0.33, 0.215, 0.145), bloom * 0.7) * worn;
-  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.05 * pores;
+  float h = 0.30 + 0.055 * dish + 0.05 * scale + 0.075 * tooth * (0.4 + oxide) + 0.05 * uPores * pores;
   float rough = 0.42 + oxide * 0.30 + bloom * 0.12 + 0.14 * tooth;
   if (uFine > 0.0) {
     vec3 f = fineIron(vUv * ${FINE_REPEATS}.0, uSeed + 601.0, oxide);
@@ -678,6 +679,7 @@ export class GpuTextureBaker {
         uCols: { value: 3 },
         uCrack: { value: 0 },
         uFine: { value: 0 },
+        uPores: { value: 1 },
       },
       depthTest: false,
       depthWrite: false,
@@ -708,6 +710,8 @@ export class GpuTextureBaker {
   bake(recipe: ProceduralTextureRecipe, includeRoughnessMap = false, layer?: number, size = this.resolution, fine = 0): BakedPbrTextures {
     const mat = this.getRecipeMaterial(recipe.kind);
     mat.uniforms.uFine!.value = fine;
+    // The finest noise lies on a square grid, which doubled maps would show on iron.
+    mat.uniforms.uPores!.value = size > 1024 ? 0.3 : 1;
 
     if (recipe.kind === "micro_stone") {
       (mat.uniforms.uBaseRgb!.value as THREE.Vector3).set(
@@ -816,10 +820,16 @@ export class GpuTextureBaker {
     }
   }
 
+  /** Frees the intermediate targets. Baking again creates them anew. */
+  releaseScratch(): void {
+    for (const rt of this.heightRts.values()) rt.dispose();
+    this.heightRts.clear();
+  }
+
   dispose(): void {
     for (const rt of this.ownedTargets) rt.dispose();
     this.ownedTargets.length = 0;
-    for (const rt of this.heightRts.values()) rt.dispose();
+    this.releaseScratch();
     this.quadGeo.dispose();
     this.sobelMat.dispose();
     this.roughMat.dispose();

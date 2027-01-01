@@ -112,9 +112,10 @@ gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
  * Trial: how stone and iron get sharper up close.
  * - `double`: their maps at twice the size, with the pattern of today
  * - `doubleFine`: the same with added grain, pits and scratches
+ * - `both`: doubled maps of today's pattern under that tile
  * - `tile`: maps as today, with one small repeating tile of fine detail over them
  */
-const CLOSE_UP_DETAILS = ["none", "double", "doubleFine", "tile"] as const;
+const CLOSE_UP_DETAILS = ["none", "double", "doubleFine", "tile", "both"] as const;
 export type CloseUpDetail = typeof CLOSE_UP_DETAILS[number];
 
 /** Trial switch in the address, such as `?detail=tile`. */
@@ -284,6 +285,7 @@ export class MaterialLibrary {
 
     this.ironGrate.userData.chamfer = 0.0028;
     this.ironGrate.userData.edgeShade = 1.45;
+    this.ironGrate.userData.uvPerPart = closeUp !== "none";
 
     this.brass = this.createFoggedShell({
       color: 0xc2984b,
@@ -892,10 +894,14 @@ diffuseColor.a = arcAlpha;`
       shader.fragmentShader = FINE_TILE_GLSL + shader.fragmentShader
         // The large roughness map knows where rust has spread.
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          // The normal map keeps the roughness in its alpha, which saves a map and a lookup.
+          vec4 ironSurface = texture2D(normalMap, vNormalMapUv);
+          roughnessFactor *= ironSurface.a;
           vec4 fine = fineAt(vMapUv, roughnessFactor < 0.64 ? 1.0 : 2.0);
           diffuseColor.rgb *= 1.0 + 0.7 * fine.z;
           roughnessFactor = clamp(roughnessFactor + 0.3 * fine.w, 0.2, 0.98);`)
         .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps
+          .replace("texture2D( normalMap, vNormalMapUv ).xyz", "ironSurface.xyz")
           .replace("mapN.xy *= normalScale;", "mapN.xy *= normalScale;\n\tmapN.xy += fine.xy * mapN.z;"));
     };
   }
@@ -908,12 +914,16 @@ diffuseColor.a = arcAlpha;`
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
       const layer = this.stoneLayers.indexOf(target);
-      const sharper = this.closeUp.startsWith("double") && (layer >= 0 || target === this.ironGrate);
+      const sharper = (this.closeUp === "both" || this.closeUp.startsWith("double")) && (layer >= 0 || target === this.ironGrate);
       const size = sharper ? this.resolution * 2 : this.resolution;
       const fine = this.closeUp === "doubleFine" ? 1 : 0;
-      if (this.closeUp === "tile" && (layer >= 0 || target === this.ironGrate)) {
+      const tiled = this.closeUp === "tile" || this.closeUp === "both";
+      if (tiled && (layer >= 0 || target === this.ironGrate)) {
         this.fineTile ??= this.gpuBaker.bakeFineTile(this.resolution >> 1);
-        if (layer < 0) this.bindFineIron(target, this.fineTile);
+        if (layer < 0) {
+          this.bindFineIron(target, this.fineTile);
+          target.roughness = 1;
+        }
       }
       if (layer >= 0) {
         const maps = this.gpuBaker.bake(recipe, includeRoughnessMap, layer, size, fine);
@@ -921,7 +931,7 @@ diffuseColor.a = arcAlpha;`
         if (layer === 0) this.bindStone(this.quarry, maps);
         return;
       }
-      const baked: BakedPbrTextures = this.gpuBaker.bake(recipe, includeRoughnessMap, undefined, size, fine);
+      const baked: BakedPbrTextures = this.gpuBaker.bake(recipe, includeRoughnessMap && !target.userData.fineTile, undefined, size, fine);
       if (recipe.kind !== "mortar_bed") target.color.setHex(0xffffff);
       target.map = baked.map;
       target.normalMap = baked.normalMap;
@@ -1068,6 +1078,7 @@ diffuseColor.a = arcAlpha;`
       task.run();
       this.completedTasks++;
       n--;
+      if (!this.warmupQueue.length) this.gpuBaker?.releaseScratch();
     }
     return this.warmupQueue.length === 0;
   }
@@ -1078,6 +1089,7 @@ diffuseColor.a = arcAlpha;`
       const task = this.warmupQueue.shift()!;
       task.run();
       this.completedTasks++;
+      if (!this.warmupQueue.length) this.gpuBaker?.releaseScratch();
     }
   }
 
