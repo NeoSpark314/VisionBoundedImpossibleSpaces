@@ -41,7 +41,7 @@
     import { getPropGenerator, getWallKit } from "../src/generators/core/registry.js";
     import { poseMechanisms } from "../src/generators/core/mechanismPose.js";
     import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
-    import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+    import { closeUpFrom, MaterialLibrary } from "../src/graphics/materialLibrary.js";
     import { Glove } from "../src/hands/glove.js";
     import { buildUrn } from "../src/generators/props/dynamic/clayVase.js";
     import { prepareCasters } from "../src/graphics/renderQuality.js";
@@ -97,7 +97,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    const mats = new MaterialLibrary(renderer, 1024);
+    const mats = new MaterialLibrary(renderer, 1024, closeUpFrom(params));
     mats.ensureFloorReady();
     mats.setFogTime(2.4);
 

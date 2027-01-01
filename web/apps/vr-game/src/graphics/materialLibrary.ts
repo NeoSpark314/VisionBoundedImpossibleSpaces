@@ -112,10 +112,10 @@ gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
  * Trial: how stone and iron get sharper up close.
  * - `double`: their maps at twice the size, with the pattern of today
  * - `doubleFine`: the same with added grain, pits and scratches
- * - `both`: doubled maps of today's pattern under that tile
+ * - `both`: doubled maps of today's pattern under that tile. `both4` filters slanted views less, which costs less
  * - `tile`: maps as today, with one small repeating tile of fine detail over them
  */
-const CLOSE_UP_DETAILS = ["none", "double", "doubleFine", "tile", "both"] as const;
+const CLOSE_UP_DETAILS = ["none", "double", "doubleFine", "tile", "both", "both4"] as const;
 export type CloseUpDetail = typeof CLOSE_UP_DETAILS[number];
 
 /** Trial switch in the address, such as `?detail=tile`. */
@@ -220,7 +220,7 @@ export class MaterialLibrary {
 
   constructor(renderer?: THREE.WebGLRenderer, resolution = 1024, private readonly closeUp: CloseUpDetail = "none") {
     this.resolution = resolution;
-    this.gpuBaker = renderer ? new GpuTextureBaker(renderer, resolution) : null;
+    this.gpuBaker = renderer ? new GpuTextureBaker(renderer, resolution, closeUp === "both4" ? 4 : 8) : null;
 
     // 1. Instantiate all fog-patched material shells upfront so references stay stable
     this.wallDamp = this.createFoggedShell({
@@ -287,7 +287,7 @@ export class MaterialLibrary {
 
     this.ironGrate.userData.chamfer = 0.0028;
     this.ironGrate.userData.edgeShade = 1.45;
-    this.ironGrate.userData.uvPerPart = closeUp !== "none";
+    this.ironGrate.userData.ownPatch = true;
 
     this.brass = this.createFoggedShell({
       color: 0xc2984b,
@@ -916,10 +916,10 @@ diffuseColor.a = arcAlpha;`
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     if (this.gpuBaker) {
       const layer = this.stoneLayers.indexOf(target);
-      const sharper = (this.closeUp === "both" || this.closeUp.startsWith("double")) && (layer >= 0 || target === this.ironGrate);
+      const sharper = /^(both|double)/.test(this.closeUp) && (layer >= 0 || target === this.ironGrate);
       const size = sharper ? this.resolution * 2 : this.resolution;
       const fine = this.closeUp === "doubleFine" ? 1 : 0;
-      const tiled = this.closeUp === "tile" || this.closeUp === "both";
+      const tiled = /^(both|tile)/.test(this.closeUp);
       if (tiled && (layer >= 0 || target === this.ironGrate)) {
         this.fineTile ??= this.gpuBaker.bakeFineTile(this.resolution >> 1);
         if (layer < 0) {

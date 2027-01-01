@@ -1,48 +1,72 @@
 import * as THREE from "three";
 
-/** Stock three.js shapes list their vertices row by row, followed by the caps of a cylinder. */
-function gridOf(geo: THREE.BufferGeometry) {
+interface Grid {
+  readonly columns: number;
+  readonly rows: number;
+  /** Angle of a whole row, and whether rows and columns close into a ring. */
+  readonly turn: number;
+  readonly closedRow: boolean;
+  readonly closedColumn: boolean;
+}
+
+/** Stock three.js shapes list their vertices row by row. The caps of a cylinder follow after that. */
+function gridOf(geo: THREE.BufferGeometry): Grid | undefined {
   const p = (geo as THREE.BufferGeometry & { parameters?: Record<string, number> }).parameters;
   if (!p) return undefined;
-  const full = (angle: number | undefined) => Math.abs((angle ?? 0) - Math.PI * 2) < 1e-4;
+  const grid = (columns: number, rows: number, turn: number, closedColumn = false): Grid =>
+    ({ columns: columns + 1, rows: rows + 1, turn, closedRow: Math.abs(turn - Math.PI * 2) < 1e-4, closedColumn });
   switch (geo.type) {
     case "CylinderGeometry":
-    case "ConeGeometry":
-      return { columns: p.radialSegments! + 1, rows: p.heightSegments! + 1, closedU: full(p.thetaLength), closedV: false };
-    case "TorusGeometry":
-      return { columns: p.tubularSegments! + 1, rows: p.radialSegments! + 1, closedU: full(p.arc), closedV: true };
-    default:
-      return undefined;
+    case "ConeGeometry": return grid(p.radialSegments!, p.heightSegments!, p.thetaLength!);
+    case "SphereGeometry": return grid(p.widthSegments!, p.heightSegments!, p.phiLength!);
+    case "TorusGeometry": return grid(p.tubularSegments!, p.radialSegments!, p.arc!, true);
+    default: return undefined;
   }
 }
 
+/** Texture repeats per meter, across and along the grain. Only oak differs from the rest. */
+export const uvRepeats = (mat: THREE.Material): readonly [number, number] => mat.userData.repeats ?? [1, 1];
+
 /**
- * Texture coordinates in meters for a stock cylinder, cone or torus, whose own coordinates squeeze the whole
- * map around any size. Closed directions run half way around and back, so the ends meet without a seam.
+ * Texture coordinates at true scale for a stock cylinder, cone, ring, ball or disc. Three.js stretches one whole
+ * texture around each of them. Here it runs out and back again around the part, which leaves no seam.
+ * Grain follows a cylinder's axis and the sweep of a ring. Returns undefined for any other shape.
  */
-export function roundUvInMeters(geo: THREE.BufferGeometry): Float32Array | undefined {
-  const grid = gridOf(geo), pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
-  if (!grid || !uv || pos.count < grid.columns * grid.rows) return undefined;
-  const { columns, rows } = grid, a = new THREE.Vector3(), b = new THREE.Vector3();
+export function roundUv(geo: THREE.BufferGeometry, [across, along]: readonly [number, number]): Float32Array | undefined {
+  const pos = geo.getAttribute("position"), uv = geo.getAttribute("uv");
+  if (!uv) return undefined;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), out = new Float32Array(pos.count * 2);
   const gap = (i: number, j: number) => a.fromBufferAttribute(pos, i).distanceTo(b.fromBufferAttribute(pos, j));
-  let around = 0, along = 0;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < columns; c++) {
-    const i = r * columns + c;
-    if (c) around += gap(i, i - 1) / rows;
-    if (r) along += gap(i, i - columns) / columns;
+  const disc = (i: number, diameter: number) => {
+    out[2 * i] = uv.getX(i) * diameter * across;
+    out[2 * i + 1] = uv.getY(i) * diameter * along;
+  };
+  if (geo.type === "CircleGeometry") {
+    for (let i = 0; i < pos.count; i++) disc(i, 2 * gap(0, 1));
+    return out;
   }
-  const fold = (t: number, closed: boolean) => closed ? 0.5 - Math.abs(t - 0.5) : t;
-  const out = new Float32Array(pos.count * 2);
+  const grid = gridOf(geo);
+  if (!grid || pos.count < grid.columns * grid.rows) return undefined;
+  const { columns, rows, turn, closedRow, closedColumn } = grid;
+  let row = 0, column = 0;
+  for (let r = 0; r < rows; r++) {
+    let length = 0;
+    for (let c = 1; c < columns; c++) length += gap(r * columns + c, r * columns + c - 1);
+    row = Math.max(row, length);
+  }
+  for (let r = 1; r < rows; r++) column += gap(r * columns, (r - 1) * columns);
+  const place = (t: number, closed: boolean) => closed ? 0.5 - Math.abs(t - 0.5) : t, ring = geo.type === "TorusGeometry";
   for (let i = 0; i < pos.count; i++) {
-    const side = i < columns * rows, u = uv.getX(i), v = uv.getY(i);
-    out[2 * i] = side ? fold(u, grid.closedU) * around : u * around / Math.PI;
-    out[2 * i + 1] = side ? fold(v, grid.closedV) * along : v * around / Math.PI;
+    if (i >= columns * rows) { disc(i, 2 * row / turn); continue; }
+    const u = place(uv.getX(i), closedRow) * row, v = place(uv.getY(i), closedColumn) * column;
+    out[2 * i] = (ring ? v : u) * across;
+    out[2 * i + 1] = (ring ? u : v) * along;
   }
   return out;
 }
 
-/** A steady place on the map for each part, so equal parts next to each other do not repeat. */
-export function uvPhaseAt(x: number, y: number, z: number): readonly [number, number] {
+/** Every part shows another patch of the one shared texture, so that no two look copied. */
+export function uvPatch(x: number, y: number, z: number): readonly [number, number] {
   const spread = (a: number, b: number, c: number) => {
     const s = Math.sin(Math.round(x * 1000) * a + Math.round(y * 1000) * b + Math.round(z * 1000) * c) * 43758.5453;
     return s - Math.floor(s);

@@ -22,7 +22,7 @@ import { makeCell, makeDeco } from "../src/preview/fixtures.js";
 ensureGeneratorsRegistered();
 const params = new URLSearchParams(location.search);
 const PIXELS_PER_RADIAN = 767 * Number(params.get("ppd") ?? 1), W = 600, H = 460, S = 0.5;
-const LABELS = { none: "Today, 1024", double: "2048, same pattern", doubleFine: "2048, fine detail added", tile: "1024 + detail tile", both: "2048 + detail tile" };
+const LABELS = { none: "Today, 1024", double: "2048, same pattern", doubleFine: "2048, fine detail added", tile: "1024 + detail tile", both: "2048 + detail tile", both4: "The same, filtered less" };
 const VIEWS = {
   stone30: { title: "Stone, 30 cm", at: [0.02, 1.25], dist: 0.3 },
   stone50: { title: "Stone, 50 cm", at: [0.0, 1.25], dist: 0.5 },
@@ -103,8 +103,8 @@ function density(group, mats) {
 /** RGBA8 with all smaller sizes takes 4/3 of 4 bytes per texel. Four stone layers and the iron have color and normal maps. */
 const MIB = size => size * size * 4 * 4 / 3 / 1048576;
 const memory = variant => {
-  const size = variant.startsWith("double") || variant === "both" ? 2048 : 1024;
-  return 8 * MIB(size) + 2 * MIB(size) + (variant === "tile" || variant === "both" ? 3 * MIB(512) : MIB(size / 2));
+  const size = variant.startsWith("double") || variant.startsWith("both") ? 2048 : 1024;
+  return 8 * MIB(size) + 2 * MIB(size) + (variant === "tile" || variant.startsWith("both") ? 3 * MIB(512) : MIB(size / 2));
 };
 
 async function run() {

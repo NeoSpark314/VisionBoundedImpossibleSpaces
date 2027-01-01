@@ -584,10 +584,10 @@ export class GpuTextureBaker {
 
   private readonly ownedTargets: THREE.WebGLRenderTarget[] = [];
 
-  constructor(renderer: THREE.WebGLRenderer, resolution = 1024) {
+  constructor(renderer: THREE.WebGLRenderer, resolution = 1024, anisotropy = 8) {
     this.renderer = renderer;
     this.resolution = resolution;
-    this.maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    this.maxAnisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
     this.quadGeo = new THREE.PlaneGeometry(2, 2);
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.scene = new THREE.Scene();

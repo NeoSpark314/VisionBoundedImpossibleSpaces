@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { roundUvInMeters, uvPhaseAt } from "./roundUv.js";
+import { roundUv, uvPatch, uvRepeats } from "./roundUv.js";
 import { finish } from "./steps.js";
 
 export type RgbColor = readonly [number, number, number];
@@ -115,6 +115,8 @@ export interface BeveledStoneOptions {
 }
 
 export interface BatchedBoxOptions {
+  /** Show an own patch of the texture where no phase is given. Iron always does. */
+  readonly ownPatch?: boolean;
   readonly cx: number;
   readonly cy: number;
   readonly cz: number;
@@ -582,7 +584,7 @@ export class GeometryBatcher {
     const hx = sx / 2, hy = sy / 2, hz = sz / 2;
     const cos = Math.cos(rotZ), sin = Math.sin(rotZ);
     const inv = 1 / (opts.metersPerRepeat ?? 1);
-    const own = mat.userData.uvPerPart ? uvPhaseAt(cx, cy, cz) : [0, 0] as const;
+    const own = opts.ownPatch || mat.userData.ownPatch ? uvPatch(cx + rotZ, cy, cz) : [0, 0] as const;
     const phX = (opts.uvPhaseX ?? own[0]) * inv, phY = (opts.uvPhaseY ?? own[1]) * inv;
     const shade = (ao: number): RgbColor => [tone[0] * ao, tone[1] * ao, tone[2] * ao];
     const cF = shade(opts.aoFront ?? 1), cS = shade(opts.aoSide ?? 0.92), cB = shade(opts.aoBack ?? 0.72);
@@ -645,6 +647,8 @@ export class GeometryBatcher {
       readonly matrix?: THREE.Matrix4;
       readonly tone?: RgbColor;
       readonly ao?: number;
+      /** Show an own patch of the texture, at true scale on round stock shapes. Iron always does. */
+      readonly ownPatch?: boolean;
       readonly disposeInput?: boolean;
     } = {}
   ): void {
@@ -669,8 +673,8 @@ export class GeometryBatcher {
     const tone = opts.tone ?? WHITE;
     const ao = opts.ao ?? 1.0;
 
-    const round = mat.userData.uvPerPart ? roundUvInMeters(geo) : undefined;
-    const phase = round ? uvPhaseAt(posAttr.getX(0), posAttr.getY(0), posAttr.getZ(0)) : [0, 0] as const;
+    const round = opts.ownPatch || mat.userData.ownPatch ? roundUv(geo, uvRepeats(mat)) : undefined;
+    const phase = round ? uvPatch(posAttr.getX(0), posAttr.getY(0), posAttr.getZ(0)) : [0, 0] as const;
 
     const m = opts.matrix;
     const normalMat = m ? new THREE.Matrix3().getNormalMatrix(m) : null;
