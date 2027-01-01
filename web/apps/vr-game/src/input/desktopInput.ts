@@ -14,6 +14,7 @@ export class DesktopInput {
   readonly playerRig = new THREE.Group();
   readonly camera: THREE.PerspectiveCamera;
 
+  enabled = true;
   private carryLeft = false;
   private previousLeft = false;
   private readonly keys = new Set<string>();
@@ -47,6 +48,7 @@ export class DesktopInput {
     this.playerRig.add(this.camera);
 
     window.addEventListener("keydown", (e) => {
+      if (!this.enabled) return;
       this.keys.add(e.code);
       if (e.code === "KeyV" && !e.repeat) this.carryLeft = !this.carryLeft;
       if (e.code === "KeyM" || e.code === "Tab") {

@@ -99,7 +99,6 @@ export class DescentController implements GamePhaseController {
       s.lobby.handles.setVisible(false);
     }
     s.debugPanel.setVisible(false);
-    s.getCornerControls()?.setLobbyControlsVisible(false);
     runtime.emulatorSetUiOverlayOpen?.(false);
 
     const elevPos = gridToWorld(director.session.getNodes()[entry]!.tile, director.transform, 0);

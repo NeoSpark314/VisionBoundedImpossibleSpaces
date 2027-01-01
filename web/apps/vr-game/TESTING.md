@@ -2,6 +2,14 @@
 
 Run `python build.py check web` from the repo root for sync checks, typechecking, tests, and production builds (`npm test` inside `web/apps/vr-game` for game tests; `npm run dev:game` in `web/` for dev server).
 
+## Title and lobby entry
+
+- On Quest over HTTPS, check the lantern and brake framing, choose **Enter the lobby**, and confirm passthrough, hand input and the play area. Exit XR and re-enter twice. Deny access once and retry. A VR-only device should offer VR setup.
+- On desktop, check narrow and wide layouts and reduced motion. Choose **Desktop emulator** or use `?desktop=1`. Debug and fixture links bypass the title on desktop. Check `?course=1&skip=1` enters the dungeon and `?debug=1` on Quest keeps XR entry available.
+- Compare the title, lobby and pause stamps. Vite reads the game package version and short Git revision, adding `+local` for a dirty checkout or showing `unversioned` without Git. Reload after a commit. Triple-tap the in-game stamp to check the debug controls.
+
+## Regression checks
+
 | Change | Automated checks | Manual check |
 | --- | --- | --- |
 | Kit / material | [generators.test.ts](test/generators.test.ts) (incl. [coplanarCheck.ts](test/coplanarCheck.ts)), [playtest.test.ts](test/playtest.test.ts) | [ASSET_HANDOFF_CHECKLIST.md](art/ASSET_HANDOFF_CHECKLIST.md) & [lookdev.html](http://localhost:5174/test/lookdev.html) (`?prop=<id>`, `?wall=<id>`, `?mode=<name>`) |

@@ -1,13 +1,42 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-build="__BUILD__">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Impossible Descent (v0.4-dev) — WebXR Dungeon</title>
+    <meta name="theme-color" content="#100e0c" />
+    <title>Impossible Descent · v__VERSION__ · Room-scale VR</title>
+    <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <div id="boot-overlay"></div>
-    <div id="hud-overlay"></div>
+    <main id="boot-overlay">
+      <section class="welcome" aria-labelledby="game-title">
+        <header>
+          <div class="eyebrow">
+            <svg width="32" height="34" viewBox="0 0 32 34" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M3 28V15a13 13 0 0 1 26 0v13M8 28V15a8 8 0 0 1 16 0v13M11 20l5 4 5-4M11 25l5 4 5-4M16 12v11"/>
+            </svg>
+            Room-scale VR
+          </div>
+          <h1 id="game-title">Impossible<br><span>Descent</span></h1>
+          <p>Walk through a dungeon far larger<br>than the room you’re standing in.</p>
+        </header>
+        <div class="entry">
+          <button id="btn-enter-vr" type="button" hidden>Enter the lobby <span aria-hidden="true">→</span></button>
+          <div id="entry-info" role="status">Preparing the lift…</div>
+          <div id="entry-error" role="alert" hidden></div>
+          <div id="desktop-option" hidden><button type="button">Desktop emulator</button> · For debugging only</div>
+          <a id="retry" href="" hidden>Reload game</a>
+          <noscript>Enable JavaScript to start the game.</noscript>
+        </div>
+      </section>
+      <footer>
+        <a id="explorer" href="../">← &nbsp; 2D Explorer</a>
+        <code>v__VERSION__ · build __BUILD__</code>
+      </footer>
+    </main>
+    <div id="hud-overlay" hidden>
+      <a class="emulator-banner" href="./">← Title screen &nbsp; · &nbsp; Desktop emulator</a>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

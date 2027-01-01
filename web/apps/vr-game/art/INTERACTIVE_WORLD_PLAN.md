@@ -18,7 +18,7 @@ Open developer mode via triple-tapping the version stamp in VR or **F2** on desk
 - **Chains & spill**: Test wall bracket + hooked J-chains (Lab NE; Course `#0, #2, #8, #14`): hang bail on J-hook (lift 4.5 cm or clear pull to free; plain links don't hold), shatter a pot near a shelf/corner, and verify obstructed coin pulls cancel without awarding gold.
 - **Trace seal** (Lab East wall / Course `#10` classic M; live dungeon `trace_tablet` Tier 1–3 Eulerian one-stroke puzzles): Begin on a brass start stud, trace every groove once without lifting or retracing; verify turn ticks, speed-varying scrape, reset on early lift, and smooth shutter lift revealing the cut gem + coins pocket on completion.
 
-## 3-Floor Expedition Loop (`v0.4-dev`)
+## 3-Floor Expedition Loop
 
 - **Floors 1–2**: Coherent architectural zones (`dressed_quarry`, `timber_shoring`, `flooded_culvert`, `deep_masonry`), breakable clay urns & timber crates, skulls, wall lantern hooks, contextual chalked-slate notes (`delver_slate`, zero repeats within a run), tiered hidden wall caches (deeper `exclusive`-clearance bays + cut gems), and Tier 1–2 Eulerian `trace_tablet` vaults leading to the **Quarry Cableway**.
 - **Floor 3 (The Deep Vault)**: Tier 3 Eulerian seals and rich gem pockets leading into the **Final Vault Chamber** (celebratory urn/crate + gem/coin hoard + recessed alcoves; increments `dungeons` on first entry). Pulling the iron brake rides the **Surface Return Lift** back to your passthrough Lobby with a fresh seed and updated Runs/Gold/Gems stone tablet.

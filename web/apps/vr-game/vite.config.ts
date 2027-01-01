@@ -1,8 +1,23 @@
 import { defineConfig, type Plugin } from "vite";
+import { execFileSync } from "node:child_process";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import { resolve } from "node:path";
+
+const { version } = JSON.parse(await readFile(resolve(__dirname, "package.json"), "utf8"));
+
+function buildId(): string {
+  const git = (...args: string[]) => execFileSync("git", args, {
+    cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+  }).trim();
+  try {
+    const revision = git("rev-parse", "--short=7", "HEAD");
+    return revision + (git("status", "--porcelain", "--untracked-files=normal") ? "+local" : "");
+  } catch {
+    return "unversioned";
+  }
+}
 
 const useHttps = process.env.VITE_DEV_HTTPS === "1";
 const RECORDINGS_DIR = resolve(__dirname, "recordings");
@@ -160,7 +175,20 @@ function devRecordingsPlugin(): Plugin {
 export default defineConfig({
   base: "./",
   assetsInclude: ["**/*.gz"],
-  plugins: [devRecordingsPlugin(), ...(useHttps ? [basicSsl()] : [])],
+  define: { "import.meta.env.GAME_VERSION": JSON.stringify(version) },
+  plugins: [
+    {
+      name: "game-build-stamp",
+      // Re-read Git on page loads so a running dev.bat picks up new commits.
+      transformIndexHtml(html) {
+        return html.includes("__BUILD__")
+          ? html.replaceAll("__VERSION__", version).replaceAll("__BUILD__", buildId())
+          : html;
+      },
+    },
+    devRecordingsPlugin(),
+    ...(useHttps ? [basicSsl()] : []),
+  ],
   resolve: {
     alias: {
       "@vision-spaces/engine": resolve(__dirname, "../../packages/engine/src/index.ts"),

@@ -1,7 +1,7 @@
 import { THEME, MultiTapTrigger } from "../ui/theme.js";
 import type { RenderQuality, QualityControl } from "../graphics/renderQuality.js";
 import * as THREE from "three";
-import { GAME_VERSION } from "../core/types.js";
+import { versionStamp } from "../core/version.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "../ui/spatialPanel.js";
 import { EXPEDITION_FLOORS, type DungeonDirector } from "../world/dungeonDirector.js";
 
@@ -124,7 +124,7 @@ export class PauseMenu {
       title,
       lines: status ? [status] : [],
       buttons,
-      versionStamp: GAME_VERSION,
+      versionStamp,
       onVersionStampTap: () => {
         if (this.versionTapTrigger.recordTap()) {
           cb.onVersionStampTripleTap();

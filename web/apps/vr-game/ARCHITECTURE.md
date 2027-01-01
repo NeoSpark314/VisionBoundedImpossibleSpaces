@@ -6,6 +6,7 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 
 | Area | Files | Boundary |
 | --- | --- | --- |
+| Browser entry | [main.ts](src/main.ts), [bootOverlay.ts](src/ui/bootOverlay.ts), [WelcomeLift](src/scenes/welcomeLift.ts) | Probe XR alongside engine startup. The title camera renders a separate lift with shared materials while lobby warmup runs. Dispose title resources on entry and recreate them on XR exit. Keep session requests in the click gesture. |
 | App & phases | [core/gameApp.ts](src/core/gameApp.ts), `core/phaseController.ts` | Wires services; `scenes/` owns lobby, descent, and dungeon phases. |
 | Input | [input/xrRuntime.ts](src/input/xrRuntime.ts), `input/{desktopInput,xrInput,jointHand}.ts` | Produces `FrameInput` / `HandState` ([core/types.ts](src/core/types.ts)). Keep palm pickup direction separate from UI aim, and pinch separate from grip. |
 | Lifts | `scenes/{liftLayout,elevatorPedestal,elevatorRig,openAirLiftRig}.ts`, `graphics/vista/liftCableway.ts`, `generators/{props/hero/liftDeck,props/hero/elevatorPedestal,walls/depthLiftWall}.ts` | Lobby lift: enclosed shaft, raised curb on `lobby.piers`, brake latches at full stroke and starts on release. Mid-dungeon Quarry Cableway (Floors 1→2→3): 3-act vertical -> diagonal cable glide -> vertical docking with span-fitted dock apron and closing overhead hatch. Floor 3 Final Vault Return Lift: `ElevatorRig.startAscent` glides upward through the shaft back to the Lobby with a fresh seed and updated Runs/Gold/Gems tablet. |

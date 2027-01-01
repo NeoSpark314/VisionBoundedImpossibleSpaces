@@ -1,66 +1,79 @@
-export interface CornerControlsCallbacks {
-  readonly onEnterVr: () => Promise<void>;
+export type EntryMode = "immersive-ar" | "immersive-vr" | "desktop";
+
+export async function detectMode(xr?: Pick<XRSystem, "isSessionSupported">): Promise<EntryMode> {
+  if (!xr) return "desktop";
+  const supports = async (mode: XRSessionMode) => {
+    // A stalled platform probe must not block the other mode or desktop entry.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        xr.isSessionSupported(mode),
+        new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 5000); }),
+      ]);
+    }
+    catch { return false; }
+    finally { clearTimeout(timer); }
+  };
+  const vr = supports("immersive-vr");
+  if (await supports("immersive-ar")) return "immersive-ar";
+  return await vr ? "immersive-vr" : "desktop";
 }
 
-export interface CornerControlsHandle {
-  setInXr(inXr: boolean): void;
-  setLobbyControlsVisible(visible: boolean): void;
+export async function desktopShortcut(params: URLSearchParams, mode: Promise<EntryMode>): Promise<boolean> {
+  if (params.get("desktop") === "1") return true;
+  const fixture = ["lab", "course"].includes(params.get("mode") ?? "");
+  const debug = params.get("debug") === "true" || ["debug", "skip", "lab", "course", "showcase", "light"]
+    .some(key => params.get(key) === "1");
+  return (fixture || debug) && await mode === "desktop";
 }
 
-/** Desktop navigation and XR entry are hidden during immersive sessions. */
-export async function mountCornerControls(
-  container: HTMLElement,
-  cb: CornerControlsCallbacks
-): Promise<CornerControlsHandle> {
-  const hasAr = Boolean(
-    navigator.xr && (await navigator.xr.isSessionSupported("immersive-ar").catch(() => false))
-  );
-  const hasVr = Boolean(
-    navigator.xr && (await navigator.xr.isSessionSupported("immersive-vr").catch(() => false))
-  );
-  const hasAnyXr = hasAr || hasVr;
-  const xrLabel = hasAr ? "Enter VR (Passthrough)" : "Enter VR";
-  const explorerHref =
-    import.meta.env.DEV && typeof window !== "undefined"
-      ? `${window.location.protocol}//${window.location.hostname}:5173/`
-      : "../";
+export function showBootFailure(root: HTMLElement, error: unknown): void {
+  console.error("Game initialization failed", error);
+  root.hidden = false;
+  root.querySelector<HTMLElement>("#entry-info")!.textContent =
+    "The game couldn’t start. Check that WebGL is enabled and reload this page.";
+  root.querySelector<HTMLElement>("#retry")!.hidden = false;
+  root.querySelector<HTMLElement>("#btn-enter-vr")!.hidden = true;
+  root.querySelector<HTMLElement>("#desktop-option")!.hidden = true;
+}
 
-  container.innerHTML = `
-    <a class="corner-back-link" id="corner-back-link" href="${explorerHref}">← Overview &amp; 2D Explorer</a>
-    <div class="emulator-banner" id="emulator-banner" role="status" aria-live="polite">
-      Desktop emulator
-    </div>
-    ${hasAnyXr ? `<button class="corner-vr-btn" id="btn-enter-vr">${xrLabel}</button>` : ""}
-  `;
+/** One explicit choice before gameplay. Do not consume the WebXR user gesture with an async probe. */
+export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: EntryMode) => Promise<void>) {
+  const button = root.querySelector<HTMLButtonElement>("#btn-enter-vr")!;
+  const desktop = root.querySelector<HTMLElement>("#desktop-option")!;
+  const info = root.querySelector<HTMLElement>("#entry-info")!;
+  const error = root.querySelector<HTMLElement>("#entry-error")!;
+  const start = mode === "immersive-ar" ? "Start in passthrough to set up your play area."
+    : mode === "immersive-vr" ? "Set up your play area in VR. Passthrough is unavailable."
+    : window.isSecureContext ? "Open this page in Meta Quest Browser to enter the lobby in passthrough."
+    : "Open the HTTPS address in your headset to enable WebXR.";
 
-  const backLink = container.querySelector<HTMLElement>("#corner-back-link");
-  const emuBanner = container.querySelector<HTMLElement>("#emulator-banner");
-  const vrBtn = container.querySelector<HTMLButtonElement>("#btn-enter-vr");
-
-  vrBtn?.addEventListener("click", () => {
-    void cb.onEnterVr();
-  });
-
-  let inXr = false;
-  let lobbyVisible = true;
-
-  const sync = (): void => {
-    if (backLink) backLink.style.display = !inXr && lobbyVisible ? "inline-flex" : "none";
-    if (emuBanner) emuBanner.style.display = !inXr ? "inline-flex" : "none";
-    if (vrBtn) vrBtn.style.display = !inXr && hasAnyXr ? "inline-flex" : "none";
+  root.hidden = false;
+  button.hidden = mode === "desktop";
+  desktop.hidden = mode !== "desktop";
+  button.disabled = false;
+  info.textContent = start;
+  error.hidden = true;
+  const launch = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    info.textContent = "Opening the lobby…";
+    error.hidden = true;
+    try {
+      await enter(mode);
+    } catch (reason) {
+      console.error("Lobby entry failed", reason);
+      button.disabled = false;
+      info.textContent = start;
+      error.hidden = false;
+      error.textContent = reason instanceof DOMException && reason.name === "NotAllowedError"
+        ? "Allow immersive access in the browser, then try again."
+        : "Couldn’t open the lobby. Close any other immersive session and try again.";
+    }
   };
-  sync();
-
-  return {
-    setInXr(v: boolean) {
-      inXr = v;
-      sync();
-    },
-    setLobbyControlsVisible(v: boolean) {
-      lobbyVisible = v;
-      sync();
-    },
-  };
+  button.onclick = launch;
+  desktop.querySelector("button")!.onclick = launch;
+  root.classList.add("ready");
 }
 
 /** Lightweight Desktop Emulator-only HUD bar + pointer-lock crosshair with memoized DOM updates. */

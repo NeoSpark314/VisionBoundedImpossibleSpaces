@@ -159,7 +159,6 @@ export class LobbyController implements GamePhaseController {
     const isAr = runtime.isPassthrough();
     s.lighting.applyLobbyMode(isAr);
     s.sound.setDungeonAmbience(0);
-    s.getCornerControls()?.setLobbyControlsVisible(true);
 
     const headPose = runtime.getHeadPose();
     const elevPos = gridToWorld(director.startTile, director.transform, 0);
@@ -307,17 +306,22 @@ export class LobbyController implements GamePhaseController {
     );
   }
 
-  update(dt: number, input: FrameInput): void {
-    if (!this.active) return;
+  /** Keep preparing the dungeon while the visitor looks at the title. */
+  warmup(): void {
     const s = this.services;
-    const runtime = s.getRuntime();
-    const director = s.getDirector();
-    // The parked lift already uses the dungeon's oak and iron materials.
     if (!s.mats.getWarmupStatus().ready) s.mats.stepFloorWarmup(1);
     else if (this.compileLift) {
       this.compileLift = false;
       s.elevator.precompile(s.renderer, s.camera, s.scene, s.lobby.piers);
     }
+  }
+
+  update(dt: number, input: FrameInput): void {
+    if (!this.active) return;
+    const s = this.services;
+    const runtime = s.getRuntime();
+    const director = s.getDirector();
+    this.warmup();
 
     if (this.needsMenuAlign && input.headPos.y > 0.3) {
       const pose = runtime.getHeadPose();

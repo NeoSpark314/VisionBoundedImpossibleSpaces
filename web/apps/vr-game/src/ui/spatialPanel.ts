@@ -228,7 +228,7 @@ export class SpatialPanel {
     const overStamp =
       !found &&
       Boolean(this.content.versionStamp && this.content.onVersionStampTap) &&
-      nx >= 0.80 &&
+      nx >= 0.64 &&
       nx <= 0.985 &&
       ny >= 0.90 &&
       ny <= 0.99;
@@ -319,7 +319,7 @@ export class SpatialPanel {
     ctx.fillStyle = ctx.createPattern(slateGrain().image, "repeat")!;
     ctx.fillRect(0,0,w,h);
     ctx.restore();
-    if (versionStamp) text(versionStamp,w*0.89,h*0.946,w*0.16,18,this.hoveredStamp ? ivory : "#afa592",false,true);
+    if (versionStamp) text(versionStamp,w*0.80,h*0.946,w*0.34,20,this.hoveredStamp ? ivory : "#afa592",false,true);
     this.texture.needsUpdate = true;
   }
 }

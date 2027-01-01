@@ -325,24 +325,23 @@ export class XrInput {
     return this.isArPassthrough;
   }
 
-  /** Check WebXR support and start either `immersive-ar` passthrough or `immersive-vr`. */
-  async startSession(preferPassthrough = true): Promise<{ mode: "ar" | "vr"; polygon: [number, number][] | null }> {
+  /** Request immediately in the click gesture. Capability checks run on the title screen. */
+  async startSession(chosenMode: "immersive-ar" | "immersive-vr") {
     const xr = navigator.xr;
     if (!xr) throw new Error("WebXR is not available in this browser.");
-
-    let chosenMode: "immersive-ar" | "immersive-vr" = "immersive-vr";
-    if (preferPassthrough && (await xr.isSessionSupported("immersive-ar"))) {
-      chosenMode = "immersive-ar";
-    } else if (await xr.isSessionSupported("immersive-vr")) {
-      chosenMode = "immersive-vr";
-    } else {
-      throw new Error("No immersive WebXR session mode supported on this device.");
-    }
-
     const session = await xr.requestSession(chosenMode, {
       optionalFeatures: ["anchors", "bounded-floor", "local-floor", "hand-tracking"],
     });
-    this.isArPassthrough = chosenMode === "immersive-ar";
+    try {
+      return await this.attachSession(session, chosenMode === "immersive-ar");
+    } catch (error) {
+      await session.end().catch(() => {});
+      throw error;
+    }
+  }
+
+  private async attachSession(session: XRSession, passthrough: boolean) {
+    this.isArPassthrough = passthrough;
 
     // Prefer bounded-floor so we can read real tracking bounds
     // (three.js requests the space asynchronously inside setSession, so probe it

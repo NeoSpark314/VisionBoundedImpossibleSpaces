@@ -4,7 +4,7 @@ Unified TypeScript/Vite workspace for GitHub Pages deployment:
 
 - `packages/engine/` (`@vision-spaces/engine`): Shared zero-DOM TypeScript dynamic solver and high-level `SpaceSession` facade, verified via `vitest` against `../data/conformance.json`.
 - `apps/explorer/`: Landing page & 3-panel 2D interactive explorer (deploys to `/` with compiled PDFs under `/reports/`).
-- `apps/vr-game/` (`@vision-spaces/vr-game`): **Impossible Descent** — WebXR VR & Desktop 3D game (Three.js + Rapier3D + Web Audio) importing `@vision-spaces/engine` (deploys to `/game/` on the same GitHub Pages site; see `apps/vr-game/ARCHITECTURE.md`).
+- `apps/vr-game/` (`@vision-spaces/vr-game`): **Impossible Descent** — Room-scale WebXR game with a desktop emulator for debugging (Three.js + Rapier3D + Web Audio) importing `@vision-spaces/engine` (deploys to `/game/` on the same GitHub Pages site; see `apps/vr-game/ARCHITECTURE.md`).
 
 ## Commands
 ```powershell

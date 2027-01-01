@@ -58,7 +58,7 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
         <p class="paper-meta">Holger Dammertz · 2026</p>
 
         <div class="action-row">
-          <a class="btn btn-primary" href="${PROJECT_LINKS.game}" title="Play Impossible Descent in WebXR VR or Desktop">Play Impossible Descent (VR)</a>
+          <a class="btn btn-primary" href="${PROJECT_LINKS.game}" title="Play Impossible Descent in room-scale VR">Play Impossible Descent (VR)</a>
           <button class="btn" id="hero-open-explorer">Launch 2D Explorer</button>
           <a class="btn btn-subtle" href="#notes" id="hero-jump-notes">Read the Reports ↓</a>
         </div>
@@ -148,14 +148,14 @@ export function mountLandingPage(container: HTMLElement, cb: LandingCallbacks): 
         <h2>Interactive Companions</h2>
         <div class="companion-grid">
           <article class="companion-card">
-            <div class="paper-item-num">WebXR VR &amp; Desktop</div>
+            <div class="paper-item-num">Room-scale VR</div>
             <h3>Impossible Descent</h3>
             <p>
-              Walk an impossible lantern-lit dungeon inside a finite physical play area. Runs in
-              room-scale WebXR VR headsets (with passthrough boundary support) or desktop WASD for testing.
+              Walk an impossible lantern-lit dungeon inside a finite physical play area. Open this page in a WebXR
+              headset to play. The desktop emulator is for debugging only.
             </p>
             <div class="companion-actions">
-              <a class="btn btn-sm btn-primary" href="${PROJECT_LINKS.game}">Play in Browser →</a>
+              <a class="btn btn-sm btn-primary" href="${PROJECT_LINKS.game}">Open game →</a>
             </div>
           </article>
 

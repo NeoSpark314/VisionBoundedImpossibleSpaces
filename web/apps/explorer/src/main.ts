@@ -42,7 +42,7 @@ function renderShell(): void {
         <nav class="nav-links">
           <button id="nav-overview" class="${route.view === "landing" ? "active" : ""}">Overview</button>
           <button id="nav-explorer" class="${route.view === "explorer" ? "active" : ""}">2D Explorer</button>
-          <a href="${PROJECT_LINKS.game}" title="Play Impossible Descent (WebXR VR & Desktop)">Impossible Descent</a>
+          <a href="${PROJECT_LINKS.game}" title="Play Impossible Descent (Room-scale VR)">Impossible Descent</a>
           <a href="${PROJECT_LINKS.github}" target="_blank" rel="noopener">GitHub</a>
         </nav>
       </div>

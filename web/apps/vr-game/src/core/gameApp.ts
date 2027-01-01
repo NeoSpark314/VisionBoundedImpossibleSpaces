@@ -24,7 +24,8 @@ import { OpenAirLiftRig } from "../scenes/openAirLiftRig.js";
 import { LobbyController } from "../scenes/lobbyController.js";
 import { LobbyScene } from "../scenes/lobbyScene.js";
 import { PauseMenu } from "../scenes/pauseMenu.js";
-import { DesktopHud, mountCornerControls, type CornerControlsHandle } from "../ui/bootOverlay.js";
+import { WelcomeLift } from "../scenes/welcomeLift.js";
+import { DesktopHud, desktopShortcut, detectMode, presentEntry, showBootFailure, type EntryMode } from "../ui/bootOverlay.js";
 import { DebugMinimap } from "../ui/debugMinimap.js";
 import { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
@@ -36,6 +37,7 @@ import { WorldPropManager } from "../world/worldPropManager.js";
 export interface GameHost {
   readonly renderer?: THREE.WebGLRenderer;
   readonly runtime?: IXrRuntime;
+  readonly mode?: Promise<EntryMode>;
 }
 
 /**
@@ -61,7 +63,8 @@ export class GameApp {
   private phase: GamePhase = "lobby";
   private director!: DungeonDirector;
   private worldSeed = 42;
-  private cornerControls: CornerControlsHandle | null = null;
+  private welcome?: WelcomeLift;
+  private sessionGeneration = 0;
   private prevTime = performance.now();
   private elapsedSec = 0;
 
@@ -199,7 +202,6 @@ export class GameApp {
       playSpace,
       debug,
       getRuntime: () => appRef.activeRuntime,
-      getCornerControls: () => appRef.cornerControls,
       getDirector: () => appRef.director,
       setDirector: (d) => {
         appRef.director = d;
@@ -219,11 +221,11 @@ export class GameApp {
     };
 
     appRef = new GameApp(services, desktopInput, xrInput, emulatorRuntime, webXrRuntime, ambientDust, ambientWaterDrips, host);
-    await appRef.initBindings(bootOverlay);
+    await appRef.initBindings(bootOverlay, hudOverlay, host);
     return appRef;
   }
 
-  private async initBindings(bootOverlay: HTMLElement): Promise<void> {
+  private async initBindings(boot: HTMLElement, hud: HTMLElement, host: GameHost): Promise<void> {
     const s = this.services;
 
     const unlockOnce = (): void => {
@@ -279,57 +281,85 @@ export class GameApp {
       }
     });
 
-    this.cornerControls = await mountCornerControls(bootOverlay, {
-      onEnterVr: async () => {
+    const welcome = async (mode: Promise<EntryMode>) => {
+      this.desktopInput.enabled = false;
+      hud.hidden = true;
+      boot.hidden = false;
+      this.welcome = new WelcomeLift(s.mats, s.lobby.totals);
+      presentEntry(boot, await mode, async choice => {
         s.sound.unlock();
-        try {
-          const res = await this.xrInput.startSession(true);
-          // WORKAROUND (Apple Vision Pro, low priority platform): entering the dungeon crashes
-          // with the lantern's cube-map point-light shadows in visionOS Safari (confirmed: `?shadow=0`
-          // avoids it). Shadows matter for the look, so remove this once the root cause is found.
-          const ua = navigator.userAgent;
-          s.quality.suppressShadows = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OculusBrowser/.test(ua);
-          this.desktopInput.resetForXr();
-          this.activeRuntime = this.webXrRuntime;
-          s.playSpace.setAnchorService(this.activeRuntime.anchorService);
-          await s.playSpace.initializeFromBoundary(res.polygon);
-          this.lobbyCtrl.requestMenuAlign();
-          this.cornerControls?.setInXr(true);
-          s.desktopHud.setVisible(false);
-          s.minimap.setVisible(false);
-          this.enterLobby();
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          alert(`Could not start WebXR session: ${msg}`);
+        s.sound.playPedestalPress();
+        if (choice !== "desktop") {
+          const generation = this.sessionGeneration;
+          try {
+            const res = await this.xrInput.startSession(choice);
+            if (generation !== this.sessionGeneration) return;
+            // Avoid lantern shadow crashes on visionOS Safari.
+            const ua = navigator.userAgent;
+            s.quality.suppressShadows = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OculusBrowser/.test(ua);
+            this.desktopInput.resetForXr();
+            this.activeRuntime = this.webXrRuntime;
+            s.playSpace.setAnchorService(this.activeRuntime.anchorService);
+            await s.playSpace.initializeFromBoundary(res.polygon);
+            if (generation !== this.sessionGeneration) return;
+            this.lobbyCtrl.requestMenuAlign();
+            s.desktopHud.setVisible(false);
+            s.minimap.setVisible(false);
+            this.enterLobby();
+          } catch (error) {
+            if (generation !== this.sessionGeneration) return;
+            await s.renderer.xr.getSession()?.end().catch(() => {});
+            throw error;
+          }
+        } else {
+          this.desktopInput.enabled = true;
+          hud.hidden = false;
+          s.desktopHud.setVisible(true);
         }
-      },
-    });
+        this.welcome?.dispose();
+        this.welcome = undefined;
+        boot.hidden = true;
+        boot.classList.remove("ready");
+      });
+    };
 
-    s.renderer.xr.addEventListener("sessionend", () => {
+    if (!host.runtime) s.renderer.xr.addEventListener("sessionend", () => {
+      this.sessionGeneration++;
       this.xrInput.onSessionEnded();
       s.quality.suppressShadows = false;
       this.activeRuntime = this.emulatorRuntime;
+      this.desktopInput.setPositionAndLookAt(0, 1.05, 0, -.8);
       s.playSpace.setAnchorService(this.activeRuntime.anchorService);
       void s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon()).then(() => {
-        this.cornerControls?.setInXr(false);
-        s.desktopHud.setVisible(true);
         this.enterLobby();
-      });
+        this.welcome?.dispose();
+        return welcome(detectMode(navigator.xr));
+      }).catch(error => showBootFailure(boot, error));
     });
 
     window.addEventListener("resize", () => {
       s.camera.aspect = window.innerWidth / window.innerHeight;
       s.camera.updateProjectionMatrix();
       s.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.welcome?.resize();
     });
 
     // Boot cleanly via the exact same boundary initialization flow as WebXR
     await s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon());
-    s.desktopHud.setVisible(true);
     this.enterLobby();
+    const params = new URLSearchParams(location.search);
+    const mode = host.runtime ? Promise.resolve<EntryMode>("desktop") : host.mode ?? detectMode(navigator.xr);
+    const shortcut = await desktopShortcut(params, mode);
+    if (!host.runtime && !shortcut) {
+      void welcome(mode).catch(error => showBootFailure(boot, error));
+    } else {
+      boot.hidden = true;
+      hud.hidden = false;
+      s.desktopHud.setVisible(true);
+    }
 
     // URL convenience `?debug=1&skip=1`, `?lab=1&skip=1`, `?course=1&skip=1` in Desktop Emulator Mode only
-    if (((s.debug.debugMode && s.debug.skipElevator) || (this.director.fixture && new URLSearchParams(location.search).get("skip") === "1")) && this.activeRuntime.emulatorWarpTo) {
+    if (shortcut && ((s.debug.debugMode && s.debug.skipElevator) || (this.director.fixture && params.get("skip") === "1")) && this.activeRuntime.emulatorWarpTo) {
       const elevPos = gridToWorld(this.director.startTile, this.director.transform, 0);
       const nodes = this.director.session.getNodes();
       const firstNbr = this.director.session.getNeighbors(this.director.startNodeId)[0];
@@ -440,6 +470,15 @@ export class GameApp {
     const s = this.services;
     const runtime = this.activeRuntime;
     s.mats.setFogTime(this.elapsedSec);
+
+    if (this.welcome) {
+      // The XR session can already be presenting while its boundary is still being restored.
+      if (!xrFrame && !s.renderer.xr.isPresenting) {
+        this.lobbyCtrl.warmup();
+        this.welcome.render(s.renderer, dt);
+      }
+      return;
+    }
 
     // Poll Tier 1 WebXR Persistent Anchor pose while in Lobby (never shifts dungeon mid-run)
     if (xrFrame) {

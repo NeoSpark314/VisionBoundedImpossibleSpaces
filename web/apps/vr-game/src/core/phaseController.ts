@@ -17,7 +17,7 @@ import type { ElevatorRig } from "../scenes/elevatorRig.js";
 import type { OpenAirLiftRig } from "../scenes/openAirLiftRig.js";
 import type { LobbyScene } from "../scenes/lobbyScene.js";
 import type { PauseMenu } from "../scenes/pauseMenu.js";
-import type { CornerControlsHandle, DesktopHud } from "../ui/bootOverlay.js";
+import type { DesktopHud } from "../ui/bootOverlay.js";
 import type { DebugMinimap } from "../ui/debugMinimap.js";
 import type { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
@@ -55,7 +55,6 @@ export interface GameServices {
   readonly playSpace: PlaySpaceManager;
   readonly debug: DebugConfig;
   getRuntime(): IXrRuntime;
-  getCornerControls(): CornerControlsHandle | null;
   getDirector(): DungeonDirector;
   setDirector(director: DungeonDirector): void;
   getWorldSeed(): number;

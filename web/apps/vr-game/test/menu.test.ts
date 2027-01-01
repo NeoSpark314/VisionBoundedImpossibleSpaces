@@ -18,6 +18,9 @@ it("keeps the tile counts, precise metric dimensions and adjustment actions toge
     "dungeon", mode, true, false, callbacks, "");
   show("ready");
   expect(menu.title).toBe("3 × 10 tiles");
+  expect(menu.versionStamp).toMatch(/^v\d+\.\d+\.\d+/);
+  for (let i = 0; i < 3; i++) menu.onVersionStampTap?.();
+  expect(callbacks.onVersionStampTripleTap).toHaveBeenCalledOnce();
   show("adjust");
   expect(menu.title).toBe("1.65 × 5.5 m  ·  3.00 m");
   expect(menu.buttons.filter(b => b.caption === "value").map(b => b.label)).toEqual(["3", "10", "55 cm", "3.00 m"]);

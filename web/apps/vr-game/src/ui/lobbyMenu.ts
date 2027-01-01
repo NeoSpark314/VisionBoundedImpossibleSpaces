@@ -1,6 +1,5 @@
 import type { PlayAreaCapabilities } from "@vision-spaces/engine";
 import {
-  GAME_VERSION,
   MAX_CEILING_HEIGHT,
   MAX_TILE_SIZE,
   MIN_CEILING_HEIGHT,
@@ -8,6 +7,7 @@ import {
   type DungeonMode,
   type GridTransform,
 } from "../core/types.js";
+import { versionStamp } from "../core/version.js";
 import { layoutButtonRows, type SpatialPanel, type PanelButtonRowSpec } from "./spatialPanel.js";
 import { THEME, type MultiTapTrigger } from "./theme.js";
 
@@ -60,7 +60,7 @@ export function renderLobbyMenu(
   const [width, height] = mode === "adjust" ? THEME.panels.adjust : THEME.panels.lobby;
   panel.setSize(width, height);
   const stamp = {
-    versionStamp: GAME_VERSION,
+    versionStamp,
     onVersionStampTap: () => {
       if (versionTap.recordTap()) cb.onVersionStampTripleTap();
     },
