@@ -27,8 +27,9 @@ class HandTracker {
     this.triggerEventDown = down;
   }
 
-  reset(): void {
-    this.joints.reset();
+  /** The browser may drop a tracked hand as soon as the cameras lose it. What it holds waits for it to come back. */
+  reset(keepFist = false): void {
+    if (!keepFist) this.joints.reset();
     this.prevPos = null;
     this.vel.set(0, 0, 0);
     this.squeezeEventDown = false;
@@ -44,10 +45,9 @@ class HandTracker {
     dt: number,
     space?: THREE.XRHandSpace
   ): HandState {
-    if (src?.hand) {
-      const state = this.joints.sample(space, src.handedness === "left" ? "left" : "right", dt);
-      if (state) return state;
-    }
+    const state = src?.hand ? this.joints.sample(space, src.handedness === "left" ? "left" : "right", dt)
+      : src ? undefined : this.joints.missing(dt);
+    if (state) return state;
     if (!ctrl?.visible || !src || src.hand) {
       this.prevGripDown = this.prevTriggerDown = false;
       this.prevPos = null;
@@ -226,11 +226,11 @@ export class XrInput {
       ctrl.addEventListener("connected", (event) => {
         const src = (event as unknown as { data: XRInputSource }).data;
         if (src.handedness === "left") {
-          this.leftTracker.reset();
+          this.leftTracker.reset(!!src.hand);
           this.leftController = ctrl;
           this.leftInputSource = src;
         } else {
-          this.rightTracker.reset();
+          this.rightTracker.reset(!!src.hand);
           if (this.triggerDown) this.pendingRelease = true;
           this.triggerDown = this.pendingSelect = false;
           this.rightController = ctrl;
@@ -241,16 +241,16 @@ export class XrInput {
 
       ctrl.addEventListener("disconnected", () => {
         if (this.leftController === ctrl) {
+          this.leftTracker.reset(!!this.leftInputSource?.hand);
           this.leftController = null;
           this.leftInputSource = null;
-          this.leftTracker.reset();
         }
         if (this.rightController === ctrl) {
           this.pendingSelect = false;
           ctrl.remove(this.pointerLine);
+          this.rightTracker.reset(!!this.rightInputSource?.hand);
           this.rightController = null;
           this.rightInputSource = null;
-          this.rightTracker.reset();
           if (this.triggerDown) {
             this.triggerDown = false;
             this.pendingRelease = true;

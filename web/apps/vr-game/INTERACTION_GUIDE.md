@@ -7,6 +7,7 @@ Interaction and puzzles are the game, so real behaviour wins over VR convenience
 **The hand**
 - (T) Every grip answers with a sound and a pulse, also on something locked, finished or fixed. `needs` rattles at every tug (`Stuck`), and [GripTouch](src/world/gripTouch.ts) answers for everything else.
 - (T) The fist decides. What it holds stays held until it opens or is clearly far away. A real hand meets no wall and no weight, so it runs ahead and sinks into stone.
+- (T) With hand tracking, a fist opens only when two of its three gripping fingers clearly open and stay open: 0.03 s for a flat hand, so dropping and throwing feel immediate, and 0.12 s for a half open one. A fist out of sight keeps its place for 0.5 s, and when it comes back within 2 s it still counts as closed. This is decided once, in `FIST` and `LOST` of [jointHand.ts](src/input/jointHand.ts). Nothing that can be held may add its own rule, and controllers are not affected.
 - (T) The glove never jumps. It is at its own place from the first frame on and glides to and from what it holds. This includes the second hand.
 - (T) Touch works in the dark, because people put the lantern down anywhere. Only what is chosen from afar has to be lit.
 - (T) The closest thing wins: handle, chain or loose item. No kind of object goes first.
