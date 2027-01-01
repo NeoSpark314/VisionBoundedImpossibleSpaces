@@ -47,10 +47,11 @@ npm run quest -- expedition --passes 0 --live
 
 `--live` plays with passthrough and the headset's own clocks, without the charger's extra speed. With `--passes 0` only that is played. Judge with it whether a hitch is really gone, by **Missed per s**.
 
-| Walk, January 2027 | Fixed clocks, 1920/545 MHz | Real play, about 1382/456 MHz |
-| --- | --- | --- |
-| Floor 1, 34 to 37 s | 100 missed | 376 missed |
-| Floor 2, 37 to 38 s | 123 missed | 358 missed |
+| Walk, one run each, January 2027 | Fixed clocks, 1920/545 MHz | Real play, GPU at 456 MHz | The same in an `immersive-vr` session, GPU at 456 to 545 MHz |
+| --- | --- | --- | --- |
+| Floor 1, 34 to 37 s | 100 missed | 376 missed | 118 missed |
+| Floor 2, 37 to 38 s | 123 missed | 358 missed | 154 missed |
+| GPU time of the headset's own compositor | 1.8 ms | 2.1 ms | 0.8 ms |
 
 Missed frames follow the GPU time. At the fixed clocks, seconds below 8 ms missed 1 to 2 frames, and seconds above that 7 to 11, because the headset needs GPU time for every picture too. Aim for a peak below 8 ms, not 11.
 
