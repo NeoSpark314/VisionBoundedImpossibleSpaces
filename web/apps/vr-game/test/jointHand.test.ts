@@ -152,6 +152,7 @@ it("aligns Quest controller glove orientation with targetRaySpace while preservi
 /** A hand at 72 frames per second whose three gripping fingers curl as told, from 0 for flat to 1 for a tight fist. */
 function gripper() {
   const hand = new JointHand(), space = sampleHand(), dt = 1 / 72, palm = -.09 * .64;
+  space.add(...Object.values(space.joints) as Group[]);
   return {
     hand, space,
     curl(...curls: [number, number?, number?]) {
@@ -242,4 +243,76 @@ it("keeps the fist when the browser drops and returns the tracked hand, and lets
   fire("disconnected");
   fire("connected", { handedness: "right" });
   expect(read().gripDown).toBe(false);
+});
+
+/** Lose a closed fist for 0.2 s and bring it back 0.3 m to the side and turned. */
+function returning(curl: number) {
+  const g = fist(), { hand, space } = g, step = (c = curl) => g.curl(c)!;
+  const before = g.curl(.9)!;
+  space.visible = false;
+  for (let i = 0; i < 14; i++) expect(hand.sample(space, "right", 1 / 72)!.pos!.distanceTo(before.pos!)).toBe(0);
+  space.visible = true;
+  space.position.x = .3;
+  space.rotation.z = 1;
+  space.updateMatrixWorld(true);
+  return { before, step, g, home: new JointHand().sample(space, "right", 1 / 72)! };
+}
+
+it("drops what it held where it was when it comes back open somewhere else", () => {
+  const { before, step, home } = returning(0);
+  let state = step(), frames = 1;
+  while (state.gripDown) {
+    // No pull toward the new place, and no speed from the jump, until the hand has let go.
+    expect(state.pos!.distanceTo(before.pos!)).toBeLessThan(1e-6);
+    expect(state.linearVel.length()).toBeLessThan(1e-6);
+    state = step();
+    frames++;
+  }
+  expect(state.gripReleased).toBe(true);
+  expect(frames / 72).toBeLessThan(.07);
+  expect(state.linearVel.length()).toBeLessThan(1e-6);
+  for (let i = 0; i < 8; i++) state = step();
+  expect(state.pos!.distanceTo(home.pos!)).toBeLessThan(1e-6);
+});
+
+it("glides to its new place when it comes back closed, and then follows without delay", () => {
+  const { before, step, g, home } = returning(.9);
+  const way = before.pos!.distanceTo(home.pos!);
+  let state = step(), last = state.pos!.clone();
+  expect(last.distanceTo(before.pos!)).toBeLessThan(1e-6);
+  expect(state.quat!.angleTo(before.quat!)).toBeLessThan(1e-3);
+  for (let i = 0; i < 8; i++) {
+    state = step();
+    expect(state.pos!.distanceTo(last)).toBeLessThan(way * .25);
+    expect(state.linearVel.length()).toBeLessThan(1e-6);
+    last = state.pos!.clone();
+  }
+  expect(state).toMatchObject({ gripDown: true, gripReleased: false });
+  expect(last.distanceTo(home.pos!)).toBeLessThan(1e-6);
+  expect(state.quat!.angleTo(home.quat!)).toBeLessThan(1e-3);
+  g.space.position.x += .02;
+  g.space.updateMatrixWorld(true);
+  state = step();
+  expect(state.pos!.x - last.x).toBeCloseTo(.02, 6);
+  expect(state.linearVel.x).toBeGreaterThan(.5);
+});
+
+it("stays the same hand while some fingertips are hidden, but needs the joints that place it", () => {
+  const g = fist(), { space, hand } = g, before = g.curl(.9)!;
+  for (const name of ["thumb-tip", "index-finger-tip", "ring-finger-tip"] as const) space.joints[name]!.visible = false;
+  for (let i = 0; i < 100; i++) {
+    space.position.x += .002;
+    space.updateMatrixWorld(true);
+    expect(g.curl(.9)).toMatchObject({ gripDown: true, gripReleased: false });
+  }
+  const state = g.curl(.9)!;
+  expect(state.pos!.x - before.pos!.x).toBeCloseTo(.2, 6);
+  expect(state.indexTip!.x - before.indexTip!.x).toBeCloseTo(.2, 6);
+  expect(state.curls![3]).toBeCloseTo(before.curls![3], 6);
+  // It still opens by the fingers that are seen.
+  space.joints["ring-finger-tip"]!.visible = true;
+  expect(g.until(20, () => [0])).toBeDefined();
+  space.joints.wrist!.visible = false;
+  for (let i = 0; i < 10; i++) hand.sample(space, "right", 1 / 72);
+  expect(hand.sample(space, "right", 1 / 72)).toBeUndefined();
 });
