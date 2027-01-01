@@ -30,6 +30,8 @@ export interface Contact {
   triggerPressed: boolean;
   triggerDown: boolean;
   normalSpeed: number;
+  /** How far the hand turned around the z axis since the last frame, in radians. */
+  twist: number;
   blocked: boolean;
   sound: Cues;
   /** Kilograms that lie in the part, for parts with a `pan`. */

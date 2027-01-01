@@ -11,6 +11,8 @@ import { loft, type Point3 } from "./loft.js";
 export const DARK_IRON: RgbColor = [0.98, 0.9, 0.84];
 /** Iron rubbed bright by hands or by a moving part. */
 export const POLISHED_IRON: RgbColor = [1.75, 1.95, 2.15];
+/** Old bronze of keys, hubs and rings. */
+export const AGED_BRONZE: RgbColor = [2.5, 1.62, 0.72];
 /** Oak darkened by age, and oak bleached by many hands. */
 export const AGED_OAK: RgbColor = [0.78, 0.76, 0.74];
 export const WORN_OAK: RgbColor = [1.42, 1.34, 1.2];

@@ -354,7 +354,8 @@ export class WorldPropManager {
     const mechanisms = this.fixtureParts.length ? [...wallParts, ...this.fixtureParts] : wallParts;
     for (const slot of this.handList) {
       const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
-      if (item && this.parts.seat(item, mechanisms, director)) this.takeSeated(item, director, haptics);
+      const part = item && this.parts.seat(item, mechanisms, director);
+      if (part) this.takeSeated(item, part, director, haptics);
     }
     // Mechanism rollback and shared gates advance exactly once per frame.
     const free: Partial<Record<HandSide, HandState>> = {};
@@ -560,7 +561,7 @@ export class WorldPropManager {
       } else if (item.role === "chain") {
         this.chains.hang(item.id, nodeId, wp, item.linkCount, yaw + item.localYaw, item.hooked);
       } else if (item.role === "chest") {
-        const built = instance(this.templates.chest());
+        const built = instance(this.templates.chest(item.locked));
         built.root.position.copy(wp);
         built.root.rotation.y = yaw + item.localYaw;
         this.root.add(built.root);
@@ -975,6 +976,14 @@ export class WorldPropManager {
   /** Small things settle into the palm. Heavy ones are held where they were touched. */
   private holdWith(slot: PropHand, prop: LiveGrabbable, rotation?: THREE.Quaternion | null, handPos?: THREE.Vector3) {
     slot.hasHoldPoint = prop.behavior.massKg >= 2 && !!handPos;
+    const { tool } = prop.behavior;
+    if (tool && rotation) {
+      const at = new THREE.Vector3(...tool.at).sub(new THREE.Vector3().copy(prop.body.localCom()));
+      slot.hasHoldPoint = true;
+      slot.holdLocalPoint.copy(at);
+      // A hand looks along its -z axis.
+      return slot.grip.holdTool(prop.body, rotation, new THREE.Vector3(0, 0, -1).applyQuaternion(rotation), at, new THREE.Vector3(...tool.axis));
+    }
     if (!slot.hasHoldPoint) return slot.grip.hold(prop.body, rotation);
     slot.holdLocalPoint.copy(this.closestLocalPointOnProp(prop, handPos!).localPoint);
     const hint = prop.built.colliderHint;
@@ -983,8 +992,11 @@ export class WorldPropManager {
   }
 
   /** The gear belongs to the machine now. */
-  private takeSeated(item: LiveGrabbable, director: DungeonDirector, haptics: PropHapticCallbacks) {
-    for (const slot of this.handList) if (slot.heldPropId === item.id) this.releaseHeldProp(slot, item, haptics);
+  private takeSeated(item: LiveGrabbable, part: MechanismPart, director: DungeonDirector, haptics: PropHapticCallbacks) {
+    for (const slot of this.handList) if (slot.heldPropId === item.id) {
+      this.releaseHeldProp(slot, item, haptics);
+      this.controls.passTo(slot.side, part);
+    }
     if (this.dualPropId === item.id) this.dualPropId = null;
     for (const slot of this.handList) if (slot.gripCommitted) actuator(haptics, slot.side)(0.85, 40);
     director.getNodeState(item.originNode).takenIds[item.id] = true;

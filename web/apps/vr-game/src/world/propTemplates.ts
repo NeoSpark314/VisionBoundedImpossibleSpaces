@@ -11,7 +11,7 @@ import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { listItemBehaviors } from "../generators/props/items.js";
 
 /** Models that stay where they are mounted. */
-const FIXTURES = /^(wallHook|chest|curtain:.*)$/;
+const FIXTURES = /^(wallHook|chest.*|curtain:.*)$/;
 
 type Template = PropBuildResult<Record<string, unknown>>;
 
@@ -127,7 +127,7 @@ export class PropTemplates {
     }
     yield [this.wallHook().root];
     yield [this.curtainBeam(.5).root];
-    yield [this.chest().root];
+    yield [this.chest().root, this.chest(true).root];
   }
 
   /** The finite item and urn catalogue populated by warmup(), excluding debris and hardware. */
@@ -141,8 +141,8 @@ export class PropTemplates {
     return this.model("wallHook", () => buildHook(this.mats,true));
   }
 
-  chest() {
-    return this.model("chest", () => buildOakChestProp(this.mats)) as PropBuildResult<OakChestSockets>;
+  chest(locked = false) {
+    return this.model(locked ? "chest:locked" : "chest", () => buildOakChestProp(this.mats, 0, locked)) as PropBuildResult<OakChestSockets>;
   }
 
   curtainBeam(width: number) {

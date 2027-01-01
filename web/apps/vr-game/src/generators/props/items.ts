@@ -6,7 +6,7 @@ import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
 import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 import { oakBarrelPropSpec } from "./dynamic/oakBarrel.js";
-import { ironWeightPropSpec, oakGearPropSpec } from "./dynamic/worksParts.js";
+import { ironKeyPropSpec, ironWeightPropSpec, KEY, oakGearPropSpec } from "./dynamic/worksParts.js";
 import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
@@ -26,6 +26,8 @@ export interface ItemBehaviorSpec {
   readonly foley: ItemFoleyKind;
   /** Small enough for the hook under the lantern. */
   readonly hangs?: boolean;
+  /** A tool points forward out of the fist. `at` is where the fist holds it, `axis` where it points, both from its base. */
+  readonly tool?: { readonly at: readonly [number, number, number]; readonly axis: readonly [number, number, number] };
   /** Optional range `[min, max]` of bonus gold coins spilled when broken. */
   readonly breakLootCoins?: readonly [number, number];
 }
@@ -124,6 +126,12 @@ registerBehavior({
 registerBehavior({
   model: ironWeightPropSpec, massKg: 3.5, restitution: 0.03, friction: 0.8,
   breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "metal", hangs: true,
+});
+
+registerBehavior({
+  model: ironKeyPropSpec, massKg: 0.45, restitution: 0.1, friction: 0.7,
+  breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "metal", hangs: true,
+  tool: { at: [KEY.bow, KEY.flat, 0], axis: [1, 0, 0] },
 });
 
 for (const model of blockSpecs) {

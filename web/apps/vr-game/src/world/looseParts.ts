@@ -2,12 +2,21 @@ import * as THREE from "three";
 import type { HandSide } from "../core/types.js";
 import type { MechanismPart } from "../generators/core/types.js";
 import { buildHook } from "../generators/props/dynamic/lanternHook.js";
+import { GEAR_THICKNESS, KEY } from "../generators/props/dynamic/worksParts.js";
 import type { MaterialLibrary } from "../graphics/materialLibrary.js";
 import { PhysicalGrab } from "../physics/physicalGrab.js";
 import type { PhysicsWorld } from "../physics/physicsWorld.js";
 import type { DungeonDirector } from "./dungeonDirector.js";
 import type { LiveItems } from "./liveItems.js";
 import type { LiveGrabbable } from "./propHand.js";
+
+/** How an item meets the part it `seats` on. `from` and `to` bound the place of its `at` along the z axis of that part. */
+interface Fit { at: THREE.Vector3; axis: THREE.Vector3; near: number; from: number; to: number; straight: number; eitherWay?: boolean }
+const FITS: Record<string, Fit> = {
+  oak_gear: { at: new THREE.Vector3(0, GEAR_THICKNESS / 2 + 0.01, 0), axis: new THREE.Vector3(0, 1, 0), near: 0.07, from: -0.05, to: 0.1, straight: 0.64, eitherWay: true },
+  // Its tip finds the hole. Nobody can see that in front of their own hand.
+  iron_key: { at: new THREE.Vector3(KEY.tip, KEY.flat, 0), axis: new THREE.Vector3(1, 0, 0), near: 0.045, from: -0.07, to: 0.03, straight: 0.7 },
+};
 
 const LANTERN_KG = 1.4;
 /** From the middle of the lantern down to the hook under its foot. */
@@ -40,11 +49,11 @@ export class LooseParts {
     let near = false;
     for (const part of parts) {
       if (part.seats !== held.propId || director.mechanismProgress.get(part.key)) continue;
-      const p = part.root.worldToLocal(this.point.copy(held.body.worldCom())), away = Math.hypot(p.x, p.y);
+      const fit = FITS[held.propId]!, turn = this.turn.copy(held.body.rotation());
+      const p = part.root.worldToLocal(this.point.copy(fit.at).applyQuaternion(turn).add(held.body.translation())), away = Math.hypot(p.x, p.y);
       near ||= away < 0.15 && Math.abs(p.z) < 0.15;
-      this.axis.copy(UP).applyQuaternion(this.turn.copy(held.body.rotation()));
-      const straight = Math.abs(this.axis.dot(new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld)));
-      if (this.leaving === held.id || away > 0.07 || p.z < -0.05 || p.z > 0.1 || straight < 0.64) continue;
+      const into = -this.axis.copy(fit.axis).applyQuaternion(turn).dot(new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld));
+      if (this.leaving === held.id || away > fit.near || p.z < fit.from || p.z > fit.to || (fit.eitherWay ? Math.abs(into) : into) < fit.straight) continue;
       director.mechanismProgress.set(part.key, 0.02);
       return part;
     }
@@ -54,7 +63,7 @@ export class LooseParts {
   /** Turn a part that was just taken off so that it still faces the way it sat. */
   unseat(item: LiveGrabbable, part: MechanismPart) {
     this.leaving = item.id;
-    const q = part.root.getWorldQuaternion(this.turn).multiply(TIPPED);
+    const q = part.root.getWorldQuaternion(this.turn).multiply(new THREE.Quaternion().setFromUnitVectors(FITS[item.propId]!.axis, new THREE.Vector3(0, 0, FITS[item.propId]!.eitherWay ? 1 : -1)));
     const com = this.point.copy(item.body.worldCom());
     item.body.setRotation(q, true);
     com.sub(item.body.worldCom()).add(item.body.translation());

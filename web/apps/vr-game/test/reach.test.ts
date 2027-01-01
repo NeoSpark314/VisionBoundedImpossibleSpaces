@@ -5,6 +5,7 @@ import type { MechanismPart } from "../src/generators/core/types.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { mechanisms } from "../src/mechanisms/registry.js";
+import { bowAt } from "../src/mechanisms/keyhole.js";
 import { HOIST, SCALE } from "../src/mechanisms/works.js";
 import { place, WALKS } from "./playHarness.js";
 
@@ -52,6 +53,7 @@ it("gets back everything that was dropped into an opening of a wall, in the ligh
 function hold(part: MechanismPart) {
   const local = part.kind === "hoist" ? new THREE.Vector3(HOIST.strand, 0, HOIST.depth) : part.kind === "scale" ? new THREE.Vector3(0, SCALE.rim, SCALE.front)
     : mechanisms[part.kind].gripAt?.(0, new THREE.Vector3());
+  if (part.kind === "keyhole") return part.root.localToWorld(new THREE.Vector3(0, 0, bowAt(0.02)));
   if (local) return part.root.localToWorld(local);
   return (part.grip ?? part.root).getWorldPosition(new THREE.Vector3());
 }
@@ -66,13 +68,13 @@ it("works every part by hand in the dark just as in the light", async () => {
         const [light, dark] = [false, true].map(dark => {
           w.director.mechanismProgress.clear();
           // An axle has something to take only while a gear sits on it.
-          if (part.seats) w.director.mechanismProgress.set(part.key, 1);
+          if (part.seats) w.director.mechanismProgress.set(part.key, part.kind === "keyhole" ? 0.02 : 1);
           w.frame();
           w.frame({ right: hold(part) }, { dark });
-          const moved = part.seats && w.director.mechanismProgress.get(part.key) === 0;
+          const moved = part.kind === "axle" && w.director.mechanismProgress.get(part.key) === 0;
           const took = w.gripping() || moved;
-          // A real hand meets no wall and no weight. It may get well ahead of what it holds, and still holds it. A clamp snaps free.
-          if (w.gripping() && part.kind !== "clamp") for (const [axis, by] of [[2, -0.1], [2, 0.14], [0, 0.1]] as const) {
+          // A real hand meets no wall and no weight. It may get well ahead of what it holds, and still holds it. A clamp snaps free, and a key comes out.
+          if (w.gripping() && part.kind !== "clamp" && part.kind !== "keyhole") for (const [axis, by] of [[2, -0.1], [2, 0.14], [0, 0.1]] as const) {
             const off = hold(part).sub(part.root.localToWorld(new THREE.Vector3())).add(part.root.localToWorld(new THREE.Vector3().setComponent(axis, by)));
             w.frame({ right: off }, { dark });
             if (!w.gripping() && w.director.mechanismProgress.get(part.key) !== 1) slipped.push(`${part.kind} at ${mode} ${id}`);

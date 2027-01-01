@@ -4,7 +4,7 @@ import { GeometryBatcher } from "../../core/geometryBatcher.js";
 import type { PropGeneratorSpec } from "../../core/registry.js";
 import type { PropBuildResult, PropColliderHint } from "../../core/types.js";
 import { disposeOwnedGeometries } from "../../core/uvTools.js";
-import { AGED_OAK, boltHead, DARK_IRON, POLISHED_IRON, WORN_OAK } from "../../core/workshop.js";
+import { AGED_BRONZE, AGED_OAK, boltHead, DARK_IRON, POLISHED_IRON, WORN_OAK } from "../../core/workshop.js";
 
 /** One tooth every 50 mm of pitch circle, so that all gears fit each other. */
 const TOOTH_PITCH = 0.05, TOOTH = 0.0115;
@@ -77,5 +77,29 @@ export const ironWeightPropSpec: PropGeneratorSpec<PartSockets> = {
       for (const y of [0.014, sy - 0.014]) batch.addBox(mats.ironGrate, { cx: 0, cy: y, cz: 0, sx, sy: 0.022, sz, tone: [1.2, 1.1, 1.02] });
       batch.addBufferGeometry(mats.ironGrate, new THREE.TorusGeometry(0.026, 0.0085, 6, 12).translate(0, sy + 0.02, 0), { tone: POLISHED_IRON });
     });
+  },
+};
+
+/** Middle of the bow, tip and thickness of the key along x. */
+export const KEY = { bow: -0.05, tip: 0.083, flat: 0.011 } as const;
+
+/** Big bronze key along x, lying flat, with the middle of its thickness at y = 0. */
+export function emitKey(batch: GeometryBatcher, mats: MaterialLibrary) {
+  const bronze = (geometry: THREE.BufferGeometry, light = 1) => batch.addBufferGeometry(mats.ironGrate, geometry, { tone: AGED_BRONZE.map(c => c * light) as [number, number, number] });
+  const shaft = (r: number, from: number, to: number, light = 1) =>
+    bronze(new THREE.CylinderGeometry(r, r, to - from, 8).rotateZ(Math.PI / 2).translate((from + to) / 2, 0, 0), light);
+  bronze(new THREE.TorusGeometry(0.0225, 0.0095, 6, 12).rotateX(Math.PI / 2).translate(KEY.bow, 0, 0), 1.15);
+  shaft(0.0095, KEY.bow + 0.028, KEY.tip);
+  for (const x of [KEY.bow + 0.036, KEY.bow + 0.052]) shaft(0.0135, x - 0.005, x + 0.005, 1.2);
+  for (const [x, length] of [[KEY.tip - 0.012, 0.03], [KEY.tip - 0.032, 0.022]] as const)
+    batch.addBox(mats.ironGrate, { cx: x, cy: 0, cz: length / 2 + 0.006, sx: 0.013, sy: 0.016, sz: length, tone: AGED_BRONZE });
+}
+
+/** Key to a locked chest. */
+export const ironKeyPropSpec: PropGeneratorSpec<PartSockets> = {
+  id: "iron_key", label: "Big bronze key", category: "dynamic", artStatus: "placeholder", requiredSockets: ["centerOfMass"],
+  build(mats) {
+    return part("iron_key", KEY.flat, { kind: "box", center: [0, KEY.flat, 0], halfExtents: [0.083, KEY.flat, 0.03] }, batch =>
+      batch.withTransform(0, 0, KEY.flat, 0, () => emitKey(batch, mats)));
   },
 };

@@ -22,7 +22,7 @@ export const WORKS_LOCAL_WALK: readonly Tile[] = [
   [0, 1], // 9: third gate
   [0, 2], // 10: empty
   [0, 3], // 11: corner
-  [1, 3], // 12: chest
+  [1, 3], // 12: locked chest
 ];
 
 /**
@@ -79,7 +79,9 @@ export class WorksWalk implements AuthoredFixture {
       item("rubble_stone", -0.08, 0.28, 1);
     }
     if (id === 8) item("iron_weight", 0.24, -0.28, 1);
-    if (id === 12) props.push({ id: "works_chest", role: "chest", localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
+    // Within sight of the chest, but low in a corner.
+    if (id === 10) item("iron_key", -0.26, 0.24);
+    if (id === 12) props.push({ id: "works_chest", role: "chest", locked: true, localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
     return props;
   }
 }

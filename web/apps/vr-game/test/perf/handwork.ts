@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FrameInput } from "../../src/core/types.js";
 import type { MechanismPart } from "../../src/generators/core/types.js";
 import { CLAMP_SWING, LID_SWING } from "../../src/mechanisms/chest.js";
+import { bowAt, KEYHOLE } from "../../src/mechanisms/keyhole.js";
 import { CRANK, HOIST } from "../../src/mechanisms/works.js";
 import type { MechanismKind } from "../../src/mechanisms/registry.js";
 
@@ -12,6 +13,10 @@ interface Stroke {
   readonly seconds: number;
   /** `u` runs from 0 to 1. */
   readonly at: (u: number, part: MechanismPart) => Local;
+  /** Turn of the wrist to the right, in radians. */
+  readonly wrist?: (u: number) => number;
+  /** Progress before the hand comes, for parts that need something put in first. */
+  readonly from?: number;
   /** Without it the open hand only touches. */
   readonly grip?: boolean | ((u: number) => boolean);
 }
@@ -47,6 +52,8 @@ export const STROKES: Record<MechanismKind, Stroke | null> = {
   } },
   gear_crank: { seconds: 6, grip: true, at: around(CRANK.radius, CRANK.start, -2.1 * Math.PI * CRANK.turns, -0.02) },
   scale: { seconds: 3, at: u => [0.04, lerp(0.08, -0.3, u), -0.1] },
+  keyhole: { seconds: 2, grip: true, from: 0.02, at: u => [0, 0, lerp(bowAt(0.02), bowAt(KEYHOLE.home) - 0.01, Math.min(1, u * 2.5))],
+    wrist: u => 1.5 * Math.max(0, u * 1.8 - 0.8) },
   // These only follow another part.
   gate: null,
   rising_gate: null,

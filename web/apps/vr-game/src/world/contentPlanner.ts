@@ -39,6 +39,8 @@ export type PlannedProp =
       readonly id: string;
       /** Clamped oak chest. `localYaw` 0 opens toward +z. */
       readonly role: "chest";
+      /** Needs a key instead of two free hands. */
+      readonly locked?: boolean;
       readonly localPos: readonly [number, number, number];
       readonly localYaw: number;
     }

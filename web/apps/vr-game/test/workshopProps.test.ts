@@ -20,8 +20,8 @@ it("keeps the chest on its own tile and above the floor while it opens", () => {
   const chest = buildOakChestProp(mats);
   const { clampLeft, clampRight, lid } = chest.sockets;
   for (let t = 0; t <= 1.001; t += 0.05) {
-    poseMechanisms(clampLeft, 1);
-    poseMechanisms(clampRight, 1);
+    poseMechanisms(clampLeft!, 1);
+    poseMechanisms(clampRight!, 1);
     const box = boundsAt(lid, t).union(new THREE.Box3().setFromObject(chest.root, true));
     expect(box.min.y).toBeGreaterThan(-0.002);
     // The lid sweeps its grip out over the clamps. It must come to rest inside the tile.

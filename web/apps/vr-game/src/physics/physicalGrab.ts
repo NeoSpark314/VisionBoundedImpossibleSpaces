@@ -120,6 +120,15 @@ export class PhysicalGrab {
     }
   }
 
+  /** Turn a tool so that `axis` points along `aim`, and put its point `at` into the fist. The drive swings it there. */
+  holdTool(body: RAPIER.RigidBody, rotation: THREE.Quaternion, aim: THREE.Vector3, at: THREE.Vector3, axis: THREE.Vector3) {
+    this.hold(body, rotation);
+    const bodyRot = new THREE.Quaternion().copy(body.rotation()).normalize();
+    const swing = new THREE.Quaternion().setFromUnitVectors(axis.clone().applyQuaternion(bodyRot), aim);
+    this.offset.copy(rotation).invert().multiply(swing.multiply(bodyRot));
+    this.localAnchor.copy(at);
+  }
+
   /**
    * Single unconditionally-stable PoseDrive steered by two hands (2x force, 2.5x torque).
    * Eliminates spring fighting while lifting heavy blocks and rotating large puzzle pieces cleanly.

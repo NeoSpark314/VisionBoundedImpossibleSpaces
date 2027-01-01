@@ -6,15 +6,20 @@ import { loft, type Point3 } from "../../core/loft.js";
 import { bindPose } from "../../core/mechanismPose.js";
 import type { PropGeneratorSpec } from "../../core/registry.js";
 import { CLAMP_SWING, LID_SWING } from "../../../mechanisms/chest.js";
+import { bowAt, KEYHOLE, keyTurn } from "../../../mechanisms/keyhole.js";
+import { emitKey, KEY } from "../dynamic/worksParts.js";
 import type { MechanismPart, PropBuildResult } from "../../core/types.js";
 import { deterministicRand, disposeOwnedGeometries } from "../../core/uvTools.js";
-import { AGED_OAK, boltHead, DARK_IRON, ironStrap, OAK_UV, oakGrip, POLISHED_IRON } from "../../core/workshop.js";
+import { AGED_BRONZE, AGED_OAK, boltHead, DARK_IRON, ironStrap, OAK_UV, oakGrip, POLISHED_IRON } from "../../core/workshop.js";
 
 export interface OakChestSockets extends Record<string, unknown> {
   readonly lid: THREE.Group;
   readonly lidGrip: THREE.Object3D;
-  readonly clampLeft: THREE.Group;
-  readonly clampRight: THREE.Group;
+  /** Missing on a chest with a lock. */
+  readonly clampLeft?: THREE.Group;
+  readonly clampRight?: THREE.Group;
+  /** The key and the bolt in the plate of a chest with a lock. */
+  readonly lock?: THREE.Group;
   /** Floor of the open box, for loot. */
   readonly inside: THREE.Object3D;
 }
@@ -30,10 +35,21 @@ function lidNormal(i: number) {
   return [0, y * inv, z * inv] as const;
 }
 
-type Moving = Pick<OakChestSockets, "lid" | "clampLeft" | "clampRight">;
+type Moving = Pick<OakChestSockets, "lid" | "clampLeft" | "clampRight" | "lock">;
+const PLATE_Y = 0.118, PLATE = 0.022, BOLT_BACK = 0.034;
 
-function poseParts({ lid, clampLeft, clampRight }: Moving) {
-  for (const clamp of [clampLeft, clampRight]) bindPose(clamp, t => { clamp.rotation.x = CLAMP_SWING * t; });
+function poseParts({ lid, clampLeft, clampRight, lock }: Moving) {
+  if (lock) {
+    const [key, bolt] = lock.children as THREE.Group[];
+    bindPose(lock, t => {
+      key!.visible = t > 0;
+      // The key lies along x in its own frame, with its tip forward.
+      key!.position.z = bowAt(t) + KEY.bow;
+      key!.rotation.z = -KEYHOLE.turn * keyTurn(t);
+      bolt!.position.x = BOLT_BACK * (t === 1 ? 1 : 0.35 * keyTurn(t));
+    });
+  }
+  for (const clamp of [clampLeft, clampRight]) if (clamp) bindPose(clamp, t => { clamp.rotation.x = CLAMP_SWING * t; });
   bindPose(lid, t => { lid.rotation.x = -LID_SWING * t; });
 }
 
@@ -45,14 +61,18 @@ export function oakChestParts(root: THREE.Group, sockets: OakChestSockets, nodeI
   // A copied model has the same nodes but not their poses.
   poseParts(sockets);
   const key = (part: string) => `chest:${nodeId}:${part}`;
-  const clamps = ([["left", sockets.clampLeft], ["right", sockets.clampRight]] as const).map(([side, clamp]) => ({
+  const { lock } = sockets;
+  const locks: MechanismPart[] = lock ? [{
+    kind: "keyhole", key: key("lock"), nodeId, root: lock.parent as THREE.Group, seats: "iron_key",
+    reach: box(0.1, -0.09, 0.09, -0.06, 0.24),
+  }] : ([["left", sockets.clampLeft!], ["right", sockets.clampRight!]] as const).map(([side, clamp]) => ({
     kind: "clamp" as const, key: key(side), nodeId, root: clamp.parent as THREE.Group, grip: clamp.children.at(-1)!,
     reach: box(0.08, -0.16, 0.16, -0.03, 0.17),
   }));
   const wall = 0.034, x = W / 2, z = D / 2;
-  return [...clamps, {
+  return [...locks, {
     kind: "lid", key: key("lid"), nodeId, root: sockets.lid.parent as THREE.Group, grip: sockets.lidGrip,
-    reach: box(0.24, -0.08, 0.46, -0.16, 0.45), needs: clamps.map(clamp => clamp.key),
+    reach: box(0.24, -0.08, 0.46, -0.16, 0.45), needs: locks.map(lock => lock.key),
     // Relative to the hinge.
     shelf: [0, 0.054 - BODY - 0.002, z], lootTier: "hoard", openThreshold: 0.8,
     clearance: box(x, -BODY, 0.16, 0.02, D + 0.02), allowDrivingHand: true,
@@ -65,8 +85,8 @@ export function oakChestParts(root: THREE.Group, sockets: OakChestSockets, nodeI
   }];
 }
 
-/** Big travelling chest: throw both clamps down, then heave the lid up by its oak grip. */
-export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildResult<OakChestSockets> {
+/** Big travelling chest: throw both clamps down or unlock it, then heave the lid up by its oak grip. */
+export function buildOakChestProp(mats: MaterialLibrary, seed = 0, locked = false): PropBuildResult<OakChestSockets> {
   const root = new THREE.Group();
   root.name = "prop_oak_chest";
   const rand = (i: number) => deterministicRand(seed + 97, i);
@@ -102,7 +122,14 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
   }
   // Clamp plates and their pivots.
   const pivotY = 0.16, pivotZ = D / 2 + 0.026;
-  for (const x of [-CLAMP_X, CLAMP_X]) {
+  if (locked) {
+    // One broad plate with a guard around the keyhole.
+    body.addBox(iron, { cx: 0, cy: PLATE_Y, cz: D / 2 + PLATE / 2, sx: 0.15, sy: 0.15, sz: PLATE, tone: DARK_IRON });
+    for (const x of [-0.06, 0.06]) for (const y of [-0.06, 0.06]) boltHead(body, mats, [x, PLATE_Y + y, D / 2 + PLATE], undefined, 0.018);
+    body.addBufferGeometry(iron, new THREE.TorusGeometry(0.0225, 0.008, 6, 12).translate(0, PLATE_Y, D / 2 + PLATE), { tone: AGED_BRONZE });
+    body.addBufferGeometry(iron, new THREE.CylinderGeometry(0.0165, 0.0165, 0.004, 10).rotateX(Math.PI / 2).translate(0, PLATE_Y, D / 2 + PLATE), { tone: [0.06, 0.06, 0.06] });
+    for (const x of [-0.062, 0.062]) body.addBox(iron, { cx: x, cy: BODY - 0.022, cz: D / 2 + 0.02, sx: 0.024, sy: 0.04, sz: 0.04, tone: DARK_IRON });
+  } else for (const x of [-CLAMP_X, CLAMP_X]) {
     body.addBox(iron, { cx: x, cy: pivotY, cz: D / 2 + 0.004, sx: 0.064, sy: 0.084, sz: 0.01, tone: DARK_IRON });
     for (const y of [-0.031, 0.031]) boltHead(body, mats, [x, pivotY + y, D / 2 + 0.009], undefined, 0.015);
     for (const s of [-1, 1])
@@ -153,7 +180,9 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
         boltHead(top, mats, [x, y, z], n);
     }
     // Keepers the clamps bite on.
-    for (const x of [-CLAMP_X, CLAMP_X]) {
+    // The hasp comes down between the guides of the bolt.
+    if (locked) top.addBox(iron, { cx: 0, cy: 0.004, cz: D / 2 + 0.006, sx: 0.07, sy: 0.07, sz: 0.012, tone: POLISHED_IRON });
+    else for (const x of [-CLAMP_X, CLAMP_X]) {
       top.addBox(iron, { cx: x, cy: 0.022, cz: D / 2 + 0.003, sx: 0.06, sy: 0.034, sz: 0.01, tone: DARK_IRON });
       top.addBox(iron, { cx: x, cy: 0.022, cz: D / 2 + 0.014, sx: 0.044, sy: 0.014, sz: 0.022, tone: POLISHED_IRON });
     }
@@ -168,7 +197,26 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
   lidGrip.position.set(0, 0.024, D + GRIP_OUT);
   lid.add(lidGrip);
 
-  const clamps = ([["clampLeft", -CLAMP_X], ["clampRight", CLAMP_X]] as const).map(([name, x]) => {
+  let lock: THREE.Group | undefined, lockStats = { drawCalls: 0, triangles: 0 };
+  if (locked) {
+    lock = new THREE.Group();
+    lock.name = "socket_lock";
+    const front = new THREE.Group(), key = new THREE.Group(), long = new THREE.Group(), bolt = new THREE.Group();
+    front.position.set(0, PLATE_Y, D / 2 + PLATE);
+    const bronze = new GeometryBatcher(), bar = new GeometryBatcher();
+    emitKey(bronze, mats);
+    const a = bronze.flushToGroup(long);
+    long.rotation.y = Math.PI / 2;
+    key.add(long);
+    key.visible = false;
+    bar.addBox(iron, { cx: 0, cy: BODY - 0.022 - PLATE_Y, cz: 0.02 - PLATE + 0.004, sx: 0.17, sy: 0.022, sz: 0.022, tone: POLISHED_IRON });
+    const b = bar.flushToGroup(bolt);
+    lock.add(key, bolt);
+    front.add(lock);
+    root.add(front);
+    lockStats = { drawCalls: a.drawCalls + b.drawCalls, triangles: a.triangles + b.triangles };
+  }
+  const clamps = (locked ? [] : [["clampLeft", -CLAMP_X], ["clampRight", CLAMP_X]] as [string, number][]).map(([name, x]) => {
     const clamp = new THREE.Group(), batch = new GeometryBatcher();
     clamp.name = "socket_" + name;
     const hinge = new THREE.Group();
@@ -195,17 +243,17 @@ export function buildOakChestProp(mats: MaterialLibrary, seed = 0): PropBuildRes
     root.add(hinge);
     return { clamp, stats };
   });
-  const [left, right] = [clamps[0]!, clamps[1]!];
-  poseParts({ lid, clampLeft: left.clamp, clampRight: right.clamp });
+  const moving = { lid, ...(lock ? { lock } : { clampLeft: clamps[0]!.clamp, clampRight: clamps[1]!.clamp }) };
+  poseParts(moving);
 
   const inside = new THREE.Object3D();
   inside.name = "socket_inside";
   inside.position.y = 0.052;
   root.add(inside);
-  const stats = [bodyStats, lidStats, left.stats, right.stats].reduce((a, b) =>
+  const stats = [bodyStats, lidStats, lockStats, ...clamps.map(c => c.stats)].reduce((a, b) =>
     ({ drawCalls: a.drawCalls + b.drawCalls, triangles: a.triangles + b.triangles }));
   return {
-    root, sockets: { lid, lidGrip, clampLeft: left.clamp, clampRight: right.clamp, inside }, stats,
+    root, sockets: { ...moving, lidGrip, inside }, stats,
     bounds: new THREE.Box3().setFromObject(root),
     colliderHint: { kind: "box", center: [0, 0.172, 0], halfExtents: [W / 2 + 0.008, 0.172, D / 2 + 0.008] },
     dispose: () => disposeOwnedGeometries(root),

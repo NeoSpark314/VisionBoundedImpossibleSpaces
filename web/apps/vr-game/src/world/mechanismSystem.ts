@@ -48,6 +48,8 @@ interface Hold {
   readonly point: THREE.Vector3;
   /** A closed hand owns what it holds. An open one only pushes and may still take something else. */
   readonly closed: boolean;
+  /** Where the hand pointed one frame ago. */
+  readonly turn: THREE.Quaternion;
 }
 
 interface LiveClosure {
@@ -107,6 +109,8 @@ export class MechanismSystem {
   private readonly returns = new Map<string, Motion>();
   private readonly closures = new Map<MechanismPart, LiveClosure[]>();
   private readonly mountedParts = new Set<MechanismPart>();
+  /** Hands that are already closed around a part, because they just put it there. */
+  private readonly passed: Partial<Record<HandSide, string>> = {};
   private click?: { side: HandSide; delay: number };
   private impactDelay = 0;
   /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
@@ -142,6 +146,18 @@ export class MechanismSystem {
   /** Whether this hand is closed around `part`. */
   grips(side: HandSide, part: MechanismPart) {
     return this.gripping(side) && this.holds[side]!.part === part;
+  }
+
+  /** A hand keeps hold of what it has just put into a machine. Counts for the next update only. */
+  passTo(side: HandSide, part: MechanismPart) {
+    this.passed[side] = part.key;
+  }
+
+  /** Turn of `now` against `before` around the z axis of `root`. */
+  private twist(root: THREE.Object3D, before: THREE.Quaternion, now: THREE.Quaternion) {
+    const frame = root.getWorldQuaternion(this.worldQuat), by = before.clone().invert().premultiply(now);
+    by.premultiply(frame.clone().invert()).multiply(frame);
+    return 2 * Math.atan2(by.z * Math.sign(by.w || 1), Math.abs(by.w));
   }
 
   isHeld(key: string) {
@@ -259,9 +275,9 @@ export class MechanismSystem {
     let hold = this.holds[side];
     const loose = !hold && hand.gripPressed && !desktop ? effects.touching(side) : Infinity;
     for (const part of parts) {
-      const behavior = mechanisms[part.kind];
+      const behavior = mechanisms[part.kind], gripPressed = hand.gripPressed || this.passed[side] === part.key;
       if (!behavior.begin || (hold && hold.part !== part)) continue;
-      if (behavior.requiresGrip && !(hold ? hand.gripDown : hand.gripPressed)) continue;
+      if (behavior.requiresGrip && !(hold ? hand.gripDown : gripPressed)) continue;
       if (behavior.cooldown && this.impactDelay) continue;
       const other = this.holds[side === "left" ? "right" : "left"], shared = other?.part === part;
       if (shared && !behavior.twoHanded) continue;
@@ -283,7 +299,8 @@ export class MechanismSystem {
       const contact: Contact = {
         point: p, grip: !hold && part.grip ? root.worldToLocal(part.grip.getWorldPosition(this.origin)).clone() : undefined, helper: shared ? other.point : undefined, progress: old, dt, desktop, blocked: blocked.has(key),
         triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
-        gripDown: hand.gripDown, gripPressed: hand.gripPressed,
+        gripDown: hand.gripDown, gripPressed,
+        twist: hold && hand.quat ? this.twist(root, hold.turn, hand.quat) : 0,
         normalSpeed: hand.linearVel.dot(normal), sound, pulse,
         load: part.pan ? effects.load(part) : 0,
         tracePuzzle: part.tracePuzzle,
@@ -293,7 +310,10 @@ export class MechanismSystem {
         extract: (item, distance) => effects.extract(part, item, distance, side),
       };
       const locked = old === 0 && part.needs?.some(need => progress.get(need) !== 1);
-      if (hold) hold.point.copy(p);
+      if (hold) {
+        hold.point.copy(p);
+        if (hand.quat) hold.turn.copy(hand.quat);
+      }
       // The last lock just opened, maybe by the other hand. The same grip goes on with the real part.
       if (!locked && hold?.gesture instanceof Stuck) hold.gesture = undefined;
       if (shared && other.gesture) {
@@ -303,7 +323,7 @@ export class MechanismSystem {
           sound.playGrabPop(true);
           pulse(.24, 18);
         }
-        this.holds[side] ??= { part, point: p.clone(), closed: hand.gripDown };
+        this.holds[side] ??= { part, point: p.clone(), closed: hand.gripDown, turn: hand.quat?.clone() ?? new THREE.Quaternion() };
         return true;
       }
       // A helper takes over when the first hand lets go.
@@ -318,7 +338,7 @@ export class MechanismSystem {
       }
       if (typeof action !== "number") {
         if (hold) hold.gesture = action;
-        else hold = this.holds[side] = { part, gesture: action, point: p.clone(), closed: hand.gripDown };
+        else hold = this.holds[side] = { part, gesture: action, point: p.clone(), closed: hand.gripDown, turn: hand.quat?.clone() ?? new THREE.Quaternion() };
         if (behavior.idle) this.returns.set(key, { grace: .15, speed: action.speed ?? 0 });
       }
       // Manual player interaction always overrides an in-progress counterweight auto-close!
@@ -405,6 +425,7 @@ export class MechanismSystem {
       if (hold && !parts.includes(hold.part)) this.release(side);
       if (hand?.pos && this.work(side, hand, dt, parts, director, active, input, fog, blocked, effects)) used.add(side);
       else this.release(side);
+      delete this.passed[side];
     }
     // Advance a shared winch or auto-closing balcony shutter once, regardless of which slices are mounted.
     const stepped = new Set<string>();

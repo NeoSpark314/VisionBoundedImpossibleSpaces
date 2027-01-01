@@ -28,6 +28,9 @@ const SNAPS: ReadonlySet<MechanismKind> = new Set(["clamp", "pull"]);
 /** How much further than the hand the glove may move in one frame, in metres. A glide stays below it. */
 const JUMP = 0.05;
 
+/** A hand that points at `part` and is turned around the way it points. */
+const facing = ({ root }: MechanismPart, turn: number) => root.getWorldQuaternion(new THREE.Quaternion()).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), turn));
+
 type Place = Awaited<ReturnType<typeof place>>;
 
 /** Everything that is wrong with `part` in the hands called `name`. */
@@ -40,6 +43,7 @@ function play(w: Place, part: MechanismPart, name: string) {
   // What the last play took out of it.
   for (const item of [...w.items.byId.values()]) if (item.id.startsWith(part.key)) w.items.remove(item);
   for (const need of part.needs ?? []) progress.set(need, 1);
+  if (stroke.from) progress.set(part.key, stroke.from);
   w.frame({}, { open: { right: rest } });
   last.glove.copy(w.glove());
   const frames = Math.round(stroke.seconds * 72), lead = 22;
@@ -53,7 +57,7 @@ function play(w: Place, part: MechanismPart, name: string) {
       gripped = i;
       sensed = { ...w.sensed };
     }
-    w.frame(closed ? { right: hand } : {}, { dark, open: { right: hand } });
+    w.frame(closed ? { right: hand } : {}, { dark, open: { right: hand }, quat: facing(part, -(stroke.wrist?.(u) ?? 0)) });
     const now = progress.get(part.key) ?? 0, glove = w.glove();
     if (!Number.isFinite(now) || now < 0 || now > 1) wrong.add(`progress is ${now}`);
     const jump = glove.distanceTo(last.glove) - hand.distanceTo(last.hand);

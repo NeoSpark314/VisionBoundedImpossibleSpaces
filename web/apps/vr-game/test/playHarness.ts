@@ -54,13 +54,13 @@ export async function place(mats: MaterialLibrary, mode: typeof WALKS[number], n
     tiles.root.updateMatrixWorld(true);
   };
   go(at);
-  const frame = (hands: Hands = {}, { dark = false, open = {} as Hands } = {}) => {
+  const frame = (hands: Hands = {}, { dark = false, open = {} as Hands, quat = OPEN } = {}) => {
     mats.setLanternFogPosition(dark ? DARK : center);
     physics.step(1 / 72);
     const state = (side: HandSide): HandState | undefined => {
       const pos = hands[side] ?? open[side] ?? closed[side], last = before[side];
       if (!pos) return;
-      return { pos: pos.clone(), quat: OPEN, aimDir: new THREE.Vector3(0, 1, 0), linearVel: last ? pos.clone().sub(last).multiplyScalar(72) : new THREE.Vector3(),
+      return { pos: pos.clone(), quat, aimDir: new THREE.Vector3(0, 1, 0), linearVel: last ? pos.clone().sub(last).multiplyScalar(72) : new THREE.Vector3(),
         gripDown: !!hands[side], gripPressed: !!hands[side] && !closed[side], gripReleased: !hands[side] && !!closed[side], triggerDown: false, triggerPressed: false, triggerReleased: false };
     };
     const leftHand = state("left"), rightHand = state("right");
