@@ -140,6 +140,11 @@ export class SoundEngine {
     this.liftSounds?.playPedestalPress();
   }
 
+  /** The waterwheel far out in the cistern starts to turn. */
+  playGreatWheel(): void {
+    this.liftSounds?.playGreatWheel();
+  }
+
   playLiftArrival(): void {
     this.liftSounds?.playLiftArrival();
   }

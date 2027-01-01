@@ -114,7 +114,7 @@ export const chalkStubPropSpec: PropGeneratorSpec<PartSockets> = {
     const { half, radius: r } = CHALK;
     return part("chalk_stub", r, { kind: "box", center: [0, r, 0], halfExtents: [half, r, r] }, batch => {
       const profile = [[0, -half], [r * 0.9, -half], [r, 0.004 - half], [r * 0.94, half * 0.4], [r * 0.8, half - 0.008], [r * 0.45, half], [0, half]] as const;
-      batch.addBufferGeometry(mats.trimStone, new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 9).rotateZ(-Math.PI / 2).translate(0, r, 0), { tone: [2.1, 2.05, 1.95] });
+      batch.addBufferGeometry(mats.agedBone, new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 9).rotateZ(-Math.PI / 2).translate(0, r, 0), { tone: [1.9, 1.95, 2.05] });
     });
   },
 };

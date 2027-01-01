@@ -30,7 +30,7 @@ function qRand(a: number, b: number): number {
 }
 
 /** Deterministic vertex-colored non-indexed BufferGeometry collector for ultra-low-draw-call vistas. */
-class VistaCollector {
+export class VistaCollector {
   private readonly geos: THREE.BufferGeometry[] = [];
 
   add(geo: THREE.BufferGeometry, r: number, g: number, b: number, yAoMin = 0.72): void {

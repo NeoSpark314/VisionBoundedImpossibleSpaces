@@ -32,7 +32,7 @@ export const wardenKit: WallKitSpec = {
       const eye = new THREE.Group(), ball = new GeometryBatcher();
       eye.name = "warden_eye";
       ball.addBufferGeometry(m.trimStone, new THREE.SphereGeometry(EYE, 14, 10), { tone: WORN });
-      ball.addBufferGeometry(m.trimStone, new THREE.CylinderGeometry(0.018, 0.018, 0.008, 12).rotateX(Math.PI / 2).translate(0, 0, EYE - 0.003), { tone: HOLLOW });
+      ball.addBufferGeometry(m.pitDarkStone, new THREE.CylinderGeometry(0.019, 0.019, 0.008, 12).rotateX(Math.PI / 2).translate(0, 0, EYE - 0.003), { tone: HOLLOW });
       ball.addBufferGeometry(m.trimStone, new THREE.TorusGeometry(0.0195, 0.0035, 5, 12).translate(0, 0, EYE - 0.004), { tone: STONE });
       ball.flushToGroup(eye);
       eye.position.set(s * APART, EYE_Y - mid, -0.01);

@@ -117,7 +117,8 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     const slot0 = vista.root.children[0]!;
     const maskMat = (slot0.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
     const resetMat = (slot0.children[1] as THREE.Mesh).material as THREE.ShaderMaterial;
-    const dioramaMeshes = slot0.children[2]!.children as THREE.Mesh[];
+    const dioramaMeshes: THREE.Mesh[] = [];
+    slot0.children[2]!.traverse(node => { if (node instanceof THREE.Mesh) dioramaMeshes.push(node); });
     expect(maskMat.stencilWrite).toBe(true);
     expect(maskMat.stencilWriteMask).toBe(0xff);
     expect(resetMat.stencilWrite).toBe(true);

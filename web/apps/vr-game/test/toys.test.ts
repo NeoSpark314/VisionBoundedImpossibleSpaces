@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { afterAll, expect, it } from "vitest";
 import { KEY } from "../src/generators/props/dynamic/worksParts.js";
+import { buildGreatWheel, GreatWheel, WheelDrive } from "../src/graphics/vista/greatWheel.js";
+import { buildSunkenCisternGeometries } from "../src/graphics/vista/sunkenCisternDiorama.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { bowAt, KEYHOLE } from "../src/mechanisms/keyhole.js";
 import { MAW } from "../src/mechanisms/maw.js";
@@ -186,5 +188,43 @@ it("keeps the lines for this visit only, and wears off the oldest when a tile is
   for (let i = 0; i < 90 && marks()[0] === first; i++) draw(0.03, [-0.12, 1.2 + i * 0.005], [0.12, 1.2 + i * 0.005], 20);
   expect(marks()[0]).not.toBe(first);
   expect(drawn()).toBeLessThanOrEqual(MAX_TILE_CHALK);
+  w.dispose();
+});
+
+it("turns the great wheel only once its lever is down, slowly at first, in free air in front of every window", () => {
+  const drive = new WheelDrive(), { angle } = drive;
+  drive.update(1);
+  expect(drive.angle).toBe(angle);
+  drive.release();
+  drive.update(0.05);
+  expect(Math.abs(drive.angle - angle)).toBeLessThan(0.001);
+  for (let i = 0; i < 400; i++) drive.update(0.05);
+  expect(Math.abs(drive.angle - angle)).toBeGreaterThan(1);
+
+  const geos = buildGreatWheel(), cistern = buildSunkenCisternGeometries(), ray = new THREE.Raycaster();
+  const stone = new THREE.Mesh(cistern.masonry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), wheel = new GreatWheel(geos, stone.material, 0);
+  expect((geos.wheel.getAttribute("position").count + geos.frame.getAttribute("position").count) / 3).toBeLessThan(6000);
+  for (const view of ["aqueduct", "cistern_shaft", "stair_chasm"] as const) {
+    wheel.show(view, drive);
+    wheel.root.updateMatrixWorld(true);
+    // Nothing stands in the way of a rim, a spoke or a bucket.
+    for (const radius of [2, 4, 6.5]) for (const z of [-1, 0, 1]) for (let i = 0; i < 24; i++) {
+      const at = (k: number) => wheel.root.localToWorld(new THREE.Vector3(radius * Math.cos(k * Math.PI / 12), radius * Math.sin(k * Math.PI / 12), z));
+      const from = at(i), way = at(i + 1).sub(from);
+      ray.set(from, way.clone().normalize());
+      ray.far = way.length();
+      expect(ray.intersectObject(stone), `${view} at ${i}, ${radius} m`).toHaveLength(0);
+    }
+  }
+  for (const geo of Object.values(geos)) geo.dispose();
+  cistern.dispose();
+});
+
+it("has the lever one step before the window, and only that part wakes the wheel", async () => {
+  const w = await place(mats, "works", 15);
+  const waking = w.parts().filter(p => p.wakesWheel);
+  expect(waking.map(p => p.kind)).toEqual(["brake"]);
+  w.go(16);
+  expect(w.tiles.vistaPortals.length).toBeGreaterThan(0);
   w.dispose();
 });

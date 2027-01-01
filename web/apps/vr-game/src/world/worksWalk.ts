@@ -38,6 +38,8 @@ const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook?: boolean 
   5: { wall: "E", kit: "gear_machine" },
   8: { wall: "S", kit: "weigh_basket" },
   11: { wall: "W", kit: "warden" },
+  15: { wall: "E", kit: "wheel_lever" },
+  16: { wall: "S", kit: "quarry_window" },
 };
 
 /** Rough versions of the v0.5.0 machines, one after the other, to judge how they feel in the headset (`mode: "works"`). */

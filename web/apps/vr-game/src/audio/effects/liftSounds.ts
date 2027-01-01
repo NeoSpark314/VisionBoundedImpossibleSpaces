@@ -30,6 +30,42 @@ export class LiftSounds {
     }
   }
 
+  /** Twelve metres of oak give way far out in the cistern: one dull jerk, a long falling groan and water behind it. */
+  playGreatWheel(): void {
+    const { ctx, mixer } = this, now = ctx.currentTime + 0.35, output = mixer.roomOutput();
+    const swell = (gain: AudioParam, at: number, rise: number, level: number, hold: number, fall: number) => {
+      gain.setValueAtTime(0, at);
+      gain.linearRampToValueAtTime(level, at + rise);
+      gain.setValueAtTime(level, at + rise + hold);
+      gain.linearRampToValueAtTime(0, at + rise + hold + fall);
+    };
+    // Each groan is a stick-slip: a rough low tone that slides down while the axle turns.
+    for (const [at, from, to, level, length] of [[0, 92, 50, 0.3, 0.5], [0.7, 74, 47, 0.24, 2.4], [2.9, 61, 52, 0.15, 2.6]] as const) {
+      for (const detune of [1, 1.507]) {
+        const osc = ctx.createOscillator(), low = ctx.createBiquadFilter(), env = ctx.createGain(), start = now + at;
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(from * detune, start);
+        osc.frequency.exponentialRampToValueAtTime(to * detune, start + length);
+        low.type = "lowpass";
+        low.frequency.value = 240;
+        swell(env.gain, start, length * 0.15, level / detune, length * 0.3, length * 0.55);
+        osc.connect(low).connect(env).connect(output);
+        osc.start(start);
+        mixer.stop(osc, output, start + length + 0.05);
+      }
+    }
+    const water = ctx.createBufferSource(), band = ctx.createBiquadFilter(), env = ctx.createGain();
+    water.buffer = mixer.noiseBuffer;
+    water.loop = true;
+    band.type = "bandpass";
+    band.frequency.value = 420;
+    band.Q.value = 0.7;
+    swell(env.gain, now + 1.2, 2.2, 0.07, 1.2, 3);
+    water.connect(band).connect(env).connect(output);
+    water.start(now + 1.2);
+    mixer.stop(water, output, now + 7.7);
+  }
+
   /**
    * Deep mechanical winch choreography matching the slow-breakaway 7.6 s descent:
    * - Brake latch clack -> slow accelerating gear ratchet ticks -> steady deep winch rumble

@@ -68,6 +68,8 @@ export class DungeonController implements GamePhaseController {
     const director = s.getDirector();
     this.completed = false;
     this.balconyOpenState.clear();
+    // It keeps turning through the floors of one expedition.
+    if (director.depth <= 1) s.vista.wheel.reset();
     if (!director.fixture) director.onTreasure = kind => s.lobby.totals.add(kind);
     s.quality.apply(s.lantern.light);
     s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
@@ -295,6 +297,10 @@ export class DungeonController implements GamePhaseController {
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
     this.syncBalconyDoors(director, res.activeNodeId, input.headPos, lanternPos);
+    if (!s.vista.wheel.running && s.reconciler.mechanisms.some(part => part.wakesWheel && director.mechanismProgress.get(part.key) === 1)) {
+      s.vista.wheel.release();
+      s.sound.playGreatWheel();
+    }
     s.vista.update(
       dt,
       s.reconciler.vistaPortals,

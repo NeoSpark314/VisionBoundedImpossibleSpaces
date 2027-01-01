@@ -7,6 +7,7 @@ import {
   VISTA_MOTIF_YAW,
   type SunkenCisternGeometries,
 } from "./sunkenCisternDiorama.js";
+import { buildGreatWheel, GreatWheel, WheelDrive } from "./greatWheel.js";
 import { createVistaMaterials, type VistaMaterialSet } from "./vistaMaterials.js";
 
 /** World-space active vista portal emitted by mounted tiles (`TileReconciler.vistaPortals`). */
@@ -82,6 +83,7 @@ interface PortalSlot {
   readonly depthResetMesh: THREE.Mesh;
   readonly depthResetMat: THREE.ShaderMaterial;
   readonly dioramaRoot: THREE.Group;
+  readonly wheel: GreatWheel;
   readonly mats: VistaMaterialSet;
 }
 
@@ -105,6 +107,9 @@ export class VistaSystem {
 
   private readonly sharedQuad = new THREE.PlaneGeometry(1, 1);
   private readonly geos: SunkenCisternGeometries;
+  private readonly wheelGeos = buildGreatWheel();
+  /** The waterwheel of the whole expedition. */
+  readonly wheel = new WheelDrive();
   private readonly slots: PortalSlot[] = [];
   private readonly warmupObjects: THREE.Object3D[] = [];
   private readonly originScratch = new THREE.Vector3();
@@ -207,6 +212,8 @@ export class VistaSystem {
         mesh.receiveShadow = false;
         dioramaRoot.add(mesh);
       }
+      const wheel = new GreatWheel(this.wheelGeos, mats.masonry, baseOrder + 2);
+      dioramaRoot.add(wheel.root);
       group.add(dioramaRoot);
 
       this.root.add(group);
@@ -218,6 +225,7 @@ export class VistaSystem {
         depthResetMesh,
         depthResetMat,
         dioramaRoot,
+        wheel,
         mats,
       });
       if (i === 0) {
@@ -226,7 +234,9 @@ export class VistaSystem {
         this.warmupObjects.push(
           new THREE.Mesh(this.sharedQuad, maskMat),
           new THREE.Mesh(this.sharedQuad, depthResetMat),
-          ...meshes.map(([geo, mat]) => new THREE.Mesh(geo, mat))
+          ...meshes.map(([geo, mat]) => new THREE.Mesh(geo, mat)),
+          new THREE.Mesh(this.wheelGeos.wheel, mats.masonry),
+          new THREE.Mesh(this.wheelGeos.frame, mats.masonry)
         );
       }
     }
@@ -322,9 +332,11 @@ export class VistaSystem {
     gateProgress?: ReadonlyMap<string, number>
   ): void {
     this.elapsed += Math.min(0.05, Math.max(0, dt));
+    this.wheel.update(Math.min(0.05, Math.max(0, dt)));
     this.syncTextures();
     if (this.openMode) {
       this.slots[0]!.mats.setTime(this.elapsed);
+      this.slots[0]!.wheel.show("stair_chasm", this.wheel);
       return;
     }
 
@@ -380,7 +392,8 @@ export class VistaSystem {
       slot.depthResetMesh.scale.set(portal.width, portal.height, 1);
 
       // Orient the shared Sunken Cistern diorama to match this portal's motif & viewpoint
-      const { sectorYaw, elevationOffset } = selectVistaMotif(portal.motifSeed);
+      const { motif, sectorYaw, elevationOffset } = selectVistaMotif(portal.motifSeed);
+      slot.wheel.show(motif, this.wheel);
       if (portal.kind === "balcony") {
         // Panoramic balcony: anchor diorama to tile center with world-consistent yaw so adjacent
         // corner-balcony parapets stitch seamlessly into one continuous 360° chasm!
@@ -414,6 +427,7 @@ export class VistaSystem {
     this.clear();
     this.sharedQuad.dispose();
     this.geos.dispose();
+    for (const geo of Object.values(this.wheelGeos)) geo.dispose();
     for (const slot of this.slots) {
       slot.maskMat.dispose();
       slot.depthResetMat.dispose();

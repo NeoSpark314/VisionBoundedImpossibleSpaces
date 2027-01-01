@@ -6,9 +6,10 @@ import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
 import { bindPose } from "../core/mechanismPose.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
-import { AGED_OAK, boltHead, DARK_IRON, POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
+import { AGED_OAK, AGED_BRONZE, boltHead, DARK_IRON, oakGrip, POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
 import { emitGear, gearRadius, LOOSE_TEETH } from "../props/dynamic/worksParts.js";
 import { gateKey, machineKey } from "./passageGate.js";
+import { brickPlainKit } from "./stoneWalls.js";
 import { buildBay, recess } from "./vaultBays.js";
 
 const LINK = 0.056, WHEEL = HOIST.strand;
@@ -173,6 +174,31 @@ export const gearMachineKit: WallKitSpec = {
     ctx.addMechanism?.({ root: seat, kind: "axle", nodeId: ctx.nodeId, key: seatKey, seats: "oak_gear", lockedBy: key,
       reach: new THREE.Box3(new THREE.Vector3(-0.11, -0.09, -0.06), new THREE.Vector3(0.11, 0.11, 0.16)) });
   }),
+};
+
+/** Heavy lever that lets the water onto the great wheel outside. */
+export const wheelLeverKit: WallKitSpec = {
+  id: "wheel_lever", label: "Wheel lever (rough)", artStatus: "placeholder", recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.07,
+  emit(ctx, batch, host) {
+    const face = -ctx.tileSize / 2, cy = 1.3, m = ctx.mats, way = 0.18;
+    brickPlainKit.emit({ ...ctx, slot: { kind: "interactable_mount", id: "wheel_lever", centerY: cy - 0.08, width: 0.26, height: 0.46 } }, batch, host);
+    batch.addBox(m.ironGrate, { cx: 0, cy: cy - way / 2, cz: face + 0.007, sx: 0.2, sy: way + 0.2, sz: 0.014, tone: DARK_IRON, chamfer: false });
+    for (const x of [-0.055, 0.055]) batch.addBox(m.ironGrate, { cx: x, cy: cy - way / 2, cz: face + 0.02, sx: 0.03, sy: way + 0.14, sz: 0.02, tone: DARK_IRON, chamfer: false });
+    for (const [x, y] of [[-0.083, 0.08], [0.083, -0.26]] as const) boltHead(batch, m, [x, cy + y, face + 0.014], undefined, 0.018);
+    // Bronze waves tell what it is for.
+    for (const x of [-0.034, 0.034]) batch.addBufferGeometry(m.ironGrate, new THREE.TorusGeometry(0.034, 0.009, 4, 5, Math.PI).translate(x, cy + 0.145, face + 0.012), { tone: AGED_BRONZE });
+    const root = new THREE.Group(), slide = new THREE.Group(), moving = new GeometryBatcher(), grip = new THREE.Object3D();
+    root.position.set(0, cy, face);
+    moving.addBox(m.ironGrate, { cx: 0, cy: 0, cz: 0.045, sx: 0.06, sy: 0.05, sz: 0.06, tone: POLISHED_IRON });
+    oakGrip(moving, m, [0, 0, 0.085], 0.15);
+    moving.flushToGroup(slide);
+    grip.position.z = 0.085;
+    slide.add(grip);
+    root.add(slide);
+    host.add(root);
+    bindPose(slide, t => { slide.position.y = -way * t; });
+    ctx.addMechanism?.({ root, grip, kind: "brake", nodeId: ctx.nodeId, key: `wheel_lever:${ctx.nodeId}`, wakesWheel: true });
+  },
 };
 
 export const weighBasketKit: WallKitSpec = {

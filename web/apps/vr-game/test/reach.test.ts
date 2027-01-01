@@ -90,7 +90,7 @@ it("works every part by hand in the dark just as in the light", async () => {
   }
   expect(only).toEqual([]);
   expect(slipped).toEqual([]);
-  // Brake and balcony door stand in places that none of these walks has.
-  const all = Object.entries(mechanisms).filter(([kind, m]) => m.requiresGrip && kind !== "brake" && kind !== "balcony_door");
+  // The balcony door stands in a place that none of these walks has.
+  const all = Object.entries(mechanisms).filter(([kind, m]) => m.requiresGrip && kind !== "balcony_door");
   expect([...seen].sort()).toEqual(all.map(([kind]) => kind).sort());
 }, 60_000);

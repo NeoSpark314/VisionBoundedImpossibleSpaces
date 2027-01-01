@@ -201,7 +201,7 @@ export const winchGateKit: WallKitSpec = {
       const part = lever ? buildWallLeverProp(m) : woodCrankSpec.build(m);
       part.root.position.set(x, 1.23, face - (lever ? 0.098 : 0.061));
       host.add(part.root);
-      ctx.addMechanism?.({ root: part.root, grip: part.sockets.grip, nodeId: ctx.nodeId, key, kind: lever ? "lever" : "crank" });
+      ctx.addMechanism?.({ root: part.root, grip: part.sockets.grip, nodeId: ctx.nodeId, key, kind: lever ? "lever" : "crank", wakesWheel: !lever });
     }
   },
 };
