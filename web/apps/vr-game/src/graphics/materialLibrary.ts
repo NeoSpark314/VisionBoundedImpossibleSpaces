@@ -220,6 +220,8 @@ export class MaterialLibrary {
       normalScale: 0.68,
       vertexColors: true,
     });
+    // Repeats per metre across and along the grain.
+    this.timberWood.userData.repeats = [3.8, 1.95];
 
     this.trimStone = this.createFoggedShell({
       color: 0xffffff,

@@ -34,7 +34,9 @@ export function buildBay(
   top: number,
   vaulted = false,
   dimensions = recess,
-  sealed = false
+  sealed = false,
+  /** Height that other carvings need free of rough stone, above and below the opening. */
+  around: readonly [number, number] = [0.08, 0.08]
 ) {
   const { tileSize: s, mats: m, span } = ctx;
   const half = s / 2, face = -half;
@@ -59,7 +61,7 @@ export function buildBay(
   const slot = collectWallKeepOuts(ctx)[0];
   const blocked = slot && slot.maxY > bottom - 0.09 && slot.minY < top + 0.09;
   const opening = { minX: l, maxX: r, minY: bottom, maxY: top };
-  const border = { minX: a, maxX: b, minY: bottom - 0.08, maxY: top + 0.08 };
+  const border = { minX: a, maxX: b, minY: bottom - around[0], maxY: top + around[1] };
   const deep = emitWallMasonryShell(batch, ctx, {
     style: wallRelief(ctx),
     worldU0: u,
