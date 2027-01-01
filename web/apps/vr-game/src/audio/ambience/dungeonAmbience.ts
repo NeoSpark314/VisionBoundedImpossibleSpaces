@@ -8,7 +8,7 @@ export class DungeonAmbience {
   private vistaGain: GainNode | null = null;
   private vistaPanner: StereoPannerNode | null = null;
   private vistaFilter: BiquadFilterNode | null = null;
-  private lastDripTime = 0;
+  private lastDripTime = -Infinity;
 
   constructor(
     private ctx: AudioContext,

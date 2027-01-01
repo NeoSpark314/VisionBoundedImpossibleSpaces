@@ -28,7 +28,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
     </label>
     <button id="renderBtn" class="primary">Render &amp; Save WAV</button>
   </div>
-  <div id="renderStatus">Presets: potion · trace · impacts · metal · world — or comma-separated cue IDs (e.g. ?render=trace&amp;auto=1)</div>
+  <div id="renderStatus">Presets: potion · trace · impacts · metal · world · controls · passage · stress · all — or comma-separated cue IDs (e.g. ?render=trace&amp;auto=1)</div>
   <audio id="renderAudio" controls></audio>
 </div>
 
@@ -161,7 +161,7 @@ const CUE_CATALOG = {
   vase_shatter:     { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
   coin_pling:       { dur: 0.65, run: (s) => s.playCoinPling(2) },
   gem_pickup:       { dur: 0.70, run: (s) => s.playGemPickup() },
-  coin_streak:      { dur: 1.20, run: (s) => { for (let i = 0; i < 4; i++) s.playCoinPling(i); } },
+  coin_streak:      { dur: 1.20, run: (s, v, p, at) => { s.playCoinPling(0); for (let i = 1; i < 4; i++) at(i * 0.13, () => s.playCoinPling(i)); } },
   grab_pop:         { dur: 0.45, run: (s) => s.playGrabPop(true) },
   bone_clatter:     { dur: 0.70, run: (s, v) => s.playBoneClatter(v) },
   water_drip:       { dur: 0.85, run: (s) => s.playWaterDrip(undefined, false) },
@@ -181,17 +181,58 @@ const CUE_CATALOG = {
   lantern_stone:    { dur: 1.05, run: (s, v) => s.playLanternClank(v, "stone") },
   lantern_wood:     { dur: 1.00, run: (s, v) => s.playLanternClank(v, "wood") },
   lantern_iron:     { dur: 1.10, run: (s, v) => s.playLanternClank(v, "iron") },
+  ui_hover: { dur: 0.35, run: s => s.playUiHover() },
+  debug_toggle: { dur: 0.5, run: s => s.playDebugToggle(true) },
+  handle: { dur: 0.65, run: s => s.playHandleSnap() },
+  pedestal: { dur: 0.65, run: s => s.playPedestalPress() },
+  release: { dur: 0.45, run: s => s.playGrabPop(false) },
+  scrape: { dur: 1.5, run: (s, v, p, at) => {
+    const rub = s.startScrape();
+    rub.setIntensity(v * 0.35);
+    at(0.3, () => rub.setIntensity(v));
+    at(0.85, () => rub.stop());
+  } },
+  passage: { dur: 12, run: (s, v, p, at) => {
+    const head = { x: 0, y: 1.6, z: 0 };
+    const pool = { x: -0.65, y: 0, z: -0.45 };
+    const arch = { x: 1, y: 1.5, z: -0.7 };
+    s.setListener(head, { x: 0, y: 0, z: -1 });
+    s.setDungeonAmbience(0.065);
+    s.setReverbLevel(num("reverb"));
+    at(1.2, () => s.playWaterDrip(arch));
+    at(2, () => s.setWaterProximity(pool));
+    at(2.8, () => s.playWaterDrip(pool, true));
+    at(3.6, () => s.playChainClank(v, 0, false, "tug", arch));
+    at(4.5, () => s.setVistaProximity(1, arch));
+    at(5.5, () => s.setWaterProximity(null));
+    at(6, () => {
+      s.setListener(head, { x: 1, y: 0, z: 0 });
+      s.setVistaProximity(1, arch);
+    });
+    at(7.2, () => s.playImpact("wood", "iron", v, { pos: arch }));
+    at(8, () => s.setVistaProximity(0, null));
+    at(8.7, () => s.playGlassPop(v, pool));
+    at(10, () => s.setDungeonAmbience(0));
+  } },
+  stress: { dur: 1.6, run: s => {
+    for (let i = 0; i < 40; i++) s.playImpact("stone", "iron", 1);
+    s.playGlassPop(1);
+    s.playCeramicShatter(1);
+    s.playChainClank(1, 0, true);
+  } },
   ui_click:         { dur: 0.40, run: (s) => s.playUiClick() },
   lift_arrival:     { dur: 2.20, run: (s) => s.playLiftArrival() },
   lift_descent:     { dur: 3.50, run: (s) => s.playElevatorDescent(3.2) },
   trace_start:      { dur: 0.35, run: (s) => s.playTraceStart() },
-  trace_arc:        { dur: 0.75, run: (s, v) => { const c = s.startElectricArc(); c?.setState(v, 0.45, 0.2); setTimeout(() => c?.stop(), 550); } },
+  trace_arc:        { dur: 1.10, run: (s, v, p, at) => { const c = s.startElectricArc(); c?.setState(v, 0.45, 0.2); at(0.55, () => c?.stop()); } },
   trace_snap:       { dur: 0.55, run: (s) => s.playTraceNodeSnap(3, 5) },
   trace_break:      { dur: 0.40, run: (s) => s.playTraceBreak() },
   trace_solve:      { dur: 0.90, run: (s) => { s.playTraceSolve(); s.playCoinPling(4); } },
 };
 
 const PRESETS = {
+  all: Object.keys(CUE_CATALOG),
+  controls: ['ui_hover', 'ui_click', 'handle', 'pedestal', 'scrape', 'lift_descent', 'lift_arrival'],
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
   trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve", "gem_pickup"],
   impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
@@ -266,8 +307,13 @@ async function renderOfflineSheet() {
       const eng = new SoundEngine();
       eng.unlock(offline);
       eng.setReverbLevel(reverb);
-      def.run(eng, strength, pan);
-      const rendered = await offline.startRendering();
+      // Pause on the audio clock so even fast offline renders include releases and changes.
+      const events = [];
+      const at = (time, play) => events.push(offline.suspend(time).then(() => {
+        try { play(); } finally { void offline.resume(); }
+      }));
+      def.run(eng, strength, pan, at);
+      const [rendered] = await Promise.all([offline.startRendering(), ...events]);
       const ch0 = rendered.getChannelData(0);
       const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : ch0;
 
@@ -282,6 +328,7 @@ async function renderOfflineSheet() {
         if (a0 >= 0.999 || a1 >= 0.999) clipped++;
         sumSq += 0.5 * (ch0[i] * ch0[i] + ch1[i] * ch1[i]);
       }
+      if (!Number.isFinite(sumSq) || peak < 1 / 32768) throw new Error(id + " is silent or invalid");
       totalClipped += clipped;
       const peakDb = peak > 1e-6 ? (20 * Math.log10(peak)).toFixed(1) : "-inf";
       const rmsDb = sumSq > 1e-12 ? (20 * Math.log10(Math.sqrt(sumSq / frames))).toFixed(1) : "-inf";
@@ -302,6 +349,7 @@ async function renderOfflineSheet() {
     const wavBytes = encodeWavStereo16(outL, outR, sampleRate);
     const blobUrl = URL.createObjectURL(new Blob([wavBytes], { type: "audio/wav" }));
     const audioEl = el("renderAudio");
+    if (audioEl.src) URL.revokeObjectURL(audioEl.src);
     audioEl.src = blobUrl;
     audioEl.style.display = "block";
 

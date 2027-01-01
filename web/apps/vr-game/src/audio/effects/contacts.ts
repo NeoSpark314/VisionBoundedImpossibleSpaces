@@ -26,8 +26,8 @@ const MAX_ACTIVE_VOICES = 14;
  * and routes through the shared zero-GC AudioMixer (stereo pan + stone-crypt reverb).
  */
 export class Contacts {
-  private lastClankTime = 0;
-  private lastChainClankTime = 0;
+  private lastClankTime = -Infinity;
+  private lastChainClankTime = -Infinity;
   private voices: number[] = [];
 
   constructor(private readonly mixer: AudioMixer) {}

@@ -1,7 +1,7 @@
 export class ItemSounds {
   private readonly noiseBuf: AudioBuffer;
-  private lastBoneTime = 0;
-  private lastSloshTime = 0;
+  private lastBoneTime = -Infinity;
+  private lastSloshTime = -Infinity;
 
   constructor(private ctx: AudioContext, private masterGain: GainNode) {
     // Pre-allocate one shared 0.6 s white-noise buffer (zero per-impact buffer allocations on Quest 3).

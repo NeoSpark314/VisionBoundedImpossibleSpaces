@@ -189,3 +189,23 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     vi.unstubAllGlobals();
   }
 });
+
+it("allows the first event at audio time zero and throttles duplicates", () => {
+  const { Context, oscillators } = makeAudioContextStub();
+  const ctx = new Context();
+  ctx.currentTime = 0;
+  Object.assign(ctx, { startRendering: vi.fn() });
+  const sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  for (const play of [
+    () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playBoneClatter(),
+    () => sound.playUiHover(), () => sound.playLanternClank(0.2), () => sound.playChainClank(0.2),
+  ]) {
+    const before = oscillators.length;
+    play();
+    const after = oscillators.length;
+    expect(after).toBeGreaterThan(before);
+    play();
+    expect(oscillators).toHaveLength(after);
+  }
+});

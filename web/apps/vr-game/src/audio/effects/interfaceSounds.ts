@@ -1,7 +1,7 @@
 export class InterfaceSounds {
   constructor(private ctx: AudioContext, private masterGain: GainNode) {  }
 
-  private lastHoverTime = 0;
+  private lastHoverTime = -Infinity;
   /** Crisp tactile click for SpatialPanel UI interactions (carved stone/brass latch feel). */
   playUiClick(): void {
     const now = this.ctx.currentTime;
