@@ -368,6 +368,13 @@ it("takes every finished cue out of the audio graph and lets late details back i
     impact: () => sound.playImpact("iron", "stone", 0.8, { pos }),
     brush: () => sound.playChainClank(0.8, 0, false, "brush", pos),
     strike: () => sound.playChainClank(0.8, 0, true, "strike", pos),
+    travel: () => {
+      const travel = sound.startGateTravel(pos)!;
+      travel.update(0.3);
+      travel.update(-1.2);
+      travel.stop();
+      travel.stop();
+    },
     slam: () => sound.playSlam(1, pos),
     latch: () => sound.playLatch(1, pos),
     lantern: () => sound.playLanternClank(0.8, "stone", pos),

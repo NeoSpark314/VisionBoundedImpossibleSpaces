@@ -178,6 +178,20 @@ const CUE_CATALOG = {
   vial_stone:       { dur: 0.90, run: (s, v, p) => s.playImpact("glass", "stone", v, { pan: p, massA: 0.3 }) },
   skull_stone:      { dur: 0.90, run: (s, v, p) => s.playImpact("bone", "stone", v, { pan: p, massA: 0.55 }) },
   latch:            { dur: 1.15, run: (s, v) => s.playLatch(v) },
+  gate_travel: { dur: 5.6, run: (s, v, p, at) => {
+    const pos = { x: 0, y: 1.2, z: -0.5 };
+    const up = s.startGateTravel(pos);
+    up.update(0.3);
+    for (let i = 1; i <= 6; i++) at(i * 0.18, () => s.playContact("ratchet", 0.54, p));
+    at(1.15, () => up.stop());
+    let down;
+    at(1.65, () => { down = s.startGateTravel(pos); down.update(-0.15); });
+    for (let i = 1; i <= 4; i++) at(1.65 + i * 0.1, () => {
+      down.update(-0.34 * i);
+      s.playContact("ratchet", 0.25 + 0.05 * i, p);
+    });
+    at(2.12, () => { down.stop(); s.playSlam(v, pos); });
+  } },
   gate_slam:        { dur: 3.60, run: (s, v) => s.playSlam(v) },
   chain_brush:      { dur: 0.90, run: (s, v, p) => s.playChainClank(v, p, false, "brush") },
   chain_tug:        { dur: 0.95, run: (s, v, p) => s.playChainClank(v, p, false, "tug") },
@@ -241,7 +255,7 @@ const PRESETS = {
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
   trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve", "gem_pickup"],
   impacts: ["fist_stone", "fist_hollow", "fist_wood", "fist_iron", "heavy_stone_iron", "vase_shatter"],
-  metal:   ["chain_brush", "chain_tug", "chain_strike", "latch", "gate_slam", "lantern_hook", "lantern_stone", "coin_pling"],
+  metal:   ["chain_brush", "chain_tug", "chain_strike", "latch", "gate_travel", "gate_slam", "lantern_hook", "lantern_stone", "coin_pling"],
   world:   ["water_drip", "water_drip_pool", "coin_pling", "vase_shatter", "glass_pop", "grab_pop"],
 };
 

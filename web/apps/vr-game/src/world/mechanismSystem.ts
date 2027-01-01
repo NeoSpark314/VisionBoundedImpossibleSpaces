@@ -115,6 +115,7 @@ export class MechanismSystem {
   private impactDelay = 0;
   /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
   private readonly leafSpeeds = new WeakMap<MechanismPart, number>();
+  private readonly gateTravel = new Map<MechanismPart, NonNullable<ReturnType<SoundEngine["startGateTravel"]>>>();
   /** Leaves that have slammed and jump once more before they rest. `height` is in progress. */
   private readonly rebounds = new Map<MechanismPart, { age: number; readonly height: number }>();
   private poses = new WeakMap<MechanismPart, number>();
@@ -186,7 +187,13 @@ export class MechanismSystem {
     if (hold.gesture) hold.part.onTrace?.(null);
   }
 
+  private stopGate(part: MechanismPart) {
+    this.gateTravel.get(part)?.stop();
+    this.gateTravel.delete(part);
+  }
+
   cancel() {
+    for (const part of this.gateTravel.keys()) this.stopGate(part);
     for (const side of SIDES) this.release(side);
   }
 
@@ -389,6 +396,7 @@ export class MechanismSystem {
         if (mounted.has(part)) continue;
         this.mountedParts.delete(part);
         this.poses.delete(part);
+        this.stopGate(part);
         this.rebounds.delete(part);
       }
       for (const [part, list] of this.closures) {
@@ -495,6 +503,20 @@ export class MechanismSystem {
           const seed = Math.abs(director.worldSeed * 19 + nodeId * 31 + key.length * 17);
           for (const [i, [x, y, z, gem]] of pocketLoot(part, tier, seed, director.depth).entries())
             effects.reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(new THREE.Vector3(x, y, z).add(shelf)), part, gem);
+        }
+      }
+      if (part.drop && prev !== undefined) {
+        const speed = dt > 0 ? (t - prev) / dt : 0;
+        // The small jump after landing already has its own timed rebound sound.
+        if (rebound || t === 0 || t === 1 || Math.abs(speed) < 0.025) {
+          if (this.gateTravel.has(part)) this.stopGate(part);
+        } else {
+          let travel = this.gateTravel.get(part);
+          if (!travel) {
+            travel = effects.sound.startGateTravel(root.getWorldPosition(this.point));
+            if (travel) this.gateTravel.set(part, travel);
+          }
+          travel?.update(speed);
         }
       }
       if (prev === t) continue;

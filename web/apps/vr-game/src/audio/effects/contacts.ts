@@ -212,14 +212,14 @@ export class Contacts {
 
   /** Backward-compatible single-material contact cue (routes through the two-body modal engine). */
   playContact(
-    kind: "stone" | "hollow" | "wood" | "iron" | "ceramic" | "glass" | "coin" | "scrape",
+    kind: "stone" | "hollow" | "wood" | "iron" | "ratchet" | "ceramic" | "glass" | "coin" | "scrape",
     strength: number,
     pan = 0,
     delay = 0,
     pos?: SoundVec3
   ): void {
     const exciter: AcousticMaterial =
-      kind === "coin" || kind === "scrape" || kind === "iron" ? kind : "glove";
+      kind === "coin" || kind === "scrape" || kind === "iron" || kind === "ratchet" ? kind : "glove";
     this.playImpact(exciter, kind, strength, { pan, delay, pos });
   }
 
@@ -243,19 +243,20 @@ export class Contacts {
     // A headset plays little below 100 Hz, so the blow lives on its way down there and in the noise above it.
     for (const [hz, amp, decay] of [[74, 0.45, 0.6], [118, 0.45, 0.42], [187, 0.32, 0.26]] as const)
       this.spawnPartial(bus, "sine", hz, level * amp, start, decay);
-    mixer.playNoiseBurst(bus, start, 0.1, 420, 0.6, level * 2, "lowpass");
-    mixer.playNoiseBurst(bus, start, 0.035, 2300, 0.8, level * 0.9);
+    mixer.playNoiseBurst(bus, start, 0.19, 560, 0.6, level * 2.8, "lowpass");
+    mixer.playNoiseBurst(bus, start, 0.068, 2300, 0.8, level * 1.48);
     // Long bars ring low. The high modes die first.
-    for (const [hz, amp, decay] of [[163, 0.17, 2.9], [271, 0.16, 2.6], [438, 0.13, 2.1], [709, 0.09, 1.5], [1130, 0.06, 1], [1790, 0.04, 0.6]] as const) {
+    for (const [hz, amp, decay] of [[163, 0.12, 2.15], [253, 0.12, 1.85], [481, 0.1, 1.65], [709, 0.09, 1.25], [1130, 0.06, 1], [1790, 0.04, 0.6]] as const) {
       const ring = decay * (0.6 + 0.4 * weight), f = hz * (0.98 + mixer.random() * 0.04);
       this.spawnPartial(bus, "sine", f, level * amp, start, ring);
-      this.spawnPartial(bus, "sine", f * 1.007, level * amp * 0.6, start, ring * 0.9);
+      // Neighbouring bars seat a few milliseconds apart. Keep the beating pair on the long modes only.
+      if (hz < 500) this.spawnPartial(bus, "sine", f * 1.015, level * amp * 0.6, start + 0.006 + mixer.random() * 0.018, ring * 0.9);
     }
     this.playImpact("iron", "stone", weight * 0.55, { pos, delay: LEAF_REBOUND, massA: 16 });
     this.playImpact("iron", "wood", weight * 0.3, { pos, delay: LEAF_REBOUND + 0.07, massA: 5 });
     for (const [delay, share] of [[0.16, 0.5], [0.37, 0.28]] as const) {
       mixer.playNoiseBurst(bus, start + delay, 0.5, 260, 0.5, level * share, "lowpass");
-      this.spawnPartial(bus, "sine", 92, level * share * 0.5, start + delay, 0.4);
+      this.spawnPartial(bus, "sine", 92, level * share * 0.25, start + delay, 0.4);
     }
   }
 

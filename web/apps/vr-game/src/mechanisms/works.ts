@@ -53,7 +53,7 @@ export function runBack(old: number, dt: number, blocked: boolean, motion: Motio
   }
   motion.speed = Math.min(2.2, motion.speed + dt * 3.4);
   const next = Math.max(0, old - motion.speed * dt);
-  if (Math.floor(old * 8) !== Math.floor(next * 8)) sound.playContact("iron", 0.25 + motion.speed * 0.15);
+  if (Math.floor(old * 8) !== Math.floor(next * 8)) sound.playContact("ratchet", 0.25 + motion.speed * 0.15);
   return next;
 }
 
@@ -80,7 +80,7 @@ export const hoist: Mechanism = {
     const own = take(start.point);
     let other: Fist | undefined;
     const haul = new Haul(HOIST.chain, HOIST.teeth, 0.7, (c, strength) => {
-      c.sound.playContact("iron", strength);
+      c.sound.playContact("ratchet", strength);
       c.sound.playContact("wood", strength * 0.5, 0, 0.03);
     });
     start.sound.playContact("iron", 0.3);

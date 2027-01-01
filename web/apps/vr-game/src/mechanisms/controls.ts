@@ -215,7 +215,7 @@ export const rising_gate: Mechanism = {
     motion.speed += (0.36 - motion.speed) * Math.min(1, dt * 3);
     const next = Math.min(1, old + dt * motion.speed);
     if (next < 1 && Math.floor(old * 9) !== Math.floor(next * 9)) {
-      sound.playContact("iron", 0.5);
+      sound.playContact("ratchet", 0.5);
       sound.playContact("scrape", 0.4, 0, 0.04);
     }
     return next;

@@ -23,7 +23,10 @@ afterAll(() => mats.dispose());
 async function works(node: number) {
   const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, "works");
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
-  const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), slam = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : key === "playLatch" ? latch : key === "playSlam" ? slam : vi.fn() }) as SoundEngine;
+  const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), slam = vi.fn();
+  const travel = vi.fn(() => ({ update: vi.fn(), stop: vi.fn() }));
+  const cues = { playContact: contact, playLatch: latch, playSlam: slam, startGateTravel: travel };
+  const sound = new Proxy(cues, { get: (_, key) => cues[key as keyof typeof cues] ?? vi.fn() }) as unknown as SoundEngine;
   const manager = new WorldPropManager(physics, mats, sound);
   let center = new THREE.Vector3(), held: Partial<Record<HandSide, THREE.Vector3>> = {};
   const lantern = new THREE.Vector3(0, -9, 0);
@@ -55,7 +58,7 @@ async function works(node: number) {
   const rise = () => { for (let i = 0; i < 72 * 4; i++) frame(); };
   const items = (manager as unknown as { items: LiveItems }).items;
   const item = (id: string) => [...items.byId.values()].find(g => g.propId === id)!;
-  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, slam, foot, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
+  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, slam, travel, foot, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
 }
 
 it("is a real walk with three gates that only machines open", async () => {
@@ -111,11 +114,19 @@ it("runs back when nobody holds it, and stays where a hand holds it", async () =
   expect(w.progress()).toBeGreaterThanOrEqual(up);
   expect(w.progress()).toBeLessThan(up + 0.08);
   expect(w.slam).not.toHaveBeenCalled();
+  expect(w.travel).toHaveBeenCalledTimes(1);
+  const ascent = w.travel.mock.results[0]!.value;
+  expect(ascent.update.mock.calls[0][0]).toBeGreaterThan(0);
+  expect(ascent.stop).toHaveBeenCalledOnce();
   w.felt.mockClear();
   for (let i = 0; i < 36; i++) w.frame();
   expect(w.progress()).toBe(0);
   expect(w.slam).toHaveBeenCalledTimes(1);
   expect(w.felt).toHaveBeenCalled();
+  expect(w.travel).toHaveBeenCalledTimes(2);
+  const descent = w.travel.mock.results[1]!.value;
+  expect(descent.update.mock.calls[0][0]).toBeLessThan(0);
+  expect(descent.stop).toHaveBeenCalledOnce();
   for (let i = 0; i < 36; i++) w.frame();
   expect(w.slam).toHaveBeenCalledTimes(1);
   w.dispose();

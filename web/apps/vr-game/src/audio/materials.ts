@@ -10,6 +10,7 @@ export type AcousticMaterial =
   | "hollow"
   | "wood"
   | "iron"
+  | "ratchet"
   | "brass"
   | "chain"
   | "ceramic"
@@ -130,6 +131,23 @@ export const MATERIAL_PROFILES: Readonly<Record<AcousticMaterial, MaterialAcoust
     thumpHz: 132,
     thumpGain: 0.24,
     reverbSend: 0.85,
+  },
+  // The pawl stays pressed against the next tooth, damping the iron almost immediately.
+  ratchet: {
+    hardness: 0.91,
+    baseHz: 286,
+    modes: [
+      { ratio: 1, amp: 0.25, decay: 0.095 },
+      { ratio: 2.71, amp: 0.15, decay: 0.064 },
+      { ratio: 5.86, amp: 0.13, decay: 0.042 },
+    ],
+    noiseHz: 2180,
+    noiseQ: 0.82,
+    noiseGain: 1.24,
+    noiseDuration: 0.036,
+    thumpHz: 109,
+    thumpGain: 0.18,
+    reverbSend: 0.62,
   },
   brass: {
     hardness: 0.94,

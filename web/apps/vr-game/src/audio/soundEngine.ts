@@ -61,6 +61,10 @@ export class SoundEngine {
     this.mixer?.setReverbLevel(level);
   }
 
+  startGateTravel(pos: SoundVec3) {
+    return this.scrape?.startGate(pos);
+  }
+
   startScrape(pitch?: number) {
     return this.scrape?.start(pitch);
   }
