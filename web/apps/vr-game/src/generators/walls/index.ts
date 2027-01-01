@@ -9,7 +9,7 @@ import { quarryWindowKit } from "./windowWalls.js";
 import { cliffParapetKit } from "./balconyWalls.js";
 import { depthLiftBrakeKit } from "./depthLiftWall.js";
 import { pushStoneKit } from "./passageGate.js";
-import { chainHoistKit, gearMachineKit, weighBasketKit, wheelLeverKit } from "./works.js";
+import { chainHoistKit, gateLeverKit, gearMachineKit, weighBasketKit, wheelLeverKit } from "./works.js";
 import { wardenKit } from "./warden.js";
 import {
   brickCrackedKit,
@@ -60,4 +60,5 @@ export function registerBuiltinWallKits(): void {
   registerWallKit(weighBasketKit);
   registerWallKit(wardenKit);
   registerWallKit(wheelLeverKit);
+  registerWallKit(gateLeverKit);
 }

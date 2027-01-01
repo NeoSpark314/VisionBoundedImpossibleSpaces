@@ -18,6 +18,7 @@ import {
   type Cardinal,
   type VistaPortalAnchor,
   type WallBackingClearance,
+  type WallKitId,
   type WallMountAnchor,
   type MechanismPart,
 } from "../generators/core/types.js";
@@ -82,6 +83,8 @@ export interface TileBuildInput {
   readonly cutaway?: TileCutawayOptions;
   /** This tile holds the push stone of the barred gate ahead. */
   readonly pushStone?: boolean;
+  /** A puzzle builds this on one wall. */
+  readonly puzzleWall?: { readonly kit: WallKitId; readonly side: Cardinal };
   /** A barred gate closes the open face `side`, and `stoneNode` holds its push stone. */
   readonly gate?: { readonly side: Cardinal; readonly stoneNode: number };
   /** Explicit room or fixture palette. */
@@ -198,7 +201,8 @@ export function* buildTileInSteps(
         resolveLoreIndex: input.resolveLoreIndex,
       }
     );
-  const deco = input.pushStone ? withPushStone(palette, cell.walls, worldSeed, cell.virtualNodeId) : palette;
+  const dressed = input.pushStone ? withPushStone(palette, cell.walls, worldSeed, cell.virtualNodeId) : palette;
+  const deco = input.puzzleWall ? { ...dressed, wallKits: { ...dressed.wallKits, [input.puzzleWall.side]: input.puzzleWall.kit } } : dressed;
   const h = resolveTileCeilingHeight(tf.ceilingHeight, cell.kind, deco.extraHeight);
   const corridorH = resolveTileCeilingHeight(tf.ceilingHeight, "corridor");
 

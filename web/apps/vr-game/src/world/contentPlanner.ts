@@ -87,6 +87,17 @@ function makeWallHook(id: string, dir: Cardinal, s: number, h: number): PlannedP
   return { id, role: "hook", localPos: [-inset, y, -off], localYaw: Math.PI * 0.5 };
 }
 
+const OPPOSITE = { N: "S", S: "N", E: "W", W: "E" } as const;
+const OUTWARD = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] } as const;
+
+/** A hook right beside a machine on the wall `side`, away from the gate that is `ahead`. */
+function hookBeside(id: string, side: Cardinal, ahead: Cardinal, s: number): PlannedProp {
+  const [ox, oz] = OUTWARD[side], [gx, gz] = OUTWARD[ahead], away = s / 2 - 0.05;
+  // Straight ahead of a wall that lies before the gate there is no such side, and either will do.
+  const across = ox * gx + oz * gz ? [oz, -ox] : [-gx, -gz];
+  return { id, role: "hook", localPos: [ox * away + across[0]! * 0.19, 1.62, oz * away + across[1]! * 0.19], localYaw: -CARDINALS.indexOf(side) * Math.PI / 2 };
+}
+
 function pushCoinStack(
   out: PlannedProp[],
   idPrefix: string,
@@ -402,10 +413,31 @@ export class DungeonContentPlanner {
     const tileSeed = seed * 31 + nodeId * 97;
 
     const placement = director.placements.at(nodeId);
+    // Toward the closed walls, where nobody trips over it.
+    const aside = (away: number) => [(walls.E ? 1 : walls.W ? -1 : r1 < 0.5 ? 0.8 : -0.8) * s * away, (walls.S ? 1 : walls.N ? -1 : r2 < 0.5 ? 0.8 : -0.8) * s * away] as const;
+    if (placement?.kind === "part") {
+      const [x, z] = aside(0.22);
+      placement.items.forEach((propId, i) => props.push({ id: `n${nodeId}_part_${propId}_${i}`, role: "grabbable", propId, variantSeed: nodeId + i,
+        localPos: [x * (1 - i * 1.6), 0.004, z], localYaw: r0 * Math.PI * 2 }));
+      // Something shiny for whoever came all the way.
+      if (kind === "spur") pushScatteredCoins(props, `n${nodeId}_part_coin`, -x * 0.5, 0.002, -z * 0.5, 3, 0.09, floorBounds, tileSeed + 31, [[x, z]]);
+      return { nodeId, props };
+    }
+    if (director.placements.hasChalk(nodeId)) {
+      const [x, z] = aside(0.24);
+      props.push({ id: `n${nodeId}_chalk`, role: "grabbable", propId: "chalk_stub", variantSeed: 0, localPos: [x, 0.004, z], localYaw: r0 * Math.PI * 2 });
+      return { nodeId, props };
+    }
+    if (placement?.kind === "gate_stone" && placement.gate.machine) {
+      // The load of a hoist needs both hands, so the lantern hangs beside it, on the side away from the gate.
+      const { kit, side } = placement.gate.machine;
+      if (kit === "chain_hoist") props.push(hookBeside(`n${nodeId}_machine_hook`, side, OPPOSITE[placement.gate.side], s));
+      return { nodeId, props };
+    }
     // 2. Dead-End Spurs — rewarding gold hoards & breakables (gems are reserved for trace_tablet puzzles)
     if (kind === "spur") {
       if (placement?.kind === "chest") {
-        props.push({ id: `n${nodeId}_chest`, role: "chest", localPos: [0, 0, 0], localYaw: CARDINALS.indexOf(placement.open) * -Math.PI / 2 + Math.PI });
+        props.push({ id: `n${nodeId}_chest`, role: "chest", ...placement.locked && { locked: true }, localPos: [0, 0, 0], localYaw: CARDINALS.indexOf(placement.open) * -Math.PI / 2 + Math.PI });
         return { nodeId, props };
       }
       if (placement?.kind === "barrel") {

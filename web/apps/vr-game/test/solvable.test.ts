@@ -2,12 +2,14 @@ import { afterAll, afterEach, expect, it, vi } from "vitest";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset, fitPlayAreaManualGrid } from "../src/core/playArea.js";
 import type { PlayAreaFit } from "../src/core/types.js";
 import { listItemBehaviors } from "../src/generators/props/items.js";
-import { listWallKits } from "../src/generators/core/registry.js";
-import { gateKey } from "../src/generators/walls/passageGate.js";
+import { getWallKit, listWallKits } from "../src/generators/core/registry.js";
+import { gateKey, machineKey } from "../src/generators/walls/passageGate.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
+import { DungeonContentPlanner } from "../src/world/contentPlanner.js";
 import { DungeonDirector, EXPEDITION_FLOORS } from "../src/world/dungeonDirector.js";
 import type { AuthoredFixture } from "../src/world/interactionRoom.js";
+import type { PassageGate } from "../src/world/placementPlanner.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
 import { WorksWalk } from "../src/world/worksWalk.js";
 
@@ -15,25 +17,62 @@ const mats = new MaterialLibrary(undefined, 64);
 afterAll(() => mats.dispose());
 afterEach(() => vi.restoreAllMocks());
 
+const kinds = new Set<string>();
+
 const ROOMS: readonly (readonly [string, PlayAreaFit])[] = [
   ...([[3, 4], [4, 4], [4, 5], [5, 5], [6, 4], [7, 6], [10, 10]] as const).map(([w, h]) => [`${w} x ${h}`, fitPlayAreaManualGrid(w, h, 0.5)] as const),
   ...DESKTOP_ROOM_PRESETS.map(p => [p.id, fitPlayAreaFromPreset(p, 0.5)] as const),
 ];
 
+/** What lies around in front of the closed gate behind `before`, as the game really lays it out. */
+function around(director: DungeonDirector, planner: DungeonContentPlanner, from: number, gate?: PassageGate) {
+  const nodes = director.session.getNodes(), found = new Map<string, number>(), seen = new Set([from]);
+  for (const id of seen) {
+    const cell = director.getVisibleWorld(id).cells.find(c => c.virtualNodeId === id)!;
+    for (const prop of planner.getTilePlan(director, id, nodes[id]!.kind, cell.walls).props)
+      if (prop.role === "grabbable") found.set(prop.propId, (found.get(prop.propId) ?? 0) + 1);
+    for (const next of director.session.getNeighbors(id)) {
+      const closed = director.placements.gateAt(id);
+      // Earlier gates are open by now, and later ones are not.
+      if (closed && closed === director.placements.gateAt(next) && director.isEdgeBlocked(id, next)) continue;
+      if (gate && id === gate.stoneNode && next === gate.gateNode) continue;
+      seen.add(next);
+    }
+  }
+  return { found, seen };
+}
+
 /** Walks the main path of one floor to its lift and works each gate on the way. */
 function* walkFloor(director: DungeonDirector, trouble: string[], name: string) {
   let at = director.startNodeId;
-  const been = [at];
+  const been = [at], planner = new DungeonContentPlanner(), spent = new Map<string, number>();
   for (let step = 0; step < 160; step++) {
     director.ensureFrontierAhead(at);
     for (let i = Math.max(1, been.length - 30); i < been.length; i++)
       if (director.isEdgeBlocked(been[i - 1]!, been[i]!)) trouble.push(`${name}: the way back closed at ${been[i]}`);
-    if (director.isDepthLift(at)) return;
+    if (director.isDepthLift(at)) {
+      for (const { id } of director.session.getNodes()) {
+        const chest = director.placements.at(id);
+        if (chest?.kind !== "chest" || !chest.locked) continue;
+        kinds.add("locked chest");
+        if (!around(director, planner, id).found.get("iron_key")) trouble.push(`${name}: no key for the chest at ${id}`);
+      }
+      return;
+    }
     const path = director.session.getTimeline(), next = path[path.indexOf(at) + 1];
     if (next === undefined) break;
     if (director.isEdgeBlocked(at, next)) {
       const gate = director.placements.gateAt(next);
       if (gate?.stoneNode !== at || gate.gateNode !== next) trouble.push(`${name}: ${at} to ${next} is closed without a gate`);
+      const needs = Object.entries((gate?.machine && getWallKit(gate.machine.kit).opensGate) ?? {});
+      if (needs.length) {
+        const { found } = around(director, planner, at, gate);
+        for (const [item, count] of needs) {
+          spent.set(item, (spent.get(item) ?? 0) + count);
+          if ((found.get(item) ?? 0) < spent.get(item)!) trouble.push(`${name}: ${item} missing for the gate behind ${at}`);
+        }
+      }
+      kinds.add(gate?.machine?.kit ?? "push_stone");
       yield at;
       director.mechanismProgress.set(gateKey(at), 1);
       if (director.isEdgeBlocked(at, next)) trouble.push(`${name}: the gate behind ${at} does not open`);
@@ -60,6 +99,8 @@ it("lets the player reach the last lift in every room and with every seed", asyn
           // The real tile, with everything a hand can work there.
           tiles.sync(director, node);
           built++;
+          const machine = director.placements.gateAt(node)!.machine;
+          if (!!machine !== tiles.mechanisms.some(part => part.nodeId === node && part.key === machineKey(node))) trouble.push(`${name}: ${machine?.kit} is not built at ${node}`);
           if (!tiles.mechanisms.some(part => part.nodeId === node && part.opens === gateKey(node))) trouble.push(`${name}: nothing opens the gate behind ${node}`);
         }
         const last = director.session.getTimeline().at(-1)!;
@@ -69,6 +110,7 @@ it("lets the player reach the last lift in every room and with every seed", asyn
     tiles.clear();
   }
   expect(trouble).toEqual([]);
+  expect([...kinds].sort()).toEqual(["chain_hoist", "gate_lever", "gear_machine", "locked chest", "push_stone", "warden", "weigh_basket"]);
   expect(errors).not.toHaveBeenCalled();
   expect(gates).toBeGreaterThan(600);
   expect(built).toBeGreaterThan(100);
