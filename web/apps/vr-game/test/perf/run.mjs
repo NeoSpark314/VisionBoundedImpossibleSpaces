@@ -256,9 +256,9 @@ async function main() {
         await orStop(page.until("done", 60000 + (batch.kind === "expedition" ? 600000 : batch.cases.length * 60000)));
         if (log?.ended) throw new Error("The headset stopped sending its log. Check the cable.");
       } catch (error) {
-        if (!error.hot || !visits.length) throw error;
+        if (!error.hot || !(visits.length + liveVisits.length)) throw error;
         // What was measured until now is still good.
-        facts.push(`**${error.message}** ${chosen.filter(id => !visits.some(v => v.id === id)).length} cases are missing${tries.length ? ", and things to try may be" : ""}`);
+        facts.push(`**${error.message}** ${chosen.filter(id => ![...visits, ...liveVisits].some(v => v.id === id)).length} cases are missing${tries.length ? ", and things to try may be" : ""}`);
         break;
       } finally { page.stop(); }
     }
