@@ -24,12 +24,15 @@ const HELP = `npm run quest -- <what> [options]
   expedition        lobby, lifts and two floors through the real game, about 4 minutes
   <case> ...        single cases or groups, such as wall/winch_gate, hand or walk
   list              names of all cases
+  tries             what --try can take out of the picture
   check             look at the headset without changing anything
   restore           put back headset settings after a run that was cut off
 
   --passes N        play every case N times and average (default 1)
   --live            add a pass as players get it, with passthrough and the headset's own clock speeds.
                     With --passes 0 only that one
+  --try A,B+C       play the cases again for each name, with something taken out of the picture.
+                    \`tries\` lists the names. Over plain then shows the change
   --save-baseline   keep the result as the baseline for later runs
   --worn            show a calm screen, for a person who wears the headset
   --shadow N        shadow quality 0, 256, 512 or 1024 (default 512)
@@ -144,7 +147,7 @@ function git(...args) {
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     passes: { type: "string" }, live: { type: "boolean" }, "save-baseline": { type: "boolean" },
-    worn: { type: "boolean" }, shadow: { type: "string", default: "512" }, desktop: { type: "boolean" } } });
+    worn: { type: "boolean" }, shadow: { type: "string", default: "512" }, desktop: { type: "boolean" }, try: { type: "string" } } });
   if (!positionals.length) return say(HELP);
   const [what] = positionals;
   mkdirSync(RECORDINGS, { recursive: true });
@@ -171,6 +174,11 @@ async function main() {
     const stored = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : undefined;
     const { EXPEDITION_CASES } = await server.ssrLoadModule("/test/perf/expedition.ts");
     const replays = replayCases(), names = replays.map(c => c.id), all = [...names, ...EXPEDITION_CASES];
+    const { TRIES, findTry } = await server.ssrLoadModule("/test/perf/tries.ts");
+    if (what === "tries") return say(Object.entries(TRIES).map(([name, { about }]) => `${name.padEnd(14)}${about}`).join("\n"));
+    const tries = values.try?.split(",") ?? [];
+    tries.forEach(findTry);
+    if (tries.length && (values.live || values["save-baseline"])) throw new Error("--try only works with fixed clocks and without a new baseline");
     if (what === "list") return say(all.join("\n"));
     let chosen = positionals.flatMap(name => name === "quick" ? select(all, ["moment", "hand", "recorded"])
       : name === "new" ? names.filter(id => stored?.cases[id]?.gpuMs == null)
@@ -180,6 +188,7 @@ async function main() {
     const plain = new Set(replays.filter(c => chosen.includes(c.id)).map(c => c.plain).filter(Boolean));
     chosen = [...new Set([...plain, ...chosen])];
     const inReplays = chosen.filter(id => !EXPEDITION_CASES.includes(id)), expedition = chosen.length > inReplays.length;
+    if (tries.length && expedition) throw new Error("--try needs replayed cases, such as plain/wall or walk");
     const passes = values.desktop ? 1 : Number(values.passes ?? 1);
     if (!Number.isInteger(passes) || passes < (values.live ? 0 : 1)) throw new Error("--passes needs a whole number, and 0 only works with --live");
     if (!["0", "256", "512", "1024"].includes(values.shadow)) throw new Error("--shadow needs 0, 256, 512 or 1024");
@@ -197,10 +206,11 @@ async function main() {
     };
     for (let pass = 1; pass <= passes; pass++) add(pass, false);
     if (!values.desktop && values.live) add(passes + 1, true);
+    for (const name of tries) batches.push({ pass: 1, live: false, kind: "replays", cases: inReplays, try: name });
     const runs = batches.filter(b => b.cases.length);
     runs.forEach((batch, i) => {
       batch.key = `${runId}-${i}`;
-      batch.url = `${base}?batch=${batch.key}&shadow=${values.shadow}`;
+      batch.url = `${base}?batch=${batch.key}&shadow=${values.shadow}${batch.try ? "&try=" + encodeURIComponent(batch.try) : ""}`;
       plans.set(batch.key, { kind: batch.kind, cases: batch.cases, live: batch.live, desktop: !!values.desktop });
     });
 
@@ -223,11 +233,12 @@ async function main() {
     const visits = [], liveVisits = [];
     let userAgent = "";
     for (const [i, batch] of runs.entries()) {
-      say(`\nPart ${i + 1} of ${runs.length}: ${batch.kind}, ${batch.cases.length} cases${batch.live ? ", at the headset's own clock speeds" : ""}`);
+      say(`\nPart ${i + 1} of ${runs.length}: ${batch.kind}, ${batch.cases.length} cases${batch.try ? `, ${batch.try}: ${findTry(batch.try).about}` : ""}${batch.live ? ", at the headset's own clock speeds" : ""}`);
       if (batch.live) await headset.release();
       const page = follow(listeners, batch.key, visit => {
         // An expedition always plays through, but only the chosen parts count.
         if (!chosen.includes(visit.id)) return;
+        if (batch.try) visit = { ...visit, id: `${visit.id} [${batch.try}]`, plain: visit.id };
         (batch.live ? liveVisits : visits).push(visit);
         say(`  ${visit.id}  CPU ${visit.cpuP50.toFixed(1)} ms, ${visit.missedSlots} late of ${visit.frames}${visit.errors.length ? "  FAILED: " + visit.errors.join("; ") : ""}`);
       });
@@ -247,7 +258,7 @@ async function main() {
       } catch (error) {
         if (!error.hot || !visits.length) throw error;
         // What was measured until now is still good.
-        facts.push(`**${error.message}** ${chosen.filter(id => !visits.some(v => v.id === id)).length} cases are missing`);
+        facts.push(`**${error.message}** ${chosen.filter(id => !visits.some(v => v.id === id)).length} cases are missing${tries.length ? ", and things to try may be" : ""}`);
         break;
       } finally { page.stop(); }
     }

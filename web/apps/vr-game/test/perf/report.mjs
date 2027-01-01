@@ -38,14 +38,14 @@ export function summarize(visits, windows, pinnedMHz) {
     entry.gpu.push(...kept.map(w => w.appMs));
     byId.set(visit.id, entry);
   }
-  const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN)).map(([id, e]) => [id, mean(e.gpu)]));
+  const plainGpu = new Map([...byId].filter(([id]) => id.startsWith(PLAIN) || [...byId.values()].some(e => e.visits[0].plain === id)).map(([id, e]) => [id, mean(e.gpu)]));
   const cases = [...byId].map(([id, { visits, gpu, stale, clocks, windows, dropped }]) => {
     const over = plainGpu.get(visits[0].plain), of = key => mean(visits.map(v => v[key]));
     const gpuMs = windows < MIN_WINDOWS ? null : mean(gpu);
     return {
       id, plain: visits[0].plain, visits: visits.length, windows, dropped,
       gpuMs: round(gpuMs), gpuPeak: gpuMs === null ? null : round(Math.max(...gpu)),
-      overPlain: gpuMs === null || over === null || over === undefined || /^(plain|moment|hand)\//.test(id) ? null : round(gpuMs - over),
+      overPlain: gpuMs === null || over === null || over === undefined || /^(plain|moment|hand)\/[^[]*$/.test(id) ? null : round(gpuMs - over),
       cpuMs: round(of("cpuP50")), cpuP95: round(of("cpuP95")),
       draws: Math.round(of("draws")), triangles: Math.round(of("triangles")),
       late: visits.reduce((n, v) => n + v.missedSlots, 0), frames: visits.reduce((n, v) => n + v.frames, 0),

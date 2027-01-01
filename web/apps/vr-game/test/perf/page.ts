@@ -6,6 +6,7 @@ import { AmbientDust, AmbientWaterDrips } from "../../src/graphics/atmosphere.js
 import { RenderQuality } from "../../src/graphics/renderQuality.js";
 import { findCase, HZ, SETTLE, type PerfCase } from "./cases.js";
 import { buildsTiles, continues, EXPEDITION_CASES, ExpeditionPlayer, loadsShaders } from "./expedition.js";
+import { findTry, patchShaders } from "./tries.js";
 import { FirstUse, replayDisplay, replayTransform, summarizeFrames, type FrameSample, type Visit } from "./metrics.js";
 
 /** One page load runs one batch in one immersive session. */
@@ -13,6 +14,8 @@ interface Plan { readonly kind: "replays" | "expedition"; readonly cases: readon
 
 const status = document.querySelector("pre")!, button = document.querySelector("button")!;
 const params = new URLSearchParams(location.search);
+const attempt = findTry(params.get("try") ?? "again");
+for (const [key, value] of Object.entries(attempt.params ?? {})) params.set(key, value);
 const quality = new RenderQuality(params);
 
 const post = async (type: string, data: object = {}) => {
@@ -26,11 +29,13 @@ async function fail(error: unknown) {
   await post("failed", { message }).catch(() => {});
 }
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+const renderer = new THREE.WebGLRenderer({ antialias: attempt.antialias ?? true, alpha: true, stencil: true });
+const checkShaders = patchShaders(renderer.getContext() as WebGL2RenderingContext, attempt);
 renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = attempt.shadowType ?? THREE.PCFShadowMap;
+renderer.xr.setFramebufferScaleFactor(attempt.scale ?? 1);
 renderer.info.autoReset = false;
 const firstUse = new FirstUse(() => renderer.info.programs ?? [], renderer.getContext() as WebGL2RenderingContext);
 
@@ -158,13 +163,13 @@ async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
       const { input } = step.value;
       pointCamera(camera, input.headPos, input.headQuat!, viewer);
       renderer.info.reset();
-      renderer.render(replay.scene, camera);
+      renderer.render(attempt.empty ? blank : replay.scene, camera);
     };
     return { replay, frames, draw, test };
   }
 
-  current = await load(cases[0]!);
   const blank = new THREE.Scene();
+  current = await load(cases[0]!);
   return (now, viewer) => {
     if (!current) {
       if (index >= cases.length) return false;
@@ -326,7 +331,8 @@ async function prepare() {
         await renderer.xr.setSession(session);
         await runImmersive(stage, session, replayDisplay(remote));
       }
-      await sheet?.save(`perf_${plan.kind}`);
+      checkShaders();
+      await sheet?.save(`perf_${plan.kind}${params.has("try") ? "_" + params.get("try")!.replace(/\W/g, "_") : ""}`);
       say("Done");
       await post("done");
     } catch (error) { await fail(error); }
