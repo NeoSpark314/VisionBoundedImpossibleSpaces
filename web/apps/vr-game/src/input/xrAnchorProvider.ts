@@ -74,6 +74,14 @@ interface WebXrFrameAnchorsExt {
   readonly trackedAnchors?: ReadonlySet<WebXrAnchorLike>;
 }
 
+function releaseAnchor(anchor: WebXrAnchorLike | null | undefined): void {
+  try {
+    anchor?.delete?.();
+  } catch {
+    // A session that has already ended may reject deletion.
+  }
+}
+
 interface PendingCreateRequest {
   readonly pose: AnchorPose;
   readonly resolve: (uuid: string | null) => void;
@@ -97,7 +105,7 @@ export class WebXrAnchorService implements IXrAnchorService {
   private session: (XRSession & WebXrSessionAnchorsExt) | null = null;
   private activeAnchor: WebXrAnchorLike | null = null;
   private pendingCreate: PendingCreateRequest | null = null;
-  private creatingInFlight = false;
+  private creating: PendingCreateRequest | null = null;
   private latestPose: AnchorPose | null = null;
 
   attachSession(session: XRSession): void {
@@ -110,7 +118,8 @@ export class WebXrAnchorService implements IXrAnchorService {
       this.pendingCreate.resolve(null);
       this.pendingCreate = null;
     }
-    this.creatingInFlight = false;
+    this.creating?.resolve(null);
+    this.creating = null;
     this.clearActiveAnchor();
     this.session = null;
     this.latestPose = null;
@@ -133,28 +142,29 @@ export class WebXrAnchorService implements IXrAnchorService {
   }
 
   clearActiveAnchor(): void {
-    try {
-      this.activeAnchor?.delete?.();
-    } catch {
-      // Ignore deletion errors on ended sessions
-    }
+    releaseAnchor(this.activeAnchor);
     this.activeAnchor = null;
     this.latestPose = null;
   }
 
   async restorePersistentAnchor(uuid: string): Promise<boolean> {
-    if (!this.session || typeof this.session.restorePersistentAnchor !== "function") {
+    const session = this.session;
+    if (!session || typeof session.restorePersistentAnchor !== "function") {
       return false;
     }
     // If the runtime advertises known persistentAnchors, verify UUID exists before restoring
     if (
-      Array.isArray(this.session.persistentAnchors) &&
-      !this.session.persistentAnchors.includes(uuid)
+      Array.isArray(session.persistentAnchors) &&
+      !session.persistentAnchors.includes(uuid)
     ) {
       return false;
     }
     try {
-      const restored = await this.session.restorePersistentAnchor(uuid);
+      const restored = await session.restorePersistentAnchor(uuid);
+      if (session !== this.session) {
+        releaseAnchor(restored);
+        return false;
+      }
       if (!restored) return false;
       this.clearActiveAnchor();
       this.activeAnchor = restored;
@@ -185,43 +195,55 @@ export class WebXrAnchorService implements IXrAnchorService {
     }
   }
 
+  private async createOnFrame(
+    req: PendingCreateRequest,
+    create: NonNullable<WebXrFrameAnchorsExt["createAnchor"]>,
+    refSpace: XRReferenceSpace,
+  ): Promise<void> {
+    let anchor: WebXrAnchorLike | undefined;
+    let handle: string | null = null;
+    const session = this.session;
+    try {
+      const half = req.pose.yaw * 0.5;
+      const transform = new XRRigidTransform(
+        { x: req.pose.x, y: 0, z: req.pose.z, w: 1 },
+        { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }
+      );
+      anchor = await create(transform, refSpace);
+      if (this.creating !== req || !anchor?.requestPersistentHandle) return;
+      const uuid = await anchor.requestPersistentHandle();
+      if (!uuid) return;
+      if (this.creating !== req) {
+        // Only the originating session may release its unused persistent handle.
+        await session?.deletePersistentAnchor?.(uuid);
+        return;
+      }
+      this.clearActiveAnchor();
+      this.activeAnchor = anchor;
+      this.latestPose = req.pose;
+      handle = uuid;
+    } catch {
+      // The runtime can decline creation or end while the request is pending.
+    } finally {
+      if (this.creating === req) this.creating = null;
+      req.resolve(handle);
+      if (!handle) releaseAnchor(anchor);
+    }
+  }
+
   tickFrame(xrFrame: XRFrame | null, refSpace: XRReferenceSpace | null): AnchorPose | null {
     if (!xrFrame || !refSpace) return null;
     const extFrame = xrFrame as XRFrame & WebXrFrameAnchorsExt;
 
     // 1. Fulfill any queued persistent anchor creation using the live XRFrame
-    if (this.pendingCreate && !this.creatingInFlight) {
+    if (this.pendingCreate && !this.creating) {
       const req = this.pendingCreate;
       this.pendingCreate = null;
       if (typeof extFrame.createAnchor !== "function" || typeof XRRigidTransform === "undefined") {
         req.resolve(null);
       } else {
-        this.creatingInFlight = true;
-        const half = req.pose.yaw * 0.5;
-        const transform = new XRRigidTransform(
-          { x: req.pose.x, y: 0, z: req.pose.z, w: 1 },
-          { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }
-        );
-        void extFrame
-          .createAnchor(transform, refSpace)
-          .then(async (anchor) => {
-            if (!anchor || typeof anchor.requestPersistentHandle !== "function") {
-              anchor?.delete?.();
-              req.resolve(null);
-              return;
-            }
-            const handle = await anchor.requestPersistentHandle();
-            this.clearActiveAnchor();
-            this.activeAnchor = anchor;
-            this.latestPose = req.pose;
-            req.resolve(handle || null);
-          })
-          .catch(() => {
-            req.resolve(null);
-          })
-          .finally(() => {
-            this.creatingInFlight = false;
-          });
+        this.creating = req;
+        void this.createOnFrame(req, extFrame.createAnchor.bind(extFrame), refSpace);
       }
     }
 

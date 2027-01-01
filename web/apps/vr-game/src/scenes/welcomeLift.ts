@@ -70,6 +70,9 @@ export class WelcomeLift {
   });
   private readonly reduced = matchMedia("(prefers-reduced-motion: reduce)");
   private elapsed = 0;
+  private lastDraw = -Infinity;
+  private wasReduced = false;
+  private wasReady = false;
 
   constructor(mats: MaterialLibrary, totals: ExpeditionTotals) {
     const scene = this.scene;
@@ -110,14 +113,24 @@ export class WelcomeLift {
   }
 
   resize() {
+    this.lastDraw = -Infinity;
     const w = window.innerWidth, h = window.innerHeight;
     const portrait = w <= h;
     this.camera.zoom = portrait ? Math.min(.365, .76 * w / h) : Math.min(.82, .56 * w / h);
     this.camera.setViewOffset(w, h, portrait ? .062 * w : -.19 * w, portrait ? -.04 * h : -.008 * h, w, h);
   }
 
-  render(renderer: THREE.WebGLRenderer, dt: number) {
-    if (!this.reduced.matches) this.elapsed += dt;
+  render(renderer: THREE.WebGLRenderer, now: number, ready: boolean) {
+    // Warmup runs independently. Slow the idle title without throttling gameplay or XR.
+    const reduced = this.reduced.matches;
+    const delta = now - this.lastDraw;
+    if (reduced && this.wasReduced && ready && this.wasReady && Number.isFinite(delta)) return;
+    if (delta < 1000 / (this.elapsed < 10 ? 30 : 15) && ready === this.wasReady) return;
+    const dt = reduced ? 0 : Math.min(.1, delta / 1000);
+    this.lastDraw = now;
+    this.wasReduced = reduced;
+    this.wasReady = ready;
+    this.elapsed += dt;
     const t = this.elapsed;
     const angle = .705 + .023 * Math.sin(t * .22);
     this.camera.position.set(Math.sin(angle) * 2.18, 1.93, Math.cos(angle) * 2.18);
@@ -126,7 +139,7 @@ export class WelcomeLift {
     this.light.intensity = 1.61 * pulse;
     this.glow.opacity = .28 * pulse;
     this.lamp.sockets.flameMesh.scale.y = 1.45 * pulse;
-    this.dust.update(this.reduced.matches ? 0 : dt, this.lamp.root.position, "lobby", .5);
+    this.dust.update(dt, this.lamp.root.position, "lobby", .5);
     renderer.render(this.scene, this.camera);
   }
 

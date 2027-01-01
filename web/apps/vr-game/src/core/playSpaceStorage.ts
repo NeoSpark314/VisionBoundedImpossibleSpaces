@@ -174,6 +174,7 @@ export interface MutablePlaySpaceState {
  */
 export class PlaySpaceManager {
   private readonly storageBackend: Storage | null | undefined;
+  private boundaryGeneration = 0;
   private anchorService: IXrAnchorService;
   private data: PlaySpaceStorageData;
   private state: MutablePlaySpaceState;
@@ -201,6 +202,7 @@ export class PlaySpaceManager {
   }
 
   setAnchorService(service: IXrAnchorService): void {
+    this.boundaryGeneration++;
     this.anchorService = service;
     this.lastAnchorPose = null;
   }
@@ -231,12 +233,14 @@ export class PlaySpaceManager {
    * Oriented Boundary Auto-Fit -> Tier 3 (Saved Manual Dimensions centered at origin).
    */
   async initializeFromBoundary(polygon: [number, number][] | null): Promise<PlayAreaFit> {
+    const generation = ++this.boundaryGeneration;
     this.state.boundaryPolygon = polygon && polygon.length >= 3 ? polygon : null;
     this.lastAnchorPose = null;
 
     // Tier 1: Try restoring a WebXR Persistent Anchor
     if (this.data.persistentAnchor && this.anchorService.isPersistentSupported()) {
       const ok = await this.anchorService.restorePersistentAnchor(this.data.persistentAnchor.uuid);
+      if (generation !== this.boundaryGeneration) return this.buildCurrentFit();
       if (ok) {
         const pa = this.data.persistentAnchor;
         this.state.width = pa.width;
@@ -365,6 +369,7 @@ export class PlaySpaceManager {
 
   /** Reset to automatic oriented boundary fit (or centered 5×5 default if no bounds exist). */
   autoFit(polygon?: [number, number][] | null): PlayAreaFit {
+    this.boundaryGeneration++;
     if (polygon !== undefined) {
       this.state.boundaryPolygon = polygon && polygon.length >= 3 ? polygon : null;
     }
@@ -412,6 +417,7 @@ export class PlaySpaceManager {
    * - Tier 3: Saves preferred tileSize & manual W×D
    */
   async persistCurrent(): Promise<PlaySpaceStorageTier> {
+    const generation = this.boundaryGeneration;
     const cal: SavedRoomCalibration = {
       width: this.state.width,
       height: this.state.height,
@@ -442,9 +448,11 @@ export class PlaySpaceManager {
         z: this.state.originOffsetZ,
         yaw: this.state.rotationYaw,
       });
+      if (generation !== this.boundaryGeneration) return this.state.tier;
       if (newUuid) {
         if (oldUuid && oldUuid !== newUuid) {
           await this.anchorService.deletePersistentAnchor(oldUuid);
+          if (generation !== this.boundaryGeneration) return this.state.tier;
         }
         nextPersistent = {
           uuid: newUuid,
@@ -478,8 +486,10 @@ export class PlaySpaceManager {
 
   /** Debug action: wipe saved localStorage profiles and any headset persistent anchor. */
   async resetAllSaved(): Promise<PlayAreaFit> {
+    const generation = ++this.boundaryGeneration;
     if (this.data.persistentAnchor?.uuid && this.anchorService.isPersistentSupported()) {
       await this.anchorService.deletePersistentAnchor(this.data.persistentAnchor.uuid);
+      if (generation !== this.boundaryGeneration) return this.buildCurrentFit();
     }
     this.anchorService.clearActiveAnchor();
     clearPlaySpaceStorage(this.storageBackend);

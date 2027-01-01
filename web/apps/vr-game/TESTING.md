@@ -4,7 +4,9 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 
 ## Title and lobby entry
 
-- On Quest over HTTPS, check the lantern and brake framing, choose **Enter the lobby**, and confirm passthrough, hand input and the play area. Exit XR and re-enter twice. Deny access once and retry. A VR-only device should offer VR setup.
+Run `npm run test:browser` in `web/apps/vr-game` for the local Vite smoke suite. It uses isolated headless Chrome, Chromium or Edge profiles. Set `TEST_BROWSER` to an executable path if needed. The suite exercises real WebGL, startup errors, hidden and reduced-motion rendering, desktop shortcuts, permission retry, VR fallback, interrupted anchor restoration and repeated lift disposal. It simulates XR sessions. Verify tracking and passthrough on a headset separately.
+
+- On Quest over HTTPS, check the lantern and brake framing, choose **Enter VR**, and confirm passthrough, hand input and the play area. Exit XR and re-enter twice. Deny access once and retry. If VR is available, also try **Enter in VR without passthrough**. A VR-only device should offer VR setup.
 - On desktop, check narrow and wide layouts and reduced motion. Choose **Desktop emulator** or use `?desktop=1`. Debug and fixture links bypass the title on desktop. Check `?course=1&skip=1` enters the dungeon and `?debug=1` on Quest keeps XR entry available.
 - Compare the title, lobby and pause stamps. Vite reads the game package version and short Git revision, adding `+local` for a dirty checkout or showing `unversioned` without Git. Reload after a commit. Triple-tap the in-game stamp to check the debug controls.
 

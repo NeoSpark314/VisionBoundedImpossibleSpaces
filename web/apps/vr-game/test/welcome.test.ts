@@ -36,10 +36,12 @@ it("keeps debug links usable on a headset unless desktop is explicit", async () 
 
 it("requests entry synchronously, blocks duplicate clicks and retries after denial", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("navigator", {});
   const button = { disabled: false, onclick: async () => {} };
   const error = { hidden: true, textContent: "" };
+  const fallback = { hidden: true };
   const elements: Record<string, object> = {
-    "#btn-enter-vr": button, "#desktop-option": { querySelector: () => ({}) },
+    "#vr-fallback": fallback, "#btn-enter-vr": button, "#desktop-option": { querySelector: () => ({}) },
     "#entry-info": {}, "#entry-error": error,
   };
   const root = { querySelector: (id: string) => elements[id], classList: { add: vi.fn() } };
@@ -51,6 +53,7 @@ it("requests entry synchronously, blocks duplicate clicks and retries after deni
   await attempt;
   expect(enter).toHaveBeenCalledOnce();
   expect(error.hidden).toBe(false);
+  expect(fallback.hidden).toBe(true);
   expect(button.disabled).toBe(false);
   await button.onclick();
   expect(enter).toHaveBeenCalledTimes(2);

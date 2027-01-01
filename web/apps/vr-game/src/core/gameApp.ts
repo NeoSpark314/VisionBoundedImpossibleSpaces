@@ -24,8 +24,8 @@ import { OpenAirLiftRig } from "../scenes/openAirLiftRig.js";
 import { LobbyController } from "../scenes/lobbyController.js";
 import { LobbyScene } from "../scenes/lobbyScene.js";
 import { PauseMenu } from "../scenes/pauseMenu.js";
-import { WelcomeLift } from "../scenes/welcomeLift.js";
-import { DesktopHud, desktopShortcut, detectMode, presentEntry, showBootFailure, type EntryMode } from "../ui/bootOverlay.js";
+import { BrowserEntry } from "./browserEntry.js";
+import { DesktopHud, desktopShortcut, detectMode, showBootFailure, WebGlStartupError, type EntryMode } from "../ui/bootOverlay.js";
 import { DebugMinimap } from "../ui/debugMinimap.js";
 import { DebugPanel } from "../ui/debugPanel.js";
 import type { DungeonDirector } from "../world/dungeonDirector.js";
@@ -63,8 +63,7 @@ export class GameApp {
   private phase: GamePhase = "lobby";
   private director!: DungeonDirector;
   private worldSeed = 42;
-  private welcome?: WelcomeLift;
-  private sessionGeneration = 0;
+  private entry?: BrowserEntry;
   private prevTime = performance.now();
   private elapsedSec = 0;
 
@@ -102,7 +101,12 @@ export class GameApp {
   }
 
   static async create(bootOverlay: HTMLElement, hudOverlay: HTMLElement, host: GameHost = {}): Promise<GameApp> {
-    const renderer = host.renderer ?? new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = host.renderer ?? new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true });
+    } catch (cause) {
+      throw new WebGlStartupError("Renderer creation failed", { cause });
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
@@ -281,67 +285,11 @@ export class GameApp {
       }
     });
 
-    const welcome = async (mode: Promise<EntryMode>) => {
-      this.desktopInput.enabled = false;
-      hud.hidden = true;
-      boot.hidden = false;
-      this.welcome = new WelcomeLift(s.mats, s.lobby.totals);
-      presentEntry(boot, await mode, async choice => {
-        s.sound.unlock();
-        s.sound.playPedestalPress();
-        if (choice !== "desktop") {
-          const generation = this.sessionGeneration;
-          try {
-            const res = await this.xrInput.startSession(choice);
-            if (generation !== this.sessionGeneration) return;
-            // Avoid lantern shadow crashes on visionOS Safari.
-            const ua = navigator.userAgent;
-            s.quality.suppressShadows = /Safari/.test(ua) && !/Chrome|Chromium|Edg|OculusBrowser/.test(ua);
-            this.desktopInput.resetForXr();
-            this.activeRuntime = this.webXrRuntime;
-            s.playSpace.setAnchorService(this.activeRuntime.anchorService);
-            await s.playSpace.initializeFromBoundary(res.polygon);
-            if (generation !== this.sessionGeneration) return;
-            this.lobbyCtrl.requestMenuAlign();
-            s.desktopHud.setVisible(false);
-            s.minimap.setVisible(false);
-            this.enterLobby();
-          } catch (error) {
-            if (generation !== this.sessionGeneration) return;
-            await s.renderer.xr.getSession()?.end().catch(() => {});
-            throw error;
-          }
-        } else {
-          this.desktopInput.enabled = true;
-          hud.hidden = false;
-          s.desktopHud.setVisible(true);
-        }
-        this.welcome?.dispose();
-        this.welcome = undefined;
-        boot.hidden = true;
-        boot.classList.remove("ready");
-      });
-    };
-
-    if (!host.runtime) s.renderer.xr.addEventListener("sessionend", () => {
-      this.sessionGeneration++;
-      this.xrInput.onSessionEnded();
-      s.quality.suppressShadows = false;
-      this.activeRuntime = this.emulatorRuntime;
-      this.desktopInput.setPositionAndLookAt(0, 1.05, 0, -.8);
-      s.playSpace.setAnchorService(this.activeRuntime.anchorService);
-      void s.playSpace.initializeFromBoundary(this.activeRuntime.readBoundaryPolygon()).then(() => {
-        this.enterLobby();
-        this.welcome?.dispose();
-        return welcome(detectMode(navigator.xr));
-      }).catch(error => showBootFailure(boot, error));
-    });
-
     window.addEventListener("resize", () => {
       s.camera.aspect = window.innerWidth / window.innerHeight;
       s.camera.updateProjectionMatrix();
       s.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.welcome?.resize();
+      this.entry?.resize();
     });
 
     // Boot cleanly via the exact same boundary initialization flow as WebXR
@@ -351,7 +299,15 @@ export class GameApp {
     const mode = host.runtime ? Promise.resolve<EntryMode>("desktop") : host.mode ?? detectMode(navigator.xr);
     const shortcut = await desktopShortcut(params, mode);
     if (!host.runtime && !shortcut) {
-      void welcome(mode).catch(error => showBootFailure(boot, error));
+      this.entry = new BrowserEntry(s, {
+        boot, hud, desktop: this.desktopInput, xr: this.xrInput, lobby: this.lobbyCtrl,
+        emulator: this.emulatorRuntime, immersive: this.webXrRuntime,
+        activate: runtime => {
+          this.activeRuntime = runtime;
+          s.playSpace.setAnchorService(runtime.anchorService);
+        },
+      });
+      void this.entry.show(mode).catch(error => showBootFailure(boot, error));
     } else {
       boot.hidden = true;
       hud.hidden = false;
@@ -465,20 +421,12 @@ export class GameApp {
   tick(now: number, xrFrame: XRFrame | null): void {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.prevTime) / 1000));
     this.prevTime = now;
+    if (this.entry?.tick(now, xrFrame)) return;
     this.elapsedSec += dt;
 
     const s = this.services;
     const runtime = this.activeRuntime;
     s.mats.setFogTime(this.elapsedSec);
-
-    if (this.welcome) {
-      // The XR session can already be presenting while its boundary is still being restored.
-      if (!xrFrame && !s.renderer.xr.isPresenting) {
-        this.lobbyCtrl.warmup();
-        this.welcome.render(s.renderer, dt);
-      }
-      return;
-    }
 
     // Poll Tier 1 WebXR Persistent Anchor pose while in Lobby (never shifts dungeon mid-run)
     if (xrFrame) {

@@ -1,21 +1,25 @@
 export type EntryMode = "immersive-ar" | "immersive-vr" | "desktop";
 
-export async function detectMode(xr?: Pick<XRSystem, "isSessionSupported">): Promise<EntryMode> {
-  if (!xr) return "desktop";
-  const supports = async (mode: XRSessionMode) => {
-    // A stalled platform probe must not block the other mode or desktop entry.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        xr.isSessionSupported(mode),
-        new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 5000); }),
-      ]);
-    }
-    catch { return false; }
-    finally { clearTimeout(timer); }
-  };
-  const vr = supports("immersive-vr");
-  if (await supports("immersive-ar")) return "immersive-ar";
+type XrProbe = Pick<XRSystem, "isSessionSupported">;
+
+async function supports(xr: XrProbe | undefined, mode: XRSessionMode): Promise<boolean> {
+  if (!xr) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      xr.isSessionSupported(mode),
+      new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 5000); }),
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function detectMode(xr?: XrProbe): Promise<EntryMode> {
+  const vr = supports(xr, "immersive-vr");
+  if (await supports(xr, "immersive-ar")) return "immersive-ar";
   return await vr ? "immersive-vr" : "desktop";
 }
 
@@ -27,11 +31,17 @@ export async function desktopShortcut(params: URLSearchParams, mode: Promise<Ent
   return (fixture || debug) && await mode === "desktop";
 }
 
+export class WebGlStartupError extends Error {}
+
 export function showBootFailure(root: HTMLElement, error: unknown): void {
   console.error("Game initialization failed", error);
   root.hidden = false;
   root.querySelector<HTMLElement>("#entry-info")!.textContent =
-    "The game couldn’t start. Check that WebGL is enabled and reload this page.";
+    error instanceof WebGlStartupError
+      ? "WebGL 2 couldn’t start. Check hardware acceleration or try a different browser."
+      : "The game couldn’t finish loading. Check your connection and reload the page.";
+  root.querySelector<HTMLElement>("#vr-fallback")!.hidden = true;
+  root.querySelector<HTMLElement>("#entry-error")!.hidden = true;
   root.querySelector<HTMLElement>("#retry")!.hidden = false;
   root.querySelector<HTMLElement>("#btn-enter-vr")!.hidden = true;
   root.querySelector<HTMLElement>("#desktop-option")!.hidden = true;
@@ -40,7 +50,9 @@ export function showBootFailure(root: HTMLElement, error: unknown): void {
 /** One explicit choice before gameplay. Do not consume the WebXR user gesture with an async probe. */
 export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: EntryMode) => Promise<void>) {
   const button = root.querySelector<HTMLButtonElement>("#btn-enter-vr")!;
+  const fallback = root.querySelector<HTMLButtonElement>("#vr-fallback")!;
   const desktop = root.querySelector<HTMLElement>("#desktop-option")!;
+  const emulator = desktop.querySelector("button")!;
   const info = root.querySelector<HTMLElement>("#entry-info")!;
   const error = root.querySelector<HTMLElement>("#entry-error")!;
   const start = mode === "immersive-ar" ? "Start in passthrough to set up your play area."
@@ -51,28 +63,38 @@ export function presentEntry(root: HTMLElement, mode: EntryMode, enter: (mode: E
   root.hidden = false;
   button.hidden = mode === "desktop";
   desktop.hidden = mode !== "desktop";
-  button.disabled = false;
+  fallback.hidden = true;
+  button.disabled = emulator.disabled = false;
   info.textContent = start;
   error.hidden = true;
-  const launch = async () => {
+  let attempt = 0;
+  const launch = async (choice: EntryMode) => {
     if (button.disabled) return;
-    button.disabled = true;
+    const id = ++attempt;
+    button.disabled = emulator.disabled = true;
+    fallback.hidden = true;
     info.textContent = "Opening the lobby…";
     error.hidden = true;
     try {
-      await enter(mode);
+      await enter(choice);
     } catch (reason) {
       console.error("Lobby entry failed", reason);
-      button.disabled = false;
+      button.disabled = emulator.disabled = false;
       info.textContent = start;
       error.hidden = false;
-      error.textContent = reason instanceof DOMException && reason.name === "NotAllowedError"
+      const name = reason instanceof DOMException ? reason.name : "";
+      error.textContent = name === "NotAllowedError" || name === "SecurityError"
         ? "Allow immersive access in the browser, then try again."
+        : name === "NotSupportedError" ? "This immersive mode is unavailable."
         : "Couldn’t open the lobby. Close any other immersive session and try again.";
+      // A fallback needs its own click. Re-check VR availability only after a failure.
+      if (mode === "immersive-ar" && await supports(navigator.xr, "immersive-vr") &&
+          id === attempt && button.onclick === primary) fallback.hidden = false;
     }
   };
-  button.onclick = launch;
-  desktop.querySelector("button")!.onclick = launch;
+  const primary = () => launch(mode);
+  button.onclick = emulator.onclick = primary;
+  fallback.onclick = () => launch("immersive-vr");
   root.classList.add("ready");
 }
 

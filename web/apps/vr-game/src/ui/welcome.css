@@ -82,7 +82,7 @@
   margin-top: 12px;
 }
 #entry-error { color: #ffcb9c; }
-#desktop-option button, #boot-overlay #retry {
+#desktop-option button, #boot-overlay #vr-fallback, #boot-overlay #retry {
   padding: 12px 0;
   background: none;
   border: none;
@@ -100,7 +100,7 @@
   font-size: clamp(14px, 1.1vw, 18px);
 }
 #boot-overlay footer a { padding-block: 12px; }
-#boot-overlay a:hover, #desktop-option button:hover { color: #fff2d6; }
+#boot-overlay a:hover, #desktop-option button:hover, #boot-overlay #vr-fallback:hover { color: #fff2d6; }
 #boot-overlay code { font: .95em Consolas, monospace; color: #baab95; }
 .emulator-banner {
   pointer-events: auto;

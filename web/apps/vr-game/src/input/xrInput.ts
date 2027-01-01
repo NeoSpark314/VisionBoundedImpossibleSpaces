@@ -341,7 +341,6 @@ export class XrInput {
   }
 
   private async attachSession(session: XRSession, passthrough: boolean) {
-    this.isArPassthrough = passthrough;
 
     // Prefer bounded-floor so we can read real tracking bounds
     // (three.js requests the space asynchronously inside setSession, so probe it
@@ -358,6 +357,8 @@ export class XrInput {
     }
     this.renderer.xr.setReferenceSpaceType(spaceType);
     await this.renderer.xr.setSession(session);
+    if (this.renderer.xr.getSession() !== session) throw new DOMException("Session ended", "AbortError");
+    this.isArPassthrough = passthrough;
     this.anchorService.attachSession(session);
 
     const refSpace = this.renderer.xr.getReferenceSpace();
@@ -372,6 +373,7 @@ export class XrInput {
   }
 
   onSessionEnded(): void {
+    this.isArPassthrough = false;
     this.anchorService.detachSession();
     this.pointerLine.removeFromParent();
     this.leftController = this.rightController = null;

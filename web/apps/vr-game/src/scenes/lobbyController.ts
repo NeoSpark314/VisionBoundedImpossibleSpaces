@@ -307,13 +307,17 @@ export class LobbyController implements GamePhaseController {
   }
 
   /** Keep preparing the dungeon while the visitor looks at the title. */
-  warmup(): void {
+  warmup(): boolean {
     const s = this.services;
-    if (!s.mats.getWarmupStatus().ready) s.mats.stepFloorWarmup(1);
-    else if (this.compileLift) {
+    if (!s.mats.getWarmupStatus().ready) {
+      s.mats.stepFloorWarmup(1);
+      return false;
+    }
+    if (this.compileLift) {
       this.compileLift = false;
       s.elevator.precompile(s.renderer, s.camera, s.scene, s.lobby.piers);
     }
+    return true;
   }
 
   update(dt: number, input: FrameInput): void {
