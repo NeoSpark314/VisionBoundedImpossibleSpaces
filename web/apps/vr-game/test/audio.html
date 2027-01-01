@@ -303,19 +303,25 @@ async function renderOfflineSheet() {
       const def = CUE_CATALOG[id];
       if (!def) throw new Error(`Unknown cue "${id}". Available: ${Object.keys(CUE_CATALOG).join(", ")}`);
       const frames = Math.ceil(sampleRate * def.dur);
-      const offline = new OfflineAudioContext(2, frames, sampleRate);
+      // Let the compressor and room send settle before measuring the attack.
+      const lead = 38400;
+      const offline = new OfflineAudioContext(2, lead + frames, sampleRate);
       const eng = new SoundEngine();
       eng.unlock(offline);
       eng.setReverbLevel(reverb);
       // Pause on the audio clock so even fast offline renders include releases and changes.
+      const ready = offline.suspend(lead / sampleRate);
+      const rendering = offline.startRendering();
+      await ready;
       const events = [];
-      const at = (time, play) => events.push(offline.suspend(time).then(() => {
+      const at = (time, play) => events.push(offline.suspend(lead / sampleRate + time).then(() => {
         try { play(); } finally { void offline.resume(); }
       }));
       def.run(eng, strength, pan, at);
-      const [rendered] = await Promise.all([offline.startRendering(), ...events]);
-      const ch0 = rendered.getChannelData(0);
-      const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1) : ch0;
+      await offline.resume();
+      const [rendered] = await Promise.all([rendering, ...events]);
+      const ch0 = rendered.getChannelData(0).subarray(lead);
+      const ch1 = rendered.numberOfChannels > 1 ? rendered.getChannelData(1).subarray(lead) : ch0;
 
       let peak = 0;
       let sumSq = 0;

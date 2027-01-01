@@ -20,7 +20,7 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 | Hands & lantern | [world/propHand.ts](src/world/propHand.ts), `hands/{glove,handVisual}.ts`, [world/lanternCarry.ts](src/world/lanternCarry.ts), `physics/lanternRig.ts` | Reserve lantern hand before props. Physical lantern advances the guard regardless of carry state; unowned lantern resets to landing on blackout. |
 | Physics & props | [physics/physicsWorld.ts](src/physics/physicsWorld.ts), `physics/{tileColliders,poseDrive,physicalGrab,physicalPalm,lanternRig}.ts`, [world/worldPropManager.ts](src/world/worldPropManager.ts), `world/{contactSpace,liveItems,itemHomes,coinSystem,breakEffects,potionSplash}.ts` | Rapier owns transforms at 120 Hz. `PhysicalGrab` handles 1/2-hand carry; `WorldPropManager` enforces per-hand `gripCommitted`; `CoinSystem` instances all coins/gems; [items.ts](src/generators/props/items.ts) binds models to physics. |
 | Chains & controls | `world/chainSystem.ts`, `physics/pendulumChain.ts`, [world/mechanismSystem.ts](src/world/mechanismSystem.ts), `world/pocketLoot.ts`, [mechanisms](src/mechanisms/) | `MechanismSystem` runs every fixed moving part, on walls or standing free, with one hold per hand and shared two-hand parts. Ceiling kits supply mount points; link solver stays separate from input/audio. `mechanisms/eulerGraph.ts` generates verified Tier 1–3 one-stroke trace puzzles. |
-| Audio & haptics | [SoundEngine](src/audio/soundEngine.ts), `audio/{materials,mixer}.ts`, [effects](src/audio/effects/), [ambience](src/audio/ambience/) | Two-body modal impacts (with `ContactBox.material` overrides), culvert/cavern ambience, shared noise buffers + single stone reverb bus; strongest haptic pulse per hand per frame. |
+| Audio & haptics | [SoundEngine](src/audio/soundEngine.ts), `audio/{materials,mixer}.ts`, [effects](src/audio/effects/), [ambience](src/audio/ambience/) | Two-body modal impacts (with `ContactBox.material` overrides), prewarmed directional ambience, shared noise and one stone reverb bus, compressor and soft peak ceiling; strongest haptic pulse per hand per frame. |
 | UI & menus | [lobbyLayout.ts](src/scenes/lobbyLayout.ts), [lobbyMenu.ts](src/ui/lobbyMenu.ts), [theme.ts](src/ui/theme.ts), [pauseMenu.ts](src/scenes/pauseMenu.ts), [SpatialPanel](src/ui/spatialPanel.ts) | Browser-local totals count dungeon pickups (gold, gems) and first walked Floor 3 Final Vault entry per expedition. |
 
 ## Runtime Invariants
@@ -35,3 +35,12 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 - Three.js recompiles every lit material when the number of visible lights changes. Keep `ElevatorRig.skylight` lit at zero intensity in the lobby (`holdSkylight()`), and switch lights on or off only behind the blackout veil.
 - Under the lobby blackout veil, finish pending texture bakes, upload the prop catalogue (`PropTemplates`), and prepare up to 64 nearby tiles (<= 3 batches / 3 ms CPU per frame) via [GeometryWarmup](src/graphics/geometryWarmup.ts) (1×1 render target, XR paused, detached groups). Direct Lab/Course entry prewarms synchronously.
 - Only visible tiles mount colliders and mechanisms. After each step, check the nearest 12 visits; retain detached assemblies in a 64-entry cache keyed by virtual visit + wall layout, disposing on eviction or room change.
+
+### Audio scheduling
+
+`SoundEngine.unlock` builds the continuous graph and shared buffers once per context. Use the dry master
+for menus, the shared room feed for centered world feedback, and `AudioMixer.atPosition` for compound
+spatial events. Reuse a single bus for all parts of a breakage. Contact synthesis reserves two of 14
+ringing events for strong hits and accepts up to three new events per 10 ms window. These limits count
+contacts, not individual oscillators. Schedule secondary details with `AudioMixer.later` and snapshot
+mutable positions first. Live playback drops details more than 45 ms late.

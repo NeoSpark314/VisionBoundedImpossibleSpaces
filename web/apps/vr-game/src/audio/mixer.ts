@@ -13,7 +13,7 @@ export interface SpatialResult {
 
 /**
  * Shared Quest-friendly Web Audio mixer:
- * - Single shared master gain + gentle safety limiter (prevents clipping on shatters/clanks)
+ * - Single shared master gain + gentle compressor
  * - Single shared procedural stone-crypt ConvolverNode reverb bus (zero per-voice convolution)
  * - Pre-allocated shared white noise buffer (zero per-impact AudioBuffer GC allocations)
  * - Lightweight head-relative stereo panner & distance attenuation (avoids heavy per-source HRTF)
@@ -23,6 +23,13 @@ export class AudioMixer {
   readonly dryBus: GainNode;
   readonly reverbSend: GainNode;
   readonly noiseBuffer: AudioBuffer;
+
+  // Independent of gameplay randomness. Replaying a cue sequence repeats its timbral variations.
+  private seed = 0x7d13a625;
+  random(): number {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
+    return this.seed / 4294967296;
+  }
 
   private readonly hasReverb: boolean;
   private listenerX = 0;
@@ -34,11 +41,25 @@ export class AudioMixer {
   private rightZ = 0;
   private hasListener = false;
 
-  constructor(readonly ctx: AudioContext) {
+  constructor(readonly ctx: BaseAudioContext) {
     this.masterGain = ctx.createGain();
     this.masterGain.gain.value = 0.6;
 
-    // Gentle safety limiter so simultaneous pottery shatters + chain whips never clip
+    // A compressor can overshoot on coincident attacks. One shared soft knee
+    // passes ordinary samples unchanged and rounds exceptional peaks below full scale.
+    let output: AudioNode = ctx.destination;
+    if (typeof ctx.createWaveShaper === "function") {
+      const curve = new Float32Array(2049);
+      for (let i = 0; i < curve.length; i++) {
+        const x = i / 1024 - 1;
+        const excess = Math.max(0, Math.abs(x) - 0.72);
+        curve[i] = Math.sign(x) * (Math.min(0.72, Math.abs(x)) + 0.23 * Math.tanh(excess / 0.23));
+      }
+      const ceiling = ctx.createWaveShaper();
+      ceiling.curve = curve;
+      ceiling.connect(ctx.destination);
+      output = ceiling;
+    }
     if (typeof ctx.createDynamicsCompressor === "function") {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -6;
@@ -47,9 +68,9 @@ export class AudioMixer {
       comp.attack.value = 0.003;
       comp.release.value = 0.085;
       this.masterGain.connect(comp);
-      comp.connect(ctx.destination);
+      comp.connect(output);
     } else {
-      this.masterGain.connect(ctx.destination);
+      this.masterGain.connect(output);
     }
 
     // Dry bus routes straight to masterGain (also lets legacy voices connect directly to masterGain)
@@ -60,6 +81,7 @@ export class AudioMixer {
     this.reverbSend.gain.value = 0;
     if (typeof ctx.createConvolver === "function") {
       const convolver = ctx.createConvolver();
+      convolver.normalize = false;
       convolver.buffer = this.buildDungeonImpulse(ctx);
       const damp = ctx.createBiquadFilter();
       damp.type = "lowpass";
@@ -77,7 +99,7 @@ export class AudioMixer {
     this.noiseBuffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
     const data = this.noiseBuffer.getChannelData(0);
     for (let i = 0; i < noiseLen; i++) {
-      data[i] = Math.random() * 2 - 1;
+      data[i] = this.random() * 2 - 1;
     }
   }
 
@@ -88,7 +110,11 @@ export class AudioMixer {
   later(start: number, voice: (start: number) => void): void {
     const ahead = start - this.ctx.currentTime;
     if (ahead < 0.01 || "startRendering" in this.ctx) voice(start);
-    else setTimeout(() => voice(Math.max(start, this.ctx.currentTime)), Math.max(0, ahead * 1000 - 12));
+    else setTimeout(() => {
+      const now = this.ctx.currentTime;
+      // Discard stale detail after a stall instead of replaying a burst in one frame.
+      if (this.ctx.state !== "closed" && now - start < 0.045) voice(Math.max(start, now));
+    }, Math.max(0, ahead * 1000 - 12));
   }
 
   /** Set shared stone-chamber reverb wet level (`0` in open lobby, `~0.22` in dungeon). */
@@ -140,7 +166,9 @@ export class AudioMixer {
     // Smooth near-field rolloff (0..0.35 m = full gain; gentle attenuation out to ~3 m)
     const d = Math.max(0, dist - 0.32);
     const distGain = 1 / (1 + d * 0.65);
-    const airCutoffHz = Math.max(2400, 15000 / (1 + d * 1.1));
+    // A soft head shadow distinguishes rear strikes from equally panned front strikes.
+    const rear = Math.max(0, -(dx * this.forwardX + dz * this.forwardZ) / Math.max(0.35, dist));
+    const airCutoffHz = Math.max(2100, 15000 / (1 + d * 1.1 + rear * 3));
     const reverbScale = Math.min(1.55, 0.85 + d * 0.35);
     return { pan, distGain, airCutoffHz, reverbScale };
   }
@@ -165,7 +193,15 @@ export class AudioMixer {
     return input;
   }
 
-  /** Play a short filtered burst from the pre-allocated noise buffer (zero GC allocations). */
+  /** One panner and send per event, shared by all shards, splashes and resonances. */
+  atPosition(pos: SoundVec3 | undefined, send: number): GainNode {
+    const sp = this.spatialize(pos);
+    const bus = this.createVoiceBus(sp.pan, send * sp.reverbScale);
+    bus.gain.value = sp.distGain;
+    return bus;
+  }
+
+  /** Play a short filtered burst from the pre-allocated noise buffer. */
   playNoiseBurst(
     dest: AudioNode,
     start: number,
@@ -187,6 +223,8 @@ export class AudioMixer {
     const peak = Math.max(0.0002, gain);
     env.gain.setValueAtTime(0.0001, start);
     env.gain.linearRampToValueAtTime(peak, start + Math.min(0.0025, duration * 0.25));
+    // Keep grit audible behind the initial edge before the fast release.
+    env.gain.exponentialRampToValueAtTime(peak * 0.24, start + duration * 0.45);
     env.gain.exponentialRampToValueAtTime(0.0001, start + Math.max(0.006, duration));
 
     source.connect(filter);
@@ -194,16 +232,16 @@ export class AudioMixer {
     env.connect(dest);
 
     const maxOffset = Math.max(0, this.noiseBuffer.duration - duration - 0.02);
-    const offset = Math.random() * maxOffset;
+    const offset = this.random() * maxOffset;
     source.start(start, offset, duration + 0.01);
   }
 
   /**
    * Generate a compact 0.62 s stereo stone-corridor impulse response:
-   * - Crisp discrete early reflections (7–42 ms) modeling narrow stone walls/floor/ceiling
+   * - Crisp discrete early reflections (7–45 ms) modeling narrow stone walls/floor/ceiling
    * - Exponentially decaying diffuse dark tail (damped high frequencies)
    */
-  private buildDungeonImpulse(ctx: AudioContext): AudioBuffer {
+  private buildDungeonImpulse(ctx: BaseAudioContext): AudioBuffer {
     const sr = ctx.sampleRate;
     const duration = 0.62;
     const length = Math.max(256, Math.floor(sr * duration));
@@ -230,11 +268,16 @@ export class AudioMixer {
       const tailStart = Math.floor(0.014 * sr);
       for (let i = tailStart; i < length; i++) {
         const t = i / length;
-        const env = Math.pow(1 - t, 2.75) * 0.28;
-        const white = Math.random() * 2 - 1;
+        const env = Math.pow(1 - t, 2.35) * 0.063;
+        const white = this.random() * 2 - 1;
         lp = lp * 0.68 + white * 0.32;
         out[i] = (out[i] ?? 0) + lp * env;
       }
+      // Keep total reflection energy independent of sample rate and browser normalization.
+      let energy = 0;
+      for (const sample of out) energy += sample * sample;
+      const scale = 1.15 / Math.sqrt(energy);
+      for (let i = 0; i < length; i++) out[i] = out[i]! * scale;
     }
     return ir;
   }

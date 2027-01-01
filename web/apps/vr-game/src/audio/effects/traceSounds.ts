@@ -1,3 +1,5 @@
+import type { AudioMixer } from "../mixer.js";
+
 /** Continuous procedural electric arc cue owned by an active trace gesture. */
 export interface ElectricArcCue {
   /**
@@ -22,24 +24,21 @@ export class TraceSounds {
   private readonly crackleBuf: AudioBuffer;
   private readonly sparkBuf: AudioBuffer;
 
-  constructor(private readonly ctx: AudioContext, private readonly output: GainNode) {
+  private readonly ctx: BaseAudioContext;
+
+  constructor(private readonly mixer: AudioMixer, private readonly output: GainNode) {
+    const { ctx } = mixer;
+    this.ctx = ctx;
+    this.sparkBuf = mixer.noiseBuffer;
     // Shared 1.0 s crackle buffer: subtle continuous hiss + realistic clustered static ticks
     const len = Math.max(1024, Math.floor(ctx.sampleRate * 1.0));
     this.crackleBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const ch = this.crackleBuf.getChannelData(0);
     for (let i = 0; i < len; i++) {
-      const w = Math.random() * 2 - 1;
-      const burst = Math.random() < 0.0065 ? (Math.random() < 0.5 ? -1 : 1) * (0.75 + Math.random() * 0.25) : 0;
-      const micro = Math.random() < 0.03 ? (Math.random() < 0.5 ? -1 : 1) * 0.35 : 0;
+      const w = this.mixer.random() * 2 - 1;
+      const burst = this.mixer.random() < 0.0065 ? (this.mixer.random() < 0.5 ? -1 : 1) * (0.75 + this.mixer.random() * 0.25) : 0;
+      const micro = this.mixer.random() < 0.03 ? (this.mixer.random() < 0.5 ? -1 : 1) * 0.35 : 0;
       ch[i] = Math.max(-1, Math.min(1, w * 0.16 + burst + micro));
-    }
-
-    // Shared 0.35 s crisp broadband transient buffer for air-gap spark snaps
-    const sLen = Math.max(1024, Math.floor(ctx.sampleRate * 0.35));
-    this.sparkBuf = ctx.createBuffer(1, sLen, ctx.sampleRate);
-    const sch = this.sparkBuf.getChannelData(0);
-    for (let i = 0; i < sLen; i++) {
-      sch[i] = Math.random() * 2 - 1;
     }
   }
 
@@ -136,6 +135,7 @@ export class TraceSounds {
         if (stopped) return;
         stopped = true;
         const t = ctx.currentTime;
+        lfoDepth.gain.setTargetAtTime(0, t, 0.01);
         humGain.gain.setTargetAtTime(0, t, 0.012);
         shimmerGain.gain.setTargetAtTime(0, t, 0.012);
         crackleGain.gain.setTargetAtTime(0, t, 0.010);
@@ -164,7 +164,7 @@ export class TraceSounds {
     sGain.gain.linearRampToValueAtTime(0.32, now + 0.0015);
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
     spark.connect(hp).connect(sGain).connect(this.output);
-    spark.start(now, Math.random() * 0.15);
+    spark.start(now, this.mixer.random() * 0.15);
     spark.stop(now + 0.05);
 
     // Rising conductive lock chirp
@@ -203,7 +203,7 @@ export class TraceSounds {
     sGain.gain.linearRampToValueAtTime(0.42, now + 0.0012);
     sGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
     spark.connect(bp).connect(sGain).connect(this.output);
-    spark.start(now, Math.random() * 0.15);
+    spark.start(now, this.mixer.random() * 0.15);
     spark.stop(now + 0.055);
 
     // Layer 2: Harmonic electric conduit lock ping (fundamental + shimmering overtones)
@@ -242,7 +242,7 @@ export class TraceSounds {
     nGain.gain.linearRampToValueAtTime(0.28, now + 0.003);
     nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.125);
     noise.connect(bp).connect(nGain).connect(this.output);
-    noise.start(now, Math.random() * 0.4);
+    noise.start(now, this.mixer.random() * 0.4);
     noise.stop(now + 0.135);
 
     const osc = this.ctx.createOscillator();

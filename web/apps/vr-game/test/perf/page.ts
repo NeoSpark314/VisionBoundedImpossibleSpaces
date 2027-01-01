@@ -136,6 +136,7 @@ async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
     const replay = await createReplay(clip, { renderer, sound, textureSize: 1024, act: (elapsed, world) => {
       // A closed balcony door hides the view, which is the expensive part.
       for (const part of world.mechanisms) if (part.kind === "balcony_door" && !test.id.startsWith("hand/")) world.director.mechanismProgress.set(part.key, 1);
+      test.audio?.(elapsed, sound);
       test.act?.(elapsed, world);
     } }, room && { fixed: room });
     quality.apply(replay.lantern.light);
@@ -189,6 +190,7 @@ async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
       const visit = recorder.finish(errors);
       say(`${index + 1}/${cases.length} ${test.id}`);
       void post("visit", { visit }).catch(fail);
+      if (test.audio) sound.setDungeonAmbience(0);
       replay.dispose();
       current = undefined;
       index++;

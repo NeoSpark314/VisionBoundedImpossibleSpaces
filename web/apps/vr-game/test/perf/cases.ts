@@ -1,3 +1,4 @@
+import type { SoundEngine } from "../../src/audio/soundEngine.js";
 import type { SpaceSession, Tile, VirtualNode } from "@vision-spaces/engine";
 import * as THREE from "three";
 import type { InputClip } from "../../src/development/inputRecording.js";
@@ -25,6 +26,7 @@ export interface PerfCase {
   readonly plain?: string;
   readonly load: () => InputClip | Promise<InputClip>;
   readonly room?: PassageRoom;
+  readonly audio?: (elapsed: number, sound: SoundEngine) => void;
   readonly act?: ReplayOptions["act"];
 }
 
@@ -283,8 +285,33 @@ function balconyView(): PerfCase {
     { ...wallView(t), head: [0.05, 1.6, 0.05], yaw: 45 + 50 * Math.sin(t * 0.9), pitch: -8 + 14 * Math.cos(t * 1.3), lamp: [0.1, 1.1, 0.1] })) };
 }
 
+// Same view as plain/ahead. Repeat dense contacts against moving water and a vista.
+function audioCase(): PerfCase {
+  let beat = -1;
+  const pool = { x: -0.5, y: 0, z: -0.5 };
+  const arch = { x: 1, y: 1.5, z: -0.5 };
+  return {
+    ...ahead("moment/audio", undefined),
+    audio(elapsed, sound) {
+      if (elapsed === 0) {
+        beat = -1;
+        sound.setDungeonAmbience(0.065);
+      }
+      sound.setWaterProximity(pool);
+      sound.setVistaProximity(0.5 + 0.5 * Math.sin(elapsed * 3), arch);
+      const next = Math.floor((elapsed - SETTLE) * 2);
+      if (next <= beat) return;
+      beat = next;
+      sound.playChainClank(0.9, 0, true, "strike", arch);
+      if (beat % 2 === 0) sound.playGlassPop(0.9, pool);
+      else sound.playCeramicShatter(0.9, pool);
+      for (let i = 0; i < 8; i++) sound.playImpact("stone", "iron", 0.8);
+    },
+  };
+}
+
 export const moments = (): PerfCase[] =>
-  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), balconyView(), ...handCases()];
+  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), balconyView(), audioCase(), ...handCases()];
 
 /** Where each big object of the dungeon is measured. A new kind does not compile without its entry. */
 export const PLACEMENT_CASES: Record<Placement["kind"], string> = {

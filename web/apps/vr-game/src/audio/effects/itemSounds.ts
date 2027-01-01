@@ -1,16 +1,15 @@
+import type { AudioMixer, SoundVec3 } from "../mixer.js";
+
 export class ItemSounds {
   private readonly noiseBuf: AudioBuffer;
   private lastBoneTime = -Infinity;
   private lastSloshTime = -Infinity;
 
-  constructor(private ctx: AudioContext, private masterGain: GainNode) {
-    // Pre-allocate one shared 0.6 s white-noise buffer (zero per-impact buffer allocations on Quest 3).
-    const len = Math.max(1024, Math.floor(ctx.sampleRate * 0.6));
-    this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const ch = this.noiseBuf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      ch[i] = Math.random() * 2 - 1;
-    }
+  private readonly ctx: BaseAudioContext;
+
+  constructor(private readonly mixer: AudioMixer, private readonly masterGain: GainNode) {
+    this.ctx = mixer.ctx;
+    this.noiseBuf = mixer.noiseBuffer;
   }
 
   /**
@@ -21,7 +20,7 @@ export class ItemSounds {
     const now = this.ctx.currentTime;
     // D6 major pentatonic climb: D6, E6, F#6, A6, B6, D7, E7, F#7
     const scale = [1174.66, 1318.51, 1479.98, 1760.0, 1975.53, 2349.32, 2637.02, 2959.96];
-    const base = scale[Math.min(scale.length - 1, Math.max(0, streakIndex))]!;
+    const base = scale[Math.min(scale.length - 1, Math.max(0, Math.floor(streakIndex)))]!;
     const shimmer = [1, 2.01, 3.04];
 
     for (let i = 0; i < shimmer.length; i++) {
@@ -71,8 +70,9 @@ export class ItemSounds {
   }
 
   /** Crisp terracotta pottery smash + staggered ceramic shard clinks. */
-  playCeramicShatter(intensity = 0.8): void {
+  playCeramicShatter(intensity = 0.8, pos?: SoundVec3): void {
     const now = this.ctx.currentTime;
+    const bus = this.mixer.atPosition(pos, 0.8);
     const gain = Math.min(1, Math.max(0.25, intensity));
 
     // Initial dry clay crack noise burst
@@ -84,29 +84,31 @@ export class ItemSounds {
     bp.Q.value = 0.9;
     const nGain = this.ctx.createGain();
     nGain.gain.setValueAtTime(gain * 0.58, now);
+    nGain.gain.exponentialRampToValueAtTime(gain * 0.14, now + 0.037);
     nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
     noise.connect(bp);
     bp.connect(nGain);
-    nGain.connect(this.masterGain);
-    noise.start(now);
+    nGain.connect(bus);
+    noise.start(now, this.mixer.random() * 0.5);
     noise.stop(now + 0.12);
 
-    // 4 staggered ceramic shard clinks
-    const shardFreqs = [1680, 2340, 2980, 1920];
+    // Brittle fragments scatter and settle over a lower, grainy fracture.
+    const shardFreqs = [1160, 2340, 2980, 1920, 1470, 2530];
     for (let i = 0; i < shardFreqs.length; i++) {
-      const t = now + i * 0.024 + Math.random() * 0.015;
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(shardFreqs[i]! * (0.94 + Math.random() * 0.12), t);
-      osc.frequency.exponentialRampToValueAtTime(shardFreqs[i]! * 0.82, t + 0.06);
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(gain * 0.14, t + 0.003);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
-      osc.connect(env);
-      env.connect(this.masterGain);
-      osc.start(t);
-      osc.stop(t + 0.075);
+      this.mixer.later(now + i * 0.044 + this.mixer.random() * 0.015, t => {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(shardFreqs[i]! * (0.94 + this.mixer.random() * 0.12), t);
+        osc.frequency.exponentialRampToValueAtTime(shardFreqs[i]! * 0.96, t + 0.06);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(gain * 0.19 * 0.82 ** i, t + 0.002);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+        osc.connect(env);
+        env.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.075);
+      });
     }
   }
 
@@ -117,8 +119,9 @@ export class ItemSounds {
    * 3) downward-swept wet fluid splash + low body thump,
    * 4) settling droplet blips on the fresh puddle.
    */
-  playGlassPop(intensity = 0.85): void {
+  playGlassPop(intensity = 0.85, pos?: SoundVec3): void {
     const now = this.ctx.currentTime;
+    const bus = this.mixer.atPosition(pos, 0.74);
     const gain = Math.min(1, Math.max(0.25, intensity));
 
     // Layer 1: Crisp glass fracture crack (high-passed broadband transient)
@@ -133,28 +136,29 @@ export class ItemSounds {
     crackGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
     crack.connect(hp);
     hp.connect(crackGain);
-    crackGain.connect(this.masterGain);
-    crack.start(now, Math.random() * 0.25);
+    crackGain.connect(bus);
+    crack.start(now, this.mixer.random() * 0.25);
     crack.stop(now + 0.055);
 
-    // Layer 2: Staggered crystalline shard pings & stone skitter (8 partials over ~220 ms)
+    // Layer 2: Staggered crystalline shard pings & stone skitter (8 partials over ~260 ms)
     const shardFreqs = [3250, 4820, 6140, 3960, 5480, 7120, 4340, 5920];
     for (let i = 0; i < shardFreqs.length; i++) {
-      const t = now + (i < 3 ? i * 0.009 : 0.032 + (i - 3) * 0.036 + Math.random() * 0.018);
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = i % 2 === 0 ? "sine" : "triangle";
-      const f = shardFreqs[i]! * (0.93 + Math.random() * 0.14);
-      osc.frequency.setValueAtTime(f, t);
-      osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.07);
-      const amp = gain * (i < 3 ? 0.11 : 0.068 * Math.pow(0.86, i - 3));
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(amp, t + 0.0015);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.055 + (i % 3) * 0.025);
-      osc.connect(env);
-      env.connect(this.masterGain);
-      osc.start(t);
-      osc.stop(t + 0.12);
+      this.mixer.later(now + (i < 3 ? i * 0.009 : 0.042 + (i - 3) * 0.049 + this.mixer.random() * 0.018), t => {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = i % 2 === 0 ? "sine" : "triangle";
+        const f = shardFreqs[i]! * (0.93 + this.mixer.random() * 0.14);
+        osc.frequency.setValueAtTime(f, t);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.07);
+        const amp = gain * (i < 3 ? 0.11 : 0.068 * Math.pow(0.86, i - 3));
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(amp, t + 0.0015);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.085 + (i % 3) * 0.032);
+        osc.connect(env);
+        env.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.16);
+      });
     }
 
     // Layer 3: Weighty wet fluid splat (downward-sweeping resonant bandpass noise + low thump)
@@ -168,11 +172,12 @@ export class ItemSounds {
     const splatGain = this.ctx.createGain();
     splatGain.gain.setValueAtTime(0.0001, now + 0.004);
     splatGain.gain.linearRampToValueAtTime(gain * 0.56, now + 0.014);
+    splatGain.gain.exponentialRampToValueAtTime(gain * 0.16, now + 0.082);
     splatGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
     splat.connect(bp);
     bp.connect(splatGain);
-    splatGain.connect(this.masterGain);
-    splat.start(now + 0.004, Math.random() * 0.25);
+    splatGain.connect(bus);
+    splat.start(now + 0.004, this.mixer.random() * 0.25);
     splat.stop(now + 0.185);
 
     const thump = this.ctx.createOscillator();
@@ -183,7 +188,7 @@ export class ItemSounds {
     thumpEnv.gain.setValueAtTime(gain * 0.28, now);
     thumpEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
     thump.connect(thumpEnv);
-    thumpEnv.connect(this.masterGain);
+    thumpEnv.connect(bus);
     thump.start(now);
     thump.stop(now + 0.09);
 
@@ -194,27 +199,29 @@ export class ItemSounds {
       [0.245, 530, 1090],
     ] as const;
     for (const [delay, f0, f1] of drops) {
-      const t = now + delay + Math.random() * 0.025;
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(f0, t);
-      osc.frequency.exponentialRampToValueAtTime(f1, t + 0.038);
-      env.gain.setValueAtTime(0.0001, t);
-      env.gain.linearRampToValueAtTime(gain * 0.065, t + 0.004);
-      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
-      osc.connect(env);
-      env.connect(this.masterGain);
-      osc.start(t);
-      osc.stop(t + 0.05);
+      this.mixer.later(now + delay + this.mixer.random() * 0.025, t => {
+        const osc = this.ctx.createOscillator();
+        const env = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f0, t);
+        osc.frequency.exponentialRampToValueAtTime(f1, t + 0.038);
+        env.gain.setValueAtTime(0.0001, t);
+        env.gain.linearRampToValueAtTime(gain * 0.065, t + 0.004);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        osc.connect(env);
+        env.connect(bus);
+        osc.start(t);
+        osc.stop(t + 0.05);
+      });
     }
   }
 
   /** Soft enclosed liquid slosh & gentle glug when shaking a held potion flask. */
-  playLiquidSlosh(intensity = 0.5): void {
+  playLiquidSlosh(intensity = 0.5, pos?: SoundVec3): void {
     const now = this.ctx.currentTime;
     if (now - this.lastSloshTime < 0.2) return;
     this.lastSloshTime = now;
+    const bus = this.mixer.atPosition(pos, 0.32);
     const gain = Math.min(0.85, Math.max(0.12, intensity));
 
     const swish = this.ctx.createBufferSource();
@@ -227,12 +234,12 @@ export class ItemSounds {
     bp.frequency.exponentialRampToValueAtTime(480, now + 0.16);
     const env = this.ctx.createGain();
     env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(gain * 0.14, now + 0.032);
+    env.gain.linearRampToValueAtTime(gain * 0.24, now + 0.032);
     env.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
     swish.connect(bp);
     bp.connect(env);
-    env.connect(this.masterGain);
-    swish.start(now, Math.random() * 0.3);
+    env.connect(bus);
+    swish.start(now, this.mixer.random() * 0.3);
     swish.stop(now + 0.18);
 
     const glug = this.ctx.createOscillator();
@@ -241,10 +248,10 @@ export class ItemSounds {
     glug.frequency.setValueAtTime(340, now + 0.025);
     glug.frequency.exponentialRampToValueAtTime(620, now + 0.085);
     glugEnv.gain.setValueAtTime(0.0001, now + 0.025);
-    glugEnv.gain.linearRampToValueAtTime(gain * 0.045, now + 0.038);
+    glugEnv.gain.linearRampToValueAtTime(gain * 0.08, now + 0.038);
     glugEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
     glug.connect(glugEnv);
-    glugEnv.connect(this.masterGain);
+    glugEnv.connect(bus);
     glug.start(now + 0.025);
     glug.stop(now + 0.105);
   }
@@ -260,7 +267,7 @@ export class ItemSounds {
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq * (0.94 + Math.random() * 0.12), now);
+      osc.frequency.setValueAtTime(freq * (0.94 + this.mixer.random() * 0.12), now);
       osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.055);
       env.gain.setValueAtTime(0.0001, now);
       env.gain.linearRampToValueAtTime(gain * 0.18, now + 0.003);

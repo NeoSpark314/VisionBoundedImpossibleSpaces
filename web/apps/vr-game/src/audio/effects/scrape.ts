@@ -5,13 +5,7 @@ export interface ContinuousCue {
 }
 
 export class Scrape {
-  private readonly noise: AudioBuffer;
-
-  constructor(private ctx: AudioContext, private output: GainNode) {
-    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const samples = this.noise.getChannelData(0);
-    for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2 - 1;
-  }
+  constructor(private ctx: BaseAudioContext, private output: GainNode, private noise: AudioBuffer) {}
 
   start(): ContinuousCue {
     const ctx = this.ctx;
@@ -31,7 +25,8 @@ export class Scrape {
       setIntensity(value) {
         if (stopped) return;
         const level = Math.max(0, Math.min(1, value));
-        gain.gain.setTargetAtTime(level * .052, ctx.currentTime, .02);
+        gain.gain.setTargetAtTime(level * .115, ctx.currentTime, .02);
+        source.playbackRate.setTargetAtTime(0.55 + level * 0.7, ctx.currentTime, .045);
         filter.frequency.setTargetAtTime(730 + level * 650, ctx.currentTime, .04);
       },
       stop() {

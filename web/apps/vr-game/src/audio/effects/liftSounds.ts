@@ -1,5 +1,11 @@
+import type { AudioMixer } from "../mixer.js";
+
 export class LiftSounds {
-  constructor(private ctx: AudioContext, private masterGain: GainNode) {  }
+  private readonly ctx: BaseAudioContext;
+
+  constructor(private mixer: AudioMixer, private masterGain: GainNode) {
+    this.ctx = mixer.ctx;
+  }
 
   /** Satisfying heavy mechanical brass button press detent (used on Lift Pedestal & future switches). */
   playPedestalPress(): void {
@@ -49,19 +55,21 @@ export class LiftSounds {
     // 2. Rhythmic mechanical winch ratchet ticks accelerating during slow breakaway (t = 0.14..0.52)
     const tickTimes = [0.14, 0.21, 0.27, 0.32, 0.365, 0.405, 0.44, 0.47, 0.5, 0.53, 0.56];
     for (const frac of tickTimes) {
-      const tt = now + durationSec * frac;
-      const tOsc = this.ctx.createOscillator();
-      const tEnv = this.ctx.createGain();
-      tOsc.type = "triangle";
-      tOsc.frequency.setValueAtTime(165, tt);
-      tOsc.frequency.exponentialRampToValueAtTime(72, tt + 0.045);
-      tEnv.gain.setValueAtTime(0.0001, tt);
-      tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
-      tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
-      tOsc.connect(tEnv);
-      tEnv.connect(this.masterGain);
-      tOsc.start(tt);
-      tOsc.stop(tt + 0.06);
+      this.mixer.later(now + durationSec * frac, tt => {
+        this.mixer.playNoiseBurst(this.masterGain, tt, 0.034, 1270 + frac * 920, 1.4, 0.19);
+        const tOsc = this.ctx.createOscillator();
+        const tEnv = this.ctx.createGain();
+        tOsc.type = "triangle";
+        tOsc.frequency.setValueAtTime(165, tt);
+        tOsc.frequency.exponentialRampToValueAtTime(72, tt + 0.045);
+        tEnv.gain.setValueAtTime(0.0001, tt);
+        tEnv.gain.linearRampToValueAtTime(0.11, tt + 0.004);
+        tEnv.gain.exponentialRampToValueAtTime(0.0001, tt + 0.05);
+        tOsc.connect(tEnv);
+        tEnv.connect(this.masterGain);
+        tOsc.start(tt);
+        tOsc.stop(tt + 0.06);
+      });
     }
 
     // 3. Low mechanical winch rumble following the deliberate slow-start velocity curve
@@ -90,8 +98,8 @@ export class LiftSounds {
 
     env.gain.setValueAtTime(0.001, tStart);
     env.gain.linearRampToValueAtTime(0.14, now + durationSec * 0.30);
-    env.gain.linearRampToValueAtTime(0.26, now + durationSec * 0.55);
-    env.gain.setValueAtTime(0.24, now + durationSec * 0.72);
+    env.gain.linearRampToValueAtTime(0.19, now + durationSec * 0.55);
+    env.gain.setValueAtTime(0.17, now + durationSec * 0.72);
     env.gain.exponentialRampToValueAtTime(0.001, tEnd);
 
     osc.connect(lowpass);
@@ -108,13 +116,13 @@ export class LiftSounds {
   playLiftArrival(): void {
     this.playPedestalPress();
     const tBell = this.ctx.currentTime + .075;
-    for (const freq of [330, 660, 995]) {
+    for (const freq of [330, 663, 995, 1574]) {
       const bOsc = this.ctx.createOscillator();
       const bEnv = this.ctx.createGain();
       bOsc.type = "sine";
       bOsc.frequency.value = freq;
       bEnv.gain.setValueAtTime(0.0001, tBell);
-      bEnv.gain.linearRampToValueAtTime(0.065, tBell + 0.015);
+      bEnv.gain.linearRampToValueAtTime(0.068 * Math.sqrt(330 / freq), tBell + 0.006);
       bEnv.gain.exponentialRampToValueAtTime(0.0001, tBell + 1.25);
       bOsc.connect(bEnv);
       bEnv.connect(this.masterGain);

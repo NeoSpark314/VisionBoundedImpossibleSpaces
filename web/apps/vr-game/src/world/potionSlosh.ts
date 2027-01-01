@@ -131,7 +131,7 @@ export class PotionSlosh {
       if (side && st.sloshCooldown <= 0 && Math.hypot(accX, accZ) > 5.5 && sloshAmp > 0.35) {
         st.sloshCooldown = 0.26;
         const strength = Math.min(1, (Math.hypot(accX, accZ) - 4.5) / 8);
-        sound.playLiquidSlosh(0.35 + strength * 0.55);
+        sound.playLiquidSlosh(0.35 + strength * 0.55, item.built.root.position);
         actuator(haptics, side)(0.06 + strength * 0.07, 11);
       }
     }

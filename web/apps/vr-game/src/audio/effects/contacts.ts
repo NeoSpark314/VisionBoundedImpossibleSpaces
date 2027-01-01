@@ -23,24 +23,33 @@ const MAX_ACTIVE_VOICES = 14;
  *
  * Every impact combines Exciter hardness (`min(hardnessA, hardnessB)`) with the
  * modal resonators of both colliding bodies, scaled by mass and velocity-to-timbre,
- * and routes through the shared zero-GC AudioMixer (stereo pan + stone-crypt reverb).
+ * and routes through the shared AudioMixer (stereo pan + stone-crypt reverb).
  */
 export class Contacts {
   private lastClankTime = -Infinity;
   private lastChainClankTime = -Infinity;
-  private voices: number[] = [];
+  private readonly ends = new Float64Array(MAX_ACTIVE_VOICES);
+  private windowStart = -Infinity;
+  private started = 0;
 
   constructor(private readonly mixer: AudioMixer) {}
 
-  private claimVoice(endTime: number, priority = false): boolean {
-    const now = this.mixer.ctx.currentTime;
-    this.voices = this.voices.filter(end => end > now);
-    if (this.voices.length >= MAX_ACTIVE_VOICES) {
-      if (!priority) return false;
-      this.voices.shift();
+  /** Reserve two slots for strong hits. Never evict bookkeeping for a still-ringing voice. */
+  private claimVoice(start: number, duration: number, priority = false): boolean {
+    const now = "startRendering" in this.mixer.ctx ? start : this.mixer.ctx.currentTime;
+    if (now - this.windowStart >= 0.01) {
+      this.windowStart = now;
+      this.started = 0;
     }
-    this.voices.push(endTime);
-    return true;
+    if (this.started >= 3) return false;
+    const limit = priority ? this.ends.length : this.ends.length - 2;
+    for (let i = 0; i < limit; i++) {
+      if (this.ends[i]! > now) continue;
+      this.ends[i] = start + duration;
+      this.started++;
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -54,7 +63,16 @@ export class Contacts {
     strength: number,
     opts?: ImpactOptions
   ): void {
-    this.mixer.later(this.mixer.ctx.currentTime + (opts?.delay ?? 0), start => this.impactAt(start, matA, matB, strength, opts));
+    if (!(strength > 0)) return;
+    const delay = opts?.delay ?? 0;
+    if (!(delay > 0)) {
+      this.impactAt(this.mixer.ctx.currentTime, matA, matB, strength, opts);
+      return;
+    }
+    // Callers reuse scratch vectors as soon as the physics step returns.
+    const pos = opts?.pos;
+    const snapshot = pos ? { ...opts, pos: { x: pos.x, y: pos.y, z: pos.z } } : opts;
+    this.mixer.later(this.mixer.ctx.currentTime + delay, start => this.impactAt(start, matA, matB, strength, snapshot));
   }
 
   private impactAt(start: number, matA: AcousticMaterial, matB: AcousticMaterial, strength: number, opts?: ImpactOptions): void {
@@ -71,9 +89,10 @@ export class Contacts {
 
     const maxDecay = Math.max(
       profA.modes[0]?.decay ?? 0.08,
-      profB.modes[0]?.decay ?? 0.08
-    ) * (0.8 + 0.35 * energy);
-    if (!this.claimVoice(start + maxDecay, energy > 0.65)) return;
+      profB.modes[0]?.decay ?? 0.08,
+      profA.noiseDuration, profB.noiseDuration, 0.073
+    ) * 1.25 + 0.012;
+    if (!this.claimVoice(start, maxDecay, energy > 0.65)) return;
 
     const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale;
     const bus = this.mixer.createVoiceBus(spatial.pan, reverbAmount);
@@ -115,7 +134,7 @@ export class Contacts {
       );
       const osc = ctx.createOscillator();
       const env = ctx.createGain();
-      const f0 = thumpHz * massScale * (0.94 + Math.random() * 0.12);
+      const f0 = thumpHz * massScale * (0.94 + this.mixer.random() * 0.12);
       const dur = 0.048 + 0.025 * (1 - hardness);
       osc.type = "sine";
       osc.frequency.setValueAtTime(f0 * 1.28, start);
@@ -143,7 +162,7 @@ export class Contacts {
   ): void {
     const ctx = this.mixer.ctx;
     const nyquist = ctx.sampleRate * 0.44;
-    const jitter = (0.94 + Math.random() * 0.12) * pitchScale;
+    const jitter = (0.94 + this.mixer.random() * 0.12) * pitchScale;
 
     for (let i = 0; i < profile.modes.length; i++) {
       const mode = profile.modes[i]!;
@@ -156,7 +175,7 @@ export class Contacts {
       const modeAmp = level * mode.amp * atten * (i === 0 ? 1 : 0.45 + 0.65 * bright);
       if (modeAmp < 0.0025) continue;
 
-      const dur = Math.max(0.02, mode.decay * (0.76 + 0.36 * bright) * (0.92 + Math.random() * 0.16));
+      const dur = Math.max(0.02, mode.decay * (0.76 + 0.36 * bright) * (0.92 + this.mixer.random() * 0.16));
       this.spawnPartial(bus, mode.type ?? "sine", hz, modeAmp, start, dur);
 
       // Detuned twin oscillator on metallic/glass primary modes creates realistic ring beating
@@ -184,6 +203,7 @@ export class Contacts {
     }
     env.gain.setValueAtTime(0.0001, start);
     env.gain.linearRampToValueAtTime(Math.max(0.0002, Math.min(0.45, amp)), start + 0.0018);
+    if (hz > 900) env.gain.exponentialRampToValueAtTime(amp * 0.15, start + dur * 0.36);
     env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(env);
     env.connect(bus);
@@ -258,8 +278,8 @@ export class Contacts {
       let delay = 0.018;
       const rattleCount = energy > 0.45 ? 5 : 3;
       for (let i = 0; i < rattleCount; i++) {
-        const spread = (Math.random() - 0.5) * 0.16;
-        const pitch = 0.86 + Math.random() * 0.34;
+        const spread = (this.mixer.random() - 0.5) * 0.16;
+        const pitch = 0.86 + this.mixer.random() * 0.34;
         this.link(
           now + delay,
           level * Math.pow(0.68, i + 1),
@@ -268,7 +288,7 @@ export class Contacts {
           spatial.reverbScale,
           i === 0 && energy > 0.6
         );
-        delay += 0.013 + Math.random() * 0.024;
+        delay += 0.021 + this.mixer.random() * 0.036;
       }
       return;
     }
@@ -286,8 +306,8 @@ export class Contacts {
     const linkCount = energy > 0.45 ? 6 : 4;
     let delay = 0;
     for (let i = 0; i < linkCount; i++) {
-      const spread = (Math.random() - 0.5) * 0.16;
-      const pitch = 0.85 + Math.random() * 0.36;
+      const spread = (this.mixer.random() - 0.5) * 0.16;
+      const pitch = 0.85 + this.mixer.random() * 0.36;
       const amp = level * (i === 0 ? 0.82 : Math.pow(0.74, i));
       this.link(
         now + delay,
@@ -297,7 +317,7 @@ export class Contacts {
         spatial.reverbScale,
         i === 0 && energy > 0.55
       );
-      delay += 0.01 + Math.random() * 0.02;
+      delay += 0.018 + this.mixer.random() * 0.034;
     }
   }
 
@@ -316,8 +336,8 @@ export class Contacts {
   ): void {
     if (level < 0.02) return;
     const nyquist = this.mixer.ctx.sampleRate * 0.44;
-    const durScale = heavy ? 1.25 : 0.9;
-    if (!this.claimVoice(start + 0.16 * durScale, heavy)) return;
+    const durScale = heavy ? 1.55 : 1.12;
+    if (!this.claimVoice(start, 0.21 * durScale * 1.1 + 0.012, heavy)) return;
 
     const bus = this.mixer.createVoiceBus(pan, 0.78 * reverbScale);
 
@@ -326,14 +346,14 @@ export class Contacts {
       bus,
       start,
       heavy ? 0.01 : 0.006,
-      Math.min(nyquist, (5400 + Math.random() * 2200) * pitchScale),
+      Math.min(nyquist, (5400 + this.mixer.random() * 2200) * pitchScale),
       2.3,
-      level * (heavy ? 0.72 : 0.58),
+      level * (heavy ? 0.58 : 0.46),
       "bandpass"
     );
 
     // Forged steel link eigenmodes (dense inharmonic upper cluster + beating twin partials)
-    const base = (heavy ? 1240 : 1820) * pitchScale * (0.95 + Math.random() * 0.1);
+    const base = (heavy ? 1240 : 1820) * pitchScale * (0.95 + this.mixer.random() * 0.1);
     const modes: readonly (readonly [number, number, number, number?])[] = heavy
       ? [
           [0.52, 0.22, 0.21, 1.007], // heavier mid-iron clank body
@@ -356,10 +376,10 @@ export class Contacts {
       const [ratio, amp, decay, beat] = modes[i]!;
       const hz = base * ratio;
       if (hz > nyquist) continue;
-      const a = level * amp;
-      const d = decay * durScale * (0.9 + Math.random() * 0.2);
+      const a = level * amp * (hz > 4800 ? 0.58 : 0.84);
+      const d = decay * durScale * (0.9 + this.mixer.random() * 0.2);
       this.spawnPartial(bus, i === 1 ? "triangle" : "sine", hz, a, start, d);
-      if (beat && a > 0.01) {
+      if (beat && a > 0.025) {
         this.spawnPartial(bus, "sine", hz * beat, a * 0.56, start, d * 0.9);
       }
     }

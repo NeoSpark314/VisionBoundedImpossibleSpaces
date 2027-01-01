@@ -1,3 +1,4 @@
+import { AudioMixer } from "../src/audio/mixer.js";
 import { expect, it, vi } from "vitest";
 import { SoundEngine } from "../src/audio/soundEngine.js";
 import { MATERIAL_PROFILES, massPitchScale } from "../src/audio/materials.js";
@@ -6,7 +7,7 @@ function makeAudioContextStub() {
   const gains: GainNode[] = [];
   const oscillators: Array<{ type: string; freq: number; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }> = [];
   const buffersStarted: number[] = [];
-  const resume = vi.fn();
+  const resume = vi.fn(async () => {});
 
   function makeParam(initial = 0) {
     return {
@@ -63,6 +64,7 @@ function makeAudioContextStub() {
     }
     createBufferSource() {
       return {
+        playbackRate: makeParam(1),
         buffer: null,
         loop: false,
         connect: vi.fn(function (this: unknown, dest: unknown) { return dest; }),
@@ -108,11 +110,13 @@ it("unlocks one mix per session, enables stone reverb with ambience, and stays s
     sound.unlock();
     sound.unlock();
     expect(resume).toHaveBeenCalled();
-    // masterGain + reverbSend + ambientGain
-    expect(gains).toHaveLength(3);
+    const warmCount = gains.length;
     expect(gains[0]!.gain.value).toBe(0.6);
     sound.setDungeonAmbience(0.07);
-    expect(gains[2]!.gain.setTargetAtTime).toHaveBeenCalledWith(0.07, 3, 0.35);
+    sound.setWaterProximity({ x: 1, y: 0, z: 0 });
+    sound.setVistaProximity(1, null);
+    expect(gains).toHaveLength(warmCount);
+    expect(gains.some(g => vi.mocked(g.gain.setTargetAtTime).mock.calls.some(([v]) => v === 0.07))).toBe(true);
     expect(gains[1]!.gain.setTargetAtTime).toHaveBeenCalledWith(0.24, 3, 0.2);
     sound.setDungeonAmbience(0);
     expect(gains[1]!.gain.setTargetAtTime).toHaveBeenCalledWith(0, 3, 0.2);
@@ -123,14 +127,16 @@ it("unlocks one mix per session, enables stone reverb with ambience, and stays s
 
 it("synthesizes high-frequency metallic chain modes and two-body mass-scaled impacts", () => {
   const { Context, oscillators, buffersStarted } = makeAudioContextStub();
-  vi.stubGlobal("window", { AudioContext: Context });
   vi.useFakeTimers();
+  const epoch = Date.now();
+  const ctx = new Context();
+  Object.defineProperty(ctx, "currentTime", { get: () => (Date.now() - epoch) / 1000 });
   try {
     expect(massPitchScale(0.18)).toBeGreaterThan(massPitchScale(1.35));
     expect(MATERIAL_PROFILES.glove.hardness).toBeLessThan(MATERIAL_PROFILES.iron.hardness);
 
     const sound = new SoundEngine();
-    sound.unlock();
+    sound.unlock(ctx as unknown as AudioContext);
     sound.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
     sound.setDungeonAmbience(0.065);
 
@@ -148,6 +154,7 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     expect(buffersStarted.length).toBeGreaterThan(0);
 
     // Two-body impacts for fist hits & object collisions produce distinct spectra without throwing
+    vi.advanceTimersByTime(400);
     const beforeImpact = oscillators.length;
     sound.playImpact("glove", "stone", 0.7, { pos: { x: -0.3, y: 1.2, z: -0.4 } });
     sound.playImpact("stone", "iron", 0.8, { pos: { x: 0.2, y: 1.1, z: -0.5 }, massA: 3.2 });
@@ -166,6 +173,8 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     const beforeGlassBuf = buffersStarted.length;
     sound.playGlassPop(0.9);
     sound.playLiquidSlosh(0.6);
+    expect(oscillators.length - beforeGlassOsc).toBeLessThan(7);
+    vi.runAllTimers();
     expect(oscillators.length).toBeGreaterThan(beforeGlassOsc + 10);
     expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeGlassBuf + 3);
 
@@ -186,7 +195,6 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeTraceBuf + 4);
   } finally {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   }
 });
 
@@ -207,5 +215,47 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
     expect(after).toBeGreaterThan(before);
     play();
     expect(oscillators).toHaveLength(after);
+  }
+});
+
+it("bounds simultaneous heavy contacts, ignores zero energy and recovers after release", () => {
+  const { Context, buffersStarted } = makeAudioContextStub();
+  const ctx = new Context();
+  const sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const initial = buffersStarted.length;
+  sound.playImpact("stone", "iron", 0);
+  expect(buffersStarted).toHaveLength(initial);
+  for (let frame = 0; frame < 8; frame++) {
+    for (let i = 0; i < 40; i++) sound.playImpact("stone", "iron", 1);
+    expect(buffersStarted.length - initial).toBe(Math.min(14, (frame + 1) * 3));
+    ctx.currentTime += 0.012;
+  }
+  ctx.currentTime += 1;
+  sound.playImpact("stone", "iron", 1);
+  expect(buffersStarted).toHaveLength(initial + 15);
+});
+
+it("tracks head turns, attenuates rear highs and skips stale delayed details", () => {
+  const { Context } = makeAudioContextStub();
+  const ctx = new Context();
+  const mixer = new AudioMixer(ctx as unknown as BaseAudioContext);
+  const head = { x: 0, y: 1.6, z: 0 };
+  const right = { ...head, x: 1 };
+  mixer.setListener(head, { x: 0, y: 0, z: -1 });
+  expect(mixer.spatialize(right).pan).toBe(1);
+  expect(mixer.spatialize({ ...head, z: 1 }).airCutoffHz)
+    .toBeLessThan(mixer.spatialize({ ...head, z: -1 }).airCutoffHz);
+  mixer.setListener(head, { x: 0, y: 0, z: 1 });
+  expect(mixer.spatialize(right).pan).toBe(-1);
+  vi.useFakeTimers();
+  try {
+    const detail = vi.fn();
+    mixer.later(ctx.currentTime + 0.1, detail);
+    ctx.currentTime += 0.3;
+    vi.runAllTimers();
+    expect(detail).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
   }
 });

@@ -8,7 +8,7 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 | Vistas & cableway | [vista.test.ts](test/vista.test.ts) (portals, balcony doors, 3D clearance, Z-fighting, occlusion) | Look-dev hero, 12-frame POV sequence & cutaway sheets in [lookdev.html](http://localhost:5174/test/lookdev.html); `?debug=1` **Depth lift** warp |
 | Toy / debris | [propWarmup.test.ts](test/propWarmup.test.ts), [physicalHandling.test.ts](test/physicalHandling.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1) near walls & shelves |
 | Control | [interactions.test.ts](test/interactions.test.ts), [oakChest.test.ts](test/oakChest.test.ts), [passageGate.test.ts](test/passageGate.test.ts) | [Lab](http://localhost:5174/?lab=1&skip=1), [4×4 Test Course](http://localhost:5174/?course=1&skip=1), [INTERACTIVE_WORLD_PLAN.md](art/INTERACTIVE_WORLD_PLAN.md) |
-| UI / audio / hands | [menu.test.ts](test/menu.test.ts), [lobbyLayout.test.ts](test/lobbyLayout.test.ts), [audio.test.ts](test/audio.test.ts), [jointHand.test.ts](test/jointHand.test.ts) | Compact + wide lifts, pause, [audio.html](http://localhost:5174/test/audio.html) (`?render=potion\|impacts\|metal\|world&auto=1` -> `recordings/*.wav`) |
+| UI / audio / hands | [menu.test.ts](test/menu.test.ts), [lobbyLayout.test.ts](test/lobbyLayout.test.ts), [audio.test.ts](test/audio.test.ts), [jointHand.test.ts](test/jointHand.test.ts) | Compact + wide lifts, pause, [audio.html](http://localhost:5174/test/audio.html) (`?render=all&auto=1` -> `recordings/*.wav`) |
 | [Quest performance & replay](PERFORMANCE.md) | [perfCases.test.ts](test/perfCases.test.ts), [perfRunner.test.mjs](test/perfRunner.test.mjs), [renderQuality.test.ts](test/renderQuality.test.ts), [recordingAndCourse.test.ts](test/recordingAndCourse.test.ts) | [gpuWarmup.html?full](http://localhost:5174/test/gpuWarmup.html?full), [replay.html](http://localhost:5174/test/replay.html), [`npm run quest`](PERFORMANCE.md) with a headset |
 | Boundaries | [architecture.test.ts](test/architecture.test.ts) | Verify game and studio separately |
 
@@ -29,3 +29,26 @@ Run `python build.py check web` from the repo root for sync checks, typechecking
 - **3-floor expedition & Surface Return**: Ride Quarry Cableway from Floor 1 → 2 → 3; confirm Floor 3 Final Vault spawns its celebratory hoard + votive alcoves, increments Runs on first entry, and pulling the iron brake ascends smoothly back into the Lobby with updated tablet counters and a fresh seed.
 - **Eulerian trace seal & quarry slates**: `npm test -- test/interactions.test.ts -t "Eulerian|traces"`, [studio pose slider](http://localhost:5174/preview.html?mode=walls&wall=trace_tablet&pose=.95&volumes=1), and live check (start on a brass stud, fill every edge once without retracing; verify smooth stone shutter lift + gem/coin pocket). Inspect `delver_slate` and `roman_plaque` in `preview.html?mode=walls`.
 - **Recording & replay**: In **Lab** (`?lab=1`) or **Test Course** (`?course=1`), use **Pause -> Record 90 s** (Left-Stick / `B` to bookmark) -> **Save** to write `.rec.json` + `.summary.md` to `recordings/`; inspect via [test/replay.html](http://localhost:5174/test/replay.html).
+
+## Listening to the dungeon
+
+Open [the sound workshop](http://localhost:5174/test/audio.html). The buttons use the live engine.
+Use headphones to compare the same material pair at different masses and pans. Start at a low volume
+for the stress test. To audition a recording, choose a preset, give it a filename and use **Render & Save WAV**.
+The player previews the stereo 48 kHz file saved in `recordings/`. A query such as
+`?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
+`reverb=0` for the dry comparison.
+
+- `passage` starts in a quiet corridor, approaches water on the left and a chain on the right,
+  turns toward the vista, breaks a potion and fades back to silence.
+- `stress` requests 40 simultaneous heavy impacts plus glass, clay and a chain strike.
+  The contact budget should thin out excess hits. Check the report for zero clipped frames.
+- `all` covers the catalogue including those scenes. For shorter auditions use `controls`, `metal`,
+  `trace`, `potion`, `impacts`, `world` or comma-separated cue IDs.
+
+Each entry starts with fresh seeded audio variation and a trimmed 0.8 s pre-roll for the room and
+compressor. Silent or non-finite output fails the export. Peak and RMS are measured before PCM encoding.
+Offline rendering schedules all details in advance. It cannot reveal real-time stalls or headset speaker balance.
+Follow [Quest performance](PERFORMANCE.md) and run `npm run quest -- moment/audio --live` for dense contacts
+over moving ambience, then `quick` and `expedition` for interaction and exploration. Compare missed frames
+with `plain/ahead` and listen separately during normal headset play.

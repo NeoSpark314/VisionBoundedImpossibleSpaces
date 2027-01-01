@@ -150,20 +150,20 @@ export class BreakEffects {
     switch (effect) {
       case "none": return;
       case "potion_vapor_pop":
-        sound.playGlassPop(0.92);
+        sound.playGlassPop(0.92, worldPos);
         pulse(0.40, 26);
         this.splash.burst(contents, travel, variantSeed, ownerNodeId, director);
         shardProps = this.templates.glassShards(variantSeed);
         break;
       case "clay_vase_shards":
-        sound.playCeramicShatter(0.92);
+        sound.playCeramicShatter(0.92, worldPos);
         pulse(0.45, 32);
         this.emitDust(worldPos, undefined, 7, 1.15);
         shardProps = this.templates.shards(variantSeed, urn);
         break;
       case "wood_splinters":
-        sound.playContact("wood", 1);
-        sound.playContact("wood", 0.65, 0, 0.045);
+        sound.playContact("wood", 1, 0, 0, worldPos);
+        sound.playContact("wood", 0.65, 0, 0.045, worldPos);
         pulse(0.38, 26);
         this.emitDust(worldPos, undefined, 6, 1.0);
         shardProps = this.templates.splinters();
@@ -294,7 +294,7 @@ export class BreakEffects {
       true
     );
 
-    sound.playContact(material, 0.72);
+    sound.playContact(material, 0.72, 0, 0, worldPos);
     pulse(0.32, 22);
     this.emitDust(worldPos, normal, 6, 1.1);
 

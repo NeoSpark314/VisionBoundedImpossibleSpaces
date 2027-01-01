@@ -14,7 +14,7 @@ export type { ElectricArcCue } from "./effects/traceSounds.js";
 
 /** Gameplay cues are silent until the first user gesture unlocks the mixer. */
 export class SoundEngine {
-  private ctx: AudioContext | null = null;
+  private ctx: AudioContext | OfflineAudioContext | null = null;
   private mixer?: AudioMixer;
   private scrape?: Scrape;
   private traceSounds?: TraceSounds;
@@ -25,27 +25,30 @@ export class SoundEngine {
   private dungeonAmbience?: DungeonAmbience;
 
   /** Must be called from a user gesture (click / VR trigger), or passed an OfflineAudioContext for WAV rendering. */
-  unlock(externalCtx?: BaseAudioContext): void {
-    if (!this.ctx) {
+  unlock(externalCtx?: AudioContext | OfflineAudioContext): void {
+    if (!this.ctx || this.ctx.state === "closed") {
       const ctx = externalCtx ?? (() => {
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         return AudioCtx ? new AudioCtx() : null;
       })();
       if (!ctx) return;
-      const audioCtx = ctx as AudioContext;
-      this.ctx = audioCtx;
-      this.mixer = new AudioMixer(audioCtx);
+      this.mixer = new AudioMixer(ctx);
       const masterGain = this.mixer.masterGain;
-      this.scrape = new Scrape(audioCtx, masterGain);
-      this.traceSounds = new TraceSounds(audioCtx, masterGain);
+      // A single room feed for puzzle, scrape, lift and reward sounds. Menu cues stay dry.
+      const room = this.mixer.createVoiceBus(0, 0.52);
+      const noise = this.mixer.noiseBuffer;
+      this.scrape = new Scrape(ctx, room, noise);
+      this.traceSounds = new TraceSounds(this.mixer, room);
       this.contacts = new Contacts(this.mixer);
-      this.interfaceSounds = new InterfaceSounds(audioCtx, masterGain);
-      this.liftSounds = new LiftSounds(audioCtx, masterGain);
-      this.itemSounds = new ItemSounds(audioCtx, masterGain);
-      this.dungeonAmbience = new DungeonAmbience(audioCtx, masterGain, this.mixer);
+      this.interfaceSounds = new InterfaceSounds(ctx, masterGain);
+      this.liftSounds = new LiftSounds(this.mixer, room);
+      this.itemSounds = new ItemSounds(this.mixer, room);
+      this.dungeonAmbience = new DungeonAmbience(ctx, masterGain, this.mixer);
+      this.ctx = ctx;
     }
-    if (!externalCtx && "resume" in this.ctx && this.ctx.state === "suspended") {
-      void this.ctx.resume();
+    if (!externalCtx && this.ctx.state === "suspended" && !("startRendering" in this.ctx)) {
+      // A rejected gesture can be retried on the next unlock.
+      void this.ctx.resume().catch(() => {});
     }
   }
 
@@ -146,16 +149,16 @@ export class SoundEngine {
     this.itemSounds?.playGemPickup();
   }
 
-  playCeramicShatter(intensity = 0.8): void {
-    this.itemSounds?.playCeramicShatter(intensity);
+  playCeramicShatter(intensity = 0.8, pos?: SoundVec3): void {
+    this.itemSounds?.playCeramicShatter(intensity, pos);
   }
 
-  playGlassPop(intensity = 0.8): void {
-    this.itemSounds?.playGlassPop(intensity);
+  playGlassPop(intensity = 0.8, pos?: SoundVec3): void {
+    this.itemSounds?.playGlassPop(intensity, pos);
   }
 
-  playLiquidSlosh(intensity = 0.5): void {
-    this.itemSounds?.playLiquidSlosh(intensity);
+  playLiquidSlosh(intensity = 0.5, pos?: SoundVec3): void {
+    this.itemSounds?.playLiquidSlosh(intensity, pos);
   }
 
   playBoneClatter(intensity = 0.6): void {
