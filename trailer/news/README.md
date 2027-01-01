@@ -26,4 +26,4 @@ To find the best moment and camera, render one scene at twelve moments into `tra
 node trailer/news/render.mjs v0.5.0 --scene warden
 ```
 
-The pictures are brighter than the headset shows them, because the lantern is the only light and a small picture needs more. Older lists are a record of their picture. They may stop working when the game changes.
+The stone and iron textures are set to High. The pictures are brighter than the headset shows them, because the lantern is the only light and a small picture needs more. Older lists are a record of their picture. They may stop working when the game changes.

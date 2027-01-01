@@ -15,7 +15,7 @@ const quality = new RenderQuality(new URLSearchParams("shadow=1024"));
 /** Play one scene in the real game and photograph it at each of `times`, in seconds. */
 async function photograph({ play, camera: view, exposure }, width, height, times) {
   const clip = await play.load(), pictures = [], left = [...times];
-  const replay = await createReplay(clip, { renderer, textureSize: 1024, act: (elapsed, world) => {
+  const replay = await createReplay(clip, { renderer, textureSize: 1024, textures: "high", act: (elapsed, world) => {
     for (const part of world.mechanisms) if (part.kind === "balcony_door") world.director.mechanismProgress.set(part.key, 1);
     play.act?.(elapsed, world);
   } }, play.room && { fixed: play.room });
