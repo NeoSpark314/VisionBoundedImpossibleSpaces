@@ -1,3 +1,4 @@
+import { resonator } from "./resonator.js";
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
 /** A link meets the sprocket, its neighbour snaps taut, and the bars answer below. */
@@ -6,19 +7,7 @@ function forgeLink(mixer: AudioMixer, variant: number): AudioBuffer {
   const buffer = mixer.ctx.createBuffer(1, Math.round(sr * (variant === 0 ? 1.85 : 1.22)), sr);
   const out = buffer.getChannelData(0), noise = mixer.noiseBuffer.getChannelData(0);
   const offset = variant * 983;
-  // Damped resonators seeded by a single impulse. Inharmonic modes decay independently.
-  function ring(at: number, hz: number, strength: number, life: number) {
-    const start = Math.round(at * sr), angle = 2 * Math.PI * hz / sr;
-    const decay = Math.exp(-1 / (life * sr)), a = 2 * decay * Math.cos(angle), b = decay * decay;
-    let older = 0, last = strength * Math.sin(angle);
-    const end = Math.min(out.length, start + 7 * life * sr);
-    for (let i = start; i < end; i++) {
-      out[i] = out[i]! + last;
-      const next = a * last - b * older;
-      older = last;
-      last = next;
-    }
-  }
+  const ring = resonator(out, sr);
   const gap = [0.092, 0.035, 0.072, 0.127][variant]!;
   for (const [at, pitch, force] of [[0, 1, 1], [gap, 1.27, 0.76], [gap + 0.043, 0.89, 0.37]] as const) {
     const start = Math.round(at * sr);

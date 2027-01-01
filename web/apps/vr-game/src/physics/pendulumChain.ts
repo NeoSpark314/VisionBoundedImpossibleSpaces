@@ -8,6 +8,9 @@ export interface ChainBrushDisturber {
 }
 
 export interface ChainUpdateResult {
+  readonly impactLink: number;
+  readonly brushLink: number;
+  readonly rattleLink: number;
   readonly impact: number;
   readonly rattle: number;
   readonly tension: number;
@@ -239,7 +242,9 @@ export class PendulumChainController {
     const stepDt = Math.min(0.033, Math.max(0.004, dt));
     const dt2 = stepDt * stepDt;
     const n = this.pos.length;
-    if (n === 0) return { maxContactSpeed: 0, touchedHand: null, tension: 0, impact: 0, rattle: 0 };
+    let impactLink = 0, brushLink = 0, rattleLink = 0;
+    if (n === 0) return { maxContactSpeed: 0, touchedHand: null, tension: 0, impact: 0, rattle: 0,
+      impactLink, brushLink, rattleLink };
 
     // 1. Verlet integration with smooth air/iron damping
     const damping = Math.pow(0.28, stepDt); // calm heavy iron settle
@@ -292,6 +297,7 @@ export class PendulumChainController {
             const speed = (d.worldVel?.length() ?? 0)+depth*.35/stepDt;
             if (speed > maxContactSpeed) {
               maxContactSpeed = speed;
+              brushLink = n - 1;
               touchedHand = d.handSide ?? null;
             }
           }
@@ -320,7 +326,8 @@ export class PendulumChainController {
               (d.worldVel ? d.worldVel.length() : 0) + (pen / stepDt) * 0.35;
             if (speed > maxContactSpeed) {
               maxContactSpeed = speed;
-              if (d.handSide) touchedHand = d.handSide;
+              brushLink = i;
+              touchedHand = d.handSide ?? null;
             }
           }
         }
@@ -329,10 +336,12 @@ export class PendulumChainController {
 
     let impact = 0, rattle = 0;
     for (let i = 0; i < n; i++) {
-      impact = Math.max(impact, this.contain(i, stepDt));
+      const hit = this.contain(i, stepDt);
+      if (hit > impact) { impact = hit; impactLink = i; }
       const velocity = this.tmpDir.subVectors(this.pos[i]!, this.prev[i]!);
       if (i) velocity.sub(this.pos[i-1]!).add(this.prev[i-1]!);
-      rattle = Math.max(rattle, velocity.length() / stepDt);
+      const speed = velocity.length() / stepDt;
+      if (speed > rattle) { rattle = speed; rattleLink = i; }
     }
     // Alternate length and contact constraints so the last solve cannot push links through masonry.
     for (let iter = 0; iter < (this.grabbedIndex === null ? 5 : 12); iter++) {
@@ -376,7 +385,10 @@ export class PendulumChainController {
           }
         }
       }
-      for (let i = 0; i < n; i++) impact = Math.max(impact, this.contain(i, stepDt));
+      for (let i = 0; i < n; i++) {
+        const hit = this.contain(i, stepDt);
+        if (hit > impact) { impact = hit; impactLink = i; }
+      }
     }
 
     // 3b. Decoupled 1D damped torsional twist propagation (4 scalar substeps -> unconditionally stable).
@@ -407,7 +419,8 @@ export class PendulumChainController {
           -MAX_CHAIN_TWIST,
           MAX_CHAIN_TWIST
         );
-        rattle = Math.max(rattle, Math.abs(this.twistVel[i]!) * 0.04);
+        const spin = Math.abs(this.twistVel[i]!) * 0.04;
+        if (spin > rattle) { rattle = spin; rattleLink = i; }
       }
     }
 
@@ -425,6 +438,6 @@ export class PendulumChainController {
       this.links[i]!.position.copy(p);
     }
 
-    return { maxContactSpeed, touchedHand, rattle, impact, tension: this.tension };
+    return { maxContactSpeed, touchedHand, rattle, impact, tension: this.tension, impactLink, brushLink, rattleLink };
   }
 }

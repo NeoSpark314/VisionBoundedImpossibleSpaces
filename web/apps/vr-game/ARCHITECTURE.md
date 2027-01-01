@@ -58,6 +58,18 @@ End every source with `AudioMixer.stop(source, bus, at)`, never with `source.sto
 The bus leaves the graph when its last source ends. Browsers keep computing finished voices that are still
 connected until the next garbage collection, and on a headset they pile up until the sound breaks up.
 
+### Hanging chain sound
+
+[PendulumChainController](src/physics/pendulumChain.ts) reports which links brushed, moved fastest
+relative to their neighbours and struck masonry. [ChainSystem](src/world/chainSystem.ts) samples
+those positions when each cue fires. Closing the hand damps the links. Only reaching tension
+plays the stronger pull. Keep quiet movement on a separate cooldown so a swing cannot mask a wall hit.
+
+[Hanging links](src/audio/effects/hangingChain.ts) share the gate's damped resonator, with shorter
+decays and no gate frame. Each gesture uses one baked reader. A wall hit adds an iron-on-stone
+impact, then loose links bounce at increasing intervals. Check the [chains preset](TESTING.md#listening-to-the-dungeon)
+for quiet holds and a clean return to the room tone.
+
 ### Passage gate sound
 
 The reference is the **upward pull**. With eyes closed, listen for the first link snapping taut,

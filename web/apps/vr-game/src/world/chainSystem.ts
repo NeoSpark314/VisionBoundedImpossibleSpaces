@@ -60,6 +60,7 @@ interface LiveChain {
   readonly controller: PendulumChainController;
   readonly saddle?: THREE.Object3D;
   clankCooldown: number;
+  strikeCooldown: number;
   taut: boolean;
   brushing: boolean;
 }
@@ -176,7 +177,8 @@ export class ChainSystem {
       built.sockets.anchorTop,
       hook?.spine.map(p => p.clone().add(built.sockets.tipSocket.position))
     );
-    this.chains.set(id, { id, ownerNodeId, built, controller, hook:hook && physicalHook(this.physics,hook), saddle:hook?.sockets.saddle, clankCooldown: 0, taut: false, brushing: false });
+    this.chains.set(id, { id, ownerNodeId, built, controller, hook:hook && physicalHook(this.physics,hook), saddle:hook?.sockets.saddle,
+      clankCooldown: 0, strikeCooldown: 0, taut: false, brushing: false });
   }
 
   release(velocity?: THREE.Vector3) {
@@ -188,9 +190,9 @@ export class ChainSystem {
   follow(hand: HandState) {
     if (!this.heldChainId) return false;
     if (hand.gripReleased || !hand.gripDown || !hand.pos) {
-      const ch = this.chains.get(this.heldChainId);
+      const point = this.gripPoint(this.owner);
       this.release(hand.linearVel);
-      this.sound.playChainClank(.45, 0, false, "brush", ch?.built.root.position);
+      this.sound.playChainClank(.28, 0, false, "rattle", point);
       return false;
     }
     const ch = this.chains.get(this.heldChainId)!;
@@ -250,7 +252,7 @@ export class ChainSystem {
           target = this.targetScratch.copy(this.hookLinkOffset).applyQuaternion(this.linkQuatScratch).add(handPos);
         }
         ch.controller.setGrab(idx, target, undefined, hand.source === "desktop" ? null : hand.quat);
-        this.sound.playChainClank(0.48, 0, false, "tug", grabWorldPos);
+        this.sound.playChainClank(0.48, 0, false, "grab", grabWorldPos);
         actuator(haptics, side)(0.28, 22);
         return true;
       }
@@ -263,6 +265,7 @@ export class ChainSystem {
     this.hangWaiting();
     for (const ch of this.chains.values()) {
       if (ch.clankCooldown > 0) ch.clankCooldown = Math.max(0, ch.clankCooldown - dt);
+      if (ch.strikeCooldown > 0) ch.strikeCooldown = Math.max(0, ch.strikeCooldown - dt);
       const res = ch.controller.update(dt, disturbers);
       ch.hook?.update();
       const held = ch.id === this.heldChainId;
@@ -270,15 +273,18 @@ export class ChainSystem {
       ch.taut = held && res.tension > (ch.taut ? .015 : .045);
       const brush = res.maxContactSpeed > .35 && !ch.brushing;
       ch.brushing = res.maxContactSpeed > .1;
-      const strike = res.impact > .18;
-      if (tug || ((brush || strike || res.rattle > .32) && ch.clankCooldown <= 0)) {
-        const intensity = Math.min(.95, Math.max(tug ? .65 : 0, strike ? .35 + res.impact : 0,
-          brush ? res.maxContactSpeed * .34 : 0, res.rattle * .28));
-        const source = ch.built.root.position;
+      const strike = res.impact > .18 && ch.strikeCooldown <= 0;
+      if (strike || tug || brush || (res.rattle > .46 && ch.clankCooldown <= 0)) {
+        const intensity = Math.min(.95, strike ? .35 + res.impact : tug ? .6 + res.tension :
+          brush ? .19 + res.maxContactSpeed * .32 : Math.min(.52, res.rattle * .32));
+        const link = strike ? res.impactLink : tug ? ch.controller.getGrabbedIndex()! :
+          brush ? res.brushLink : res.rattleLink;
+        const source = ch.built.sockets.links[link]!.getWorldPosition(this.linkPosScratch);
         const pan = ((source.z - headPos.z) * forward.x - (source.x - headPos.x) * forward.z) * 1.6;
-        const mode = strike ? "strike" : tug ? "tug" : "brush";
+        const mode = strike ? "strike" : tug ? "tug" : brush ? "brush" : "rattle";
         this.sound.playChainClank(intensity, pan, strike, mode, source);
-        ch.clankCooldown = strike ? .14 : .09;
+        if (strike) ch.strikeCooldown = .14;
+        ch.clankCooldown = strike ? .32 : .18;
         if (held && (strike || tug)) actuator(haptics, this.owner)(intensity * .69, 29);
         else if (brush && res.touchedHand === "right") haptics.pulseRightHaptic(intensity * .45, 20);
         else if (brush && res.touchedHand === "left") haptics.pulseLeftHaptic(intensity * .4, 20);

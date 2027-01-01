@@ -98,6 +98,11 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 `?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
 `reverb=0` for the dry comparison.
 
+- `npm run test:audio -- chains iron_take1` drives nine hanging links with a simulated hand at 72 Hz.
+  Listen for a brush at 0.94 s, the muffled grip at 3 s, tension taking up at 3.68 s and silence
+  under steady load. The hand swings and releases the chain at 6 s. The wall should answer just
+  after release, followed by progressively lighter rebounds. Isolated brush, tug and strike follow
+  at the same input strength. Use `hanging_chain` for the ten-second scene alone and `hand/chain` on Quest.
 - `npm run test:audio -- gate_only,lift_gate chain_take1` starts with nine seconds of isolated
   passage gate travel and the top stop. The second scene uses the real Works crank, gate and
   room, with the hand starting about 10.35 s into the file. Listen for slack taking up, separate

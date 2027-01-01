@@ -28,7 +28,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
     </label>
     <button id="renderBtn" class="primary">Render &amp; Save WAV</button>
   </div>
-  <div id="renderStatus">Presets: listening · gameplay · lift_gate · gate_only · landing · mechanisms · potion · trace · impacts · metal · world · controls · passage · stress · all — or comma-separated cue IDs (e.g. ?render=gameplay&amp;auto=1)</div>
+  <div id="renderStatus">Presets: chains · listening · gameplay · lift_gate · gate_only · landing · mechanisms · potion · trace · impacts · metal · world · controls · passage · stress · all — or comma-separated cue IDs (e.g. ?render=gameplay&amp;auto=1)</div>
   <audio id="renderAudio" controls></audio>
 </div>
 
@@ -124,6 +124,7 @@ for (const [label, a, b, m] of [
 }
 
 cue(el("metal"), "Chain Brush", (v, p) => sound.playChainClank(v, p, false, "brush"));
+cue(el("metal"), "Chain Grip", (v, p) => sound.playChainClank(v, p, false, "grab"));
 cue(el("metal"), "Chain Tug", (v, p) => sound.playChainClank(v, p, false, "tug"));
 cue(el("metal"), "Chain Wall Strike", (v, p) => sound.playChainClank(v, p, true, "strike"));
 cue(el("metal"), "Lantern Hook", (v, p) => sound.playChainClank(v, p, false, "hook"));
@@ -160,6 +161,11 @@ cue(el("legacy"), "Click", () => sound.playUiClick());
 // ---------------------------------------------------------------------------
 const CUE_CATALOG = {
   ...mechanismCues,
+  hanging_chain: {
+    dur: 10, run: async (...args) => (await import("./audioChain.ts")).playChain(...args),
+    windows: { room: [8.5, 9.5], brush: [0.94, 1.12], grab: [3, 3.1], taut: [3.68, 3.89], strike: [6.08, 6.4] },
+    details: { hold: [4.5, 5], settle: [7, 8] },
+  },
   lift_gate: {
     dur: 9, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "lift_gate"),
     windows: { room: [8.5, 9], takeup: [1, 1.5], chain: [2, 5], catch: [6.5, 7] },
@@ -301,6 +307,7 @@ const CUE_CATALOG = {
 
 const PRESETS = {
   all: Object.keys(CUE_CATALOG),
+  chains: ["hanging_chain", "chain_brush", "chain_tug", "chain_strike"],
   listening: ["still", "tension", "salvage", "hall"],
   mechanisms: Object.keys(mechanismCues),
   controls: ['ui_hover', 'ui_click', 'handle', 'pedestal', 'scrape', 'lift_descent', 'lift_arrival'],

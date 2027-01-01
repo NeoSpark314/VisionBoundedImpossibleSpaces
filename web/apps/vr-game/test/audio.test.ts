@@ -130,7 +130,7 @@ it("unlocks one mix per session, enables stone reverb with ambience, and stays s
   }
 });
 
-it("synthesizes high-frequency metallic chain modes and two-body mass-scaled impacts", () => {
+it("plays a precomputed link cluster and synthesizes two-body mass-scaled impacts", () => {
   const { Context, oscillators, buffersStarted } = makeAudioContextStub();
   vi.useFakeTimers();
   const epoch = Date.now();
@@ -146,17 +146,18 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.setDungeonAmbience(0.065);
 
     const beforeChain = oscillators.length;
+    const beforeBrush = buffersStarted.length;
+    const bake = vi.spyOn(ctx, "createBuffer");
     sound.playChainClank(0.75, 0.2, false, "brush", { x: 0.4, y: 1.5, z: -0.6 });
-    // One frame creates only the first link. The rest of the rattle follows link by link.
-    const atOnce = oscillators.length - beforeChain;
-    expect(atOnce).toBeGreaterThan(0);
     vi.runAllTimers();
-    const chainOscs = oscillators.slice(beforeChain);
-    expect(chainOscs.length).toBeGreaterThan(2 * atOnce);
-    // Forged chain brush produces rich high-frequency (> 1.5 kHz) metallic partials & clicks
-    expect(chainOscs.length).toBeGreaterThan(15);
-    expect(chainOscs.some(o => o.freq > 3000)).toBe(true);
-    expect(buffersStarted.length).toBeGreaterThan(0);
+    expect(oscillators).toHaveLength(beforeChain);
+    expect(buffersStarted.length - beforeBrush).toBe(1);
+    // Chatter is rate limited but a taut pull must still arrive immediately.
+    sound.playChainClank(0.3, 0, false, "rattle");
+    sound.playChainClank(0.7, 0, false, "tug");
+    expect(buffersStarted.length - beforeBrush).toBe(2);
+    expect(bake).not.toHaveBeenCalled();
+    bake.mockRestore();
 
     // Two-body impacts for fist hits & object collisions produce distinct spectra without throwing
     vi.advanceTimersByTime(400);
@@ -208,7 +209,8 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
 });
 
 it("allows the first event at audio time zero and throttles duplicates", () => {
-  const { Context, oscillators } = makeAudioContextStub();
+  const { Context, oscillators, buffersStarted } = makeAudioContextStub();
+  const sources = () => oscillators.length + buffersStarted.length;
   const ctx = new Context();
   ctx.currentTime = 0;
   Object.assign(ctx, { startRendering: vi.fn() });
@@ -218,12 +220,12 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
     () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playStoneBreak(),
     () => sound.playUiHover(), () => sound.playLanternClank(0.2), () => sound.playChainClank(0.2),
   ]) {
-    const before = oscillators.length;
+    const before = sources();
     play();
-    const after = oscillators.length;
+    const after = sources();
     expect(after).toBeGreaterThan(before);
     play();
-    expect(oscillators).toHaveLength(after);
+    expect(sources()).toBe(after);
   }
 });
 

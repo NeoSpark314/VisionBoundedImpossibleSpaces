@@ -5,8 +5,9 @@ import {
   type MaterialAcousticProfile,
 } from "../materials.js";
 import type { AudioMixer, SoundVec3 } from "../mixer.js";
+import { forgeHangingChain } from "./hangingChain.js";
 
-export type ChainSoundMode = "brush" | "tug" | "strike" | "hook";
+export type ChainSoundMode = "brush" | "grab" | "tug" | "strike" | "rattle" | "hook";
 
 export interface ImpactOptions {
   readonly pan?: number;
@@ -29,12 +30,16 @@ export const LEAF_REBOUND = 0.17;
  */
 export class Contacts {
   private lastClankTime = -Infinity;
-  private lastChainClankTime = -Infinity;
+  private readonly chain: ReturnType<typeof forgeHangingChain>;
+  private lastChainDetail = -Infinity;
+  private lastChainHit = -Infinity;
   private readonly ends = new Float64Array(MAX_ACTIVE_VOICES);
   private windowStart = -Infinity;
   private started = 0;
 
-  constructor(private readonly mixer: AudioMixer) {}
+  constructor(private readonly mixer: AudioMixer) {
+    this.chain = forgeHangingChain(mixer);
+  }
 
   /** Reserve two slots for strong hits. Never evict bookkeeping for a still-ringing voice. */
   private claimVoice(start: number, duration: number, priority = false): boolean {
@@ -283,146 +288,33 @@ export class Contacts {
     }
   }
 
-  /**
-   * Forged-iron hanging chain acoustics with dense high-Q steel link modes,
-   * twin-oscillator beating shimmer, sharp steel-on-steel clicks, and multi-link rattles.
-   */
-  playChainClank(
-    intensity = 0.5,
-    pan = 0,
-    wall = false,
-    mode?: ChainSoundMode,
-    pos?: SoundVec3
-  ): void {
-    const now = this.mixer.ctx.currentTime;
-    const resolvedMode: ChainSoundMode = mode ?? (wall ? "strike" : "brush");
-    const minInterval = resolvedMode === "strike" ? 0.04 : resolvedMode === "hook" ? 0.05 : 0.075;
-    if (now - this.lastChainClankTime < minInterval) return;
-    this.lastChainClankTime = now;
-
+  /** One baked cluster per gesture. Loose chatter must never swallow the next pull or collision. */
+  playChainClank(intensity = 0.5, pan = 0, wall = false,
+    mode: ChainSoundMode = wall ? "strike" : "brush", pos?: SoundVec3): void {
+    const { mixer } = this, { ctx } = mixer, now = ctx.currentTime;
+    const strong = mode === "strike" || mode === "tug" || mode === "hook";
+    if (strong ? now - this.lastChainHit < 0.04 : now - this.lastChainDetail < 0.085) return;
     const energy = Math.min(1, Math.max(0.08, intensity));
-    const spatial = this.mixer.spatialize(pos, pan);
+    const spatial = mixer.spatialize(pos, pan);
     const level = energy * spatial.distGain;
     if (level < 0.025) return;
+    if (strong) this.lastChainHit = now;
+    this.lastChainDetail = now;
 
-    if (resolvedMode === "hook") {
-      this.playImpact("brass", "iron", energy * 0.85, { pan: spatial.pan, pos, massA: 0.6 });
-      this.link(now + 0.012, level * 0.68, spatial.pan + 0.04, 1.08, spatial.reverbScale, false);
-      this.link(now + 0.036, level * 0.42, spatial.pan - 0.04, 0.94, spatial.reverbScale, false);
-      return;
-    }
+    if (mode === "strike") this.playImpact("iron", "stone", energy * 0.82, { pan, pos, massA: 1.8 });
+    if (mode === "hook") this.playImpact("brass", "iron", energy * 0.85, { pan, pos, massA: 0.6 });
 
-    if (resolvedMode === "strike") {
-      // Heavy iron-against-stone wall whack + bright forged-steel clang + cascading link rattle
-      this.playImpact("iron", "stone", energy * 0.92, { pan: spatial.pan, pos, massA: 0.9 });
-      this.link(now + 0.004, level * 0.95, spatial.pan, 0.92, spatial.reverbScale, true);
-      let delay = 0.018;
-      const rattleCount = energy > 0.45 ? 5 : 3;
-      for (let i = 0; i < rattleCount; i++) {
-        const spread = (this.mixer.random() - 0.5) * 0.16;
-        const pitch = 0.86 + this.mixer.random() * 0.34;
-        this.link(
-          now + delay,
-          level * Math.pow(0.68, i + 1),
-          spatial.pan + spread,
-          pitch,
-          spatial.reverbScale,
-          i === 0 && energy > 0.6
-        );
-        delay += 0.021 + this.mixer.random() * 0.036;
-      }
-      return;
-    }
-
-    if (resolvedMode === "tug") {
-      // Tight metallic double-clack as links lock taut + bright tension shimmer
-      this.link(now, level * 0.9, spatial.pan, 0.88, spatial.reverbScale, true);
-      this.link(now + 0.016, level * 0.72, spatial.pan + 0.05, 1.12, spatial.reverbScale, true);
-      this.link(now + 0.042, level * 0.44, spatial.pan - 0.05, 1.03, spatial.reverbScale, false);
-      this.link(now + 0.074, level * 0.26, spatial.pan, 0.95, spatial.reverbScale, false);
-      return;
-    }
-
-    // "brush": shimmering multi-link steel jingle/rattle cascade
-    const linkCount = energy > 0.45 ? 6 : 4;
-    let delay = 0;
-    for (let i = 0; i < linkCount; i++) {
-      const spread = (this.mixer.random() - 0.5) * 0.16;
-      const pitch = 0.85 + this.mixer.random() * 0.36;
-      const amp = level * (i === 0 ? 0.82 : Math.pow(0.74, i));
-      this.link(
-        now + delay,
-        amp,
-        spatial.pan + spread,
-        pitch,
-        spatial.reverbScale,
-        i === 0 && energy > 0.55
-      );
-      delay += 0.018 + this.mixer.random() * 0.034;
-    }
-  }
-
-  private link(start: number, ...rest: [level: number, pan: number, pitchScale: number, reverbScale: number, heavy: boolean]): void {
-    this.mixer.later(start, at => this.playMetallicLink(at, ...rest));
-  }
-
-  /** Single forged-steel chain link clink: crisp high-passed click + dense beating steel modes. */
-  private playMetallicLink(
-    start: number,
-    level: number,
-    pan: number,
-    pitchScale: number,
-    reverbScale: number,
-    heavy: boolean
-  ): void {
-    if (level < 0.02) return;
-    const nyquist = this.mixer.ctx.sampleRate * 0.44;
-    const durScale = heavy ? 1.55 : 1.12;
-    if (!this.claimVoice(start, 0.21 * durScale * 1.1 + 0.012, heavy)) return;
-
-    const bus = this.mixer.createVoiceBus(pan, 0.78 * reverbScale);
-
-    // Broad steel-on-steel attack
-    this.mixer.playNoiseBurst(
-      bus,
-      start,
-      heavy ? 0.024 : 0.011,
-      Math.min(nyquist, (3900 + this.mixer.random() * 2100) * pitchScale),
-      1.15,
-      level * (heavy ? 1.08 : 0.72),
-      "bandpass"
-    );
-
-    // Forged steel link eigenmodes (dense inharmonic upper cluster + beating twin partials)
-    const base = (heavy ? 940 : 1680) * pitchScale * (0.95 + this.mixer.random() * 0.1);
-    const modes: readonly (readonly [number, number, number, number?])[] = heavy
-      ? [
-          [0.31, 0.28, 0.21],
-          [0.57, 0.21, 0.15],
-          [1.0, 0.18, 0.18],
-          [1.46, 0.22, 0.15],
-          [2.13, 0.2, 0.125, 1.012],
-          [2.89, 0.16, 0.095],
-          [4.82, 0.08, 0.052],
-        ]
-      : [
-          [1.0, 0.22, 0.14, 1.008],
-          [1.44, 0.24, 0.125],
-          [2.08, 0.21, 0.105, 1.011],
-          [2.84, 0.16, 0.08],
-          [3.69, 0.11, 0.06],
-        ];
-
-    for (let i = 0; i < modes.length; i++) {
-      const [ratio, amp, decay, beat] = modes[i]!;
-      const hz = base * ratio;
-      if (hz > nyquist) continue;
-      const a = level * amp * (hz > 4800 ? 0.46 : 0.72);
-      const d = decay * durScale * (0.9 + this.mixer.random() * 0.2);
-      this.spawnPartial(bus, i === 1 ? "triangle" : "sine", hz, a, start, d);
-      if (beat && a > 0.025) {
-        this.spawnPartial(bus, "sine", hz * beat, a * 0.56, start, d * 0.9);
-      }
-    }
+    const cue = this.chain[mode];
+    const rate = 0.93 + 0.14 * mixer.random();
+    const duration = cue.buffer.duration / rate;
+    if (!this.claimVoice(now, duration, strong)) return;
+    const bus = mixer.createVoiceBus(spatial.pan, cue.send * spatial.reverbScale);
+    bus.gain.value = level * cue.gain;
+    const source = ctx.createBufferSource();
+    source.buffer = cue.buffer;
+    source.playbackRate.value = rate;
+    source.connect(bus);
+    source.start(now);
+    mixer.stop(source, bus, now + duration);
   }
 }
