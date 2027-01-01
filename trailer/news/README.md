@@ -20,6 +20,8 @@ Copy the newest list, name it after the version and replace its scenes. Each sce
 
 `more` holds lines for what no picture can show, such as sound.
 
+Then show it in the [README of the repository](../../README.md): near the top, change the path of the picture, its alt text and the line below it.
+
 To find the best moment and camera, render one scene at twelve moments into `trailer/output/news/`:
 
 ```powershell

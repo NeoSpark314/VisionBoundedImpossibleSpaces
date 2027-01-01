@@ -4,6 +4,10 @@ Mathematical reports, Lean 4 proofs, and interactive demos for **vision-bounded 
 
 **[Project Page & Reports](https://neospark314.github.io/VisionBoundedImpossibleSpaces/)** · **[Play Impossible Descent (Room-scale VR)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)** · **[2D Space Explorer](https://neospark314.github.io/VisionBoundedImpossibleSpaces/#explorer)**
 
+[![Impossible Descent 0.5.0: the Great Wheel, chain hoist, gear machine, basket and weights, a stone warden, a key chest, chalk, a steadier grip and High textures](trailer/news/v0.5.0.jpg)](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)
+
+**New in Impossible Descent 0.5.0:** gates you open with machines worked by hand, stone wardens, key chests, chalk and reworked sound. **[Play it in your headset's browser](https://neospark314.github.io/VisionBoundedImpossibleSpaces/game/)**
+
 ## What's Included
 
 - **Mathematical Reports ($r = 1$)** — Three-part LaTeX series, compiled to PDF on GitHub Pages:
