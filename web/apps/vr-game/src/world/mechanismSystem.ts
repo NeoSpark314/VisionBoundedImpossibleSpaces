@@ -77,6 +77,11 @@ export interface MechanismEffects {
 
 const SIDES = ["right", "left"] as const;
 
+/** Seconds without a touch before a machine beside the player jerks, seconds until it does so again, and how long that takes. */
+const STIR_AFTER = 10, STIR_AGAIN = 8, STIR_TIME = 0.7;
+/** How long something that watches it keeps looking. */
+const STIR_LOOK = 3;
+
 /** How far a closed hand may get in front of or behind what it holds on a wall. */
 const HOLD_DEPTH = 0.4;
 
@@ -113,6 +118,8 @@ export class MechanismSystem {
   private readonly passed: Partial<Record<HandSide, string>> = {};
   private click?: { side: HandSide; delay: number };
   private impactDelay = 0;
+  /** The machine beside the player that nobody has touched yet. */
+  private untouched?: { key: string; seconds: number };
   /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
   private readonly leafSpeeds = new WeakMap<MechanismPart, number>();
   /** Leaves that have slammed and jump once more before they rest. `height` is in progress. */
@@ -160,6 +167,42 @@ export class MechanismSystem {
     return 2 * Math.atan2(by.z * Math.sign(by.w || 1), Math.abs(by.w));
   }
 
+  /** Seconds since `key` began to jerk by itself. */
+  private stirring(key: string) {
+    const { untouched } = this;
+    if (untouched?.key !== key || untouched.seconds < STIR_AFTER) return;
+    return (untouched.seconds - STIR_AFTER) % STIR_AGAIN;
+  }
+
+  /** Whether this part has just drawn attention to itself. */
+  calls(part: MechanismPart) {
+    return (this.stirring(part.key) ?? Infinity) < STIR_LOOK;
+  }
+
+  /** A load tugs at its machine now and then, so that a player who overlooked it hears where it is and sees it move. */
+  private stir(dt: number, parts: readonly MechanismPart[], director: DungeonDirector, active: number | undefined, effects: MechanismEffects) {
+    const progress = director.mechanismProgress;
+    const part = parts.find(p => p.nodeId === active && (p.opens || p.wakesWheel) && mechanisms[p.kind].stir && !progress.get(p.key) && !this.isHeld(p.key)
+      && !(p.opens && progress.get(p.opens)) && !p.needs?.some(need => progress.get(need) !== 1));
+    if (!part) { this.untouched = undefined; return; }
+    if (this.untouched?.key !== part.key) this.untouched = { key: part.key, seconds: 0 };
+    const beat = (at: number | undefined) => at === undefined || at >= STIR_TIME ? -1 : Math.floor(at / STIR_TIME * 2), before = beat(this.stirring(part.key));
+    this.untouched.seconds += dt;
+    const now = beat(this.stirring(part.key));
+    if (now < 0 || now === before) return;
+    const sound = this.speaker(part, effects.sound);
+    sound.playImpact("iron", "iron", now ? 0.3 : 0.45);
+    sound.playContact("iron", now ? 0.3 : 0.5);
+  }
+
+  /** Two jerks, the second one weaker. */
+  private jerk(part: MechanismPart) {
+    const at = this.stirring(part.key);
+    if (at === undefined || at >= STIR_TIME) return 0;
+    const u = at / STIR_TIME * 2;
+    return mechanisms[part.kind].stir! * Math.sin(Math.PI * (u % 1)) * (u < 1 ? 1 : 0.55);
+  }
+
   isHeld(key: string) {
     return SIDES.some(side => this.holds[side]?.part.key === key);
   }
@@ -202,6 +245,7 @@ export class MechanismSystem {
     this.rebounds.clear();
     this.click = undefined;
     this.impactDelay = 0;
+    this.untouched = undefined;
   }
 
   private syncPartClosures(part: MechanismPart, t: number): void {
@@ -470,6 +514,7 @@ export class MechanismSystem {
       progress.set(key, next);
       if (next === 1) this.complete(part, progress, sound, effects);
     }
+    this.stir(dt, parts, director, active, effects);
     for (const part of parts) {
       const { key, root, nodeId } = part;
       const tug = SIDES.map(side => this.holds[side]).find(hold => hold?.part === part)?.gesture;
@@ -483,7 +528,7 @@ export class MechanismSystem {
         const at = (rebound.age += dt) / LEAF_REBOUND;
         if (at < 1) jump = rebound.height * 4 * at * (1 - at);
       }
-      const t = Math.max(progress.get(key) ?? 0, led, jump, tug instanceof Stuck ? tug.give : 0);
+      const t = Math.max(progress.get(key) ?? 0, led, jump, tug instanceof Stuck ? tug.give : 0, this.jerk(part));
       const prev = this.poses.get(part);
       // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
       if (!this.mountedParts.has(part)) {

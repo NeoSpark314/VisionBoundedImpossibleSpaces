@@ -70,6 +70,7 @@ export const hoist: Mechanism = {
   requiresGrip: true,
   twoHanded: true,
   through: 0.14,
+  stir: 0.015,
   maxHoldRadius: 0.95,
   idle: runBack,
   begin(start): Gesture | undefined {
@@ -178,6 +179,7 @@ function spun(old: number, by: number, sound: Contact["sound"]) {
 /** Hand crank of the gear train. It turns both ways and locks at the end. Let go before that and the gate whirls it back. */
 export const gear_crank: Mechanism = {
   latch: 1,
+  stir: 0.012,
   requiresGrip: true,
   idle: runBack,
   begin(start): Gesture | undefined {
@@ -246,6 +248,7 @@ const PALM_HALF = 0.03, PRESS = 0.06;
  */
 export const scale: Mechanism = {
   latch: 1,
+  stir: 0.09,
   through: 0.26,
   maxHoldRadius: 0.6,
   idle: (old, dt, blocked, motion, sound) => sink(old, dt, motion.load ?? 0, motion.load ?? 0, blocked, motion, sound),

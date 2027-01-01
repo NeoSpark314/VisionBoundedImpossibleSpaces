@@ -432,7 +432,7 @@ export class WorldPropManager {
       item => this.handList.some(h => h.heldPropId === item.id || h.flight?.prop === item), director.transform.rotationYaw ?? 0);
     for (const slot of this.handList)
       this.chalk.draw(slot.side, slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined, stepDt, director, actuator(haptics, slot.side));
-    this.wardens.update(stepDt, mechanisms, lanternWorldPos, this.handList.flatMap(h => available[h.side]?.pos ?? []), this.items.byId.values(), director, activeNodeId);
+    this.wardens.update(stepDt, mechanisms, lanternWorldPos, this.handList.flatMap(h => available[h.side]?.pos ?? []), this.items.byId.values(), director, activeNodeId, part => this.controls.calls(part));
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
     // Before new impacts, so that a splash finds its walls one frame after the bottle broke.

@@ -20,6 +20,8 @@ Interaction and puzzles are the game, so real behaviour wins over VR convenience
 - Heavy means sound, pulses, strain and a hard landing, not lag. Only a load on a chain or gear train may trail.
 - (T) Soft things give way to lantern, items, hands and body. Chains of a machine are [SlackChain](src/mechanisms/slackChain.ts)s in `chains`. They never act on the machine.
 - A gate follows its machine directly, slams when let go, and stops above anything under it. Nobody passes before the machine has locked.
+- (T) Whoever stands in front of it sees where to take hold, at any height. Nothing that a hand must find hides behind a lip or deep in a hole.
+- It calls without text. After ten seconds without a touch, the load jerks at its machine: it moves, and iron knocks from that place. Set `stir` for a machine that `opens` something. A warden looks down at its bar in that moment.
 - Place a hook, alcove or shelf only where a task needs both hands, within 0.2 m of the work.
 
 **Before anyone puts on a headset:** give a new kind its hand movement in `STROKES` ([handwork.ts](test/perf/handwork.ts), it does not compile without) and run `npx vitest run test/handsOn.test.ts test/reach.test.ts`. They play every kind with exact, clumsy and deep hands, in the dark and with a second hand, and drop every item into every opening. They print one line when all is well. They cannot judge feel, weight, looks or sound. Collect those questions and ask them in one session.

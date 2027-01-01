@@ -120,6 +120,7 @@ export const pull: Mechanism = {
 /** Vertical pull-down depth-lift winch brake: springs back if let go early, latches cleanly at 1. */
 export const brake: Mechanism = {
   latch: 0.8,
+  stir: 0.08,
   requiresGrip: true,
   idle: spring(false),
   begin(c) {

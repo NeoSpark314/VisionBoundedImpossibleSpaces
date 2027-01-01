@@ -16,7 +16,7 @@ const LOOK = 6, BACK = 3;
 
 interface Look { yaw: number; pitch: number; late: number; turning: boolean; grind: number }
 
-/** Turns the eyes of stone faces: to a hand in the mouth, to the lantern, and after a while to what is hidden nearby. */
+/** Turns the eyes of stone faces: to a hand in the mouth, to the lantern, down to a bar that nobody pulls, and after a while to what is hidden nearby. */
 export class Wardens {
   private readonly looks = new WeakMap<MechanismPart, Look>();
   private idle = 0;
@@ -33,7 +33,7 @@ export class Wardens {
   }
 
   update(dt: number, parts: readonly MechanismPart[], lantern: THREE.Vector3, hands: readonly THREE.Vector3[],
-         items: Iterable<LiveGrabbable>, director: DungeonDirector, active: number | undefined) {
+         items: Iterable<LiveGrabbable>, director: DungeonDirector, active: number | undefined, calls: (part: MechanismPart) => boolean) {
     const faces = parts.filter(part => part.eyes);
     const loose = [...items];
     this.wait(dt, loose, director, active);
@@ -42,7 +42,8 @@ export class Wardens {
     for (const part of faces) {
       const hand = hands.find(h => Math.abs(part.root.worldToLocal(this.point.copy(h)).z) < 0.2 && this.point.length() < HAND);
       const from = part.root.getWorldPosition(new THREE.Vector3());
-      const goal = hand ?? (hinting ? this.hidden(from, parts, loose, director) : undefined) ?? (lantern.distanceTo(from) < SIGHT ? lantern : undefined);
+      const goal = hand ?? (hinting ? this.hidden(from, parts, loose, director) : undefined)
+        ?? (calls(part) ? part.grip!.getWorldPosition(new THREE.Vector3()) : undefined) ?? (lantern.distanceTo(from) < SIGHT ? lantern : undefined);
       this.turn(dt, part, goal);
     }
   }

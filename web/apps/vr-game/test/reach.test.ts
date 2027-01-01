@@ -94,3 +94,25 @@ it("works every part by hand in the dark just as in the light", async () => {
   const all = Object.entries(mechanisms).filter(([kind, m]) => m.requiresGrip && kind !== "balcony_door");
   expect([...seen].sort()).toEqual(all.map(([kind]) => kind).sort());
 }, 60_000);
+
+it("shows every handle to people of any height who stand in the middle of the tile", async () => {
+  const hidden: string[] = [], seen = new Set<string>();
+  for (const mode of WALKS) {
+    const w = await place(mats, mode);
+    for (const { id } of w.director.session.getNodes()) {
+      w.go(id);
+      for (const part of w.parts().filter(p => mechanisms[p.kind].requiresGrip && p.nodeId === id)) {
+        if (part.seats) continue;
+        for (const tall of [1.45, 1.8]) {
+          const eye = w.center().clone().setY(tall), to = hold(part), ray = new THREE.Raycaster(eye, to.clone().sub(eye).normalize(), 0.02);
+          const first = ray.intersectObject(w.tiles.root, true).find(hit => hit.object.visible && (hit.object as THREE.Mesh).isMesh);
+          seen.add(part.kind);
+          if (first && first.distance < eye.distanceTo(to) - 0.08) hidden.push(`${part.kind} at ${mode} ${id} from ${tall}: ${(eye.distanceTo(to) - first.distance).toFixed(2)} m`);
+        }
+      }
+    }
+    w.dispose();
+  }
+  expect(hidden).toEqual([]);
+  expect(seen).toContain("maw");
+}, 60_000);

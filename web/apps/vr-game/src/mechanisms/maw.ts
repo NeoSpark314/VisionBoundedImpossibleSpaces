@@ -2,8 +2,8 @@ import { MathUtils, Vector3 } from "three";
 import type { Gesture, Mechanism } from "./mechanism.js";
 import { Haul, runBack } from "./works.js";
 
-/** Bar in the mouth of a stone face. From its place deep inside to the place where it locks, along z. */
-export const MAW = { back: -0.17, way: 0.14, teeth: 7, width: 0.09 } as const;
+/** Bar in the mouth of a stone face, between its teeth. From its first place to the one where it locks, along z. */
+export const MAW = { back: -0.01, way: 0.14, teeth: 7, width: 0.09 } as const;
 const placeOf = (progress: number) => MAW.back + MAW.way * progress;
 
 /** A face that only watches. */
@@ -14,6 +14,7 @@ export const maw: Mechanism = {
   latch: 1,
   requiresGrip: true,
   through: 0.3,
+  stir: 0.14,
   idle: runBack,
   begin(start): Gesture | undefined {
     const { x, y, z } = start.point, at = placeOf(start.progress);

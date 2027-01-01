@@ -50,7 +50,7 @@ export const wardenKit: WallKitSpec = {
     const bar = new THREE.Group(), iron = new GeometryBatcher(), grip = new THREE.Object3D();
     bar.name = "warden_bar";
     oakGrip(iron, m, [0, 0, 0], 2 * MAW.width);
-    for (const x of [-0.055, 0.055]) iron.addBox(m.ironGrate, { cx: x, cy: 0, cz: -0.11, sx: 0.022, sy: 0.022, sz: 0.19, tone: DARK_IRON });
+    for (const x of [-0.055, 0.055]) iron.addBox(m.ironGrate, { cx: x, cy: 0, cz: -0.2, sx: 0.022, sy: 0.022, sz: 0.37, tone: DARK_IRON });
     iron.flushToGroup(bar);
     for (const x of [-0.055, 0.055]) batch.addBox(m.ironGrate, { cx: x, cy: mid, cz: face - depth + 0.012, sx: 0.05, sy: 0.06, sz: 0.024, tone: DARK_IRON });
     grip.name = "socket_grip";

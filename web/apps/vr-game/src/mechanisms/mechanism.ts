@@ -104,6 +104,8 @@ export interface Mechanism {
   readonly maxHoldRadius?: number;
   /** How far the part rattles while something locks it, in the unit of progress. */
   readonly play?: number;
+  /** How far the part jerks by itself, in the unit of progress, when nobody has found it for a while. */
+  readonly stir?: number;
   /** How heavy the catch is that holds the finished part, from 0 to 1. Every catch gets its sound and pulse from this. */
   readonly latch?: number;
   readonly cooldown?: number;

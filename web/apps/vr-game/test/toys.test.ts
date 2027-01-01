@@ -137,6 +137,51 @@ it("opens the gate by the bar in its mouth, and only once that locks", async () 
   w.dispose();
 });
 
+/** Takes the key at the warden, hangs it under the lantern if `hang`, and pulls the bar. */
+it.each([["under the lantern", true], ["on the floor", false]])("opens the gate after the key, which waits %s", async (_, hang) => {
+  const w = await place(mats, "works", WARDEN_NODE), face = w.parts().find(p => p.kind === "maw")!, { mechanismProgress: progress } = w.director;
+  const near = face.root.localToWorld(new THREE.Vector3(0.1, 0.1, 0.35));
+  w.items.spawn("test_key", "iron_key", 0, WARDEN_NODE, near, 0, w.director.getNodeState(WARDEN_NODE));
+  const item = w.items.byId.get("test_key")!, hand = new THREE.Vector3().copy(item.body.worldCom());
+  for (let i = 0; i < 40; i++) w.frame({ right: hand });
+  expect(item.held).toBe(true);
+  if (hang) w.lantern.copy(item.body.worldCom()).add(new THREE.Vector3(0, 0.25, 0));
+  for (let i = 0; i < 60; i++) w.frame();
+  expect(new THREE.Vector3().copy(item.body.worldCom()).y > 0.7).toBe(hang);
+  for (let i = 0; i < 90; i++) w.frame({ right: face.root.localToWorld(new THREE.Vector3(0.01, 0, MAW.back + (MAW.way + 0.03) * i / 89)) });
+  expect(progress.get(face.key)).toBe(1);
+  expect(w.director.isEdgeBlocked(WARDEN_NODE, WARDEN_NODE + 1)).toBe(false);
+  w.dispose();
+});
+
+it("jerks the bar and looks down at it when nobody has found it, and stops once it is pulled", async () => {
+  const w = await place(mats, "works", WARDEN_NODE), face = w.parts().find(p => p.kind === "maw")!, eye = face.eyes![0]!;
+  const bar = face.root.getObjectByName("warden_bar")!, rest = bar.position.z;
+  w.lantern.copy(face.root.localToWorld(new THREE.Vector3(0, 0.35, 0.5)));
+  let far = 0, down = 0;
+  const wait = (seconds: number) => {
+    far = down = 0;
+    for (let i = 0; i < 72 * seconds; i++) {
+      w.frame();
+      far = Math.max(far, bar.position.z - rest);
+      down = Math.max(down, eye.rotation.x);
+    }
+  };
+  wait(9);
+  expect(far).toBe(0);
+  const quiet = down;
+  wait(5);
+  expect(far).toBeGreaterThan(0.015);
+  expect(down).toBeGreaterThan(quiet + 0.3);
+  expect(w.director.mechanismProgress.get(face.key) ?? 0).toBe(0);
+  w.director.mechanismProgress.set(face.key, 1);
+  wait(1);
+  const open = bar.position.z - rest;
+  wait(20);
+  expect(far).toBe(open);
+  w.dispose();
+});
+
 /** Player with a piece of chalk in the right hand, in front of the plain west wall of node 1. */
 async function withChalk() {
   const w = await place(mats, "works", 1), { tileSize } = w.director.transform, yaw = w.director.transform.rotationYaw ?? 0;
