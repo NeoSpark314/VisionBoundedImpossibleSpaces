@@ -63,23 +63,26 @@ function pointCamera(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, quat: 
 class ContactSheet {
   private readonly shots: { id: string; image: HTMLCanvasElement }[] = [];
 
+  /** Few pictures are shown large enough to compare details. */
+  constructor(private readonly size: number, private readonly columns: number) {}
+
   add(id: string) {
     const image = document.createElement("canvas");
-    image.width = image.height = 200;
-    image.getContext("2d")!.drawImage(renderer.domElement, 0, 0, 200, 200);
+    image.width = image.height = this.size;
+    image.getContext("2d")!.drawImage(renderer.domElement, 0, 0, this.size, this.size);
     this.shots.push({ id, image });
   }
 
   async save(name: string) {
-    const columns = 9, sheet = document.createElement("canvas"), context = sheet.getContext("2d")!;
-    sheet.width = columns * 204;
-    sheet.height = Math.ceil(this.shots.length / columns) * 220;
+    const { size, columns } = this, sheet = document.createElement("canvas"), context = sheet.getContext("2d")!;
+    sheet.width = columns * (size + 4);
+    sheet.height = Math.ceil(this.shots.length / columns) * (size + 20);
     context.fillStyle = "#e2eced";
     context.font = "12px system-ui";
     for (const [i, { id, image }] of this.shots.entries()) {
-      const x = i % columns * 204, y = Math.floor(i / columns) * 220;
+      const x = i % columns * (size + 4), y = Math.floor(i / columns) * (size + 20);
       context.drawImage(image, x, y);
-      context.fillText(id, x + 2, y + 213, 200);
+      context.fillText(id, x + 2, y + size + 13, size);
     }
     await fetch("/__dev/recordings/sheet", { method: "POST", body: JSON.stringify({ name, pngDataUrl: sheet.toDataURL("image/png") }) });
   }
@@ -316,7 +319,7 @@ async function prepare() {
     renderer.setPixelRatio(1);
     renderer.setSize(800, 800);
     document.body.append(renderer.domElement);
-    sheet = new ContactSheet();
+    sheet = plan.cases.length > 4 ? new ContactSheet(200, 9) : new ContactSheet(800, 2);
   } else if (!await navigator.xr?.isSessionSupported(mode)) throw new Error("This browser has no immersive mode");
   const stage = plan.kind === "expedition" ? await expeditionStage(mode === "immersive-ar" && !plan.desktop) : await replayStage(plan.cases.map(findCase));
 

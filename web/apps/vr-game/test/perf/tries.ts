@@ -14,14 +14,32 @@ export interface Try {
   readonly shader?: readonly (readonly [from: string, to: string])[];
 }
 
+/** three.js softens the edge of a lantern shadow with these nine samples. They lie so close together that most read the same texel. */
+const chunk = THREE.ShaderChunk.shadowmap_pars_fragment, from = chunk.indexOf("vec2 offset = vec2( - 1, 1 )"), end = "* ( 1.0 / 9.0 );";
+const NINE = chunk.slice(from, chunk.indexOf(end, from) + end.length);
+const FOUR = `vec2 offset = vec2( - 1, 1 ) * shadowRadius * texelSize.y;
+shadow = ( texture2DCompare( shadowMap, cubeToUV( bd3D + offset.xxx, texelSize.y ), dp ) +
+  texture2DCompare( shadowMap, cubeToUV( bd3D + offset.xyy, texelSize.y ), dp ) +
+  texture2DCompare( shadowMap, cubeToUV( bd3D + offset.yxy, texelSize.y ), dp ) +
+  texture2DCompare( shadowMap, cubeToUV( bd3D + offset.yyx, texelSize.y ), dp ) ) * 0.25;`;
+const BLEND = `vec2 at = cubeToUV( bd3D, texelSize.y ) / texelSize - 0.5;
+ivec2 texel = ivec2( floor( at ) );
+at = fract( at );
+vec4 lit = step( dp, vec4( unpackRGBAToDepth( texelFetch( shadowMap, texel, 0 ) ), unpackRGBAToDepth( texelFetch( shadowMap, texel + ivec2( 1, 0 ), 0 ) ),
+  unpackRGBAToDepth( texelFetch( shadowMap, texel + ivec2( 0, 1 ), 0 ) ), unpackRGBAToDepth( texelFetch( shadowMap, texel + ivec2( 1, 1 ), 0 ) ) ) );
+lit.xy = mix( lit.xz, lit.yw, at.x );
+shadow = mix( lit.x, lit.y, at.y );`;
+
 const MAIN = "void main() {";
 const tries = {
   again: { about: "nothing changed, shows the noise" },
-  empty: { about: "nothing is drawn" },
+  empty: { about: "nothing is drawn", empty: true },
   flat: { about: "one flat color, no shadows: only geometry is left", params: { shadow: "0" }, shader: [[MAIN, MAIN + "\n#ifdef STANDARD\ngl_FragColor = vec4(0.2, 0.15, 0.1, 1.0); return;\n#endif\n"]] },
   shadow0: { about: "no shadows", params: { shadow: "0" } },
   shadow256: { about: "shadow map 256", params: { shadow: "256" } },
   hardShadow: { about: "one shadow sample instead of nine", shadowType: THREE.BasicShadowMap },
+  fourShadow: { about: "four shadow samples instead of nine", shader: [[NINE, FOUR]] },
+  blendShadow: { about: "four neighboring shadow texels, blended", shader: [[NINE, BLEND]] },
   scale90: { about: "90% of the resolution per axis", scale: 0.9 },
   scale80: { about: "80% of the resolution per axis", scale: 0.8 },
   scale50: { about: "half the resolution per axis", scale: 0.5 },
