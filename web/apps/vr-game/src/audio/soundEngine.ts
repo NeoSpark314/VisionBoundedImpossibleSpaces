@@ -102,6 +102,10 @@ export class SoundEngine {
     this.contacts?.playLatch(weight, pos);
   }
 
+  playSlam(weight: number, pos?: SoundVec3): void {
+    this.contacts?.playSlam(weight, pos);
+  }
+
   playLanternClank(intensity: number, surface: AcousticMaterial = "stone", pos?: SoundVec3): void {
     this.contacts?.playLanternClank(intensity, surface, pos);
   }

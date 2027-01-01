@@ -40,6 +40,22 @@ class Haul {
   }
 }
 
+/**
+ * Nobody holds the load, so the gate falls and drives the machine backwards. It stops on whatever is under it. The
+ * clank at the end comes from the gate. Ticks are few, because all of this takes less than a second.
+ */
+function runBack(old: number, dt: number, blocked: boolean, motion: Motion, sound: Contact["sound"]) {
+  if (blocked) {
+    if (motion.speed > 0.4) sound.playContact("iron", 0.5);
+    motion.speed = 0;
+    return old;
+  }
+  motion.speed = Math.min(2.2, motion.speed + dt * 3.4);
+  const next = Math.max(0, old - motion.speed * dt);
+  if (Math.floor(old * 8) !== Math.floor(next * 8)) sound.playContact("iron", 0.25 + motion.speed * 0.15);
+  return next;
+}
+
 interface Fist { readonly way: 1 | -1; y: number; owed: number }
 
 /**
@@ -53,21 +69,7 @@ export const hoist: Mechanism = {
   twoHanded: true,
   through: 0.14,
   maxHoldRadius: 0.95,
-  idle(old, dt, blocked, motion, sound) {
-    if (blocked) {
-      motion.speed = 0;
-      return old;
-    }
-    motion.speed = Math.min(1.5, motion.speed + dt * 2.6);
-    const next = Math.max(0, old - motion.speed * dt / HOIST.chain);
-    if (next === 0) {
-      sound.playContact("iron", 0.5 + motion.speed * 0.3);
-      sound.playContact("wood", 0.5 + motion.speed * 0.3, 0, 0.03);
-    } else if (Math.floor(old * HOIST.teeth) !== Math.floor(next * HOIST.teeth)) {
-      sound.playContact("iron", 0.25 + motion.speed * 0.25);
-    }
-    return next;
-  },
+  idle: runBack,
   begin(start): Gesture | undefined {
     const take = ({ x, y }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y, owed: 0 });
     const { x, y } = start.point;
@@ -159,10 +161,11 @@ function spun(old: number, by: number, sound: Contact["sound"]) {
   return next;
 }
 
-/** Hand crank of the gear train. It turns both ways, stays where it is left and locks at the end. */
+/** Hand crank of the gear train. It turns both ways and locks at the end. Let go before that and the gate whirls it back. */
 export const gear_crank: Mechanism = {
   latch: 1,
   requiresGrip: true,
+  idle: runBack,
   begin(start): Gesture | undefined {
     if (start.progress === 1 || !atHandle(start)) return;
     const haul = new Haul(2 * Math.PI * CRANK.turns, CRANK.teeth, 6.5, (c, strength) => {

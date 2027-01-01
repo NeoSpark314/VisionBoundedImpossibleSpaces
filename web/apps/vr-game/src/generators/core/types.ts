@@ -58,8 +58,13 @@ export interface MechanismPart {
   readonly pan?: { readonly node: THREE.Object3D; readonly inside: THREE.Box3 };
   /** Key of another mechanism that starts to move once this one is complete. */
   readonly opens?: string;
-  /** Show at least this share of the movement of another mechanism, without being any further open. */
-  readonly follows?: { readonly key: string; readonly share: number };
+  /**
+   * How far this one lifts what it `opens` while it still works, from 0 to 1. What it lifts stays closed to the player
+   * until this one is complete. With 1 it is fully open at that moment.
+   */
+  readonly lift?: number;
+  /** Way of a leaf that comes down, from its foot when closed to its foot when open. */
+  readonly drop?: THREE.Box3;
 }
 
 export type Cardinal = "N" | "E" | "S" | "W";

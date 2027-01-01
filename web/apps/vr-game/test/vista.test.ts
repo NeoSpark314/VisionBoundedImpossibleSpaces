@@ -609,6 +609,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     const sound = {
       playGrabPop: vi.fn(),
       playLatch: vi.fn(),
+      playSlam: vi.fn(),
       playContact: vi.fn(),
       playImpact: vi.fn(),
     } as unknown as import("../src/audio/soundEngine.js").SoundEngine;
@@ -617,7 +618,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
     door.root.updateMatrixWorld(true);
     const doorWorld = door.root.getWorldPosition(new THREE.Vector3());
     const fog = new THREE.Vector2(doorWorld.x, doorWorld.z);
-    const effects = { sound, pulse: () => haptics, reward: vi.fn(), load: () => 0, extract: vi.fn(), detach: vi.fn() };
+    const effects = { sound, pulse: () => haptics, reward: vi.fn(), load: () => 0, loose: () => [], extract: vi.fn(), detach: vi.fn() };
 
     const stepVr = (
       activeNode: number,

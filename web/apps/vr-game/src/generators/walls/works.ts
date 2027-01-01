@@ -82,7 +82,7 @@ export const chainHoistKit: WallKitSpec = {
     bindPose(wheel, t => { wheel.rotation.z = -HOIST.chain * t / WHEEL; });
     root.add(wheel);
     driveShaft(ctx, batch, host, root, t => HOIST.chain * t / WHEEL / 2);
-    ctx.addMechanism?.({ root, kind: "hoist", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId) });
+    ctx.addMechanism?.({ root, kind: "hoist", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 1 });
   }),
 };
 
@@ -166,7 +166,7 @@ export const gearMachineKit: WallKitSpec = {
     loose[1].add(arm);
     driveShaft(ctx, batch, host, root, t => 2 * Math.PI * CRANK.turns * t);
     ctx.addMechanism?.({ root: free, grip, kind: "free_crank", nodeId: ctx.nodeId, key: `free_crank:${ctx.nodeId}`, lockedBy: seatKey });
-    ctx.addMechanism?.({ root, grip, kind: "gear_crank", nodeId: ctx.nodeId, key, opens: gateKey(ctx.nodeId), needs: [seatKey] });
+    ctx.addMechanism?.({ root, grip, kind: "gear_crank", nodeId: ctx.nodeId, key, opens: gateKey(ctx.nodeId), lift: 1, needs: [seatKey] });
     ctx.addMechanism?.({ root: seat, kind: "axle", nodeId: ctx.nodeId, key: seatKey, seats: "oak_gear", lockedBy: key,
       reach: new THREE.Box3(new THREE.Vector3(-0.11, -0.09, -0.06), new THREE.Vector3(0.11, 0.11, 0.16)) });
   }),
@@ -207,7 +207,7 @@ export const weighBasketKit: WallKitSpec = {
     bindPose(pan, t => { pan.position.y = -SCALE.travel * t; });
     root.add(pan);
     driveShaft(ctx, batch, host, root, t => 5 * t);
-    ctx.addMechanism?.({ root, kind: "scale", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId),
+    ctx.addMechanism?.({ root, kind: "scale", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 0.05,
       pan: { node: pan, inside: new THREE.Box3(new THREE.Vector3(-w, -0.01, back), new THREE.Vector3(w, 0.3, front + 0.02)) },
       closures: boxes.map(([x0, x1, y0, y1, z0, z1]) => (
         { node: pan, material: "iron", box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)) })) });

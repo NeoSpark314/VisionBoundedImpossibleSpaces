@@ -28,6 +28,7 @@ class PartSpeaker {
   }
 
   playLatch(weight: number) { this.engine.playLatch(weight, this.position()); }
+  playSlam(weight: number) { this.engine.playSlam(weight, this.position()); }
   playGrabPop(grab: boolean) { this.engine.playGrabPop(grab, this.position()); }
   playBoneClatter(intensity?: number) { this.engine.playBoneClatter(intensity, this.position()); }
   playCoinPling(index?: number) { this.engine.playCoinPling(index, this.position()); }
@@ -62,6 +63,8 @@ export interface MechanismEffects {
   /** Kilograms in the basket of a part with a `pan`. */
   load(part: MechanismPart): number;
   extract(part: MechanismPart, item: string, distance: number, side: HandSide): void;
+  /** Places of everything that lies around loose, the lantern included. */
+  loose(): Iterable<THREE.Vector3>;
   detach(part: MechanismPart, fragment: MechanismFragment, hands: Iterable<HandSide>): void;
 }
 
@@ -96,6 +99,8 @@ export class MechanismSystem {
   private readonly mountedParts = new Set<MechanismPart>();
   private click?: { side: HandSide; delay: number };
   private impactDelay = 0;
+  /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
+  private readonly leafSpeeds = new WeakMap<MechanismPart, number>();
   private poses = new WeakMap<MechanismPart, number>();
   private readonly point = new THREE.Vector3();
   private readonly normal = new THREE.Vector3();
@@ -307,7 +312,20 @@ export class MechanismSystem {
         this.click = { side, delay: .062 };
       }
     }
-    if (part.opens && !progress.get(part.opens)) progress.set(part.opens, 1e-3);
+    if (part.opens && !progress.get(part.opens)) progress.set(part.opens, part.lift === 1 ? 1 : 1e-3);
+  }
+
+  /** Whether the foot of a raised leaf is about to come down on somebody or something. Bars that a hand reaches through do not count. */
+  private underLeaf({ root, drop }: MechanismPart, t: number, input: FrameInput, effects: MechanismEffects) {
+    const foot = t * drop!.max.y;
+    const meets = (point: THREE.Vector3 | null | undefined, above: number) => {
+      if (!point) return false;
+      const p = root.worldToLocal(this.point.copy(point));
+      return Math.abs(p.x) < drop!.max.x && Math.abs(p.z) < drop!.max.z && p.y + above > foot - .07 && p.y < foot + .03;
+    };
+    if (meets(input.headPos, .14) || meets(input.leftHand?.pos ?? input.leftHandPos, .06) || meets(input.rightHand?.pos ?? input.rightHandPos, .06)) return true;
+    for (const point of effects.loose()) if (meets(point, .1)) return true;
+    return false;
   }
 
   /** `hands` holds only free hands. Returns the hands that worked a part this frame. */
@@ -343,6 +361,10 @@ export class MechanismSystem {
       if (mechanisms[part.kind].twoSided && !this.isHeld(part.key)) points.push(input.headPos);
       for (const point of [...points, ...obstacles])
         if (point && blocks.containsPoint(part.root.worldToLocal(this.point.copy(point)))) blocked.add(part.key);
+    }
+    for (const leaf of parts) {
+      const machine = leaf.drop && parts.find(part => part.lift && part.opens === leaf.key && progress.get(part.key));
+      if (machine && !progress.get(leaf.key) && this.underLeaf(leaf, machine.lift! * progress.get(machine.key)!, input, effects)) blocked.add(machine.key);
     }
     this.impactDelay = Math.max(0, this.impactDelay - dt);
     const used = new Set<HandSide>();
@@ -399,7 +421,8 @@ export class MechanismSystem {
     for (const part of parts) {
       const { key, root, nodeId } = part;
       const tug = SIDES.map(side => this.holds[side]).find(hold => hold?.part === part)?.gesture;
-      const { follows } = part, led = follows ? follows.share * (progress.get(follows.key) ?? 0) : 0;
+      const machine = part.drop && parts.find(other => other.lift && other.opens === key);
+      const led = machine ? machine.lift! * (progress.get(machine.key) ?? 0) : 0;
       const t = Math.max(progress.get(key) ?? 0, led, tug instanceof Stuck ? tug.give : 0);
       const prev = this.poses.get(part);
       // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
@@ -415,6 +438,15 @@ export class MechanismSystem {
         }
       }
       if (prev === t) continue;
+      if (machine && prev !== undefined) {
+        const before = this.leafSpeeds.get(part) ?? 0;
+        this.leafSpeeds.set(part, (t - prev) / dt);
+        if (t === 0) {
+          const weight = Math.min(1, .15 + .45 * Math.abs(before));
+          this.speaker(part, effects.sound).playSlam(weight);
+          for (const side of SIDES) effects.pulse(side)(.6 * weight, 40);
+        }
+      }
       // Detach physical falling pieces only on live forward transitions (not remounts).
       if (prev !== undefined && t > prev && part.fragments) {
         root.updateMatrixWorld(true);
