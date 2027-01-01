@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LEAF_REBOUND } from "../audio/effects/contacts.js";
-import type { AcousticMaterial, SoundEngine } from "../audio/soundEngine.js";
+import type { AcousticMaterial, ImpactOptions, SoundEngine } from "../audio/soundEngine.js";
 import type { FrameInput, HandSide, HandState } from "../core/types.js";
 import { poseMechanisms } from "../generators/core/mechanismPose.js";
 import type { MechanismClosure, MechanismFragment, MechanismPart } from "../generators/core/types.js";
@@ -24,14 +24,14 @@ class PartSpeaker {
     this.engine.playContact(kind, strength, pan, delay, this.position());
   }
 
-  playImpact(a: AcousticMaterial, b: AcousticMaterial, strength: number) {
-    this.engine.playImpact(a, b, strength, { pos: this.position() });
+  playImpact(a: AcousticMaterial, b: AcousticMaterial, strength: number, options?: ImpactOptions) {
+    this.engine.playImpact(a, b, strength, { ...options, pos: this.position() });
   }
 
   playLatch(weight: number) { this.engine.playLatch(weight, this.position()); }
   playSlam(weight: number) { this.engine.playSlam(weight, this.position()); }
   playGrabPop(grab: boolean) { this.engine.playGrabPop(grab, this.position()); }
-  playBoneClatter(intensity?: number) { this.engine.playBoneClatter(intensity, this.position()); }
+  playStoneBreak(intensity?: number) { this.engine.playStoneBreak(intensity, this.position()); }
   playCoinPling(index?: number) { this.engine.playCoinPling(index, this.position()); }
   startElectricArc() { return this.engine.startElectricArc(this.position()); }
   playTraceStart() { this.engine.playTraceStart(this.position()); }
@@ -122,6 +122,7 @@ export class MechanismSystem {
   private untouched?: { key: string; seconds: number };
   /** Speed of every leaf that hangs on a working machine, in progress per second. Up is positive. */
   private readonly leafSpeeds = new WeakMap<MechanismPart, number>();
+  private readonly travel = new Map<MechanismPart, NonNullable<ReturnType<SoundEngine["startTravel"]>>>();
   /** Leaves that have slammed and jump once more before they rest. `height` is in progress. */
   private readonly rebounds = new Map<MechanismPart, { age: number; readonly height: number }>();
   private poses = new WeakMap<MechanismPart, number>();
@@ -229,7 +230,13 @@ export class MechanismSystem {
     if (hold.gesture) hold.part.onTrace?.(null);
   }
 
+  private stopTravel(part: MechanismPart) {
+    this.travel.get(part)?.stop();
+    this.travel.delete(part);
+  }
+
   cancel() {
+    for (const part of this.travel.keys()) this.stopTravel(part);
     for (const side of SIDES) this.release(side);
   }
 
@@ -433,6 +440,7 @@ export class MechanismSystem {
         if (mounted.has(part)) continue;
         this.mountedParts.delete(part);
         this.poses.delete(part);
+        this.stopTravel(part);
         this.rebounds.delete(part);
       }
       for (const [part, list] of this.closures) {
@@ -498,8 +506,7 @@ export class MechanismSystem {
           director.autoClosingDoors.delete(key);
           this.returns.delete(key);
         } else if (Math.floor(old * 8) !== Math.floor(next * 8)) {
-          sound.playContact("wood", 0.20 + 0.14 * (1 - next));
-          sound.playContact("iron", 0.16, 0, 0.02);
+          sound.playContact("ratchet", 0.16 + 0.12 * (1 - next));
         }
         progress.set(key, next);
         continue;
@@ -540,6 +547,21 @@ export class MechanismSystem {
           const seed = Math.abs(director.worldSeed * 19 + nodeId * 31 + key.length * 17);
           for (const [i, [x, y, z, gem]] of pocketLoot(part, tier, seed, director.depth).entries())
             effects.reward(key + (gem ? ":gem:" : ":gold:") + i, nodeId, root.localToWorld(new THREE.Vector3(x, y, z).add(shelf)), part, gem);
+        }
+      }
+      const { travel: kind, travelStart = 0 } = mechanisms[part.kind];
+      if (kind && prev !== undefined && (kind !== "drawer" || part.shelf)) {
+        const speed = dt > 0 && prev >= travelStart ? (t - prev) / (dt * (1 - travelStart)) : 0;
+        // The small jump after landing already has its own timed rebound sound.
+        if (rebound || tug instanceof Stuck || t <= travelStart || t === 1 || Math.abs(speed) < 0.025) {
+          if (this.travel.has(part)) this.stopTravel(part);
+        } else {
+          let travel = this.travel.get(part);
+          if (!travel && Math.abs(speed) > 0.06) {
+            travel = effects.sound.startTravel(root.getWorldPosition(this.point), kind);
+            if (travel) this.travel.set(part, travel);
+          }
+          travel?.update(speed, t);
         }
       }
       if (prev === t) continue;

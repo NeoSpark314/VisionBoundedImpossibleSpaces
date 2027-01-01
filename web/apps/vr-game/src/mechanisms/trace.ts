@@ -70,6 +70,8 @@ function incidentUntraversed(
 
 export const trace: Mechanism = {
   fingertip: true,
+  travel: "drawer",
+  travelStart: TRACE_DRAWER_START,
   begin(c) {
     const puzzle = c.tracePuzzle ?? CLASSIC_M_PUZZLE;
     const solveThreshold = c.hasRewardShelf ? TRACE_DRAWER_START : 1;
@@ -279,10 +281,8 @@ export const trace: Mechanism = {
     if (old >= TRACE_DRAWER_START && old < 1) {
       const next = Math.min(1, old + dt * 0.42);
       if (next === 1) {
-        sound.playContact("iron", 0.48);
-        sound.playContact("stone", 0.52);
-      } else if (Math.floor(old * 24) !== Math.floor(next * 24)) {
-        sound.playContact("scrape", 0.22);
+        sound.playImpact("stone", "stone", 0.64, { massA: 3 });
+        sound.playContact("ratchet", 0.32, 0, 0.045);
       }
       return next;
     }

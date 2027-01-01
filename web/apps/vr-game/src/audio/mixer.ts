@@ -32,6 +32,7 @@ export class AudioMixer {
   readonly masterGain: GainNode;
   readonly reverbSend: GainNode;
   readonly noiseBuffer: AudioBuffer;
+  readonly impactBody: AudioBuffer;
 
   // Independent of gameplay randomness. Replaying a cue sequence repeats its timbral variations.
   private seed = 0x7d13a625;
@@ -108,6 +109,30 @@ export class AudioMixer {
     for (let i = 0; i < noiseLen; i++) {
       data[i] = this.random() * 2 - 1;
     }
+    this.impactBody = this.buildImpactBody();
+  }
+
+  /** Bake the short compression pulse and uneven frame vibrations once, in place of a pure sine kick. */
+  private buildImpactBody(): AudioBuffer {
+    const { sampleRate } = this.ctx;
+    const body = this.ctx.createBuffer(1, Math.ceil(sampleRate * 0.145), sampleRate);
+    const out = body.getChannelData(0), noise = this.noiseBuffer.getChannelData(0);
+    const smooth = 1 - Math.exp(-2 * Math.PI * 390 / sampleRate);
+    let grit = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / sampleRate;
+      grit += smooth * (noise[i]! - grit);
+      // The first few milliseconds flex sharply. Higher modes carry the blow on small speakers.
+      const phase = 2 * Math.PI * (96 * t + 0.39 * (1 - Math.exp(-120 * t)));
+      const attack = Math.min(1, t / 0.003);
+      const release = Math.max(0, Math.min(1, (body.duration - t) / 0.025));
+      out[i] = attack * release * (
+        0.78 * Math.sin(phase) * Math.exp(-30 * t)
+        + (0.46 * Math.sin(1.81 * phase + 1) + 1.9 * grit) * Math.exp(-42 * t)
+        + 0.28 * Math.sin(3.13 * phase) * Math.exp(-68 * t)
+      );
+    }
+    return body;
   }
 
   /**
@@ -332,7 +357,9 @@ export class AudioMixer {
     for (let ch = 0; ch < 2; ch++) {
       const out = ir.getChannelData(ch);
       for (const [sec, lAmp, rAmp] of taps) {
-        const idx = Math.min(length - 1, Math.floor(sec * sr));
+        // Offset the side-wall arrivals between ears, leaving the floor bounce centered.
+        const skew = ch === 0 || sec === 0.007 ? 0 : lAmp > rAmp ? 0.00051 : -0.00036;
+        const idx = Math.min(length - 1, Math.floor((sec + skew) * sr));
         out[idx] = (out[idx] ?? 0) + (ch === 0 ? lAmp : rAmp);
       }
       // Simple 1-pole damped diffuse tail starting after early reflections
@@ -340,15 +367,17 @@ export class AudioMixer {
       const tailStart = Math.floor(0.014 * sr);
       for (let i = tailStart; i < length; i++) {
         const t = i / length;
-        const env = Math.pow(1 - t, 2.35) * 0.063;
+        // Reflections build behind the direct attack, then decay into the same fixed-length IR.
+        const bloom = Math.min(1, (i - tailStart) / (0.032 * sr));
+        const env = bloom * Math.pow(1 - t, 1.65) * 0.052;
         const white = this.random() * 2 - 1;
-        lp = lp * 0.68 + white * 0.32;
+        lp = lp * 0.58 + white * 0.42;
         out[i] = (out[i] ?? 0) + lp * env;
       }
       // Keep total reflection energy independent of sample rate and browser normalization.
       let energy = 0;
       for (const sample of out) energy += sample * sample;
-      const scale = 1.15 / Math.sqrt(energy);
+      const scale = 1.52 / Math.sqrt(energy);
       for (let i = 0; i < length; i++) out[i] = out[i]! * scale;
     }
     return ir;

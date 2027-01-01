@@ -1,4 +1,4 @@
-import type { AudioMixer } from "../mixer.js";
+import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
 /** A continuous stone rub. The source buffer is shared, each gesture owns its envelope. */
 export interface ContinuousCue {
@@ -6,8 +6,85 @@ export interface ContinuousCue {
   stop(): void;
 }
 
+// Frame resonance and sliding contact on the outward and return strokes, in Hz.
+// The last two columns control how much the contact brightens at speed and its level.
+const TRAVEL = {
+  gate:    { frame: 165, frameQ: 2.4, railQ: 7,   out: 360, back: 720, sweep: 540, gain: 1 },
+  hinge:   { frame: 205, frameQ: 9,   railQ: 36,  out: 510, back: 330, sweep: 185, gain: 1.65 },
+  shutter: { frame: 124, frameQ: 3,   railQ: 10,  out: 260, back: 185, sweep: 105, gain: 1.45 },
+  brick:   { frame: 165, frameQ: 1.2, railQ: 2.8, out: 490, back: 350, sweep: 390, gain: 0.6 },
+  drawer:  { frame: 118, frameQ: 1.5, railQ: 4,   out: 240, back: 210, sweep: 190, gain: 0.86 },
+} as const;
+
+export type TravelKind = keyof typeof TRAVEL;
+
 export class Scrape {
-  constructor(private readonly mixer: AudioMixer) {}
+  private readonly rough: AudioBuffer;
+
+  constructor(private readonly mixer: AudioMixer) {
+    // Uneven stick-slip pulses excite both timber and stone. One short loop shared by every mechanism.
+    const { ctx, noiseBuffer } = mixer;
+    const sr = ctx.sampleRate, noise = noiseBuffer.getChannelData(0);
+    this.rough = ctx.createBuffer(1, Math.ceil(sr * 0.94), sr);
+    const out = this.rough.getChannelData(0);
+    let next = 0, envelope = 0;
+    const decay = Math.exp(-420 / sr);
+    for (let i = 0; i < out.length; i++) {
+      if (i >= next) {
+        next = i + sr * (0.011 + 0.006 * noise[i]!);
+        envelope = 1.65 + noise[i + 1]!;
+      }
+      out[i] = noise[i]! * (0.22 + envelope);
+      envelope *= decay;
+    }
+  }
+
+  /** One reader drives a low frame resonance and a higher friction band. */
+  startTravel(pos: SoundVec3, kind: TravelKind) {
+    const { mixer } = this, { ctx } = mixer;
+    const route = mixer.follow(pos);
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    const profile = TRAVEL[kind];
+    source.buffer = kind === "gate" ? mixer.noiseBuffer : this.rough;
+    source.loop = true;
+    const frame = ctx.createBiquadFilter(), rail = ctx.createBiquadFilter();
+    frame.type = rail.type = "bandpass";
+    frame.frequency.value = profile.frame;
+    frame.Q.value = profile.frameQ;
+    rail.frequency.value = profile.out;
+    rail.Q.value = profile.railQ;
+    gain.gain.value = 0;
+    source.connect(frame).connect(gain);
+    source.connect(rail).connect(gain);
+    gain.connect(route.input);
+    source.start(ctx.currentTime, mixer.random() * source.buffer.duration);
+    let stopped = false, previous = 0, lastPosition = -1;
+    return {
+      update(speed: number, position = 0) {
+        if (stopped) return;
+        route.update();
+        const hinge = kind === "hinge";
+        if (Math.abs(speed - previous) < 0.015 && (!hinge || Math.abs(position - lastPosition) < 0.035)) return;
+        previous = speed;
+        lastPosition = position;
+        const load = Math.min(1, Math.sqrt(Math.abs(speed) / 1.5));
+        const now = ctx.currentTime;
+        // A tight patch in the hinge sings at the same angle in either direction.
+        const bind = hinge ? Math.sin(position * 9) + 0.45 * Math.sin(position * 31) : 0;
+        const band = (speed < 0 ? profile.back : profile.out) + profile.sweep * load + bind * 92;
+        const level = profile.gain * (1 + bind * 0.36);
+        source.playbackRate.setTargetAtTime(0.52 + load * 0.82, now, 0.04);
+        rail.frequency.setTargetAtTime(band, now, 0.035);
+        gain.gain.setTargetAtTime(level * (0.24 + 1.05 * load), now, 0.025);
+      },
+      stop() {
+        if (stopped) return;
+        stopped = true;
+        gain.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
+        mixer.stop(source, route.input, ctx.currentTime + 0.075);
+      },
+    };
+  }
 
   /** `pitch` is 1 for stone on stone. Chalk is small and dry, so it sounds much higher. */
   start(pitch = 1): ContinuousCue {

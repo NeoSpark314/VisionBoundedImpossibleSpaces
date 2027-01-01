@@ -1,6 +1,6 @@
 import { AudioMixer, type SoundVec3 } from "./mixer.js";
 import type { AcousticMaterial } from "./materials.js";
-import { Scrape } from "./effects/scrape.js";
+import { Scrape, type TravelKind } from "./effects/scrape.js";
 import { TraceSounds, type ElectricArcCue } from "./effects/traceSounds.js";
 import { Contacts, type ChainSoundMode, type ImpactOptions } from "./effects/contacts.js";
 import { InterfaceSounds } from "./effects/interfaceSounds.js";
@@ -21,6 +21,7 @@ function createLiveContext(): AudioContext | undefined {
 export class SoundEngine {
   private ctx: AudioContext | OfflineAudioContext | null = null;
   private mixer?: AudioMixer;
+  private lastBreakTime = -Infinity;
   private scrape?: Scrape;
   private traceSounds?: TraceSounds;
   private contacts?: Contacts;
@@ -35,6 +36,7 @@ export class SoundEngine {
       const ctx = externalCtx ?? createLiveContext();
       if (!ctx) return;
       const mixer = new AudioMixer(ctx);
+      this.lastBreakTime = -Infinity;
       this.scrape = new Scrape(mixer);
       this.traceSounds = new TraceSounds(mixer);
       this.contacts = new Contacts(mixer);
@@ -59,6 +61,10 @@ export class SoundEngine {
   /** Set subterranean stone-chamber reverb send level (0 in lobby, ~0.22 in dungeon). */
   setReverbLevel(level: number): void {
     this.mixer?.setReverbLevel(level);
+  }
+
+  startTravel(pos: SoundVec3, kind: TravelKind = "gate") {
+    return this.scrape?.startTravel(pos, kind);
   }
 
   startScrape(pitch?: number) {
@@ -173,8 +179,11 @@ export class SoundEngine {
     this.itemSounds?.playLiquidSlosh(intensity, pos);
   }
 
-  playBoneClatter(intensity = 0.6, pos?: SoundVec3): void {
-    this.itemSounds?.playBoneClatter(intensity, pos);
+  playStoneBreak(intensity = 1, pos?: SoundVec3): void {
+    if (!this.ctx || this.ctx.currentTime - this.lastBreakTime < 0.075) return;
+    this.lastBreakTime = this.ctx.currentTime;
+    this.playImpact("stone", intensity >= 1 ? "hollow" : "stone", 0.48 + 0.48 * intensity, { pos, massA: 4 });
+    this.itemSounds?.playStoneBreak(intensity, pos);
   }
 
   playGrabPop(isGrab: boolean, pos?: SoundVec3): void {

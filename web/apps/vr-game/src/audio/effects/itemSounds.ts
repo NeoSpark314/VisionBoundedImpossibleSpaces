@@ -2,7 +2,7 @@ import type { AudioMixer, SoundVec3 } from "../mixer.js";
 
 export class ItemSounds {
   private readonly noiseBuf: AudioBuffer;
-  private lastBoneTime = -Infinity;
+  private readonly fracture: AudioBuffer;
   private lastSloshTime = -Infinity;
 
   private readonly ctx: BaseAudioContext;
@@ -10,6 +10,7 @@ export class ItemSounds {
   constructor(private readonly mixer: AudioMixer) {
     this.ctx = mixer.ctx;
     this.noiseBuf = mixer.noiseBuffer;
+    this.fracture = this.buildFracture();
   }
 
   /**
@@ -258,28 +259,43 @@ export class ItemSounds {
     this.mixer.stop(glug, bus, now + 0.105);
   }
 
-  /** Hollow bone/skull knock on stone flagstones. */
-  playBoneClatter(intensity = 0.6, pos?: SoundVec3): void {
-    const now = this.ctx.currentTime;
-    if (now - this.lastBoneTime < 0.075) return;
-    this.lastBoneTime = now;
-
-    const output = this.mixer.roomOutput(pos);
-    const gain = Math.min(0.85, Math.max(0.1, intensity));
-    for (const freq of [640, 1080]) {
-      const osc = this.ctx.createOscillator();
-      const env = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq * (0.94 + this.mixer.random() * 0.12), now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.055);
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(gain * 0.18, now + 0.003);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
-      osc.connect(env);
-      env.connect(output);
-      osc.start(now);
-      this.mixer.stop(osc, output, now + 0.075);
+  /** Bake one train of short cracks and scattering grit. Detached chunks land through physics separately. */
+  private buildFracture(): AudioBuffer {
+    const sr = this.ctx.sampleRate;
+    const buffer = this.ctx.createBuffer(1, Math.ceil(0.66 * sr), sr);
+    const out = buffer.getChannelData(0), noise = this.noiseBuf.getChannelData(0);
+    // Use existing noise for spacing as well as texture so other cues keep their seeded variations.
+    for (let n = 0; n < 52; n++) {
+      const t = n / 52;
+      const start = Math.floor(sr * (0.57 * t * t + 0.006 * (1 + noise[n]!)));
+      const length = Math.floor(sr * (0.014 + 0.027 * (1 - t) * (1 + noise[60 + n]!)));
+      const level = (n < 5 ? 0.52 : 0.26) * (1 - t) * (0.7 + 0.3 * noise[120 + n]!);
+      const cutoff = 1 - Math.exp(-2 * Math.PI * (1200 + 2600 * t + 800 * noise[180 + n]!) / sr);
+      let low = 0;
+      for (let j = 0; j < length; j++) {
+        low += cutoff * (noise[start + j + n * 79]! - low);
+        const envelope = Math.min(1, j / (sr * 0.0006)) * (1 - j / length) ** 3;
+        out[start + j] = out[start + j]! + level * envelope * low;
+      }
     }
+    return buffer;
+  }
+
+  playStoneBreak(intensity: number, pos?: SoundVec3): void {
+    const { ctx, mixer } = this, now = ctx.currentTime;
+    const through = intensity >= 1;
+    const bus = mixer.atPosition(pos, 0.75);
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = this.fracture;
+    source.playbackRate.value = (through ? 0.88 : 1.14) * (0.96 + mixer.random() * 0.08);
+    // The first blow stops at the seam. The second exposes the cavity and sheds loose grit.
+    const duration = through ? this.fracture.duration / source.playbackRate.value : 0.19;
+    gain.gain.value = through ? 1.7 : 1.15;
+    gain.gain.setValueAtTime(gain.gain.value, now + duration * 0.65);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    source.connect(gain).connect(bus);
+    source.start(now);
+    mixer.stop(source, bus, now + duration);
   }
 
   /** Subtle tactile pop when grabbing or releasing a physical prop. */

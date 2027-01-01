@@ -62,6 +62,7 @@ const GRIP_ANGLE = 0.068, GRIP_RADIUS = 0.352, EDGE_RADIUS = 0.292;
  * hinges, in the strain on a single hand and in the way it slams when it is let go too early.
  */
 export const lid: Mechanism = {
+  travel: "hinge",
   requiresGrip: true,
   twoHanded: true,
   maxHoldRadius: 0.75,
@@ -73,8 +74,8 @@ export const lid: Mechanism = {
     motion.speed += dt * (opening ? 3.5 : 7);
     const next = MathUtils.clamp(old + (opening ? 1 : -1) * dt * motion.speed, 0, 1);
     if (next === 0 || next === 1) {
-      sound.playContact("wood", 0.95);
-      sound.playContact("iron", next ? 0.5 : 0.8, 0, 0.04);
+      sound.playImpact("wood", "wood", Math.min(1, 0.38 + motion.speed * 0.24), { massA: 5 });
+      sound.playContact("ratchet", next ? 0.28 : 0.46, 0, 0.04);
     }
     return next;
   },
@@ -104,13 +105,11 @@ export const lid: Mechanism = {
         const next = MathUtils.clamp(MathUtils.clamp(target, old - c.dt * 6, old + c.dt * lift), 0, 1);
         if (next > old && everyTenth(old, next)) {
           const haste = Math.min(1, (next - old) / c.dt / 3);
-          sound.playContact("scrape", 0.16 + 0.2 * haste);
-          sound.playContact("wood", 0.24 + 0.3 * haste, 0, 0.02);
           // The lower it stands, the more of it hangs in the hand.
           pulse((helper ? 0.2 : 0.42) * (1.2 - 0.6 * old) + 0.15 * haste, helper ? 14 : 26);
         }
         if (next !== old && (next === 0 || next === 1)) {
-          sound.playContact("wood", 0.7);
+          sound.playImpact("wood", "wood", 0.62, { massA: 5 });
           pulse(0.6, 30);
         }
         return next;
