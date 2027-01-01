@@ -38,7 +38,7 @@ npm run quest -- wifi
 
 Run it once with the USB cable connected and both devices in the same home network. Then the cable can go. While both connections are open, the runner uses the cable. `wifi-off` ends it, and so does a restart of the headset.
 
-**This opens a debugging port in the home network**, so turn it off after measuring, and never use it in a public network. If the connection drops because the headset slept, run `adb connect` with the address that `wifi` printed.
+**This opens a debugging port in the home network.** It may stay on at home, but turn it off before the headset joins any other network. If the connection drops because the headset slept, run `adb connect` with the address that `wifi` printed.
 
 Compare only runs on the same connection and charger. The runner switches off the extra GPU speed that a charger allows, but faster charging also warms the battery.
 
