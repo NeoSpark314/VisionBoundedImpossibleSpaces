@@ -93,7 +93,7 @@ function looking(yaw: number, pitch: number) {
 }
 
 /** Play `pose` at a fixed rate. Its time is 0 when measuring starts. */
-function script(room: PassageRoom, seconds: number, pose: (t: number) => Pose): InputClip {
+export function script(room: PassageRoom, seconds: number, pose: (t: number) => Pose): InputClip {
   const dt = 1 / HZ, frames: Frame[] = [];
   let before: Pose | undefined;
   for (let i = 0; i < (SETTLE + seconds) * HZ; i++) {
@@ -137,7 +137,7 @@ function still(id: string, plan: RoomPlan, view = wallView, plain = "plain/wall"
   return { id, plain, room, load: () => script(room, SECONDS, view) };
 }
 const ahead = (id: string, props: RoomPlan["props"], plan: RoomPlan = {}) => still(id, { ...plan, props }, aheadView, "plain/ahead");
-const inNext = (props: (ceiling: number) => PlannedProp[]) => (node: number, ceiling: number) => node === 1 ? props(ceiling) : [];
+export const inNext = (props: (ceiling: number) => PlannedProp[]) => (node: number, ceiling: number) => node === 1 ? props(ceiling) : [];
 
 const PLAIN = { wall: "brick_plain", floor: "flagstone", ceiling: "slab" };
 
@@ -167,7 +167,7 @@ function itemCase(propId: string, massKg: number): PerfCase {
 }
 
 /** One entry for every kind of thing the planner can put on a tile, apart from items. A missing one does not compile. */
-const OBJECTS: Record<Exclude<PlannedProp["role"], "grabbable">, (ceiling: number) => PlannedProp[]> = {
+export const OBJECTS: Record<Exclude<PlannedProp["role"], "grabbable">, (ceiling: number) => PlannedProp[]> = {
   coin: () => Array.from({ length: 14 }, (_, i) => ({ id: "coin" + i, role: "coin" as const, gem: i % 7 === 6,
     localPos: [((i % 5) - 2) * 0.06, 0.004, (Math.floor(i / 5) - 1) * 0.07] as const })),
   hook: () => [{ id: "hook", role: "hook", localPos: [-TILE / 2 + 0.14, 1.5, 0], localYaw: Math.PI / 2 }],
@@ -220,7 +220,7 @@ function curtainWalk(): PerfCase {
 }
 
 /** The scripted right hand works the parts of these kinds, in this order. */
-function byHand(name: string, kinds: readonly MechanismKind[], plan: RoomPlan, view: (t: number) => Pose, plain: string, after = 2): PerfCase {
+export function byHand(name: string, kinds: readonly MechanismKind[], plan: RoomPlan, view: (t: number) => Pose, plain: string, after = 2): PerfCase {
   const room = new PassageRoom(plan);
   let work: HandWork;
   return { id: "hand/" + name, plain, room, load: () => {
@@ -265,12 +265,12 @@ function handCases(): PerfCase[] {
 }
 
 /** A machine on the west wall that raises the gate ahead. What it needs lies behind the player, or there would be no gate. */
-const machine = (kit: string): RoomPlan => ({ gateNode: 2, drivenGates: true, walls: node => node === 1 ? { W: kit } : {},
+export const machine = (kit: string): RoomPlan => ({ gateNode: 2, drivenGates: true, walls: node => node === 1 ? { W: kit } : {},
   props: node => node ? [] : Object.entries(getWallKit(kit).opensGate ?? {}).flatMap(([propId, count]) => Array.from({ length: count }, (_, i): PlannedProp => (
     { id: `needed_${propId}_${i}`, role: "grabbable", propId, variantSeed: 0, localPos: [0.12 * i - 0.06, 0.004, 0.1], localYaw: 0 }))) });
 
 /** The gear is on its axle from the start. */
-const withGear = (test: PerfCase): PerfCase => ({ ...test, act(elapsed, world) {
+export const withGear = (test: PerfCase): PerfCase => ({ ...test, act(elapsed, world) {
   if (!elapsed) world.director.mechanismProgress.set("gear_seat:1", 1);
   test.act!(elapsed, world);
 } });

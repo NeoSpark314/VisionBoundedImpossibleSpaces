@@ -28,7 +28,7 @@ export function headlessRunner(endpoint, executable) {
     },
   };
 
-  async function run(server, path) {
+  async function run(server, path, seconds = 60) {
     const profile = await mkdtemp(join(tmpdir(), "vbis-test-"));
     const url = new URL(path, server.resolvedUrls.local[0]);
     let child, timer;
@@ -41,7 +41,7 @@ export function headlessRunner(endpoint, executable) {
         ], { windowsHide: true, stdio: "ignore" });
         child.once("error", reject);
         child.once("exit", code => reject(new Error("Browser exited before reporting: " + code)));
-        timer = setTimeout(() => reject(new Error("Timed out loading " + path)), 60000);
+        timer = setTimeout(() => reject(new Error("Timed out loading " + path)), seconds * 1000);
       });
       const result = JSON.parse(body);
       if (result.error) throw new Error(path + " " + result.error);

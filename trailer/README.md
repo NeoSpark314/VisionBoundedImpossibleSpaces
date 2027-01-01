@@ -4,6 +4,8 @@
 
 4K master · 90 seconds · 3840 × 2160 · 60 fps · Rec. 709 · stereo 48 kHz
 
+The picture for each version update is a separate small tool, described in [news](news/README.md).
+
 Use `git log -1 --format=%H -- trailer/FINAL.sha256` to find the source revision for the current manifest. Preserve the original MP4 for distribution. A new render may differ at the pixel or byte level across GPUs, browser versions and encoders.
 
 ## Preserve and verify
