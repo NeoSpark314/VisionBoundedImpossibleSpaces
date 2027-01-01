@@ -75,6 +75,9 @@ export interface MechanismEffects {
 
 const SIDES = ["right", "left"] as const;
 
+/** How far a closed hand may get in front of or behind what it holds on a wall. */
+const HOLD_DEPTH = 0.4;
+
 const normalOut = (root: THREE.Object3D) => new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);
 
 function computeLocalBounds(node: THREE.Object3D): THREE.Box3 {
@@ -136,6 +139,11 @@ export class MechanismSystem {
     return this.holds[side]?.closed === true;
   }
 
+  /** Whether this hand is closed around `part`. */
+  grips(side: HandSide, part: MechanismPart) {
+    return this.gripping(side) && this.holds[side]!.part === part;
+  }
+
   isHeld(key: string) {
     return SIDES.some(side => this.holds[side]?.part.key === key);
   }
@@ -148,7 +156,7 @@ export class MechanismSystem {
     if (place) return part.root.localToWorld(place);
     const knob = part.grip?.getWorldPosition(new THREE.Vector3());
     const local = gesture ? gesture.gripPoint?.()
-      : this.holds[side === "left" ? "right" : "left"]?.gesture?.gripPoint?.(true);
+      : this.holds[side === "left" ? "right" : "left"]?.gesture?.gripPoint?.(hold.point);
     if (!local) return knob;
     const rim = part.root.localToWorld(local);
     return knob && knob.distanceTo(rim) < .07 ? knob : rim;
@@ -214,8 +222,8 @@ export class MechanismSystem {
   }
 
   /** Hand position in the frame of `part`, or undefined when it is out of reach. */
-  private reach(part: MechanismPart, hand: HandState, input: FrameInput, desktop: boolean, held: boolean) {
-    const { root, reach } = part, behavior = mechanisms[part.kind], stray = behavior.maxHoldRadius ?? 0.34;
+  private reach(part: MechanismPart, hand: HandState, input: FrameInput, desktop: boolean, hold?: Hold) {
+    const { root, reach } = part, behavior = mechanisms[part.kind], stray = behavior.maxHoldRadius ?? 0.34, held = !!hold;
     const p = root.worldToLocal(this.point.copy(behavior.fingertip && hand.indexTip ? hand.indexTip : hand.pos!));
     if (desktop && hand.aimDir) {
       const eye = root.worldToLocal(input.headPos.clone());
@@ -225,6 +233,9 @@ export class MechanismSystem {
         if (Math.abs(eye.z) > 0.85 || eye.z * ray.z >= -0.01 * Math.max(0.05, Math.abs(eye.z))) return;
       } else if (ray.z >= -0.01 || eye.z < 0 || eye.z > 0.8) return;
       p.copy(eye).addScaledVector(ray, -eye.z / ray.z);
+    } else if (hold?.closed) {
+      // The fist decides. A real hand meets no wall and no weight, so it may run well ahead of what it holds.
+      return (reach ? p.length() < stray : Math.abs(p.z) < HOLD_DEPTH && Math.hypot(p.x, p.y) < stray) ? p : undefined;
     } else if (reach) {
       return (held ? p.length() <= stray : reach.containsPoint(p)) ? p : undefined;
     } else if (behavior.twoSided) {
@@ -259,7 +270,7 @@ export class MechanismSystem {
       // Contacts cannot reach through a closed wall to a different virtual visit.
       if (active === undefined || (active !== part.nodeId &&
           !director.session.getNeighbors(active).includes(part.nodeId))) continue;
-      const p = this.reach(part, hand, input, desktop, !!hold);
+      const p = this.reach(part, hand, input, desktop, hold);
       if (!p) continue;
       // A hand works in the dark what it can touch. Only the ray of the desktop view has to see it.
       const lit = desktop && (part.grip ?? root).getWorldPosition(this.origin);

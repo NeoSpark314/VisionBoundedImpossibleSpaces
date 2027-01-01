@@ -14,6 +14,10 @@
 
 **Light where the hands are**: The lantern lights about 0.9 of a tile. A hand can use whatever it touches, also in the dark, because people put the lantern down anywhere. Only what is chosen from afar (pulling, the desktop ray) has to be lit. Place a hook, or an alcove or shelf, only where a task needs both hands, and within about 0.2 m of the work.
 
+**The fist decides**: Something that a closed fist holds stays held until the hand opens or is clearly far away. A real hand meets no wall and no weight, so it gets ahead of what it holds and sinks into stone. Only a hand that just touches has to stay near the surface.
+
+**Chains give way**: Loaded chains of a machine are [SlackChain](src/mechanisms/slackChain.ts)s, listed in `chains` of the part. They bend around the lantern, items, hands and body, but never act on the machine, so nothing can jam it.
+
 **The closest thing wins**: A closing fist takes what it is closest to: a handle, a chain, or something loose beside it. Never let one kind of object always go first.
 
 **Nothing gets lost in a wall**: Whatever fits into an opening can be taken out again. Declare every opening in `contacts.opening`, and [ContactSpace](src/world/contactSpace.ts) lets hands through it for all items. [reach.test.ts](test/reach.test.ts) drops every item into every opening and works every gripped part in the dark, so new ones are covered without a new test.

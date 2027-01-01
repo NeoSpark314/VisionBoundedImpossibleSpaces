@@ -49,8 +49,8 @@ export interface Gesture {
   step(contact: Contact): number | undefined;
   /** Release continuous effects on interruption, tracking loss or unmount. */
   end?(): void;
-  /** Where the hand holds the part, or where the one that only helps does. */
-  gripPoint?(helper?: boolean): Vector3;
+  /** Where the hand holds the part. With `helper`, where the other hand does that is at this point and only helps. */
+  gripPoint?(helper?: Vector3): Vector3;
   /** Speed the part keeps when the hand lets go, in progress per second. */
   readonly speed?: number;
 }

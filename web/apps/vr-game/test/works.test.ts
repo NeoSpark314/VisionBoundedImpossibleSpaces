@@ -445,3 +445,63 @@ it("jumps once when it slams, and slams only once", async () => {
   expect(w.foot()).toBeCloseTo(lowest, 4);
   w.dispose();
 });
+
+interface Hands { controls: { gripping(side: HandSide): boolean; gripPoint(side: HandSide): THREE.Vector3 | undefined } }
+const handsOf = (w: { manager: unknown }) => (w.manager as Hands).controls;
+
+it("keeps the crank in the fist to the last tooth, with a hand that runs ahead, drifts and sinks into the wall", async () => {
+  const w = await works(5), crank = w.part("gear_crank"), { root } = crank;
+  w.director.mechanismProgress.set("gear_seat:5", 1);
+  w.frame();
+  for (const pace of [4, 9]) {
+    w.director.mechanismProgress.delete(crank.key);
+    for (let i = 0; i < 3; i++) w.frame();
+    for (let i = 0, turned = 0; i < 72 * 12 && w.progress() < 1; i++) {
+      if (i) {
+        // Nobody draws a perfect circle around an axle they cannot feel.
+        turned += pace / 72 * (1 + 0.4 * Math.sin(i / 9));
+        expect(handsOf(w).gripping("right"), `after ${turned.toFixed(1)} rad at ${w.progress().toFixed(2)}`).toBe(true);
+      }
+      const angle = CRANK.start - turned, r = CRANK.radius * (1.25 + 0.35 * Math.sin(i / 31));
+      w.frame({ right: root.localToWorld(new THREE.Vector3(r * Math.cos(angle) + 0.02, r * Math.sin(angle) - 0.02, i ? -0.03 - 0.09 * Math.sin(i / 50) : -0.02)) });
+    }
+    expect(w.progress()).toBe(1);
+    w.frame();
+  }
+  w.dispose();
+});
+
+it("shows the second hand on the chain where it closes, from the first frame on", async () => {
+  const { w, at } = await onChain();
+  for (let i = 0; i < 5; i++) w.frame({ right: at(1, 0.2) });
+  const left = at(-1, -0.25);
+  for (let i = 0; i < 12; i++) {
+    w.frame({ right: at(1, 0.2), left });
+    expect(handsOf(w).gripPoint("left")!.distanceTo(left)).toBeLessThan(0.03);
+  }
+  w.dispose();
+});
+
+it("bends both chains around the lantern, and the gate still opens", async () => {
+  const { w, at, pull } = await onChain(), chain = w.part("hoist").chains![1]!;
+
+  expect([...chain.offset(0)]).toEqual([0, 0]);
+  const clear = () => {
+    const [x, z] = chain.offset(0), p = w.part("hoist").root.worldToLocal(w.lantern.clone());
+    return Math.hypot(HOIST.strand + x - p.x, HOIST.depth + z - p.z);
+  };
+  w.lantern.copy(at(1, 0)).addScaledVector(new THREE.Vector3(0, 0, 1).transformDirection(w.part("hoist").root.matrixWorld), 0.05);
+  for (let i = 0; i < 30; i++) w.frame();
+  expect(clear()).toBeGreaterThan(0.1);
+  // Nothing that is in the way can stop the machine.
+  for (let n = 0; n < 9 && w.progress() < 1; n++) {
+    const [hand, rest] = n % 2 ? ["left", "right"] as const : ["right", "left"] as const;
+    if (n) for (let i = 0; i < 12; i++) w.frame({ [rest]: at(1, -0.2), [hand]: at(1, 0.3) });
+    pull(hand, 1, 0.3, -0.2);
+  }
+  expect(w.progress()).toBe(1);
+  w.lantern.set(0, -9, 0);
+  for (let i = 0; i < 72 * 6; i++) w.frame();
+  expect([...chain.offset(0)]).toEqual([0, 0]);
+  w.dispose();
+});

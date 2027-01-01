@@ -15,7 +15,7 @@ const everyTenth = (a: number, b: number) => Math.floor(a * 10) !== Math.floor(b
 export const clamp: Mechanism = {
   latch: 0.6,
   requiresGrip: true,
-  maxHoldRadius: 0.24,
+  maxHoldRadius: 0.34,
   idle(old, dt, _blocked, motion, sound) {
     motion.speed += dt * 9;
     const next = MathUtils.clamp(old + (old > 0.35 ? 1 : -1) * dt * motion.speed, 0, 1);

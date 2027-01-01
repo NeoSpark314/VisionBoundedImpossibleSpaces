@@ -104,7 +104,7 @@ function hold(part: MechanismPart) {
 }
 
 it("works every part by hand in the dark just as in the light", async () => {
-  const seen = new Set<string>(), only: string[] = [];
+  const seen = new Set<string>(), only: string[] = [], slipped: string[] = [];
   for (const mode of ["lab", "course", "works"] as const) {
     const w = await place(mode);
     for (const { id } of w.director.session.getNodes()) {
@@ -118,6 +118,12 @@ it("works every part by hand in the dark just as in the light", async () => {
           w.frame(hold(part), dark);
           const moved = part.seats && w.director.mechanismProgress.get(part.key) === 0;
           const took = w.gripping() || moved;
+          // A real hand meets no wall and no weight. It may get well ahead of what it holds, and still holds it. A clamp snaps free.
+          if (w.gripping() && part.kind !== "clamp") for (const [axis, by] of [[2, -0.1], [2, 0.14], [0, 0.1]] as const) {
+            const off = hold(part).sub(part.root.localToWorld(new THREE.Vector3())).add(part.root.localToWorld(new THREE.Vector3().setComponent(axis, by)));
+            w.frame(off, dark);
+            if (!w.gripping() && w.director.mechanismProgress.get(part.key) !== 1) slipped.push(`${part.kind} at ${mode} ${id}`);
+          }
           w.frame();
           return took;
         });
@@ -128,6 +134,7 @@ it("works every part by hand in the dark just as in the light", async () => {
     w.dispose();
   }
   expect(only).toEqual([]);
+  expect(slipped).toEqual([]);
   // Brake and balcony door stand in places that none of these walks has.
   const all = Object.entries(mechanisms).filter(([kind, m]) => m.requiresGrip && kind !== "brake" && kind !== "balcony_door");
   expect([...seen].sort()).toEqual(all.map(([kind]) => kind).sort());

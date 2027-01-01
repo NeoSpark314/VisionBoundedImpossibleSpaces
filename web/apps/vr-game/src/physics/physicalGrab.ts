@@ -52,7 +52,7 @@ export class PhysicalGrab {
     this.release();
     this.drive = drive;
     this.isDual = dual;
-    const errorLimit = dual ? 0.45 : 0.30;
+    const errorLimit = dual ? 0.55 : 0.42;
     this.detach = this.physics.beforeStep(dt => {
       if (!this.physics.isBodyAlive(drive.body)) return this.release();
       const error = drive.step(dt);
@@ -142,7 +142,7 @@ export class PhysicalGrab {
   }
 
   follow(position: THREE.Vector3, rotation?: THREE.Quaternion | null) {
-    if (!this.drive || this.strain >= .12) return false;
+    if (!this.drive || this.strain >= .15) return false;
     if (rotation) this.drive.rotation.copy(rotation).multiply(this.offset);
     if (this.localAnchor.lengthSq() > 1e-8) {
       this.anchorScratch.copy(this.localAnchor).applyQuaternion(this.drive.rotation);

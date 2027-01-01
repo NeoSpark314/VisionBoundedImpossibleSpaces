@@ -437,7 +437,7 @@ export class WorldPropManager {
       left: this.busy("left") || this.hands.left.gripCommitted ? undefined : available.left,
       right: this.busy("right") || this.hands.right.gripCommitted ? undefined : available.right,
     }, director, haptics, this.feel.speed);
-    this.stepChains(stepDt, available, lanternOwner, lanternGrip, lanternWorldPos, input.headPos, haptics, headForward);
+    this.stepChains(stepDt, available, lanternOwner, lanternGrip, lanternWorldPos, input.headPos, haptics, headForward, mechanisms);
     for (const slot of this.handList) {
       const tracked = slot.side === "left" ? input.leftHand : input.rightHand;
       const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
@@ -1148,12 +1148,46 @@ export class WorldPropManager {
     }
   }
 
+  /** The chains of machines bend around whatever touches them, and go with the fists that hold them. */
+  private stepMachineChains(dt: number, bodies: readonly ChainBrushDisturber[], parts: readonly MechanismPart[], haptics: PropHapticCallbacks) {
+    this.rattle -= dt;
+    for (const part of parts) {
+      if (!part.chains) continue;
+      const fists = this.handList.filter(h => this.controls.grips(h.side, part));
+      const held = part.kind === "hoist" ? fists.map(h => part.root.worldToLocal(this.controls.gripPoint(h.side)!)) : [];
+      let hardest = 0, side: HandSide | undefined;
+      const presses = bodies.filter(b => !b.handSide || !fists.some(h => h.side === b.handSide)).map(b => {
+        const { x, y, z } = part.root.worldToLocal(b.worldPos.clone()), speed = b.worldVel?.length() ?? 0;
+        return { x, y, z, radius: b.radius, speed, side: b.handSide };
+      });
+      for (const chain of part.chains) {
+        const near = held.filter(p => part.chains!.length < 2 || Math.sign(p.x) === Math.sign(chain.x));
+        const touch = chain.update(dt, presses, near);
+        if (touch > hardest) {
+          hardest = touch;
+          side = chain.touchedBy?.side as HandSide | undefined;
+        }
+      }
+      if (hardest > .35 && !this.brushed.has(part) && this.rattle <= 0) {
+        const strength = Math.min(.9, hardest * .34);
+        this.sound.playChainClank(strength, 0, false, "brush", part.root.getWorldPosition(new THREE.Vector3()));
+        if (side) actuator(haptics, side)(strength * .45, 20);
+        this.rattle = .09;
+      }
+      if (hardest > .1) this.brushed.add(part);
+      else this.brushed.delete(part);
+    }
+  }
+
+  private rattle = 0;
+  private readonly brushed = new WeakSet<MechanismPart>();
+
   private stepChains(
     dt: number,
     available: Partial<Record<HandSide, HandState>>, owner: HandSide | undefined, grip: THREE.Vector3 | undefined,
     lanternWorldPos: THREE.Vector3,
     headPos: THREE.Vector3,
-    haptics: PropHapticCallbacks, forward: THREE.Vector3
+    haptics: PropHapticCallbacks, forward: THREE.Vector3, parts: readonly MechanismPart[]
   ): void {
     const disturbers: ChainBrushDisturber[] = [
       { worldPos: lanternWorldPos, radius: 0.095, handSide: owner },
@@ -1168,11 +1202,15 @@ export class WorldPropManager {
 
     for (const g of this.items.byId.values()) {
       if (g.shelfNormal || this.handList.some(h => h.flight?.prop === g) || !this.physics.isBodyAlive(g.body)) continue;
-      const velocity = new THREE.Vector3().copy(g.body.linvel());
-      if (!velocity || velocity.lengthSq() < .04) continue;
-      disturbers.push({ worldPos: g.built.root.localToWorld(g.grabLocalOffset.clone().negate()),
-        worldVel: velocity, radius: .075, handSide: this.handList.find(h => h.heldPropId === g.id)?.side });
+      // A thing that lies still is in the way of a chain as much as one that flies.
+      const worldVel = new THREE.Vector3().copy(g.body.linvel()), middle = new THREE.Vector3().copy(g.body.worldCom());
+      const handSide = this.handList.find(h => h.heldPropId === g.id)?.side, shape = g.built.colliderHint;
+      const radius = !shape ? .075 : shape.kind === "box" ? (shape.halfExtents[0] + shape.halfExtents[1] + shape.halfExtents[2]) / 3 : shape.radius;
+      const long = shape?.kind === "cylinder" ? Math.max(0, shape.halfHeight - radius) : 0;
+      const along = new THREE.Vector3(0, long, 0).applyQuaternion(g.built.root.quaternion);
+      for (const k of long ? [-1, 0, 1] : [0]) disturbers.push({ worldPos: middle.clone().addScaledVector(along, k), worldVel, radius, handSide });
     }
+    this.stepMachineChains(dt, disturbers, parts, haptics);
     this.chains.update(dt, disturbers, headPos, forward, haptics);
   }
 }

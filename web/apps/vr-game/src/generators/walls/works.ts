@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
+import { SlackChain } from "../../mechanisms/slackChain.js";
 import { CRANK, HOIST, SCALE } from "../../mechanisms/works.js";
 import { GeometryBatcher } from "../core/geometryBatcher.js";
 import { hewnOak } from "../core/hewnOak.js";
@@ -54,11 +55,11 @@ export const chainHoistKit: WallKitSpec = {
   emit: needsDepth((ctx, batch, host) => {
     const bottom = 0.8, top = Math.min(2, ctx.wallHeight - 0.34), bay = buildBay(ctx, batch, bottom, top);
     if (!bay) return;
-    const { m, face, l, r, solid } = bay, y = 1.36, root = new THREE.Group(), z = HOIST.depth;
+    const { m, face, l, r, depth, solid } = bay, y = 1.36, root = new THREE.Group(), z = HOIST.depth;
     root.position.set(0, y, face);
     host.add(root);
     solid(m.timberWood, l, r, top - 0.05, top, -0.13, 0.004, AGED_OAK);
-    const axis = top - y - 0.05 - WHEEL - 0.036;
+    const axis = top - y - 0.05 - WHEEL - 0.036, chains: SlackChain[] = [];
     for (const side of [-1, 1]) {
       const strand = new THREE.Group(), links = new GeometryBatcher();
       strand.name = "works_chain";
@@ -69,6 +70,8 @@ export const chainHoistKit: WallKitSpec = {
       const run = (t: number) => (HOIST.chain * t) % (2 * LINK);
       bindPose(strand, t => { strand.position.y = side < 0 ? run(t) : 2 * LINK - run(t); });
       root.add(strand);
+      chains.push(new SlackChain({ links: strand, x: side * WHEEL, z, back: -depth, half: r,
+        top: () => axis, bottom: () => bottom - y, shift: () => strand.position.y }));
     }
     const wheel = new THREE.Group(), turning = new GeometryBatcher();
     wheel.name = "works_wheel";
@@ -82,7 +85,7 @@ export const chainHoistKit: WallKitSpec = {
     bindPose(wheel, t => { wheel.rotation.z = -HOIST.chain * t / WHEEL; });
     root.add(wheel);
     driveShaft(ctx, batch, host, root, t => HOIST.chain * t / WHEEL / 2);
-    ctx.addMechanism?.({ root, kind: "hoist", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 1 });
+    ctx.addMechanism?.({ root, kind: "hoist", chains, nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 1 });
   }),
 };
 
@@ -177,7 +180,7 @@ export const weighBasketKit: WallKitSpec = {
   emit: needsDepth((ctx, batch, host) => {
     const top = Math.min(1.95, ctx.wallHeight - 0.34), bay = buildBay(ctx, batch, 0.68, top);
     if (!bay) return;
-    const { m, face, l, r, solid } = bay, root = new THREE.Group(), pan = new THREE.Group(), iron = new GeometryBatcher();
+    const { m, face, l, r, depth, solid } = bay, root = new THREE.Group(), pan = new THREE.Group(), iron = new GeometryBatcher();
     root.position.set(0, 1.06, face);
     host.add(root);
     solid(m.timberWood, l, r, top - 0.05, top, -0.17, 0.004, AGED_OAK);
@@ -202,12 +205,17 @@ export const weighBasketKit: WallKitSpec = {
     }
     iron.addBufferGeometry(m.ironGrate, new THREE.TorusGeometry(0.022, 0.008, 6, 12).translate(0, ring + 0.01, mid), { tone: POLISHED_IRON });
     // Its upper end hides in the wall until the basket sinks.
-    emitChain(iron, m, 0, ring + 0.05, top - 1.06 + SCALE.travel, mid);
+    const links = new GeometryBatcher(), hung = new THREE.Group(), end = ring + 0.05, beam = top - 1.06 - 0.05;
+    emitChain(links, m, 0, end, beam + 0.05 + SCALE.travel, mid);
+    links.flushToGroup(hung);
+    pan.add(hung);
     iron.flushToGroup(pan);
+    const chain = new SlackChain({ links: hung, x: 0, z: mid, back: -depth, half: r,
+      top: () => beam, bottom: () => end + pan.position.y, shift: () => pan.position.y });
     bindPose(pan, t => { pan.position.y = -SCALE.travel * t; });
     root.add(pan);
     driveShaft(ctx, batch, host, root, t => 5 * t);
-    ctx.addMechanism?.({ root, kind: "scale", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 0.05,
+    ctx.addMechanism?.({ root, kind: "scale", chains: [chain], nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId), lift: 0.05,
       pan: { node: pan, inside: new THREE.Box3(new THREE.Vector3(-w, -0.01, back), new THREE.Vector3(w, 0.3, front + 0.02)) },
       closures: boxes.map(([x0, x1, y0, y1, z0, z1]) => (
         { node: pan, material: "iron", box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)) })) });

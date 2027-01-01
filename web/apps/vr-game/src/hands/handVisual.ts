@@ -12,7 +12,9 @@ export interface GripPose {
 }
 
 /** How long the glove takes to glide between an object and the real hand, in seconds. */
-const LET_GO = 0.13, TAKE_HOLD = 0.06;
+const LET_GO = 0.13, TAKE_HOLD = 0.1;
+/** A hold that moves this much more than the hand in one frame is a new hold. */
+const NEW_HOLD = 0.05;
 
 /** Presentation follows solved poses. Optical providers can replace controller curl estimates. */
 export class HandVisual {
@@ -28,6 +30,9 @@ export class HandVisual {
   private readonly seen = new THREE.Vector3();
   private readonly seenTurn = new THREE.Quaternion();
   private readonly turn = new THREE.Quaternion();
+  /** Where the glove belonged and where the real hand was in the last frame. */
+  private readonly place = new THREE.Vector3();
+  private readonly real = new THREE.Vector3();
   private shown = false;
   private holding = false;
   private probe;
@@ -68,7 +73,7 @@ export class HandVisual {
       this.marker.quaternion.copy(hand.quat ?? palm.rotation);
       this.marker.material.opacity = Math.min(.5,(lag-.095)*3);
     }
-    this.glide(dt, mesh, !!grip);
+    this.glide(dt, mesh, !!grip, hand.pos);
     const closure = grip ? THREE.MathUtils.clamp(1.13-grip.radius*10,.28,1) : hand.gripDown ? .93 : .15;
     // Broad-phase proximity check skips all 4 per-finger shape casts when the hand is in open space.
     const nearSurface = !grip && !!this.physics.world.intersectionWithShape(
@@ -97,9 +102,13 @@ export class HandVisual {
   }
 
   /** The offset is relative to where the glove belongs, so it fades while the real hand moves on without lag. */
-  private glide(dt: number, mesh: THREE.Object3D, holding: boolean) {
+  private glide(dt: number, mesh: THREE.Object3D, holding: boolean, hand: THREE.Vector3) {
     const { rest } = this;
-    if (this.shown && holding !== this.holding) {
+    // One hand that takes over from two, for example, gets another place on the same thing.
+    const moved = holding && mesh.position.distanceTo(this.place) - hand.distanceTo(this.real) > NEW_HOLD;
+    this.place.copy(mesh.position);
+    this.real.copy(hand);
+    if (this.shown && (holding !== this.holding || moved)) {
       rest.time = rest.left = holding ? TAKE_HOLD : LET_GO;
       rest.at.copy(this.seen).sub(mesh.position);
       rest.turn.copy(mesh.quaternion).invert().premultiply(this.seenTurn);

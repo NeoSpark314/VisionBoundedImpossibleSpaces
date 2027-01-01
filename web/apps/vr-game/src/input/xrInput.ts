@@ -101,7 +101,8 @@ class HandTracker {
     const gripBtn = gp?.buttons?.[1];
     const gripVal = Math.max(this.squeezeEventDown ? 1 : 0, gripBtn?.value ?? 0, gripBtn?.pressed ? 1 : 0);
     const trigVal = Math.max(this.triggerEventDown ? 1 : 0, trigBtn?.value ?? 0, trigBtn?.pressed ? 1 : 0);
-    const analogGrip = gripVal > 0.55 || Boolean(gripBtn?.pressed);
+    // A tired fist still holds. Only an opening hand lets go.
+    const analogGrip = gripVal > (this.prevGripDown ? 0.3 : 0.55) || Boolean(gripBtn?.pressed);
     const analogTrig = trigVal > 0.55 || Boolean(trigBtn?.pressed);
     const gripDown = this.squeezeEventDown || analogGrip;
     const triggerDown = this.triggerEventDown || analogTrig;

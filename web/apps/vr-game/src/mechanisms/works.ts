@@ -1,8 +1,9 @@
 import { MathUtils, Vector3 } from "three";
+import { giveAt } from "./slackChain.js";
 import type { Contact, Gesture, Mechanism, Motion } from "./mechanism.js";
 
 /** Measures shared by the machines of The Works and the hands that run them. Metres in the frame of each root. */
-export const HOIST = { chain: 1.8, strand: 0.085, depth: -0.06, low: -0.5, high: 0.4, teeth: 18 } as const;
+export const HOIST = { chain: 1.8, strand: 0.085, depth: -0.06, low: -0.5, high: 0.4, wheel: 0.47, sill: -0.56, teeth: 18 } as const;
 export const CRANK = { turns: 3, radius: 0.105, start: -Math.PI / 2, teeth: 24, pinion: 8 } as const;
 /** `full` stays below the sum of both iron weights, so they always suffice. A `hand` alone cannot open the gate. */
 export const SCALE = { full: 6.6, hand: 4, travel: 0.32, clicks: 12, width: 0.122, back: -0.192, front: -0.012, rim: 0.055 } as const;
@@ -56,7 +57,7 @@ function runBack(old: number, dt: number, blocked: boolean, motion: Motion, soun
   return next;
 }
 
-interface Fist { readonly way: 1 | -1; y: number; owed: number; atEnd: boolean }
+interface Fist { readonly way: 1 | -1; y: number; owed: number; atEnd: boolean; x: number; z: number }
 
 /**
  * One closed chain over a wheel, with the gate on it. Down on the right and up on the left are the same pull, and
@@ -73,7 +74,7 @@ export const hoist: Mechanism = {
   idle: runBack,
   begin(start): Gesture | undefined {
     const onStrand = (y: number) => MathUtils.clamp(y, HOIST.low, HOIST.high);
-    const take = ({ x, y }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y: onStrand(y), owed: 0, atEnd: onStrand(y) !== y });
+    const take = ({ x, y, z }: Vector3): Fist => ({ way: x < 0 ? -1 : 1, y: onStrand(y), owed: 0, atEnd: onStrand(y) !== y, x, z });
     const { x, y } = start.point;
     if (Math.abs(Math.abs(x) - HOIST.strand) > 0.075 || y < HOIST.low || y > HOIST.high + 0.06) return;
     const own = take(start.point);
@@ -85,7 +86,9 @@ export const hoist: Mechanism = {
     start.sound.playContact("iron", 0.3);
     // The weight of the gate drops into the hand.
     start.pulse(start.progress ? 0.5 : 0.24, 24);
-    const track = (fist: Fist, hand: number, { sound, pulse }: Contact) => {
+    const track = (fist: Fist, { x, y: hand, z }: Vector3, { sound, pulse }: Contact) => {
+      fist.x = x;
+      fist.z = z;
       const y = onStrand(hand), atEnd = y !== hand;
       if (atEnd && !fist.atEnd) {
         sound.playContact(y > 0 ? "wood" : "iron", 0.5);
@@ -101,9 +104,9 @@ export const hoist: Mechanism = {
       step(c) {
         if (!c.gripDown) return;
         if (c.desktop) own.owed = 0.05;
-        else track(own, c.point.y, c);
+        else track(own, c.point, c);
         if (!c.helper) other = undefined;
-        else if (other) track(other, c.helper.y, c);
+        else if (other) track(other, c.helper, c);
         else other = take(c.helper);
         // Two fists on one chain share it. One that only holds keeps the other from getting far.
         const before = haul.owed = other ? (own.owed + other.owed) / 2 : own.owed;
@@ -112,10 +115,12 @@ export const hoist: Mechanism = {
         if (other) other.owed -= moved;
         return next;
       },
-      // The fist stays on its link, and the link trails behind the hand.
+      // The fist stays on its link, and the link trails behind the hand. Sideways the chain gives a little.
       gripPoint(helper) {
-        const fist = helper && other ? other : own;
-        return new Vector3(fist.way * HOIST.strand, onStrand(fist.y + fist.way * fist.owed), HOIST.depth);
+        // A hand that just closed has its own place at once, even before the first step with it.
+        const fist = helper ? other ?? take(helper) : own, y = onStrand(fist.y + fist.way * fist.owed);
+        const give = giveAt(Math.min(HOIST.wheel - y, y - HOIST.sill)), x = fist.way * HOIST.strand;
+        return new Vector3(MathUtils.clamp(fist.x, x - give, x + give), y, MathUtils.clamp(fist.z, HOIST.depth - give, HOIST.depth + give));
       },
     };
   },
@@ -191,7 +196,8 @@ export const gear_crank: Mechanism = {
         // Near the axle the angle says nothing.
         else if (Math.hypot(c.point.x, c.point.y) > 0.035) {
           const now = Math.atan2(c.point.y, c.point.x);
-          haul.owed = MathUtils.clamp(haul.owed - turnedBy(angle, now), -0.7, 0.7);
+          // A hand that is ahead stays ahead, so the handle still comes to it when it waits.
+          haul.owed = MathUtils.clamp(haul.owed - turnedBy(angle, now), -2.5, 2.5);
           angle = now;
         }
         return haul.step(c);
