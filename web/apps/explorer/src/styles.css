@@ -110,15 +110,6 @@ a:hover {
   border-bottom-color: var(--ink);
 }
 
-.tag-muted {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--ink-muted);
-  border: 1px solid var(--rule);
-  padding: 1px 5px;
-  margin-left: 4px;
-}
-
 /* --- Buttons --- */
 
 .btn {
