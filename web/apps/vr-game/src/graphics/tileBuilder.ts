@@ -83,7 +83,7 @@ export interface TileBuildInput {
   /** This tile holds the push stone of the barred gate ahead. */
   readonly pushStone?: boolean;
   /** A barred gate closes the open face `side`, and `stoneNode` holds its push stone. */
-  readonly gate?: { readonly side: Cardinal; readonly stoneNode: number; readonly driven?: boolean };
+  readonly gate?: { readonly side: Cardinal; readonly stoneNode: number };
   /** Explicit room or fixture palette. */
   readonly forcedDecoration?: NodeDecoration;
   /** 1-indexed floor depth passed into `computeNodeDecoration` and wall kits. */
@@ -401,7 +401,7 @@ export function* buildTileInSteps(
 
   // 5c. Barred gate across the passage, raised by a push stone on the tile before it
   const gateFace = input.gate && WALL_FACES.find(f => f.dir === input.gate!.side);
-  if (gateFace) emitPassageGate(mats, s, h, cell.virtualNodeId, input.gate!.stoneNode, gateFace.angleY, batcher, group, input.gate!.driven, input.addMechanism);
+  if (gateFace) emitPassageGate(mats, s, h, cell.virtualNodeId, input.gate!.stoneNode, gateFace.angleY, batcher, group, input.addMechanism);
 
   yield;
 

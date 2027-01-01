@@ -232,6 +232,13 @@ export class Contacts {
     this.playImpact("iron", "iron", weight * 0.3, { pos, delay: 0.19, massA: 0.5 });
   }
 
+  /** An iron leaf falls on stone and shakes in its frame. */
+  playSlam(weight: number, pos?: SoundVec3): void {
+    this.playImpact("iron", "stone", weight, { pos, massA: 2 + 14 * weight });
+    this.playImpact("iron", "iron", weight * 0.7, { pos, delay: 0.035, massA: 4 });
+    if (weight > 0.4) this.playImpact("iron", "wood", weight * 0.4, { pos, delay: 0.12, massA: 2 });
+  }
+
   /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */
   playLanternClank(
     intensity: number,

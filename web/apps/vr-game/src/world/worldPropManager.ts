@@ -191,6 +191,11 @@ export class WorldPropManager {
     return !!(hand.heldPropId || hand.flight || this.chains.heldBy(side) || this.controls.holding(side));
   }
 
+  private *loosePlaces(lantern: THREE.Vector3) {
+    yield lantern;
+    for (const item of this.items.byId.values()) if (!item.broken) yield item.built.root.position;
+  }
+
   /** Whether the closed hand has something in it. */
   private gripping(side: HandSide) {
     const hand = this.hands[side];
@@ -357,6 +362,7 @@ export class WorldPropManager {
       stepDt, mechanisms, director, activeNodeId, input, free, this.mats.lanternXZUniform.value, obstacles, {
         sound: this.sound,
         pulse: side => actuator(haptics, side),
+        loose: () => this.loosePlaces(lanternWorldPos),
         load: part => this.parts.load(part, lanternOwner ? undefined : lanternWorldPos),
         reward: (id, nodeId, pos, part, gem) => {
           // Loot leaves a wall pocket at the front and a free-standing box at the top.

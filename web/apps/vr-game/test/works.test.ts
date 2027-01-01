@@ -11,6 +11,7 @@ import { CRANK, HOIST } from "../src/mechanisms/works.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
 import { DungeonDirector } from "../src/world/dungeonDirector.js";
 import type { LiveItems } from "../src/world/liveItems.js";
+import { ProgressionGuard } from "../src/world/progressionGuard.js";
 import { TileReconciler } from "../src/world/tileReconciler.js";
 import { WorldPropManager } from "../src/world/worldPropManager.js";
 import { WORKS_LOCAL_WALK } from "../src/world/worksWalk.js";
@@ -22,7 +23,7 @@ afterAll(() => mats.dispose());
 async function works(node: number) {
   const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, "works");
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
-  const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : key === "playLatch" ? latch : vi.fn() }) as SoundEngine;
+  const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), slam = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : key === "playLatch" ? latch : key === "playSlam" ? slam : vi.fn() }) as SoundEngine;
   const manager = new WorldPropManager(physics, mats, sound);
   let center = new THREE.Vector3(), held: Partial<Record<HandSide, THREE.Vector3>> = {};
   const lantern = new THREE.Vector3(0, -9, 0);
@@ -48,11 +49,13 @@ async function works(node: number) {
   };
   const part = (kind: string) => tiles.mechanisms.find(m => m.kind === kind && m.nodeId === node)!;
   const progress = (key = machineKey(node)) => director.mechanismProgress.get(key) ?? 0;
+  /** Height of the foot of the gate behind this machine. */
+  const foot = () => tiles.mechanisms.find(m => m.key === gateKey(node))!.root.getObjectByName("socket_leaf")!.position.y;
   /** Let the counterweight raise the gate. */
   const rise = () => { for (let i = 0; i < 72 * 4; i++) frame(); };
   const items = (manager as unknown as { items: LiveItems }).items;
   const item = (id: string) => [...items.byId.values()].find(g => g.propId === id)!;
-  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
+  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, slam, foot, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
 }
 
 it("is a real walk with three gates that only machines open", async () => {
@@ -100,18 +103,47 @@ it("is one connected chain: down on the right and up on the left both raise the 
 it("runs back when nobody holds it, and stays where a hand holds it", async () => {
   const { w, at, pull } = await onChain();
   pull("right", 1, 0.3, -0.2);
-  const up = w.progress(), leaf = () => w.tiles.mechanisms.find(m => m.key === gateKey(1))!.root.getObjectByName("socket_leaf")!.position.y;
-  // The gate lifts by a hand's width at most, so nobody tries to crawl under it.
-  expect(leaf()).toBeGreaterThan(0.005);
-  expect(leaf()).toBeLessThan(0.12);
+  const up = w.progress();
+  // The gate rises with every pull, but lets nobody through yet.
+  expect(w.foot()).toBeGreaterThan(up * 1.7);
   expect(w.director.isEdgeBlocked(1, 2)).toBe(true);
   for (let i = 0; i < 72; i++) w.frame({ right: at(1, -0.2) });
   expect(w.progress()).toBeGreaterThanOrEqual(up);
   expect(w.progress()).toBeLessThan(up + 0.08);
-  for (let i = 0; i < 20; i++) w.frame();
-  expect(w.progress()).toBeLessThan(up);
-  for (let i = 0; i < 72; i++) w.frame();
+  expect(w.slam).not.toHaveBeenCalled();
+  w.felt.mockClear();
+  for (let i = 0; i < 36; i++) w.frame();
   expect(w.progress()).toBe(0);
+  expect(w.slam).toHaveBeenCalledTimes(1);
+  expect(w.felt).toHaveBeenCalled();
+  for (let i = 0; i < 36; i++) w.frame();
+  expect(w.slam).toHaveBeenCalledTimes(1);
+  w.dispose();
+});
+
+it("stops the falling gate on whatever is under it, then lets it fall", async () => {
+  const w = await works(1), gate = w.tiles.mechanisms.find(m => m.key === gateKey(1))!, under = gate.root.getWorldPosition(new THREE.Vector3());
+  w.frame();
+  const fall = (seconds: number, set: () => void = () => {}) => { for (let i = 0; i < seconds * 72; i++) { set(); w.frame(); } };
+  for (const height of [1.1, 0.4]) {
+    w.slam.mockClear();
+    w.director.mechanismProgress.set(machineKey(1), 0.95);
+    w.lantern.copy(under).setY(height);
+    fall(2);
+    expect(w.foot()).toBeGreaterThan(height);
+    expect(w.foot()).toBeLessThan(height + 0.25);
+    expect(w.director.isEdgeBlocked(1, 2)).toBe(true);
+    w.lantern.set(0, -9, 0);
+    fall(1);
+    expect(w.foot()).toBe(0);
+    expect(w.slam).toHaveBeenCalledTimes(1);
+  }
+  // Whoever walks on below the open gate is still in front of it for the dungeon, and finds the way back.
+  const guard = new ProgressionGuard(), at = (node: number) => gridToWorld(w.director.session.getNodes()[node]!.tile, w.director.transform, 1.2);
+  guard.reset(1, 0.5);
+  w.director.mechanismProgress.set(machineKey(1), 0.95);
+  for (let i = 0; i < 72; i++) expect(guard.update(w.director, at(2), at(2), 1 / 72).activeNodeId).toBe(1);
+  for (let i = 0; i < 72; i++) expect(guard.update(w.director, at(1), at(1), 1 / 72).activeNodeId).toBe(1);
   w.dispose();
 });
 
@@ -126,7 +158,6 @@ it("opens the gate hand over hand, one always holding, and then locks", async ()
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(8);
   expect(w.latch).toHaveBeenCalledTimes(1);
-  w.rise();
   expect(w.director.isEdgeBlocked(1, 2)).toBe(false);
   w.frame();
   pull("right", -1, 0.3, -0.2);
@@ -265,15 +296,19 @@ it("needs the gear on its axle before the crank turns, and gives it back until t
   for (let i = 0; i < 72 * 3; i++) w.frame({ right: handle(i * 0.05) });
   const part = w.progress();
   expect(part).toBeGreaterThan(0.4);
-  for (let i = 0; i < 20; i++) w.frame();
-  expect(w.progress()).toBe(part);
-  // Now the gear is under load and stays.
-  for (let i = 0; i < 30; i++) w.frame({ right: pulled(0.02 + i * 0.005) });
+  // The gear is under load now and stays, while the other hand holds the crank.
+  const last = handle((72 * 3 - 1) * 0.05);
+  for (let i = 0; i < 30; i++) w.frame({ right: last, left: pulled(0.02 + i * 0.005) });
   expect(w.progress(axle.key)).toBe(1);
-  w.frame();
-  const turned = part * 2 * Math.PI * CRANK.turns;
-  for (let i = 0; i < 72 * 5; i++) w.frame({ right: handle(turned + i * 0.05) });
+  expect(w.progress()).toBeGreaterThan(part - 0.01);
+  // Without a hand the gate falls and whirls the crank back.
+  for (let i = 0; i < 72; i++) w.frame();
+  expect(w.progress()).toBe(0);
+  expect(w.slam).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < 72 * 7; i++) w.frame({ right: handle(i * 0.05) });
   expect(w.progress()).toBe(1);
+  expect(w.latch).toHaveBeenCalled();
+  expect(w.director.isEdgeBlocked(5, 6)).toBe(false);
   w.dispose();
 });
 
