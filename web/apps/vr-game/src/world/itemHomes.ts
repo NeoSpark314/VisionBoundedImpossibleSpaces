@@ -45,7 +45,7 @@ export class ItemHomes {
       return;
     }
     const { position, quaternion } = item.spawnPose;
-    if (!taken[item.id] && (item.shelfNormal || (item.ownerNodeId === item.originNode &&
+    if (!taken[item.id] && ((item.shelfNormal && item.shelfOrigin) || (item.ownerNodeId === item.originNode &&
         position.distanceTo(p) < MOVED_METERS &&
         quaternion.angleTo(new THREE.Quaternion().copy(q)) < MOVED_RADIANS))) return;
     taken[item.id] = true;

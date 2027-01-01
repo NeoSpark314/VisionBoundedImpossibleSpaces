@@ -69,7 +69,7 @@ export function renderLobbyMenu(
   const notice = statusNotice || (!canDescend ? "Increase the play area to use the lift" : capNotice);
 
   if (mode === "ready") {
-    const fixture = dungeonMode === "lab" ? "Lab · " : dungeonMode === "course" ? "Test course · " : "";
+    const fixture = dungeonMode === "lab" ? "Lab · " : dungeonMode === "course" ? "Test course · " : dungeonMode === "works" ? "Machines · " : "";
     const liftHint = canDescend && onElevatorTile ? "Pull the handle down, then release" : "";
     const lines = [
       `${dimensions}  ·  ${tileSize}  ·  ${ceilingLabel} high`,

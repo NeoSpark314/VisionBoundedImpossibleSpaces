@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Tile, WalkableMask } from "@vision-spaces/engine";
 
 export type GamePhase = "lobby" | "descending" | "dungeon";
-export type DungeonMode = "dungeon" | "lab" | "course";
+export type DungeonMode = "dungeon" | "lab" | "course" | "works";
 
 export interface GridTransform {
   readonly width: number;

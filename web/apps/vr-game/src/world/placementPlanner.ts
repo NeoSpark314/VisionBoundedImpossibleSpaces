@@ -11,6 +11,8 @@ export interface PassageGate {
   /** Tile behind the gate. The bars stand on its `side`. */
   readonly gateNode: number;
   readonly side: Cardinal;
+  /** A machine on the tile before the gate moves it, instead of a push stone. */
+  readonly driven?: boolean;
 }
 
 /** The one big thing that a tile belongs to. Small loot and wall art go around it. */
@@ -25,8 +27,8 @@ export interface PlacementSite {
   readonly session: SpaceSession;
   readonly worldSeed: number;
   readonly fit: PlayAreaFit;
-  /** Authored rooms place their own content, except for the gate before this step of the path. */
-  readonly fixture?: { readonly gateNode?: number };
+  /** Authored rooms place their own content, except for the gates before these steps of the path. */
+  readonly fixture?: { readonly gateNodes?: readonly number[]; readonly drivenGates?: boolean };
   /** Lift tiles stay clear. */
   isLift(nodeId: number): boolean;
 }
@@ -94,13 +96,12 @@ export class PlacementPlanner {
     const gates = new Map<number, PassageGate>();
     const nodes = session.getNodes(), path = session.getTimeline();
     const add = (stoneNode: number, gateNode: number) => {
-      const gate = { stoneNode, gateNode, side: this.side(gateNode, stoneNode) };
+      const gate = { stoneNode, gateNode, side: this.side(gateNode, stoneNode), driven: fixture?.drivenGates };
       gates.set(stoneNode, gate);
       gates.set(gateNode, gate);
     };
     if (fixture) {
-      const at = fixture.gateNode;
-      if (at !== undefined) add(path[at - 1]!, path[at]!);
+      for (const at of fixture.gateNodes ?? []) add(path[at - 1]!, path[at]!);
       return gates;
     }
     let last = -2;

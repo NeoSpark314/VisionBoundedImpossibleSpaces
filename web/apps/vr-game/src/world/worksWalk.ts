@@ -1,0 +1,82 @@
+import type { Tile, VirtualNode, WalkableMask } from "@vision-spaces/engine";
+import type { NodeDecoration } from "../graphics/biomeGrammar.js";
+import type { Cardinal, WallKitId } from "../generators/core/types.js";
+import type { PlannedProp } from "./contentPlanner.js";
+import type { AuthoredFixture } from "./interactionRoom.js";
+import { fitFourByFour } from "./testCourse.js";
+
+/**
+ * Every machine stands on a wall that only its own tile can see, one step before its gate. Only such walls are
+ * deep enough. In the end the walk comes back to the physical tiles of its beginning, which hold another place now.
+ */
+export const WORKS_LOCAL_WALK: readonly Tile[] = [
+  [0, 0], // 0: start
+  [0, 1], // 1: E chain hoist
+  [0, 2], // 2: first gate
+  [0, 3], // 3: loose gear
+  [1, 3], // 4: empty
+  [2, 3], // 5: E gear machine
+  [2, 2], // 6: second gate
+  [2, 1], // 7: first weight
+  [1, 1], // 8: S weigh basket and second weight
+  [0, 1], // 9: third gate
+  [0, 2], // 10: empty
+  [0, 3], // 11: corner
+  [1, 3], // 12: chest
+];
+
+/** Machines, and where the lantern hangs beside them. Fractions of a tile. */
+const MACHINES: Record<number, { wall: Cardinal; kit: WallKitId; hook: readonly [number, number]; yaw: number }> = {
+  1: { wall: "E", kit: "chain_hoist", hook: [0.22, 0.38], yaw: -Math.PI / 2 },
+  5: { wall: "E", kit: "gear_machine", hook: [-0.16, -0.22], yaw: 0 },
+  8: { wall: "S", kit: "weigh_basket", hook: [0.38, 0.22], yaw: Math.PI },
+};
+
+/** Rough versions of the v0.5.0 machines, one after the other, to judge how they feel in the headset (`mode: "works"`). */
+export class WorksWalk implements AuthoredFixture {
+  readonly mode = "works" as const;
+  readonly width = 4;
+  readonly height = 4;
+  readonly gateNodes = [2, 6, 9];
+  readonly drivenGates = true;
+  readonly walk: readonly Tile[];
+
+  private constructor(readonly origin: Tile) {
+    this.walk = WORKS_LOCAL_WALK.map(([x, y]) => [origin[0] + x, origin[1] + y] as const);
+  }
+
+  static fit(mask: WalkableMask): WorksWalk | undefined {
+    const origin = fitFourByFour(mask);
+    return origin && new WorksWalk(origin);
+  }
+
+  get start(): Tile { return this.walk[0]!; }
+
+  fixtures({ id }: VirtualNode) {
+    const machine = MACHINES[id];
+    const wallKits: Record<Cardinal, WallKitId> = { N: "irregular_stones", E: "brick_plain", S: "irregular_stones", W: "brick_plain" };
+    if (machine) wallKits[machine.wall] = machine.kit;
+    const decoration: NodeDecoration = {
+      floorKit: id % 3 ? "flagstone" : "cobble", ceilingKit: "slab", cornerStyle: "stone_quoin",
+      romanLabel: null, roomCornerPillar: false, wallKits,
+    };
+    return { decoration, spans: {} };
+  }
+
+  props({ id }: VirtualNode, s: number): PlannedProp[] {
+    const props: PlannedProp[] = [], machine = MACHINES[id];
+    const item = (propId: string, x: number, z: number, n = 0) => props.push({
+      id: `works_${id}_${propId}_${n}`, role: "grabbable", propId, variantSeed: n, localPos: [x * s, 0.004, z * s], localYaw: 0.3 + n });
+    if (machine) props.push({ id: `works_hook_${id}`, role: "hook", localPos: [machine.hook[0] * s, 1.62, machine.hook[1] * s], localYaw: machine.yaw });
+    if (id === 3) item("oak_gear", -0.18, -0.18);
+    if (id === 7) {
+      item("iron_weight", 0.26, 0.26);
+      // Anything heavy counts, so there is something to try.
+      item("rubble_stone", 0.26, -0.1);
+      item("rubble_stone", -0.08, 0.28, 1);
+    }
+    if (id === 8) item("iron_weight", 0.24, -0.28, 1);
+    if (id === 12) props.push({ id: "works_chest", role: "chest", localPos: [0, 0, 0], localYaw: -Math.PI / 2 });
+    return props;
+  }
+}

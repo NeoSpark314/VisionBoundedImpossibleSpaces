@@ -5,7 +5,7 @@ import type { DungeonDirector } from "../world/dungeonDirector.js";
 import { layoutButtonRows, SpatialPanel, type PanelButtonRowSpec } from "./spatialPanel.js";
 
 export interface LobbyDebugCallbacks {
-  readonly onEnterMode: (mode: "lab" | "course") => void;
+  readonly onEnterMode: (mode: "lab" | "course" | "works") => void;
   readonly onInstantEnter: () => void;
   readonly onNewSeed: () => void;
   readonly onToggleShowcase: () => void;
@@ -127,6 +127,7 @@ export class DebugPanel {
     rows.push({ height: 1, items: [
       { id: "lab", label: "Lab", onClick: () => cb.onEnterMode("lab") },
       { id: "course", label: "Test course", onClick: () => cb.onEnterMode("course") },
+      { id: "works", label: "Machines", onClick: () => cb.onEnterMode("works") },
     ] });
     if (emulatorMode && (cb.onEmulatorCycleRoom || cb.onEmulatorWarpToLift)) {
       rows.push({

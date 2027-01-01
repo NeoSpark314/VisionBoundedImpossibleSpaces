@@ -48,6 +48,7 @@ interface RoomPlan {
   readonly bottom?: number;
   readonly start?: number;
   readonly gateNode?: number;
+  readonly drivenGates?: boolean;
   readonly floor?: string;
   readonly ceiling?: string;
   readonly walls?: (node: number) => Partial<Record<Cardinal, string>>;
@@ -69,7 +70,8 @@ export class PassageRoom implements AuthoredFixture {
   }
 
   get start(): Tile { return this.walk[0]!; }
-  get gateNode() { return this.plan.gateNode; }
+  get gateNodes() { return this.plan.gateNode === undefined ? [] : [this.plan.gateNode]; }
+  get drivenGates() { return this.plan.drivenGates; }
   load(session: SpaceSession) { session.loadFixedWalk(this.walk); }
 
   fixtures({ id }: VirtualNode) {
@@ -235,6 +237,7 @@ export const HAND_CASES: Record<MechanismKind, string | null> = {
   bolt: "hand/bolt", pull: "hand/stones", fracture: "hand/stones", crank: "hand/winch", lever: "hand/winch",
   push: "hand/push_stone", trace: "hand/trace", brake: "hand/brake", balcony_door: "hand/balcony_door",
   clamp: "hand/chest", lid: "hand/chest", gate: null, rising_gate: null,
+  hoist: "hand/hoist", gear_crank: "hand/gears", axle: null, scale: null, driven_gate: null,
 };
 
 function handCases(): PerfCase[] {
@@ -251,9 +254,20 @@ function handCases(): PerfCase[] {
     byHand("chest", ["clamp", "clamp", "lid"], { start: 0, props: inNext(OBJECTS.chest) },
       // The lid hinges at the far side, and nothing moves beyond the light.
       t => ({ ...atNext(t), pitch: -50, lamp: [-0.05, 1.15, -0.22] }), "plain/ahead", 3),
+    byHand("hoist", ["hoist"], machine("chain_hoist"), atWall, "plain/wall", 3),
+    withGear(byHand("gears", ["gear_crank"], machine("gear_machine"), atWall, "plain/wall", 3)),
     tippingBarrel(), swingingChain(),
   ];
 }
+
+/** A machine on the west wall that raises the gate ahead. */
+const machine = (kit: string): RoomPlan => ({ gateNode: 2, drivenGates: true, walls: node => node === 1 ? { W: kit } : {} });
+
+/** The gear is on its axle from the start. */
+const withGear = (test: PerfCase): PerfCase => ({ ...test, act(elapsed, world) {
+  if (!elapsed) world.director.mechanismProgress.set("gear_seat:1", 1);
+  test.act!(elapsed, world);
+} });
 
 /** Pull the rim of the barrel over, let it rock back, and do it again. */
 function tippingBarrel(): PerfCase {

@@ -4,15 +4,17 @@ import type { WallSpanAssignment } from "../graphics/wallSpanPlanner.js";
 import type { Cardinal } from "../generators/core/types.js";
 import type { PlannedProp } from "./contentPlanner.js";
 
-/** Common contract for authored deterministic debug/QA spaces (`Lab` and `TestCourse`). */
+/** Common contract for authored deterministic debug/QA spaces (`Lab`, `TestCourse` and `WorksWalk`). */
 export interface AuthoredFixture {
-  readonly mode: "lab" | "course";
+  readonly mode: "lab" | "course" | "works";
   readonly origin: Tile;
   readonly width: number;
   readonly height: number;
   readonly start: Tile;
-  /** Node behind a barred gate. The node before it on the walk holds the push stone. */
-  readonly gateNode?: number;
+  /** Nodes behind a barred gate. The node before each on the walk holds what opens it. */
+  readonly gateNodes?: readonly number[];
+  /** Machines on the walls open the gates, instead of push stones. */
+  readonly drivenGates?: boolean;
   fixtures(node: VirtualNode): {
     decoration: NodeDecoration;
     spans: Partial<Record<Cardinal, WallSpanAssignment>>;

@@ -39,6 +39,7 @@ export class LobbyController implements GamePhaseController {
     const params = new URLSearchParams(location.search);
     const modeParam = params.get("mode");
     if (modeParam === "course" || params.get("course") === "1") this.requestedMode = "course";
+    else if (modeParam === "works") this.requestedMode = "works";
     else if (modeParam === "lab" || params.get("lab") === "1") this.requestedMode = "lab";
     else this.requestedMode = "dungeon";
 
@@ -140,8 +141,8 @@ export class LobbyController implements GamePhaseController {
 
     if (this.requestedMode !== "dungeon" && !director.fixture) {
       this.statusNotice =
-        this.requestedMode === "course"
-          ? "Test course needs a clear 4×4 area. Dungeon selected."
+        this.requestedMode !== "lab"
+          ? `${this.requestedMode === "works" ? "Machine walk" : "Test course"} needs a clear 4×4 area. Dungeon selected.`
           : "Lab needs a clear 4×4 or 5×3 area. Dungeon selected.";
       this.requestedMode = "dungeon";
     }
@@ -222,7 +223,7 @@ export class LobbyController implements GamePhaseController {
           this.requestedMode = "dungeon";
           if (!dir.fixture) return;
           const pos = gridToWorld(dir.startTile, dir.transform);
-          if (dir.course) {
+          if (!dir.lab) {
             const nextNbr = dir.session.getNeighbors(dir.startNodeId)[0];
             const nextPos = nextNbr !== undefined
               ? gridToWorld(dir.session.getNodes()[nextNbr]!.tile, dir.transform)

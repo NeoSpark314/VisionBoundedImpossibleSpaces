@@ -48,7 +48,8 @@ export interface Gesture {
   gripPoint?(): Vector3;
 }
 
-export interface Motion { grace: number; speed: number }
+/** `load` is the weight in kilograms that lies in the part, for parts with a `pan`. */
+export interface Motion { grace: number; speed: number; load?: number }
 
 export interface Mechanism {
   readonly requiresGrip?: boolean;
@@ -68,4 +69,6 @@ export interface Mechanism {
   /** Undefined misses, a number is instantaneous, a gesture captures the hand. */
   begin?(contact: Contact): Gesture | number | undefined;
   idle?(progress: number, dt: number, blocked: boolean, motion: Motion, sound: Cues): number;
+  /** Cues of a part that another part with the same key moves. */
+  follow?(before: number, now: number, sound: Cues): void;
 }

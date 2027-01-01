@@ -17,6 +17,7 @@ import {
 import { PlacementPlanner } from "./placementPlanner.js";
 import { InteractionRoom, type AuthoredFixture } from "./interactionRoom.js";
 import { TestCourse } from "./testCourse.js";
+import { WorksWalk } from "./worksWalk.js";
 import {
   clampCeilingHeight,
   DEFAULT_CEILING_HEIGHT,
@@ -331,6 +332,18 @@ export class DungeonDirector {
         this.session.loadFixedWalk(this.course.walk);
         this.startNodeId = this.session.getTimeline()[0]!;
         this.startTile = this.course.start;
+        this.markVisited(this.startNodeId);
+        return;
+      }
+    }
+    if (targetMode === "works") {
+      const works = WorksWalk.fit(fit.mask);
+      if (works) {
+        this.fixture = works;
+        this.mode = "works";
+        this.session.loadFixedWalk(works.walk);
+        this.startNodeId = this.session.getTimeline()[0]!;
+        this.startTile = works.start;
         this.markVisited(this.startNodeId);
         return;
       }

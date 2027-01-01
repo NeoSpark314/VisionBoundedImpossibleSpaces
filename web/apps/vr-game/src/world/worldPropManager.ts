@@ -1,6 +1,7 @@
 import { CURTAIN_CHAINS, CURTAIN_DROP } from "../generators/props/interactive/chainCurtain.js";
 import { ItemHomes } from "./itemHomes.js";
 import { LiveItems } from "./liveItems.js";
+import { LooseParts } from "./looseParts.js";
 import { instance, PropTemplates } from "./propTemplates.js";
 import { PropHand, type LiveGrabbable } from "./propHand.js";
 import { PhysicsInspector } from "../development/physicsInspector.js";
@@ -75,6 +76,7 @@ export class WorldPropManager {
   private readonly coins: CoinSystem;
   private readonly items: LiveItems;
   private readonly homes: ItemHomes;
+  private readonly parts: LooseParts;
   private readonly chains: ChainSystem;
   private readonly mountedFixtures: LiveFixture[] = [];
   /** Moving parts that stand in a tile instead of belonging to its walls. */
@@ -133,6 +135,7 @@ export class WorldPropManager {
   private pendingImpacts: Array<{ prop: LiveGrabbable; otherHandle: number; impulse: number }> = [];
 
   private elapsed = 0;
+  private lanternAt?: THREE.Vector3;
   private lastDirectorSeed: number | null = null;
 
   constructor(physics: PhysicsWorld, mats: MaterialLibrary, sound: SoundEngine, private architecture?: THREE.Group,
@@ -150,6 +153,7 @@ export class WorldPropManager {
     this.shaderProbes = mats.createShaderWarmupProbes();
     this.items = new LiveItems(this.root, physics, this.templates);
     this.homes = new ItemHomes(this.items);
+    this.parts = new LooseParts(this.items, physics, this.root, mats);
     this.effects = new BreakEffects(this.root, physics, mats, this.templates, architecture);
     this.slosh = new PotionSlosh(mats);
     this.mats = mats;
@@ -279,6 +283,7 @@ export class WorldPropManager {
   ): void {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += stepDt;
+    this.lanternAt = lanternWorldPos;
 
     for (const slot of this.handList) slot.guide.sparks.visible = false;
     if (pauseOpen) {
@@ -330,6 +335,11 @@ export class WorldPropManager {
       if (slot.flight) obstacles.push(slot.flight.prop.built.root.position);
     }
     const mechanisms = this.fixtureParts.length ? [...wallParts, ...this.fixtureParts] : wallParts;
+    for (const slot of this.handList) {
+      const item = slot.heldPropId ? this.items.byId.get(slot.heldPropId) : undefined;
+      if (item && this.parts.seat(item, mechanisms, director)) this.takeSeated(item, director, haptics);
+    }
+    this.parts.leaveBaskets(mechanisms);
     // Mechanism rollback and shared gates advance exactly once per frame.
     const free: Partial<Record<HandSide, HandState>> = {};
     for (const slot of this.handList)
@@ -338,6 +348,7 @@ export class WorldPropManager {
       stepDt, mechanisms, director, activeNodeId, input, free, this.mats.lanternXZUniform.value, obstacles, {
         sound: this.sound,
         pulse: side => actuator(haptics, side),
+        load: part => this.parts.load(part, lanternOwner ? undefined : lanternWorldPos),
         reward: (id, nodeId, pos, part, gem) => {
           // Loot leaves a wall pocket at the front and a free-standing box at the top.
           const normal = part.reach ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1).transformDirection(part.root.matrixWorld);
@@ -345,9 +356,12 @@ export class WorldPropManager {
         },
         extract: (part, item, distance, side) => {
           const id = part.key + ":extracted";
+          // A gear can go on and off the same axle many times.
+          if (part.seats) delete director.getNodeState(part.nodeId).takenIds[id];
           this.items.spawn(id, item, 0, part.nodeId,
             part.root.localToWorld(new THREE.Vector3(0, 0, distance)), 0, director.getNodeState(part.nodeId));
           const stone = this.items.byId.get(id);
+          if (stone && part.seats) this.parts.unseat(stone, part);
           if (stone) this.grabProp(this.hands[side], stone, haptics, available[side]?.quat);
         },
         detach: (part, frag, hands) => {
@@ -383,6 +397,8 @@ export class WorldPropManager {
         slot.feedback.gesture(hand, slot.heldPropId ? this.items.byId.get(slot.heldPropId)?.behavior : undefined,
           mechanisms, director, pulse);
     }
+    this.parts.update(lanternWorldPos, lanternOwner,
+      item => this.handList.some(h => h.heldPropId === item.id || h.flight?.prop === item), director.transform.rotationYaw ?? 0);
     this.focus.show([...this.highlights]);
     this.coins.setFocused(this.focusedCoinIds);
     // Before new impacts, so that a splash finds its walls one frame after the bottle broke.
@@ -444,6 +460,7 @@ export class WorldPropManager {
 
     this.coins.clear(resetCoins);
 
+    this.parts.clear();
     this.items.clear();
 
     this.chains.clear();
@@ -475,6 +492,7 @@ export class WorldPropManager {
     this.clear(true);
     this.coins.dispose();
     this.chains.dispose();
+    this.parts.dispose();
     this.effects.dispose();
     this.focus.dispose();
     this.templates.dispose();
@@ -557,7 +575,7 @@ export class WorldPropManager {
     this.coins.unmount(nodeId);
     this.effects.splash.unmountNode(nodeId);
     for (const g of this.items.byId.values()) {
-      if (g.ownerNodeId === nodeId && !g.held) {
+      if (g.ownerNodeId === nodeId && !g.held && !this.parts.isHung(g)) {
         for (const slot of this.handList) if (slot.flight?.prop === g) this.cancelFlight(slot);
         this.homes.save(g, director);
         this.items.remove(g);
@@ -602,6 +620,10 @@ export class WorldPropManager {
         const toss = hand.triggerPressed && aimDir ? aimDir : undefined;
         if (toss || hand.gripReleased || !hand.gripDown || !slot.grip.follow(handPos, hand.quat))
           this.releaseHeldProp(slot, prop, haptics, toss);
+        if (!slot.heldPropId && !toss && this.lanternAt && this.parts.tryHang(prop, this.lanternAt)) {
+          this.sound.playImpact("iron", foleyToAcoustic(prop.behavior.foley), 0.5, { pos: prop.built.root.position });
+          actuator(haptics, slot.side)(0.5, 24);
+        }
         return;
       }
     }
@@ -923,6 +945,15 @@ export class WorldPropManager {
     const hint = prop.built.colliderHint;
     if (hint?.kind === "cylinder" && hint.halfHeight > .25) slot.grip.holdPoint(prop.body, slot.holdLocalPoint);
     else slot.grip.hold(prop.body, rotation, handPos);
+  }
+
+  /** The gear belongs to the machine now. */
+  private takeSeated(item: LiveGrabbable, director: DungeonDirector, haptics: PropHapticCallbacks) {
+    for (const slot of this.handList) if (slot.heldPropId === item.id) this.releaseHeldProp(slot, item, haptics);
+    if (this.dualPropId === item.id) this.dualPropId = null;
+    for (const slot of this.handList) if (slot.gripCommitted) actuator(haptics, slot.side)(0.85, 40);
+    director.getNodeState(item.originNode).takenIds[item.id] = true;
+    this.items.remove(item);
   }
 
   private releaseHeldProp(slot: PropHand,

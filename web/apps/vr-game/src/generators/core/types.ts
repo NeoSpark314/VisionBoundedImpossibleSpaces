@@ -50,6 +50,12 @@ export interface MechanismPart {
   readonly reach?: THREE.Box3;
   /** Keys of mechanisms that must be complete before this one moves. */
   readonly needs?: readonly string[];
+  /** Item that fits on this part. Seating it completes the part. */
+  readonly seats?: string;
+  /** Key of a mechanism that holds this part fast as soon as it has moved. */
+  readonly lockedBy?: string;
+  /** Basket whose content moves this part. `inside` is in the frame of `node`. */
+  readonly pan?: { readonly node: THREE.Object3D; readonly inside: THREE.Box3 };
   /** Key of another mechanism that starts to move once this one is complete. */
   readonly opens?: string;
 }

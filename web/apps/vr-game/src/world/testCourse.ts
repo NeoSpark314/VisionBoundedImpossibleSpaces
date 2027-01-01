@@ -35,6 +35,21 @@ export const TEST_COURSE_LOCAL_WALK: readonly Tile[] = [
   [2, 2], // 15: final center alcove — W urn_gallery (1/2) + N concave_niche + clamped chest
 ];
 
+/** Corner of the clear 4x4 subgrid closest to the middle of `mask`, or undefined if the play area is too small. */
+export function fitFourByFour(mask: WalkableMask): Tile | undefined {
+  const blocked = new Set(mask.blocked.map(t => t.join(",")));
+  let best: Tile | undefined, bestDist = Infinity;
+  for (let ox = 0; ox + 4 <= mask.width; ox++) for (let oy = 0; oy + 4 <= mask.height; oy++) {
+    let clear = true;
+    for (let i = 0; i < 16; i++) if (blocked.has(`${ox + i % 4},${oy + (i >> 2)}`)) clear = false;
+    const d = Math.hypot(ox + 2 - mask.width / 2, oy + 2 - mask.height / 2);
+    if (!clear || d >= bestDist) continue;
+    bestDist = d;
+    best = [ox, oy];
+  }
+  return best;
+}
+
 /**
  * Reproducible 4x4 authored walkway (`mode: "course"`) for Quest 3 recording,
  * regression replay, performance profiling, and visual contact-sheet inspection.
@@ -43,7 +58,7 @@ export class TestCourse implements AuthoredFixture {
   readonly mode = "course" as const;
   readonly width = 4;
   readonly height = 4;
-  readonly gateNode = 14;
+  readonly gateNodes = [14];
   readonly walk: readonly Tile[];
 
   private constructor(readonly origin: Tile) {
@@ -52,29 +67,9 @@ export class TestCourse implements AuthoredFixture {
     );
   }
 
-  /** Center a clear 4x4 subgrid inside `mask`, or return undefined if the play area is too small. */
   static fit(mask: WalkableMask): TestCourse | undefined {
-    if (mask.width < 4 || mask.height < 4) return undefined;
-    const blocked = new Set(mask.blocked.map((t) => t.join(",")));
-    let best: TestCourse | undefined;
-    let bestDist = Infinity;
-    for (let ox = 0; ox + 4 <= mask.width; ox++) {
-      for (let oy = 0; oy + 4 <= mask.height; oy++) {
-        let clear = true;
-        for (let dx = 0; dx < 4 && clear; dx++) {
-          for (let dy = 0; dy < 4 && clear; dy++) {
-            if (blocked.has(`${ox + dx},${oy + dy}`)) clear = false;
-          }
-        }
-        if (!clear) continue;
-        const d = Math.hypot(ox + 2 - mask.width / 2, oy + 2 - mask.height / 2);
-        if (d < bestDist) {
-          bestDist = d;
-          best = new TestCourse([ox, oy]);
-        }
-      }
-    }
-    return best;
+    const origin = fitFourByFour(mask);
+    return origin && new TestCourse(origin);
   }
 
   get start(): Tile {

@@ -39,7 +39,7 @@ export const pushStoneKit: WallKitSpec = {
 
 /** Close the open face at `angleY`. The whole gate stands inside this tile, between its side walls. */
 export function emitPassageGate(mats: MaterialLibrary, tileSize: number, height: number, nodeId: number, stoneNode: number,
-                                angleY: number, batcher: GeometryBatcher, parent: THREE.Group,
+                                angleY: number, batcher: GeometryBatcher, parent: THREE.Group, driven = false,
                                 addMechanism?: (part: MechanismPart) => void) {
   const z = (GATE_DEPTH - tileSize) / 2 + 0.004;
   batcher.withTransform(angleY, z * Math.sin(angleY), 0, z * Math.cos(angleY), () => emitGateFrame(batcher, mats, tileSize, height));
@@ -54,7 +54,9 @@ export function emitPassageGate(mats: MaterialLibrary, tileSize: number, height:
     new THREE.Vector3(Math.min(s * tileSize / 2, s * box.max.x), 0, -0.06),
     new THREE.Vector3(Math.max(s * tileSize / 2, s * box.max.x), height, 0.06));
   addMechanism?.({
-    root, kind: "rising_gate", nodeId, key: gateKey(stoneNode),
+    root, kind: driven ? "driven_gate" : "rising_gate", nodeId, key: gateKey(stoneNode),
+    // A machine can also lower its gate, but never onto somebody.
+    clearance: driven ? new THREE.Box3(new THREE.Vector3(-tileSize / 2, 0, -0.14), new THREE.Vector3(tileSize / 2, height, 0.14)) : undefined,
     closures: [{ node: leaf, box, material: "iron" }, ...[-1, 1].map(s => ({ node: root, box: post(s), material: "wood" as const }))],
   });
 }

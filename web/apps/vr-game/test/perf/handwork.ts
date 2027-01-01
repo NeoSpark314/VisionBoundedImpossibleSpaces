@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FrameInput } from "../../src/core/types.js";
 import type { MechanismPart } from "../../src/generators/core/types.js";
 import { CLAMP_SWING, LID_SWING } from "../../src/mechanisms/chest.js";
+import { CRANK, HOIST } from "../../src/mechanisms/works.js";
 import type { MechanismKind } from "../../src/mechanisms/registry.js";
 
 type Local = readonly [number, number, number];
@@ -12,7 +13,7 @@ interface Stroke {
   /** `u` runs from 0 to 1. */
   readonly at: (u: number, part: MechanismPart) => Local;
   /** Without it the open hand only touches. */
-  readonly grip?: boolean;
+  readonly grip?: boolean | ((u: number) => boolean);
 }
 
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
@@ -39,9 +40,18 @@ export const STROKES: Record<MechanismKind, Stroke | null> = {
   balcony_door: { seconds: 1, grip: true, at: u => [0, -0.12 + 0.36 * u, 0.04] },
   clamp: { seconds: 0.9, grip: true, at: hinged(0.071, Math.PI / 4, 0.85 * CLAMP_SWING) },
   lid: { seconds: 2.6, grip: true, at: u => hinged(0.352, Math.PI / 2 - 0.068, -0.85 * LID_SWING)(u) },
-  // These two only follow another part.
+  // Six pulls. The open hand goes back up between them.
+  hoist: { seconds: 7, grip: u => (u * 6) % 1 < 0.7 && u < 1, at: u => {
+    const v = (u * 6) % 1;
+    return [HOIST.strand, v < 0.7 ? lerp(0.3, -0.15, v / 0.7) : lerp(-0.15, 0.3, (v - 0.7) / 0.3), HOIST.depth];
+  } },
+  gear_crank: { seconds: 6, grip: true, at: around(CRANK.radius, CRANK.start, -2.1 * Math.PI * CRANK.turns, -0.02) },
+  // These only follow another part or what lies on them.
   gate: null,
   rising_gate: null,
+  driven_gate: null,
+  axle: null,
+  scale: null,
 };
 
 const REACH = 0.45, REST = 0.35;
@@ -76,7 +86,7 @@ export class HandWork {
         if (u < 0) pos.lerp(place(0), 1 + u * stroke.seconds / REACH);
         else if (u <= 1) pos.copy(place(u));
         else pos.copy(place(1)).lerp(rest, (t - REACH - stroke.seconds) / REST);
-        grip = !!stroke.grip && u >= 0 && u <= 1;
+        grip = u >= 0 && u <= 1 && (typeof stroke.grip === "function" ? stroke.grip(u) : !!stroke.grip);
         break;
       }
       t -= whole;

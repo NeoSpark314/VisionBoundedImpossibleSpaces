@@ -6,6 +6,7 @@ import { rubbleStonePropSpec } from "./dynamic/rubbleStone.js";
 import { heavyStonePropSpec } from "./dynamic/heavyStone.js";
 import { blockSpecs, smallCratePropSpec } from "./dynamic/smallCrate.js";
 import { oakBarrelPropSpec } from "./dynamic/oakBarrel.js";
+import { ironWeightPropSpec, oakGearPropSpec } from "./dynamic/worksParts.js";
 import type { PropGeneratorSpec } from "../core/registry.js";
 
 export type ItemFoleyKind = "ceramic" | "glass" | "bone" | "stone" | "wood" | "metal";
@@ -23,6 +24,8 @@ export interface ItemBehaviorSpec {
   readonly breakSpeed: number | null;
   readonly breakEffect: ItemBreakEffect;
   readonly foley: ItemFoleyKind;
+  /** Small enough for the hook under the lantern. */
+  readonly hangs?: boolean;
   /** Optional range `[min, max]` of bonus gold coins spilled when broken. */
   readonly breakLootCoins?: readonly [number, number];
 }
@@ -111,6 +114,16 @@ registerBehavior({
   breakSpeed: null,
   breakEffect: "none",
   foley: "wood",
+});
+
+registerBehavior({
+  model: oakGearPropSpec, massKg: 2.2, restitution: 0.08, friction: 0.7,
+  breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "wood", hangs: true,
+});
+
+registerBehavior({
+  model: ironWeightPropSpec, massKg: 3.5, restitution: 0.03, friction: 0.8,
+  breakImpulse: null, breakSpeed: null, breakEffect: "none", foley: "metal", hangs: true,
 });
 
 for (const model of blockSpecs) {

@@ -266,7 +266,7 @@ export class TileReconciler {
       playArea: director.fit.mask,
       liveShelves: true,
       forcedDecoration,
-      pushStone: gate?.stoneNode === id,
+      pushStone: gate?.stoneNode === id && !gate.driven,
       gate: gate?.gateNode === id ? gate : undefined,
       floorDepth: director.depth,
       resolveLoreIndex: (tag, seed) => director.allocateLoreIndex(id, tag, seed),

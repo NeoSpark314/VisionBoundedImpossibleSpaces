@@ -84,7 +84,7 @@ export class PauseMenu {
       },
       {
         height: 1.0,
-        items: [...(director.fixture ? [{ id: "reset_lab", label: director.mode === "course" ? "Reset course" : "Reset room", onClick: cb.onResetLab }] : []),
+        items: [...(director.fixture ? [{ id: "reset_lab", label: director.mode === "lab" ? "Reset room" : "Reset course", onClick: cb.onResetLab }] : []),
           { id: "return_lobby", label: "Return to lobby", onClick: cb.onReturnLobby }],
       },
     ];
@@ -116,7 +116,7 @@ export class PauseMenu {
 
     const title = director.mode === "lab"
       ? `${cb.pullStats.caught} / ${cb.pullStats.launched} pulls caught`
-      : director.mode === "course"
+      : director.fixture
         ? `${visited} / ${director.session.getNodes().length} tiles explored`
         : `Floor ${director.depth} / ${EXPEDITION_FLOORS} · ${visited} ${visited === 1 ? "tile" : "tiles"}`;
     const status = this.tools && cb.lab ? cb.lab.status : cb.recordStatus;

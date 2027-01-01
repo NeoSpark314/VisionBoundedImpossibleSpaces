@@ -56,6 +56,8 @@ export interface MechanismEffects {
   readonly sound: SoundEngine;
   pulse(side: HandSide): Pulse;
   reward(id: string, node: number, pos: THREE.Vector3, part: MechanismPart, gem?: boolean): void;
+  /** Kilograms in the basket of a part with a `pan`. */
+  load(part: MechanismPart): number;
   extract(part: MechanismPart, item: string, distance: number, side: HandSide): void;
   detach(part: MechanismPart, fragment: MechanismFragment, hands: Iterable<HandSide>): void;
 }
@@ -222,6 +224,7 @@ export class MechanismSystem {
       if (behavior.cooldown && this.impactDelay) continue;
       const other = this.holds[side === "left" ? "right" : "left"], shared = other?.part === part;
       if (shared && !behavior.twoHanded) continue;
+      if (part.lockedBy && progress.get(part.lockedBy)) continue;
       const { root, key } = part;
       // Contacts cannot reach through a closed wall to a different virtual visit.
       if (active === undefined || (active !== part.nodeId &&
@@ -358,8 +361,10 @@ export class MechanismSystem {
         progress.set(key, next);
         continue;
       }
-      if (!idle || old === 1 || old === 0) { this.returns.delete(key); continue; }
+      const load = part.pan && old < 1 ? effects.load(part) : 0;
+      if (!idle || old === 1 || (old === 0 && !load)) { this.returns.delete(key); continue; }
       const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
+      motion.load = load;
       this.returns.set(key, motion);
       progress.set(key, idle(old, dt, blocked.has(key), motion, this.speaker(part, effects.sound)));
     }
@@ -380,6 +385,7 @@ export class MechanismSystem {
         }
       }
       if (prev === t) continue;
+      if (prev !== undefined) mechanisms[part.kind].follow?.(prev, t, this.speaker(part, effects.sound));
       // Detach physical falling pieces only on live forward transitions (not remounts).
       if (prev !== undefined && t > prev && part.fragments) {
         root.updateMatrixWorld(true);

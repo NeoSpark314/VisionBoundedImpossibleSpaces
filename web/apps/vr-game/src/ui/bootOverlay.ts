@@ -25,8 +25,8 @@ export async function detectMode(xr?: XrProbe): Promise<EntryMode> {
 
 export async function desktopShortcut(params: URLSearchParams, mode: Promise<EntryMode>): Promise<boolean> {
   if (params.get("desktop") === "1") return true;
-  const fixture = ["lab", "course"].includes(params.get("mode") ?? "");
-  const debug = params.get("debug") === "true" || ["debug", "skip", "lab", "course", "showcase", "light"]
+  const fixture = ["lab", "course", "works"].includes(params.get("mode") ?? "");
+  const debug = params.get("debug") === "true" || ["debug", "skip", "lab", "course", "works", "showcase", "light"]
     .some(key => params.get(key) === "1");
   return (fixture || debug) && await mode === "desktop";
 }
