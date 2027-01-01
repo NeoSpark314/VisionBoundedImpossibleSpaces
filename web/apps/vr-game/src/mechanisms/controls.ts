@@ -4,9 +4,10 @@ import type { Contact, Gesture, Mechanism } from "./mechanism.js";
 const clamp = (n: number) => MathUtils.clamp(n, 0, 1);
 
 /** Mechanical detents and reverse hysteresis shared by the winch and slide. */
-function drag(start: Contact, move: (c: Contact) => number, surface: "iron" | "scrape", pull = false): Gesture {
+function drag(start: Contact, move: (c: Contact) => number, surface: "iron" | "scrape" | "stone" | "wood"): Gesture {
   start.sound.playGrabPop(true);
   start.pulse(.24, 18);
+  const pull = surface === "stone";
   let reverse = 0;
   return {
     step(c) {
@@ -22,15 +23,21 @@ function drag(start: Contact, move: (c: Contact) => number, surface: "iron" | "s
       if (next < old && c.blocked) next = old;
       if (next > .985) next = 1;
       if (next < .015 && next < old) next = 0;
+      if (surface === "wood" && next > 0 && next < 1 && Math.floor(old * 4) !== Math.floor(next * 4))
+        sound.playContact("wood", .29);
       if ((next === 0 && old > 0) || Math.floor(old * 10) !== Math.floor(next * 10)) {
         if (next === 1 && !pull) pulse(.5, 24);
         else if (next === 1 || next === 0) {
-          sound.playContact("wood", .85);
-          sound.playContact("iron", .55, 0, .055);
+          if (pull) sound.playImpact("stone", next ? "hollow" : "stone", .65, { massA: 1.8 });
+          else {
+            if (surface === "wood") sound.playImpact("wood", "wood", .85, { massA: 4 });
+            else sound.playContact("wood", .85);
+            sound.playContact("iron", .55, 0, .055);
+          }
           pulse(.7, 31);
           c.afterClick();
         } else {
-          sound.playContact(surface, .27);
+          if (surface === "iron" || surface === "scrape") sound.playContact(surface, .27);
           pulse(.21, 12);
         }
       }
@@ -40,14 +47,17 @@ function drag(start: Contact, move: (c: Contact) => number, surface: "iron" | "s
   };
 }
 
-function spring(bistable = false): NonNullable<Mechanism["idle"]> {
+function spring(mode: "return" | "bolt" | "shutter" = "return"): NonNullable<Mechanism["idle"]> {
   return (old, dt, blocked, motion, sound) => {
     if ((motion.grace -= dt) > 0) return old;
     motion.speed += (1.12 - motion.speed) * Math.min(1, dt * 4);
-    const open = bistable && old >= .5;
+    const open = mode !== "return" && old >= .5;
     if (!open && blocked) return old;
     const next = clamp(old + (open ? 1 : -1) * dt * motion.speed);
-    if (next === 0) sound.playContact("wood", .56);
+    if (mode === "shutter") {
+      if (next === 0) sound.playImpact("wood", "stone", .78, { massA: 8 });
+      else if (next < 1 && Math.floor(old * 4) !== Math.floor(next * 4)) sound.playContact("wood", .25);
+    } else if (next === 0) sound.playContact("wood", .56);
     else if (next === 1) return next;
     else if (Math.floor(old * 8) !== Math.floor(next * 8)) sound.playContact("iron", .13 + .22 * next);
     return next;
@@ -95,7 +105,7 @@ export const gate: Mechanism = {
 export const bolt: Mechanism = {
   latch: 0.5,
   requiresGrip: true,
-  idle: spring(true),
+  idle: spring("bolt"),
   begin(c) {
     const offset = c.point.y - .155 * c.progress;
     if (Math.abs(c.point.x) <= .086 && Math.abs(offset) <= .067)
@@ -104,16 +114,21 @@ export const bolt: Mechanism = {
 };
 
 export const pull: Mechanism = {
+  travel: "brick",
   requiresGrip: true,
   hollow: true,
-  idle: (old, dt) => Math.max(0, old - dt * 3),
+  idle(old, dt, _blocked, _motion, sound) {
+    const next = Math.max(0, old - dt * 3);
+    if (!next) sound.playImpact("stone", "stone", 0.53, { massA: 1.8 });
+    return next;
+  },
   begin(c) {
     const {x,y,z} = c.point;
     if (c.progress === 1 || Math.abs(x) > .115 || Math.abs(y) > .1 || z > .11) return;
     return drag(c, frame => {
       const t = frame.desktop ? frame.progress + frame.dt * 1.8 : (frame.point.z - z) / .12;
       return t >= .95 ? 1 : t;
-    }, "iron", true);
+    }, "stone");
   },
 };
 
@@ -121,7 +136,7 @@ export const pull: Mechanism = {
 export const brake: Mechanism = {
   latch: 0.8,
   requiresGrip: true,
-  idle: spring(false),
+  idle: spring(),
   begin(c) {
     const handleY = -0.18 * c.progress;
     if (c.progress >= 1) return;
@@ -148,11 +163,12 @@ export const brake: Mechanism = {
  * - On desktop, holding RMB/F lifts open when `< 0.5` and pulls shut when `>= 0.5`.
  */
 export const balcony_door: Mechanism = {
+  travel: "shutter",
   latch: 0.8,
   requiresGrip: true,
   twoSided: true,
   maxHoldRadius: 0.9,
-  idle: spring(true),
+  idle: spring("shutter"),
   begin(c) {
     const barY = -0.12 + c.progress * 1.24;
     const ringY = -0.22 + c.progress * 0.76;
@@ -170,7 +186,7 @@ export const balcony_door: Mechanism = {
           }
           return (frame.point.y - startY) / 0.34;
         },
-        "iron"
+        "wood"
       );
     }
   },
@@ -208,6 +224,7 @@ export const push: Mechanism = {
 
 /** Barred passage gate. Its push stone starts it, then a hidden winch raises it tooth by tooth for good. */
 export const rising_gate: Mechanism = {
+  travel: "gate",
   latch: 1,
   idle(old, dt, _blocked, motion, sound) {
     // The counterweight takes a moment to fall.

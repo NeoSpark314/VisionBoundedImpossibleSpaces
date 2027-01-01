@@ -25,7 +25,7 @@ async function works(node: number) {
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
   const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), slam = vi.fn();
   const travel = vi.fn(() => ({ update: vi.fn(), stop: vi.fn() }));
-  const cues = { playContact: contact, playLatch: latch, playSlam: slam, startGateTravel: travel };
+  const cues = { playContact: contact, playLatch: latch, playSlam: slam, startTravel: travel };
   const sound = new Proxy(cues, { get: (_, key) => cues[key as keyof typeof cues] ?? vi.fn() }) as unknown as SoundEngine;
   const manager = new WorldPropManager(physics, mats, sound);
   let center = new THREE.Vector3(), held: Partial<Record<HandSide, THREE.Vector3>> = {};

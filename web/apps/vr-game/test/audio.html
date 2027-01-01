@@ -54,6 +54,7 @@ select, input[type="text"] { background:#2d251f; color:#f7ecd9; border:1px solid
 
 <script type="module">
 import { auditWav, encodeWavStereo16 } from "./audioWav.ts";
+import { mechanismCues } from "./audioMechanisms.ts";
 import { SoundEngine } from "../src/audio/soundEngine.ts";
 const sound = new SoundEngine();
 const el = id => document.getElementById(id);
@@ -158,6 +159,7 @@ cue(el("legacy"), "Click", () => sound.playUiClick());
 // Offline WAV Audio Look-Dev Renderer (analogous to test/lookdev.html for art)
 // ---------------------------------------------------------------------------
 const CUE_CATALOG = {
+  ...mechanismCues,
   glass_pop:        { dur: 1.25, run: (s, v) => s.playGlassPop(v) },
   liquid_slosh:     { dur: 0.75, run: (s, v) => s.playLiquidSlosh?.(v) },
   ceramic_shatter:  { dur: 1.15, run: (s, v) => s.playCeramicShatter(v) },
@@ -166,7 +168,6 @@ const CUE_CATALOG = {
   gem_pickup:       { dur: 0.70, run: (s) => s.playGemPickup() },
   coin_streak:      { dur: 1.20, run: (s, v, p, at) => { s.playCoinPling(0); for (let i = 1; i < 4; i++) at(i * 0.13, () => s.playCoinPling(i)); } },
   grab_pop:         { dur: 0.45, run: (s) => s.playGrabPop(true) },
-  bone_clatter:     { dur: 0.70, run: (s, v) => s.playBoneClatter(v) },
   water_drip:       { dur: 0.85, run: (s) => s.playWaterDrip(undefined, false) },
   water_drip_pool:  { dur: 0.85, run: (s) => s.playWaterDrip(undefined, true) },
   fist_stone:       { dur: 0.90, run: (s, v, p) => s.playImpact("glove", "stone", v, { pan: p, massA: 0.6 }) },
@@ -180,12 +181,12 @@ const CUE_CATALOG = {
   latch:            { dur: 1.15, run: (s, v) => s.playLatch(v) },
   gate_travel: { dur: 5.6, run: (s, v, p, at) => {
     const pos = { x: 0, y: 1.2, z: -0.5 };
-    const up = s.startGateTravel(pos);
+    const up = s.startTravel(pos);
     up.update(0.3);
     for (let i = 1; i <= 6; i++) at(i * 0.18, () => s.playContact("ratchet", 0.54, p));
     at(1.15, () => up.stop());
     let down;
-    at(1.65, () => { down = s.startGateTravel(pos); down.update(-0.15); });
+    at(1.65, () => { down = s.startTravel(pos); down.update(-0.15); });
     for (let i = 1; i <= 4; i++) at(1.65 + i * 0.1, () => {
       down.update(-0.34 * i);
       s.playContact("ratchet", 0.25 + 0.05 * i, p);
@@ -251,6 +252,7 @@ const CUE_CATALOG = {
 
 const PRESETS = {
   all: Object.keys(CUE_CATALOG),
+  mechanisms: Object.keys(mechanismCues),
   controls: ['ui_hover', 'ui_click', 'handle', 'pedestal', 'scrape', 'lift_descent', 'lift_arrival'],
   potion:  ["glass_pop", "liquid_slosh", "vial_stone"],
   trace:   ["trace_start", "trace_arc", "trace_snap", "trace_break", "trace_solve", "gem_pickup"],

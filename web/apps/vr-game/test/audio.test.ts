@@ -1,3 +1,4 @@
+import { mechanismCues } from "./audioMechanisms.js";
 import { AudioMixer } from "../src/audio/mixer.js";
 import { expect, it, vi } from "vitest";
 import { SoundEngine } from "../src/audio/soundEngine.js";
@@ -209,7 +210,7 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
   const sound = new SoundEngine();
   sound.unlock(ctx as unknown as AudioContext);
   for (const play of [
-    () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playBoneClatter(),
+    () => sound.playWaterDrip(), () => sound.playLiquidSlosh(), () => sound.playStoneBreak(),
     () => sound.playUiHover(), () => sound.playLanternClank(0.2), () => sound.playChainClank(0.2),
   ]) {
     const before = oscillators.length;
@@ -218,6 +219,30 @@ it("allows the first event at audio time zero and throttles duplicates", () => {
     expect(after).toBeGreaterThan(before);
     play();
     expect(oscillators).toHaveLength(after);
+  }
+});
+
+it("shares buffers and bounds source creation across full mechanism gestures", () => {
+  // Includes delayed details. A frame-by-frame retrigger of the slide or detents would exceed these budgets.
+  const budgets = { crack_cache: 20, chest_drop: 18, oak_shutter: 34, loose_brick: 15, stone_drawer: 23 };
+  for (const id of Object.keys(budgets) as (keyof typeof budgets)[]) {
+    const { Context, oscillators, buffersStarted } = makeAudioContextStub();
+    const ctx = new Context();
+    Object.assign(ctx, { startRendering: vi.fn() });
+    const sound = new SoundEngine();
+    sound.unlock(ctx as unknown as AudioContext);
+    const allocate = vi.spyOn(ctx, "createBuffer");
+    const initial = oscillators.length + buffersStarted.length;
+    const steps: (() => void)[] = [];
+    mechanismCues[id].run(sound, 1, 0, (time, play) => steps.push(() => {
+      ctx.currentTime = 3 + time;
+      play();
+    }));
+    for (const step of steps) step();
+    expect(allocate, id).not.toHaveBeenCalled();
+    const count = oscillators.length + buffersStarted.length - initial;
+    expect(count, id).toBeGreaterThan(0);
+    expect(count, id).toBeLessThanOrEqual(budgets[id]);
   }
 });
 
@@ -369,7 +394,7 @@ it("takes every finished cue out of the audio graph and lets late details back i
     brush: () => sound.playChainClank(0.8, 0, false, "brush", pos),
     strike: () => sound.playChainClank(0.8, 0, true, "strike", pos),
     travel: () => {
-      const travel = sound.startGateTravel(pos)!;
+      const travel = sound.startTravel(pos)!;
       travel.update(0.3);
       travel.update(-1.2);
       travel.stop();
@@ -384,7 +409,7 @@ it("takes every finished cue out of the audio graph and lets late details back i
     ceramic: () => sound.playCeramicShatter(0.8, pos),
     glass: () => sound.playGlassPop(0.8, pos),
     slosh: () => sound.playLiquidSlosh(0.8, pos),
-    bone: () => sound.playBoneClatter(0.8, pos),
+    fracture: () => sound.playStoneBreak(0.8, pos),
     grab: () => sound.playGrabPop(true),
     press: () => sound.playPedestalPress(),
     descent: () => sound.playElevatorDescent(),

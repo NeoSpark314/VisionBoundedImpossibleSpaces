@@ -61,6 +61,9 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 
 - `passage` starts in a quiet corridor, approaches water on the left and a chain on the right,
   turns toward the vista, breaks a potion and fades back to silence.
+- `mechanisms` runs the two cache strikes, a dropped chest lid, a returning oak shutter, brick extraction
+  and the trace reward drawer. These fixed 72 Hz gestures use the mechanism code without secondary physics
+  collisions. Listen for the quiet hold before the lid drops and the difference between the two cache strikes.
 - `metal` includes the latch, a lift-hold-drop sequence (`gate_travel`) and the isolated gate slam. Compare the chain against the heavier gate and listen for the rebound.
 - `stress` requests 40 simultaneous heavy impacts plus glass, clay and a chain strike.
   The contact budget should thin out excess hits. Check the report for zero clipped frames.

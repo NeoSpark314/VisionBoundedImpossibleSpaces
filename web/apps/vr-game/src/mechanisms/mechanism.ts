@@ -1,3 +1,4 @@
+import type { TravelKind } from "../audio/effects/scrape.js";
 import type { Vector3 } from "three";
 import type { SoundEngine } from "../audio/soundEngine.js";
 import type { EulerPuzzle, TraceVisualState } from "./eulerGraph.js";
@@ -5,13 +6,14 @@ import type { EulerPuzzle, TraceVisualState } from "./eulerGraph.js";
 type Cues = Pick<
   SoundEngine,
   | "playContact"
+  | "playImpact"
   | "startElectricArc"
   | "playTraceStart"
   | "playTraceNodeSnap"
   | "playTraceBreak"
   | "playTraceSolve"
   | "playGrabPop"
-  | "playBoneClatter"
+  | "playStoneBreak"
   | "playCoinPling"
 >;
 
@@ -93,6 +95,9 @@ export class Stuck implements Gesture {
 export interface Motion { grace: number; speed: number; load?: number; locked?: boolean }
 
 export interface Mechanism {
+  readonly travel?: TravelKind;
+  /** A puzzle can reserve its initial progress for tracing before a drawer moves. */
+  readonly travelStart?: number;
   readonly requiresGrip?: boolean;
   readonly hollow?: boolean;
   readonly fingertip?: boolean;
