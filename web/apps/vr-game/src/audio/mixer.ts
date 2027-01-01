@@ -43,6 +43,9 @@ export class AudioMixer {
 
   private readonly routes = new WeakMap<AudioNode, Route>();
   private readonly hasReverb: boolean;
+  private wet = 0;
+  private readonly hall: AudioBuffer;
+  private echo?: { until: number; update: () => void; gain: AudioParam };
   private listenerX = 0;
   private listenerY = 1.6;
   private listenerZ = 0;
@@ -110,6 +113,56 @@ export class AudioMixer {
       data[i] = this.random() * 2 - 1;
     }
     this.impactBody = this.buildImpactBody();
+    this.hall = this.buildHall();
+  }
+
+  /** One distant return for the whole room. Keep it anchored as the listener turns. */
+  answerHeavyHit(pan: number, level: number, locked = false): void {
+    const now = this.ctx.currentTime;
+    if (!this.wet || level < 0.06 || (this.echo && now < this.echo.until)) return;
+    const side = pan > 0 ? -1 : 1;
+    const route = this.follow({
+      x: this.listenerX + 2 * this.forwardX + 3 * side * this.rightX,
+      y: this.listenerY,
+      z: this.listenerZ + 2 * this.forwardZ + 3 * side * this.rightZ,
+    }, 0);
+    const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    src.buffer = this.hall;
+    // The successful catch rings a fifth higher than the falling load.
+    src.playbackRate.value = locked ? 1.5 : 1;
+    gain.gain.value = level * (locked ? 0.52 : 1) * this.wet / 0.24;
+    src.connect(gain).connect(route.input);
+    const start = now + (locked ? 0.22 : 0.135);
+    src.start(start);
+    const until = start + this.hall.duration / src.playbackRate.value;
+    this.stop(src, route.input, until);
+    this.echo = { until, update: route.update, gain: gain.gain };
+  }
+
+  /** Pre-render a dark corridor response once. No second convolver or per-grain voices. */
+  private buildHall(): AudioBuffer {
+    const sr = 24000, buffer = this.ctx.createBuffer(1, sr * 2.4, sr);
+    const out = buffer.getChannelData(0), noise = this.noiseBuffer.getChannelData(0);
+    let low = 0, dark = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / sr, phase = 2 * Math.PI * t;
+      const white = noise[i % noise.length]!;
+      low += 0.13 * (white - low);
+      dark += 0.055 * (low - dark);
+      const bloom = Math.min(1, t * 80) * Math.exp(-1.55 * t);
+      const bars = Math.sin(110 * phase) + 0.48 * Math.sin(165 * phase) + 0.3 * Math.sin(223 * phase);
+      const wall = t < 0.19 ? Math.exp(-20 * t) : 0.55 * Math.exp(-14 * (t - 0.19));
+      out[i] = bloom * Math.min(1, (2.4 - t) * 5) * (1.7 * dark + 1.3 * wall * low + 0.14 * bars);
+    }
+    // Loose grit arrives after the rebound, with a few isolated late skips.
+    for (const at of [0.26, 0.303, 0.32, 0.49, 0.56, 0.85, 1.12]) {
+      const start = Math.round(at * sr);
+      for (let i = 0; i < 960; i++) {
+        const k = start + i;
+        out[k] = out[k]! + noise[k % noise.length]! * 0.38 * Math.exp(-2 * at - i / 145);
+      }
+    }
+    return buffer;
   }
 
   /** Bake the short compression pulse and uneven frame vibrations once, in place of a pure sine kick. */
@@ -153,6 +206,11 @@ export class AudioMixer {
   setReverbLevel(level: number): void {
     if (!this.hasReverb) return;
     const clamped = Math.max(0, Math.min(0.6, level));
+    this.wet = clamped;
+    if (!clamped && this.echo) {
+      this.echo.gain.setTargetAtTime(0, this.ctx.currentTime, 0.035);
+      this.echo = undefined;
+    }
     const param = this.reverbSend.gain;
     if (typeof param.setTargetAtTime === "function") {
       param.setTargetAtTime(clamped, this.ctx.currentTime, 0.2);
@@ -175,6 +233,10 @@ export class AudioMixer {
       this.rightZ = this.forwardX;
     }
     this.hasListener = true;
+    if (this.echo) {
+      if (this.ctx.currentTime >= this.echo.until) this.echo = undefined;
+      else this.echo.update();
+    }
   }
 
   /** Compute lightweight stereo pan, distance attenuation, air damping, and wet boost. */
@@ -266,20 +328,27 @@ export class AudioMixer {
   }
 
   /** Output of a sustained cue, open until its sources stop. A located one stays in place while the listener turns. */
-  follow(position?: SoundVec3) {
+  follow(position?: SoundVec3, send = ROOM_SEND) {
     const pos = position && { x: position.x, y: position.y, z: position.z };
     const sp = this.spatialize(pos);
     const input = this.ctx.createGain();
     input.gain.value = sp.distGain;
-    const panner = this.route(input, sp.pan, ROOM_SEND * sp.reverbScale);
+    const panner = this.route(input, sp.pan, send * sp.reverbScale);
     this.open(this.routes.get(input)!);
+    let pan = sp.pan, level = sp.distGain;
     return {
       input,
       update: () => {
         const next = this.spatialize(pos);
         const t = this.ctx.currentTime;
-        panner?.pan.setTargetAtTime(next.pan, t, 0.025);
-        input.gain.setTargetAtTime(next.distGain, t, 0.025);
+        if (Math.abs(next.pan - pan) > 0.004) {
+          pan = next.pan;
+          panner?.pan.setTargetAtTime(pan, t, 0.025);
+        }
+        if (Math.abs(next.distGain - level) > 0.004) {
+          level = next.distGain;
+          input.gain.setTargetAtTime(level, t, 0.025);
+        }
       },
     };
   }

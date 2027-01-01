@@ -78,6 +78,7 @@ function swung(start: Contact, arc: number, rim = false): Gesture {
 }
 
 export const crank: Mechanism = {
+  travel: "axle",
   latch: 0.8,
   requiresGrip: true,
   idle: spring(),

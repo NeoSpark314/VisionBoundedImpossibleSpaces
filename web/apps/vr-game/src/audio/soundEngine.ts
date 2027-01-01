@@ -56,6 +56,7 @@ export class SoundEngine {
   /** Update head-relative 3D listener pose once per frame for spatialized impacts. */
   setListener(headPos: SoundVec3, forwardXZ: SoundVec3): void {
     this.mixer?.setListener(headPos, forwardXZ);
+    this.dungeonAmbience?.listen(headPos);
   }
 
   /** Set subterranean stone-chamber reverb send level (0 in lobby, ~0.22 in dungeon). */

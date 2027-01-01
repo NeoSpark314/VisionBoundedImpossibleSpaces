@@ -105,7 +105,10 @@ export class Contacts {
     const bodyDuration = minRate ? this.mixer.impactBody.duration / minRate : 0;
     if (!this.claimVoice(start, Math.max(maxDecay, bodyDuration), energy > 0.65)) return;
 
-    const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale;
+    // Keep detail close to the hand distinct from the gate and the far wall.
+    const near = opts?.pos && (matA === "glove" || matA === "ratchet" || (matA === "wood" && matB === "wood"));
+    const detail = near ? Math.min(1, 1.65 - spatial.distGain) : 1;
+    const reverbAmount = Math.max(profA.reverbSend, profB.reverbSend) * spatial.reverbScale * detail;
     const bus = this.mixer.createVoiceBus(spatial.pan, reverbAmount);
 
     // Hertzian contact pulse cutoff: softer exciters (gloves) naturally roll off sharp highs.
@@ -229,11 +232,15 @@ export class Contacts {
     this.playImpact("wood", "stone", weight, { pos, delay: 0.06, massA: 2 + 20 * weight });
     this.playImpact("iron", "wood", weight * 0.6, { pos, delay: 0.13, massA: 1.5 });
     this.playImpact("iron", "iron", weight * 0.3, { pos, delay: 0.19, massA: 0.5 });
+    if (weight >= 1) {
+      const sp = this.mixer.spatialize(pos);
+      this.mixer.answerHeavyHit(sp.pan, sp.distGain, true);
+    }
   }
 
   /**
    * An iron leaf as tall as a man falls on stone. The floor takes the blow, the bars ring long after it, the leaf
-   * settles once more, and the cavern answers from two walls.
+   * settles once more, and a distant passage answers.
    */
   playSlam(weight: number, pos?: SoundVec3): void {
     const { mixer } = this, start = mixer.ctx.currentTime;
@@ -254,10 +261,8 @@ export class Contacts {
     }
     this.playImpact("iron", "stone", weight * 0.55, { pos, delay: LEAF_REBOUND, massA: 16 });
     this.playImpact("iron", "wood", weight * 0.3, { pos, delay: LEAF_REBOUND + 0.07, massA: 5 });
-    for (const [delay, share] of [[0.16, 0.5], [0.37, 0.28]] as const) {
-      mixer.playNoiseBurst(bus, start + delay, 0.5, 260, 0.5, level * share, "lowpass");
-      this.spawnPartial(bus, "sine", 92, level * share * 0.25, start + delay, 0.4);
-    }
+    this.spawnPartial(bus, "sine", 92, level * 0.16, start + 0.065, 0.4);
+    if (weight > 0.4) mixer.answerHeavyHit(spatial.pan, level);
   }
 
   /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */

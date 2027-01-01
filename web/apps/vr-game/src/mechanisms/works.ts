@@ -179,6 +179,7 @@ function spun(old: number, by: number, sound: Contact["sound"]) {
 
 /** Hand crank of the gear train. It turns both ways and locks at the end. Let go before that and the gate whirls it back. */
 export const gear_crank: Mechanism = {
+  travel: "axle",
   latch: 1,
   stir: 0.012,
   requiresGrip: true,

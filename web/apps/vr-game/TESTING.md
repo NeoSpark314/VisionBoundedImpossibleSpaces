@@ -98,6 +98,19 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 `?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
 `reverb=0` for the dry comparison.
 
+- `npm run test:audio -- listening depth_take1` exports a 45 s listening pass. Compare two takes
+  on headphones at a fixed volume, eyes closed. Use the same quiet bed and direct gate hit to
+  check playback level. Avoid normalizing the individual scenes, which hides balance changes.
+  - `still` (0 s) turns the listener between two drips at the same pool. Does the pool change sides?
+    Listen for distant grit, the slowly shifting fifth and the spaces between sounds.
+  - `tension` (18.35 s) drives the Works fixture. Listen for slow take-up, the hold at 5 s into
+    the scene, reverse at 6 s, release at 7.5 s, and the complete pull from 9 s. Can you tell the
+    fall from hand-driven lowering, and the catch from the floor impact?
+  - `salvage` (35.70 s) puts dry clay on the left, wet glass on the right, then coins on the left.
+  - `hall` (41.05 s) isolates a rightward slam and a darker return from the left. Compare
+    `?render=hall&reverb=0` with `?render=hall&reverb=0.24` for direct versus full room sound.
+    The early room is shared. Only a heavy slam or full-weight catch triggers the longer answer.
+  These are scripted listening references. Use the hand and room cases on Quest to check the live cost.
 - `npm run test:audio -- gameplay works_take1` saves a checked stereo reference in
   `recordings/works_take1.wav`. Use a fresh name for the next mix and compare at the same playback volume.
   At 1 and 2 s listen for dry clay versus wet glass (scripted break calls without loose shards).
@@ -121,6 +134,7 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 Each entry starts with fresh seeded audio variation and a trimmed 0.8 s pre-roll for the room and
 compressor. Silent or non-finite output fails the export. Peak and RMS are measured before PCM encoding.
 Offline rendering schedules all details in advance. It cannot reveal real-time stalls or headset speaker balance.
-Follow [Quest performance](PERFORMANCE.md) and run `npm run quest -- moment/audio --live` for dense contacts
+Follow [Quest performance](PERFORMANCE.md) and run `npm run quest -- moment/hall --live` for heavy returns,
+`hand/gears` and `hand/winch` for moving mechanisms, and `npm run quest -- moment/audio --live` for dense contacts
 over moving ambience, then `quick` and `expedition` for interaction and exploration. Compare missed frames
 with `plain/ahead` and listen separately during normal headset play.

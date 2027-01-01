@@ -14,6 +14,9 @@ export class DungeonAmbience {
   private readonly water: AmbientLoop;
   private readonly vista: AmbientLoop;
   private lastDripTime = -Infinity;
+  private nextFall = Infinity;
+  private level = 0;
+  private fall = 0;
 
   constructor(private readonly mixer: AudioMixer) {
     // Build the continuous graph at unlock, never on a tile boundary.
@@ -25,11 +28,31 @@ export class DungeonAmbience {
 
   /** Set subtle subterranean ambience intensity (0 in passthrough lobby, ~0.07 in dungeon). */
   setDungeonAmbience(level: number): void {
-    this.ambientGain.gain.setTargetAtTime(Math.max(0, Math.min(0.15, level)), this.ctx.currentTime, 0.35);
+    this.level = Math.max(0, Math.min(0.15, level));
+    this.ambientGain.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.35);
     if (level <= 0.001) {
+      this.nextFall = Infinity;
       this.setWaterProximity(null);
       this.setVistaProximity(0, null);
+    } else if (this.nextFall === Infinity) {
+      this.nextFall = this.ctx.currentTime + 5.2;
     }
+  }
+
+  /** A distant seam sheds grit occasionally. No timer or extra continuous graph in the lobby. */
+  listen(head: SoundVec3): void {
+    const now = this.ctx.currentTime;
+    if (now < this.nextFall) return;
+    const angle = ++this.fall * 2.4;
+    this.nextFall = now + 12 + 4 * Math.sin(angle * 3);
+    const pos = { x: head.x + 4 * Math.cos(angle), y: head.y + 2, z: head.z + 4 * Math.sin(angle) };
+    const sp = this.mixer.spatialize(pos);
+    const bus = this.mixer.createVoiceBus(sp.pan, 1);
+    const level = this.level * sp.distGain;
+    const stone = 480 + 160 * Math.cos(angle);
+    this.mixer.playNoiseBurst(bus, now, 0.68, stone, 1.8, level * 10);
+    this.mixer.playNoiseBurst(bus, now + 0.11, 0.14, 1770, 2, level * 4);
+    this.mixer.playNoiseBurst(bus, now + 0.32 + 0.1 * Math.sin(angle), 0.09, 1280, 2, level * 3);
   }
 
   setWaterProximity(pos: SoundVec3 | null): void {
@@ -172,6 +195,7 @@ export class DungeonAmbience {
       wind.buffer = draft;
       wind.loop = true;
       wind.playbackRate.value = side < 0 ? 0.625 : 5 / 6;
+      this.modulate(wind.playbackRate, side < 0 ? 0.037 : 0.051, 0.0025);
       const stone = this.ctx.createBiquadFilter();
       stone.type = "bandpass";
       stone.frequency.value = 315 + side * 68;

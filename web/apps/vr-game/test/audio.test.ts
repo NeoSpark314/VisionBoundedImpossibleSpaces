@@ -341,6 +341,44 @@ it("keeps a sustained trace at its source during a head turn and snapshots delay
   }
 });
 
+it("keeps one off-axis hall return, tracks turns and respects a dry room", () => {
+  const { Context, pans, buffersStarted } = makeAudioContextStub();
+  const ctx = new Context(), mixer = new AudioMixer(ctx as unknown as AudioContext);
+  const head = { x: 0, y: 1.6, z: 0 };
+  mixer.setListener(head, { x: 0, y: 0, z: -1 });
+  mixer.answerHeavyHit(0.7, 1);
+  expect(buffersStarted).toHaveLength(0);
+  mixer.setReverbLevel(0.24);
+  mixer.answerHeavyHit(0.7, 1);
+  mixer.answerHeavyHit(-0.2, 1);
+  expect(buffersStarted).toHaveLength(1);
+  const pan = pans.at(-1)!;
+  expect(pan.value).toBeLessThan(0);
+  mixer.setListener(head, { x: 0, y: 0, z: 1 });
+  expect(pan.setTargetAtTime).toHaveBeenCalledWith(-pan.value, ctx.currentTime, 0.025);
+  ctx.currentTime += 3;
+  mixer.answerHeavyHit(-0.2, 1, true);
+  expect(buffersStarted).toHaveLength(2);
+});
+
+it("leaves quiet intervals between distant falls and cancels them outside the dungeon", () => {
+  const { Context, buffersStarted } = makeAudioContextStub();
+  const ctx = new Context(), sound = new SoundEngine();
+  sound.unlock(ctx as unknown as AudioContext);
+  const listen = () => sound.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
+  const idle = buffersStarted.length;
+  sound.setDungeonAmbience(0.065);
+  ctx.currentTime += 6;
+  listen();
+  ctx.currentTime += 7;
+  listen();
+  expect(buffersStarted).toHaveLength(idle + 3);
+  sound.setDungeonAmbience(0);
+  ctx.currentTime += 30;
+  listen();
+  expect(buffersStarted).toHaveLength(idle + 3);
+});
+
 it("keeps stationary ambience quiet on the main thread and fades both loops on exit", () => {
   const { Context, gains, pans } = makeAudioContextStub();
   const sound = new SoundEngine();

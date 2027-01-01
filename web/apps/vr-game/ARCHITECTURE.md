@@ -39,6 +39,12 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 
 ### Audio scheduling
 
+The shared chamber impulse covers ordinary contacts. At unlock, `AudioMixer` also bakes a 2.4 s mono
+response at 24 kHz. A heavy gate landing or full-weight catch can start one off-axis reader at a time.
+The listener update follows the return through head turns and checks the next distant masonry fall.
+The close axle and the gate use separate positioned readers of the same iron loop. Run the
+[`listening` pass](TESTING.md#listening-to-the-dungeon) before changing this balance.
+
 `SoundEngine.unlock` builds the continuous graph and shared buffers once per context. Use the dry master
 for menus, `AudioMixer.roomOutput` for centered or positioned cues, and `AudioMixer.atPosition` for
 events with a material-specific send. `MechanismSystem` samples the grip or root on each sound.

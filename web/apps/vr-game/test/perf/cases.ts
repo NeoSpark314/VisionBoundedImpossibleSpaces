@@ -342,8 +342,27 @@ function audioCase(): PerfCase {
   };
 }
 
+function hallCase(): PerfCase {
+  let beat = -1;
+  const gate = { x: 0.65, y: 0.3, z: -1.1 };
+  return {
+    ...ahead("moment/hall", undefined),
+    audio(elapsed, sound) {
+      if (elapsed === 0) {
+        beat = -1;
+        sound.setDungeonAmbience(0.065);
+      }
+      const next = Math.floor((elapsed - SETTLE) / 2.8);
+      if (next <= beat) return;
+      beat = next;
+      if (beat % 2) sound.playLatch(1, gate);
+      else sound.playSlam(1, gate);
+    },
+  };
+}
+
 export const moments = (): PerfCase[] =>
-  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), balconyView(), audioCase(), ...handCases()];
+  [...Object.values(BREAKS).filter(c => c !== null), curtainWalk(), balconyView(), audioCase(), hallCase(), ...handCases()];
 
 /** Where each big object of the dungeon is measured. A new kind does not compile without its entry. */
 export const PLACEMENT_CASES: Record<Placement["kind"], string> = {
