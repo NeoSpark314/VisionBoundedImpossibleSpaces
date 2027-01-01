@@ -44,7 +44,7 @@
     import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
     import { Glove } from "../src/hands/glove.js";
     import { buildUrn } from "../src/generators/props/dynamic/clayVase.js";
-    import { prepareCasters } from "../src/graphics/renderQuality.js";
+    import { prepareCasters, RenderQuality } from "../src/graphics/renderQuality.js";
     import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
     import { AmbientWaterDrips } from "../src/graphics/atmosphere.js";
     import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
@@ -97,7 +97,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
 
-    const mats = new MaterialLibrary(renderer, 1024);
+    const mats = new MaterialLibrary(renderer, 1024, new RenderQuality(params).textures);
     mats.ensureFloorReady();
     mats.setFogTime(2.4);
 

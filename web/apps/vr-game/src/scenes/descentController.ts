@@ -245,6 +245,8 @@ export class DescentController implements GamePhaseController {
   private beginWarmup(entry: number, limit?: number) {
     const s = this.services;
     s.mats.prepareFloor(1);
+    // The lift is black now, so nobody sees the textures change.
+    s.mats.setTextureDetail(s.quality.textures);
     this.uploads = new GeometryWarmup(s.renderer, s.quality.size > 0);
     this.vistaWarmup = s.vista.warmup();
     this.props = this.warmupProps();

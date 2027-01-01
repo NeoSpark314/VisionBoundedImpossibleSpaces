@@ -1,3 +1,4 @@
+import { saveTextures } from "../core/texturePreference.js";
 import { LabTools } from "../development/labTools.js";
 import { GeometryUpload } from "../graphics/geometryWarmup.js";
 import type { LanternCarry } from "../world/lanternCarry.js";
@@ -587,9 +588,11 @@ export class DungeonController implements GamePhaseController {
     const s = this.services;
     return {
       quality: s.quality,
+      texturesWait: s.quality.textures !== s.mats.textureDetail,
       onQuality: key => {
         s.sound.playUiClick();
         s.quality.cycle(key);
+        if (key === "textures") saveTextures(s.quality.textures);
         s.quality.apply(s.lantern.light);
         s.renderer.shadowMap.enabled = s.lantern.light.castShadow;
         s.meter.reset();

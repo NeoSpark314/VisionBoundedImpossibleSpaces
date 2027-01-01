@@ -7,6 +7,7 @@ import type { GameServices } from "./phaseController.js";
 import { PlaySpaceManager } from "./playSpaceStorage.js";
 import { DEFAULT_TILE_SIZE, gridToWorld, worldToTile, type GamePhase } from "./types.js";
 import type { DecorationOverrides } from "../graphics/biomeGrammar.js";
+import { loadTextures } from "./texturePreference.js";
 import { LightingRig } from "../graphics/lighting.js";
 import { AmbientDust, AmbientWaterDrips } from "../graphics/atmosphere.js";
 import { MaterialLibrary } from "../graphics/materialLibrary.js";
@@ -119,8 +120,8 @@ export class GameApp {
 
     const physics = await PhysicsWorld.create();
     const sound = new SoundEngine();
-    const mats = new MaterialLibrary(renderer, 1024);
-    const quality = new RenderQuality(new URLSearchParams(location.search));
+    const quality = new RenderQuality(new URLSearchParams(location.search), loadTextures());
+    const mats = new MaterialLibrary(renderer, 1024, quality.textures);
     const meter = new FrameMeter(renderer);
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const lighting = new LightingRig(scene, renderer);

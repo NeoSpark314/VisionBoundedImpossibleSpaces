@@ -1,26 +1,31 @@
 import * as THREE from "three";
+import { TEXTURE_DETAILS, type TextureDetail } from "./materialLibrary.js";
 
 export const shadowSizes = [0, 256, 512, 1024] as const;
 export const shadowNames = ["Performance", "Balanced", "Quality", "Ultra"] as const;
 export const strengths = [0.6, 0.78, 1] as const;
-export type QualityControl = "shadow" | "strength";
+export type QualityControl = "shadow" | "strength" | "textures";
 
 export class RenderQuality {
   size: typeof shadowSizes[number];
   strength: typeof strengths[number];
+  /** What the player chose. It takes effect on the next ride down from the lobby. */
+  textures: TextureDetail;
   /** WORKAROUND: set during visionOS Safari XR sessions, where lantern shadows crash the dungeon. Not a desired long-term state. */
   suppressShadows = false;
 
-  constructor(params: URLSearchParams) {
+  constructor(params: URLSearchParams, textures: TextureDetail = "normal") {
     const requested = params.get("shadow");
     this.size = shadowSizes.find(n => String(n) === requested) ?? 512;
     this.strength = strengths.find(n => n === Number(params.get("strength"))) ?? 0.78;
+    this.textures = TEXTURE_DETAILS.find(name => name === params.get("textures")) ?? textures;
   }
 
   cycle(key: QualityControl) {
     switch (key) {
       case "shadow": this.size = shadowSizes[(shadowSizes.indexOf(this.size) + 1) % shadowSizes.length]!; break;
       case "strength": this.strength = strengths[(strengths.indexOf(this.strength) + 1) % strengths.length]!; break;
+      case "textures": this.textures = TEXTURE_DETAILS[(TEXTURE_DETAILS.indexOf(this.textures) + 1) % TEXTURE_DETAILS.length]!; break;
     }
   }
 
@@ -28,6 +33,7 @@ export class RenderQuality {
     switch (key) {
       case "shadow": return this.size ? "Shadows · " + shadowNames[shadowSizes.indexOf(this.size)] : "Shadows off";
       case "strength": return "Strength " + Math.round(this.strength * 100) + "%";
+      case "textures": return "Textures · " + (this.textures === "high" ? "High" : "Normal");
     }
   }
 

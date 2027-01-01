@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.ts";
 import { GeometryWarmup } from "../src/graphics/geometryWarmup.ts";
-import { prepareCasters } from "../src/graphics/renderQuality.ts";
+import { prepareCasters, RenderQuality } from "../src/graphics/renderQuality.ts";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.ts";
 import { makeCell, makeDeco } from "../src/preview/fixtures.ts";
 import { disposeOwnedGeometries } from "../src/generators/core/uvTools.ts";
@@ -31,8 +31,10 @@ async function check() {
     errors.push(ctx.getProgramInfoLog(program),ctx.getShaderInfoLog(vertex),ctx.getShaderInfoLog(fragment));
   };
   const physics = await PhysicsWorld.create();
-  const resolution = new URLSearchParams(location.search).has("full") ? 1024 : 128;
-  const mats = new MaterialLibrary(renderer,resolution);
+  // ?textures=high checks that setting, and &switch changes to it after a first ride with the other one.
+  const params = new URLSearchParams(location.search), { textures } = new RenderQuality(params);
+  const resolution = params.has("full") ? 1024 : 128;
+  const mats = new MaterialLibrary(renderer,resolution,params.has("switch") ? (textures === "high" ? "normal" : "high") : textures);
   mats.ensureFloorReady();
   const tiles = new TileReconciler(physics,mats);
   const props = new WorldPropManager(physics,mats,{});
@@ -43,6 +45,17 @@ async function check() {
   const prior = new THREE.WebGLRenderTarget(4,4);
   renderer.xr.enabled = true;
   renderer.setRenderTarget(prior);
+  if (params.has("switch")) {
+    const first = new GeometryWarmup(renderer, true);
+    for (const roots of props.warmup()) first.draw(roots);
+    first.dispose();
+    const baked = renderer.info.memory.textures;
+    for (const detail of ["high", "normal", "high", "normal", textures]) {
+      mats.setTextureDetail(detail);
+      mats.ensureFloorReady();
+    }
+    if (renderer.info.memory.textures > baked + 1) throw Error(`Old textures stay: ${baked} -> ${renderer.info.memory.textures}`);
+  }
   const before = buffers;
   let batches = 0, count = 0;
   for (const roots of props.warmup()) {
@@ -119,13 +132,13 @@ async function check() {
   });
   const extraPrograms = (renderer.info.programs?.length ?? 0) - programsBeforeWalk;
   const error = gl.getError();
-  const report = {resolution,batches,count,visits:2*route.length,propBuffers,tileBuffers,extra,programs:renderer.info.programs?.length ?? 0,extraPrograms,newPrograms,error,errors};
+  const report = {resolution,textures:mats.textureDetail,batches,count,visits:2*route.length,propBuffers,tileBuffers,extra,programs:renderer.info.programs?.length ?? 0,extraPrograms,newPrograms,error,errors};
   props.dispose();
   tiles.clear();
   mats.dispose();
   prior.dispose();
   renderer.dispose();
-  if (extra || extraPrograms || error || errors.length || !propBuffers || !tileBuffers) throw Error(JSON.stringify(report));
+  if (extra || extraPrograms || error || errors.length || (!propBuffers && !params.has("switch")) || !tileBuffers) throw Error(JSON.stringify(report));
   return JSON.stringify(report);
 }
 const result = document.getElementById("result");

@@ -21,6 +21,7 @@ const tries = {
   flat: { about: "one flat color, no shadows: only geometry is left", params: { shadow: "0" }, shader: [[MAIN, MAIN + "\n#ifdef STANDARD\ngl_FragColor = vec4(0.2, 0.15, 0.1, 1.0); return;\n#endif\n"]] },
   shadow0: { about: "no shadows", params: { shadow: "0" } },
   shadow256: { about: "shadow map 256", params: { shadow: "256" } },
+  highTextures: { about: "stone and iron textures on high", params: { textures: "high" } },
   hardShadow: { about: "shadow edges without smoothing", shadowType: THREE.BasicShadowMap },
   scale90: { about: "90% of the resolution per axis", scale: 0.9 },
   scale80: { about: "80% of the resolution per axis", scale: 0.8 },

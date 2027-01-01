@@ -5,7 +5,7 @@ import { SoundEngine } from "../audio/soundEngine.js";
 import { gridToWorld, type PlayAreaFit } from "../core/types.js";
 import { GeometryWarmup } from "../graphics/geometryWarmup.js";
 import { LightingRig } from "../graphics/lighting.js";
-import { MaterialLibrary } from "../graphics/materialLibrary.js";
+import { MaterialLibrary, type TextureDetail } from "../graphics/materialLibrary.js";
 import { VistaSystem } from "../graphics/vista/vistaSystem.js";
 import { LanternRig } from "../physics/lanternRig.js";
 import { PhysicsWorld } from "../physics/physicsWorld.js";
@@ -98,6 +98,7 @@ export async function replayClipHeadless(clip: InputClip): Promise<ReplayReport>
 export interface ReplayOptions extends Partial<VisualReplayOptions> {
   /** Runs before each tick, for events that no recorded hand causes. It may also change the input. */
   readonly act?: (elapsed: number, world: { readonly director: DungeonDirector; readonly mechanisms: readonly MechanismPart[]; readonly dt: number; readonly input: FrameInput }) => void;
+  readonly textures?: TextureDetail;
   /** Silent unless given. */
   readonly sound?: SoundEngine;
 }
@@ -105,12 +106,12 @@ export interface ReplayOptions extends Partial<VisualReplayOptions> {
 /** One recorded simulation tick per step. Consumers choose when to submit a render. */
 export async function createReplay(
   clip: InputClip,
-  { renderer, textureSize = 128, studioLight = false, showPhysics = false, act, sound = new SoundEngine() }: ReplayOptions = {},
+  { renderer, textureSize = 128, textures, studioLight = false, showPhysics = false, act, sound = new SoundEngine() }: ReplayOptions = {},
   directorOptions?: ConstructorParameters<typeof DungeonDirector>[3]
 ) {
   const scene = new THREE.Scene();
   const physics = await PhysicsWorld.create();
-  const mats = new MaterialLibrary(renderer, textureSize);
+  const mats = new MaterialLibrary(renderer, textureSize, textures);
   if (renderer) mats.ensureFloorReady();
   const lighting = renderer && new LightingRig(scene, renderer);
   const fit = buildReplayFit(clip);
