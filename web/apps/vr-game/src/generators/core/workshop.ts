@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { MaterialLibrary } from "../../graphics/materialLibrary.js";
-import type { GeometryBatcher, RgbColor } from "./geometryBatcher.js";
+import type { BatchedBoxOptions, GeometryBatcher, RgbColor } from "./geometryBatcher.js";
 import { loft, type Point3 } from "./loft.js";
 
 /**
@@ -11,16 +11,57 @@ import { loft, type Point3 } from "./loft.js";
 export const DARK_IRON: RgbColor = [0.98, 0.9, 0.84];
 /** Iron rubbed bright by hands or by a moving part. */
 export const POLISHED_IRON: RgbColor = [1.75, 1.95, 2.15];
-/** Old bronze of keys, hubs and rings. */
-export const AGED_BRONZE: RgbColor = [2.5, 1.62, 0.72];
+/** Old bronze of keys, hubs and rings. Greener and darker than gold, so nobody takes it for loot. */
+export const AGED_BRONZE: RgbColor = [1.55, 1.62, 0.9];
 /** Oak darkened by age, and oak bleached by many hands. */
 export const AGED_OAK: RgbColor = [0.78, 0.76, 0.74];
 export const WORN_OAK: RgbColor = [1.42, 1.34, 1.2];
+
+/** Oak of wheels and gears. Lighter than a frame, because it works in the dark of an opening. */
+export const WHEEL_OAK: RgbColor = [1.12, 1.06, 0.98];
 
 const GRIP_RADIUS = 0.027;
 export const OAK_UV = [3.8, 1.95] as const;
 
 const FRONT = new THREE.Vector3(0, 0, 1);
+
+/** Every part shows another patch of the one shared texture, so that no two look copied. */
+const patch = (x: number, y: number, z: number) => [(x * 7.31 + z * 3.17 + 5) % 1, (y * 5.23 + z * 4.41 + 5) % 1] as const;
+/** Texture repeats per metre, across and along. Only oak differs from the rest. */
+const repeats = (mat: THREE.Material): readonly [number, number] => mat.userData.repeats ?? [1, 1];
+
+/** Box cut from the shared texture at its true scale, with the grain along its longest side. */
+export function addBar(batch: GeometryBatcher, mat: THREE.Material, o: BatchedBoxOptions) {
+  const [u, v] = patch(o.cx + (o.rotZ ?? 0), o.cy, o.cz);
+  const across = repeats(mat)[1];
+  batch.addBox(mat, { uvPhaseX: u, uvPhaseY: v, metersPerRepeat: 1 / across, alignVToLongest: across > 1, ...o });
+}
+
+/**
+ * Cylinder, ring, disc or ball with the shared texture at its true scale. Three.js stretches one whole texture around
+ * each of them. Here the texture runs out and back again around the part, which leaves no seam.
+ */
+export function addRound(batch: GeometryBatcher, mat: THREE.Material, geometry: THREE.BufferGeometry, { tone }: { tone: RgbColor }) {
+  const uv = geometry.getAttribute("uv"), at = geometry.getAttribute("position"), [across, along] = repeats(mat);
+  const mean = [0, 0, 0];
+  for (let i = 0; i < at.count; i++) for (let k = 0; k < 3; k++) mean[k]! += at.getComponent(i, k) / at.count;
+  const [pu, pv] = patch(mean[0]!, mean[1]!, mean[2]!), around = (t: number) => 1 - Math.abs(2 * t - 1);
+  const set = (i: number, u: number, v: number) => uv.setXY(i, pu + u * across, pv + v * along);
+  const disc = (i: number, r: number) => set(i, uv.getX(i) * 2 * r, uv.getY(i) * 2 * r);
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    if (geometry instanceof THREE.CylinderGeometry) {
+      const { radiusTop: r, height, radialSegments, heightSegments } = geometry.parameters;
+      if (i < (radialSegments + 1) * (heightSegments + 1)) set(i, around(u) * Math.PI * r, v * height);
+      else disc(i, r);
+    } else if (geometry instanceof THREE.TorusGeometry) {
+      const { radius, tube, arc } = geometry.parameters;
+      set(i, around(v) * Math.PI * tube, (arc < 6 ? u : around(u) / 2) * arc * radius);
+    } else if (geometry instanceof THREE.CircleGeometry) disc(i, geometry.parameters.radius);
+    else if (geometry instanceof THREE.SphereGeometry) set(i, around(u) * Math.PI * geometry.parameters.radius, v * geometry.parameters.thetaLength * geometry.parameters.radius);
+  }
+  batch.addBufferGeometry(mat, geometry, { tone });
+}
 
 /** Square hand-forged bolt head standing on a surface. */
 export function boltHead(batch: GeometryBatcher, mats: MaterialLibrary, at: Point3, facing: Point3 = [0, 0, 1], size = 0.022) {
@@ -67,6 +108,35 @@ export function oakGrip(batch: GeometryBatcher, mats: MaterialLibrary, at: Point
   });
   for (const s of [-1, 1]) {
     const ferrule = new THREE.CylinderGeometry(radius * 1.04, radius * 1.04, 0.014, sides).rotateZ(Math.PI / 2);
-    batch.addBufferGeometry(mats.ironGrate, ferrule.translate(at[0] + s * half, at[1], at[2]), { tone: POLISHED_IRON });
+    addRound(batch, mats.ironGrate, ferrule.translate(at[0] + s * half, at[1], at[2]), { tone: POLISHED_IRON });
   }
+}
+
+/**
+ * Flat piece cut out of a board or a plate, in the xy plane, `depth` thick around `z`. `grain` is the direction of the
+ * fibres. Edges are worn lighter, and `tint` may darken or lighten it from place to place.
+ */
+export function cutPiece(batch: GeometryBatcher, mat: THREE.Material, outline: readonly (readonly [number, number])[], depth: number,
+  o: { tone: RgbColor; z?: number; grain?: number; uv?: readonly [number, number]; bevel?: number; tint?: (x: number, y: number) => number }) {
+  const { tone, z = 0, grain = Math.PI / 2, uv: [across, along] = [1, 1], bevel = 0.003, tint } = o;
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), {
+    depth: depth - 2 * bevel, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1,
+  }).translate(0, 0, z + bevel - depth / 2);
+  const at = geometry.getAttribute("position"), n = geometry.getAttribute("normal"), uv = geometry.getAttribute("uv");
+  const cos = Math.cos(grain), sin = Math.sin(grain), shift = outline[0]![0] * 7.3 + outline[0]![1] * 3.1 + grain;
+  const colors = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const x = at.getX(i), y = at.getY(i), side = Math.abs(n.getZ(i)) < 0.9;
+    uv.setXY(i, shift + (y * cos - x * sin + (side ? at.getZ(i) : 0)) * across, shift + (x * cos + y * sin) * along);
+    const light = (tint?.(x, y) ?? 1) * (!side ? 1 : Math.abs(n.getZ(i)) > 0.1 ? 1.3 : 0.82);
+    for (let k = 0; k < 3; k++) colors[3 * i + k] = tone[k]! * light;
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  batch.addBufferGeometry(mat, geometry);
+}
+
+/** Round boss, washer or pin along z between `from` and `to`. One that stands on something needs no `back`. */
+export function boss(batch: GeometryBatcher, mat: THREE.Material, [x, y]: readonly [number, number], r: number, from: number, to: number, tone: RgbColor, sides = 10, back = false) {
+  if (!back) addRound(batch, mat, new THREE.CircleGeometry(r, sides).rotateZ(-Math.PI / 2).translate(x, y, to), { tone });
+  addRound(batch, mat, new THREE.CylinderGeometry(r, r, to - from, sides, 1, !back).rotateX(Math.PI / 2).translate(x, y, (from + to) / 2), { tone });
 }
