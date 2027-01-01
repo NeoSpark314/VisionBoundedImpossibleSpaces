@@ -8,7 +8,7 @@ import {
   type VisibleWorld,
 } from "@vision-spaces/engine";
 import type { Cardinal, WallMountAnchor } from "../generators/core/types.js";
-import { GATE_PASSABLE, gateKey } from "../generators/walls/passageGate.js";
+import { GATE_PASSABLE, gateKey, machineKey } from "../generators/walls/passageGate.js";
 import {
   DELVER_LORE_PLATES,
   selectLorePlateIndex,
@@ -72,6 +72,9 @@ export interface NodeGameplayState {
   /** Chalk lines drawn on this visit, oldest first. */
   chalk: ChalkMark[];
 }
+
+/** How many steps of the main path exist ahead of the player at least. Puzzles reach back up to eight steps from their gate, and must be settled before anyone can see them. */
+const FRONTIER = 18;
 
 /** Number of strata in a standard expedition before ascending home from the Final Vault. */
 export const EXPEDITION_FLOORS = 3;
@@ -434,7 +437,7 @@ export class DungeonDirector {
       const gate = this.placements.gateAt(nodeId);
       if (gate?.gateNode === nodeId && !this.mechanismProgress.get(gateKey(gate.stoneNode))) {
         this.mechanismProgress.set(gateKey(gate.stoneNode), 1);
-        this.mechanismProgress.set(`push_stone:${gate.stoneNode}`, 1);
+        this.mechanismProgress.set(gate.driven ? machineKey(gate.stoneNode) : `push_stone:${gate.stoneNode}`, 1);
       }
       st.visited = true;
       st.discoveredAtMs = performance.now();
@@ -470,11 +473,11 @@ export class DungeonDirector {
 
     const prevBbLen = this.session.getBackboneLength();
     if (this.depthLiftRoom || this.finalLiftNodeId !== null) return;
-    if (prevBbLen - cur.backboneIndex > 12) return;
+    if (prevBbLen - cur.backboneIndex > FRONTIER) return;
 
     // Keep each stratum punchy (~24-26 backbone steps) so a full 3-floor expedition flows smoothly
     // through two Quarry Cableway rides into the Floor 3 Deep Vault & Surface Return Lift.
-    const floorTargetSteps = this.depth === 1 ? 24 : 26;
+    const floorTargetSteps = (this.depth === 1 ? 36 : 38) - FRONTIER;
     if (cur.backboneIndex >= floorTargetSteps) {
       if (this.steerToFinalRoom()) return;
     }

@@ -98,7 +98,7 @@ describe("Quest performance cases", () => {
 
   it("walks past every kind of big object on the way through the expedition", () => {
     let director = new DungeonDirector(fitPlayAreaFromPolygon(buildSimulatedRoomPolygon(EXPEDITION_ROOM), DEFAULT_TILE_SIZE), EXPEDITION_SEED);
-    const seen = new Set<string>();
+    const seen = new Set<string>(), machines = new Set<string>();
     for (let floor = 1; floor <= FLOORS_WALKED; floor++) {
       let at = director.startNodeId;
       for (let steps = 0; steps < 200; steps++) {
@@ -106,6 +106,7 @@ describe("Quest performance cases", () => {
         for (const id of [at, ...director.session.getNeighbors(at)]) {
           const placement = director.placements.at(id);
           if (placement) seen.add(placement.kind);
+          if (placement?.kind === "gate_stone" && placement.gate.machine) machines.add(placement.gate.machine.kit);
         }
         const next = route(director, at, goalOf(director))[1];
         if (next === undefined) break;
@@ -117,6 +118,7 @@ describe("Quest performance cases", () => {
       if (floor < FLOORS_WALKED) director = director.createNextFloor(at);
     }
     expect([...seen].sort()).toEqual(Object.keys(PLACEMENT_CASES).sort());
+    expect([...machines]).toEqual(expect.arrayContaining(["chain_hoist", "weigh_basket", "gear_machine"]));
   });
 });
 

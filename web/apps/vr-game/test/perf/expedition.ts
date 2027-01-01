@@ -2,13 +2,13 @@ import * as THREE from "three";
 import type { GameApp } from "../../src/core/gameApp.js";
 import { DESKTOP_ROOM_PRESETS } from "../../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandState } from "../../src/core/types.js";
-import { gateKey } from "../../src/generators/walls/passageGate.js";
+import { gateKey, machineKey } from "../../src/generators/walls/passageGate.js";
 import { NullXrAnchorService } from "../../src/input/xrAnchorProvider.js";
 import { buildSimulatedRoomPolygon, type IXrRuntime } from "../../src/input/xrRuntime.js";
 import type { DungeonDirector } from "../../src/world/dungeonDirector.js";
 
 /** A short one that passes every kind of big object. A test checks that this stays true. */
-export const EXPEDITION_SEED = 55;
+export const EXPEDITION_SEED = 770;
 export const EXPEDITION_ROOM = DESKTOP_ROOM_PRESETS[2]!;
 
 /** More floors would only repeat the same work and overheat the headset. */
@@ -49,9 +49,9 @@ export function route(director: DungeonDirector, from: number, to: number): numb
 export const goalOf = (director: DungeonDirector) =>
   director.getDepthLiftBrakePlacement()?.nodeId ?? director.session.getTimeline().at(-1)!;
 
-/** What a push on the hidden stone does. */
+/** What a push on the hidden stone or a finished machine does. */
 export function openGate(director: DungeonDirector, stoneNode: number) {
-  director.mechanismProgress.set(`push_stone:${stoneNode}`, 1);
+  director.mechanismProgress.set(director.placements.gateAt(stoneNode)?.driven ? machineKey(stoneNode) : `push_stone:${stoneNode}`, 1);
   if (!director.mechanismProgress.get(gateKey(stoneNode))) director.mechanismProgress.set(gateKey(stoneNode), 1e-3);
 }
 

@@ -297,7 +297,7 @@ export class DungeonController implements GamePhaseController {
     }
     this.syncLanternFog(director, res.activeNodeId, lanternPos);
     this.syncBalconyDoors(director, res.activeNodeId, input.headPos, lanternPos);
-    if (!s.vista.wheel.running && s.reconciler.mechanisms.some(part => part.wakesWheel && director.mechanismProgress.get(part.key) === 1)) {
+    if (!s.vista.wheel.running && s.reconciler.mechanisms.some(part => (part.wakesWheel || (part.lift && part.opens)) && director.mechanismProgress.get(part.key) === 1)) {
       s.vista.wheel.release();
       s.sound.playGreatWheel();
     }

@@ -149,7 +149,7 @@ export class TileReconciler {
     if (director !== this.director) {
       this.clear();
       this.director = director;
-      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.placements.gateAt(id) !== undefined);
+      this.spanPlanner = new WallSpanPlanner(director.worldSeed, id => director.placements.gateAt(id) !== undefined || director.placements.wallAt(id) !== undefined);
     }
     this.overrides = overrides;
   }
@@ -227,8 +227,8 @@ export class TileReconciler {
           return { ...liftLanding, floorDepth: director.depth, wallKits };
         })()
       : fixture?.decoration;
-    const gate = director.placements.gateAt(id);
-    const wallSpans = isLiftTile || (gate && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
+    const gate = director.placements.gateAt(id), puzzleWall = director.placements.wallAt(id);
+    const wallSpans = isLiftTile || ((gate || puzzleWall) && !fixture) ? undefined : fixture ? fixture.spans : overrides?.showcaseKits
       ? undefined
       : this.spanPlanner!.getTileSpans(director.session, id, cell.walls);
     const topology = isLiftTile
@@ -258,8 +258,9 @@ export class TileReconciler {
 
     const archTag = doorwayArches.map(d => d + (doorwayMarks[d] ?? "")).join(",");
     const gateTag = gate ? gate.stoneNode === id ? "s" : "g" + gate.side : "";
+    const puzzleTag = puzzleWall ? puzzleWall.kit + puzzleWall.side : "";
     const liftTag = `${isLiftTile ? (returnLift ? "R" : "L") : ""}${brakeDir ?? ""}`;
-    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
+    const sig = `d${director.depth}:${id}:${cell.walls.N ? 1 : 0}${cell.walls.E ? 1 : 0}${cell.walls.S ? 1 : 0}${cell.walls.W ? 1 : 0}:${archTag}:${liftTag}:${gateTag}${puzzleTag}:${spanTag}:${topoTag}:${tileCornersTag(corners)}:${ovTag}`;
     const current = this.mounted.get(tileKey(cell.tile));
     const ready = current?.signature === sig ? current : this.spare.get(sig);
     return { signature: sig, ready, build: () => this.assemble(cell, sig, {
@@ -267,6 +268,7 @@ export class TileReconciler {
       playArea: director.fit.mask,
       liveShelves: true,
       forcedDecoration,
+      puzzleWall,
       pushStone: gate?.stoneNode === id && !gate.driven,
       gate: gate?.gateNode === id ? gate : undefined,
       floorDepth: director.depth,

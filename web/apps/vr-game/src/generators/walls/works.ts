@@ -176,17 +176,19 @@ export const gearMachineKit: WallKitSpec = {
   }),
 };
 
-/** Heavy lever that lets the water onto the great wheel outside. */
-export const wheelLeverKit: WallKitSpec = {
-  id: "wheel_lever", label: "Wheel lever (rough)", artStatus: "placeholder", recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.07,
+/** Heavy flat lever. It fits on any wall, and either lets the water onto the great wheel or frees the counterweight of a gate. */
+const flatLever = (id: "wheel_lever" | "gate_lever", label: string): WallKitSpec => ({
+  id, label, artStatus: "placeholder", recessHalfWidthRatio: 0, recessDepthRatio: 0, maxChestProtrusionRatio: 0.07,
+  ...id === "gate_lever" && { opensGate: {} },
   emit(ctx, batch, host) {
     const face = -ctx.tileSize / 2, cy = 1.3, m = ctx.mats, way = 0.18;
-    brickPlainKit.emit({ ...ctx, slot: { kind: "interactable_mount", id: "wheel_lever", centerY: cy - 0.08, width: 0.26, height: 0.46 } }, batch, host);
+    brickPlainKit.emit({ ...ctx, slot: { kind: "interactable_mount", id, centerY: cy - 0.08, width: 0.26, height: 0.46 } }, batch, host);
     batch.addBox(m.ironGrate, { cx: 0, cy: cy - way / 2, cz: face + 0.007, sx: 0.2, sy: way + 0.2, sz: 0.014, tone: DARK_IRON, chamfer: false });
     for (const x of [-0.055, 0.055]) batch.addBox(m.ironGrate, { cx: x, cy: cy - way / 2, cz: face + 0.02, sx: 0.03, sy: way + 0.14, sz: 0.02, tone: DARK_IRON, chamfer: false });
     for (const [x, y] of [[-0.083, 0.08], [0.083, -0.26]] as const) boltHead(batch, m, [x, cy + y, face + 0.014], undefined, 0.018);
-    // Bronze waves tell what it is for.
-    for (const x of [-0.034, 0.034]) batch.addBufferGeometry(m.ironGrate, new THREE.TorusGeometry(0.034, 0.009, 4, 5, Math.PI).translate(x, cy + 0.145, face + 0.012), { tone: AGED_BRONZE });
+    // Bronze waves or bronze bars tell what it is for.
+    if (id === "gate_lever") for (const x of [-0.044, 0, 0.044]) batch.addBox(m.ironGrate, { cx: x, cy: cy + 0.16, cz: face + 0.016, sx: 0.016, sy: 0.07, sz: 0.016, tone: AGED_BRONZE });
+    else for (const x of [-0.034, 0.034]) batch.addBufferGeometry(m.ironGrate, new THREE.TorusGeometry(0.034, 0.009, 4, 5, Math.PI).translate(x, cy + 0.145, face + 0.012), { tone: AGED_BRONZE });
     const root = new THREE.Group(), slide = new THREE.Group(), moving = new GeometryBatcher(), grip = new THREE.Object3D();
     root.position.set(0, cy, face);
     moving.addBox(m.ironGrate, { cx: 0, cy: 0, cz: 0.045, sx: 0.06, sy: 0.05, sz: 0.06, tone: POLISHED_IRON });
@@ -197,9 +199,11 @@ export const wheelLeverKit: WallKitSpec = {
     root.add(slide);
     host.add(root);
     bindPose(slide, t => { slide.position.y = -way * t; });
-    ctx.addMechanism?.({ root, grip, kind: "brake", nodeId: ctx.nodeId, key: `wheel_lever:${ctx.nodeId}`, wakesWheel: true });
+    ctx.addMechanism?.({ root, grip, kind: "brake", nodeId: ctx.nodeId, ...id === "gate_lever"
+      ? { key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId) } : { key: `wheel_lever:${ctx.nodeId}`, wakesWheel: true } });
   },
-};
+});
+export const wheelLeverKit = flatLever("wheel_lever", "Wheel lever (rough)"), gateLeverKit = flatLever("gate_lever", "Gate lever (rough)");
 
 export const weighBasketKit: WallKitSpec = {
   id: "weigh_basket", label: "Weigh basket (rough)", ...frame, needsDepth: true, opensGate: { iron_weight: 2 },

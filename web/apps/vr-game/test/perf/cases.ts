@@ -348,7 +348,7 @@ export const moments = (): PerfCase[] =>
 /** Where each big object of the dungeon is measured. A new kind does not compile without its entry. */
 export const PLACEMENT_CASES: Record<Placement["kind"], string> = {
   gate: "hand/push_stone", gate_stone: "wall/push_stone", balcony: "moment/balcony_view",
-  barrel: "hand/barrel", chest: "hand/chest", curtain: "moment/through_the_curtain",
+  barrel: "hand/barrel", chest: "hand/chest", curtain: "moment/through_the_curtain", part: "item/oak_gear",
 };
 
 export const RECORDED = "recorded/quest3_course_sample.rec.json.gz";
