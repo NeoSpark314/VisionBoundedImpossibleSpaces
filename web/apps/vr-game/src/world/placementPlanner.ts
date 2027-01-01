@@ -71,6 +71,7 @@ export class PlacementPlanner {
     if (this.site.fixture || this.site.isLift(nodeId)) return;
     const role = this.puzzles?.role(nodeId);
     if (role?.parts) return { kind: "part", items: role.parts };
+    if (this.hasChalk(nodeId)) return;
     const chosen = this.choose(nodeId);
     return role?.locked && chosen?.kind === "chest" ? { ...chosen, locked: true } : chosen;
   }
