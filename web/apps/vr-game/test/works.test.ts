@@ -5,7 +5,7 @@ import type { SoundEngine } from "../src/audio/soundEngine.js";
 import { DESKTOP_ROOM_PRESETS, fitPlayAreaFromPreset } from "../src/core/playArea.js";
 import { gridToWorld, type FrameInput, type HandSide, type HandState } from "../src/core/types.js";
 import { gearTrain } from "../src/generators/walls/works.js";
-import { gateKey } from "../src/generators/walls/passageGate.js";
+import { gateKey, machineKey } from "../src/generators/walls/passageGate.js";
 import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
 import { CRANK, HOIST } from "../src/mechanisms/works.js";
 import { PhysicsWorld } from "../src/physics/physicsWorld.js";
@@ -22,7 +22,7 @@ afterAll(() => mats.dispose());
 async function works(node: number) {
   const director = new DungeonDirector(fitPlayAreaFromPreset(DESKTOP_ROOM_PRESETS[2]!, 0.5), 42, "works");
   const physics = await PhysicsWorld.create(), tiles = new TileReconciler(physics, mats);
-  const felt = vi.fn(), contact = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : vi.fn() }) as SoundEngine;
+  const felt = vi.fn(), contact = vi.fn(), latch = vi.fn(), sound = new Proxy({}, { get: (_, key) => key === "playContact" ? contact : key === "playLatch" ? latch : vi.fn() }) as SoundEngine;
   const manager = new WorldPropManager(physics, mats, sound);
   let center = new THREE.Vector3(), held: Partial<Record<HandSide, THREE.Vector3>> = {};
   const lantern = new THREE.Vector3(0, -9, 0);
@@ -47,10 +47,12 @@ async function works(node: number) {
     } as unknown as FrameInput, lantern, director, { pulseLeftHaptic: felt, pulseRightHaptic: felt }, false, node, tiles.mechanisms, undefined, owner);
   };
   const part = (kind: string) => tiles.mechanisms.find(m => m.kind === kind && m.nodeId === node)!;
-  const progress = (key = gateKey(node)) => director.mechanismProgress.get(key) ?? 0;
+  const progress = (key = machineKey(node)) => director.mechanismProgress.get(key) ?? 0;
+  /** Let the counterweight raise the gate. */
+  const rise = () => { for (let i = 0; i < 72 * 4; i++) frame(); };
   const items = (manager as unknown as { items: LiveItems }).items;
   const item = (id: string) => [...items.byId.values()].find(g => g.propId === id)!;
-  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
+  return { director, tiles, manager, physics, go, frame, part, progress, item, items, lantern, contact, felt, latch, rise, center: () => center, dispose: () => { manager.dispose(); tiles.clear(); } };
 }
 
 it("is a real walk with three gates that only machines open", async () => {
@@ -59,9 +61,10 @@ it("is a real walk with three gates that only machines open", async () => {
   expect(w.director.mode).toBe("works");
   for (const [node, kind] of [[1, "hoist"], [5, "gear_crank"], [8, "scale"]] as const) {
     w.go(node);
-    expect(w.part(kind)?.key).toBe(gateKey(node));
+    expect(w.part(kind)?.key).toBe(machineKey(node));
+    expect(w.part(kind)?.opens).toBe(gateKey(node));
     expect(w.tiles.mechanisms.some(m => m.kind === "push")).toBe(false);
-    expect(w.tiles.mechanisms.find(m => m.kind === "driven_gate" && m.key === gateKey(node))).toBeDefined();
+    expect(w.tiles.mechanisms.find(m => m.kind === "rising_gate" && m.key === gateKey(node))).toBeDefined();
     expect(w.director.isEdgeBlocked(node, node + 1)).toBe(true);
   }
   w.dispose();
@@ -97,7 +100,11 @@ it("is one connected chain: down on the right and up on the left both raise the 
 it("runs back when nobody holds it, and stays where a hand holds it", async () => {
   const { w, at, pull } = await onChain();
   pull("right", 1, 0.3, -0.2);
-  const up = w.progress();
+  const up = w.progress(), leaf = () => w.tiles.mechanisms.find(m => m.key === gateKey(1))!.root.getObjectByName("socket_leaf")!.position.y;
+  // The gate lifts by a hand's width at most, so nobody tries to crawl under it.
+  expect(leaf()).toBeGreaterThan(0.005);
+  expect(leaf()).toBeLessThan(0.12);
+  expect(w.director.isEdgeBlocked(1, 2)).toBe(true);
   for (let i = 0; i < 72; i++) w.frame({ right: at(1, -0.2) });
   expect(w.progress()).toBeGreaterThanOrEqual(up);
   expect(w.progress()).toBeLessThan(up + 0.08);
@@ -118,6 +125,8 @@ it("opens the gate hand over hand, one always holding, and then locks", async ()
   }
   expect(turns).toBeGreaterThan(3);
   expect(turns).toBeLessThan(8);
+  expect(w.latch).toHaveBeenCalledTimes(1);
+  w.rise();
   expect(w.director.isEdgeBlocked(1, 2)).toBe(false);
   w.frame();
   pull("right", -1, 0.3, -0.2);
@@ -164,17 +173,42 @@ it("answers every grip on something solid, even if it cannot be used", async () 
     return w.felt.mock.calls.length;
   };
   expect(grip(w.center().clone().setY(1.2))).toBe(0);
-  // The locked crank rattles again with every tug, and the hand stays on it.
   const knob = new THREE.Vector3(0, -CRANK.radius, -0.02);
   expect(grip(crank.root.localToWorld(knob.clone()))).toBeGreaterThan(0);
-  w.felt.mockClear();
-  for (let i = 0; i < 30; i++) w.frame({ right: crank.root.localToWorld(knob.clone().setX(i * 0.005)) });
-  expect(w.felt.mock.calls.length).toBeGreaterThan(2);
-  expect(w.progress()).toBe(0);
   // A gear that turns with the machine, and the stone beside it.
   const gear = gearTrain()[2]!;
   expect(grip(crank.root.localToWorld(new THREE.Vector3(gear.x, gear.y, -0.11)))).toBeGreaterThan(0);
   expect(grip(axle.root.localToWorld(new THREE.Vector3(-0.19, 0, 0.12)))).toBeGreaterThan(0);
+  w.dispose();
+});
+
+it("spins the crank freely without the gear, and settles tooth in gap once it is on", async () => {
+  const w = await works(5), crank = w.part("gear_crank"), free = w.part("free_crank").key, seat = w.part("axle").key;
+  const handle = (turned: number) => crank.root.localToWorld(new THREE.Vector3(
+    CRANK.radius * Math.cos(CRANK.start - turned), CRANK.radius * Math.sin(CRANK.start - turned), -0.02));
+  w.frame();
+  const from = crank.grip!.getWorldPosition(new THREE.Vector3());
+  for (let i = 0; i < 60; i++) w.frame({ right: handle(i * 0.07) });
+  // It keeps up with the hand and moves nothing else.
+  expect(crank.grip!.getWorldPosition(new THREE.Vector3()).distanceTo(handle(59 * 0.07))).toBeLessThan(0.005);
+  expect(w.progress()).toBe(0);
+  const released = w.progress(free);
+  for (let i = 0; i < 20; i++) w.frame();
+  expect(w.progress(free)).not.toBe(released);
+  for (let i = 0; i < 72 * 3; i++) w.frame();
+  const still = w.progress(free);
+  w.frame();
+  expect(w.progress(free)).toBe(still);
+  // The crank can be taken wherever it stopped.
+  w.director.mechanismProgress.set(free, 0.3);
+  w.director.mechanismProgress.set(seat, 1);
+  for (let i = 0; i < 40; i++) w.frame();
+  expect(w.progress(free)).toBeCloseTo(0.25, 5);
+  const at = crank.grip!.getWorldPosition(new THREE.Vector3()), local = crank.root.worldToLocal(at.clone());
+  expect(at.distanceTo(from)).toBeGreaterThan(0.02);
+  const start = Math.atan2(local.y, local.x);
+  for (let i = 0; i < 72; i++) w.frame({ right: crank.root.localToWorld(new THREE.Vector3(CRANK.radius * Math.cos(start - i * 0.05), CRANK.radius * Math.sin(start - i * 0.05), -0.02)) });
+  expect(w.progress()).toBeGreaterThan(0.1);
   w.dispose();
 });
 
@@ -210,8 +244,6 @@ it("needs the gear on its axle before the crank turns, and gives it back until t
   const axle = w.part("axle"), crank = w.part("gear_crank");
   const handle = (turned: number) => crank.root.localToWorld(new THREE.Vector3(
     CRANK.radius * Math.cos(CRANK.start - turned), CRANK.radius * Math.sin(CRANK.start - turned), -0.02));
-  for (let i = 0; i < 40; i++) w.frame({ right: w.center().clone().setY(1.25), left: handle(i * 0.05) });
-  expect(w.progress()).toBe(0);
   // Its flat side has to face the wall.
   const facing = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1).transformDirection(axle.root.matrixWorld));
   carry(axle.root.localToWorld(new THREE.Vector3(0, 0, 0.3)), facing, 0.6);
@@ -278,6 +310,8 @@ it("sinks the basket by the weight in it, and opens for good with both weights",
   put(first.id, -0.055);
   put("works_7_iron_weight_0", 0.055, 4);
   expect(w.progress()).toBe(1);
+  expect(w.latch).toHaveBeenCalledTimes(1);
+  w.rise();
   expect(w.director.isEdgeBlocked(8, 9)).toBe(false);
   w.dispose();
 });

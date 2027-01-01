@@ -13,15 +13,13 @@ const everyTenth = (a: number, b: number) => Math.floor(a * 10) !== Math.floor(b
 
 /** Over-centre clamp on a hinge along x. It sticks, snaps free and drops. Once open it stays open. */
 export const clamp: Mechanism = {
+  latch: 0.6,
   requiresGrip: true,
   maxHoldRadius: 0.24,
   idle(old, dt, _blocked, motion, sound) {
     motion.speed += dt * 9;
     const next = MathUtils.clamp(old + (old > 0.35 ? 1 : -1) * dt * motion.speed, 0, 1);
-    if (next === 0 || next === 1) {
-      sound.playContact("iron", next ? 0.85 : 0.4);
-      if (next) sound.playContact("wood", 0.55, 0, 0.03);
-    }
+    if (next === 0) sound.playContact("iron", 0.4);
     return next;
   },
   begin(start) {
@@ -45,7 +43,7 @@ export const clamp: Mechanism = {
           wanted += angleDelta(now, last) / CLAMP_SWING;
           last = now;
         }
-        const next = MathUtils.clamp(wanted, old - c.dt * 4, old + c.dt * (old < 0.12 ? 0.5 : 5));
+        const next = MathUtils.clamp(wanted, old - c.dt * 4, old + c.dt * (old < 0.12 ? 1.2 : 8));
         if (old < 0.12 && next >= 0.12) {
           sound.playContact("iron", 0.7);
           pulse(0.75, 30);
@@ -60,8 +58,8 @@ export const clamp: Mechanism = {
 const GRIP_ANGLE = 0.068, GRIP_RADIUS = 0.352, EDGE_RADIUS = 0.292;
 
 /**
- * Heavy lid hinged along x, with its front edge toward +z. One hand can just about heave it. A second one
- * makes it easy. Let go too early and it slams.
+ * Heavy lid hinged along x, with its front edge toward +z. It stays with the hand. Its weight is in the groan of the
+ * hinges, in the strain on a single hand and in the way it slams when it is let go too early.
  */
 export const lid: Mechanism = {
   requiresGrip: true,
@@ -101,14 +99,15 @@ export const lid: Mechanism = {
           pulse(0.24, 18);
         }
         const target = c.desktop ? closing ? 0 : 1 : helper ? (wanted(c.point) + wanted(helper)) / 2 : wanted(c.point);
-        // A single hand that races ahead feels the whole weight.
-        if (!helper && !c.desktop && target - old > 0.3) pulse(0.3, 12);
-        // It gets lighter the higher it stands.
-        const lift = helper ? 1.6 : 0.3 + 0.4 * old;
-        const next = MathUtils.clamp(MathUtils.clamp(target, old - c.dt * 2.2, old + c.dt * lift), 0, 1);
+        // Fast enough for any real heave. Only a jerk runs ahead of it.
+        const lift = c.desktop ? 0.7 : helper ? 7 : 4;
+        const next = MathUtils.clamp(MathUtils.clamp(target, old - c.dt * 6, old + c.dt * lift), 0, 1);
         if (next > old && everyTenth(old, next)) {
-          sound.playContact("wood", helper ? 0.22 : 0.34);
-          pulse(helper ? 0.22 : 0.45, helper ? 14 : 26);
+          const haste = Math.min(1, (next - old) / c.dt / 3);
+          sound.playContact("scrape", 0.16 + 0.2 * haste);
+          sound.playContact("wood", 0.24 + 0.3 * haste, 0, 0.02);
+          // The lower it stands, the more of it hangs in the hand.
+          pulse((helper ? 0.2 : 0.42) * (1.2 - 0.6 * old) + 0.15 * haste, helper ? 14 : 26);
         }
         if (next !== old && (next === 0 || next === 1)) {
           sound.playContact("wood", 0.7);

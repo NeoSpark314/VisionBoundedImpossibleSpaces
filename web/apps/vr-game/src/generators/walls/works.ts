@@ -7,7 +7,7 @@ import { bindPose } from "../core/mechanismPose.js";
 import type { WallBuildContext, WallKitSpec } from "../core/registry.js";
 import { AGED_OAK, boltHead, DARK_IRON, POLISHED_IRON, WORN_OAK } from "../core/workshop.js";
 import { emitGear, gearRadius, LOOSE_TEETH } from "../props/dynamic/worksParts.js";
-import { gateKey } from "./passageGate.js";
+import { gateKey, machineKey } from "./passageGate.js";
 import { buildBay, recess } from "./vaultBays.js";
 
 const LINK = 0.056, WHEEL = HOIST.strand;
@@ -82,7 +82,7 @@ export const chainHoistKit: WallKitSpec = {
     bindPose(wheel, t => { wheel.rotation.z = -HOIST.chain * t / WHEEL; });
     root.add(wheel);
     driveShaft(ctx, batch, host, root, t => HOIST.chain * t / WHEEL / 2);
-    ctx.addMechanism?.({ root, kind: "hoist", nodeId: ctx.nodeId, key: gateKey(ctx.nodeId) });
+    ctx.addMechanism?.({ root, kind: "hoist", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId) });
   }),
 };
 
@@ -111,9 +111,16 @@ export const gearMachineKit: WallKitSpec = {
     const bottom = 0.82, top = Math.min(2.02, ctx.wallHeight - 0.32), bay = buildBay(ctx, batch, bottom, top);
     if (!bay) return;
     const { m, face, depth } = bay, root = new THREE.Group(), seat = new THREE.Group();
-    const low = 1.02, z = -0.11, gears = gearTrain(), key = gateKey(ctx.nodeId), seatKey = `gear_seat:${ctx.nodeId}`;
+    const low = 1.02, z = -0.11, gears = gearTrain(), key = machineKey(ctx.nodeId), seatKey = `gear_seat:${ctx.nodeId}`;
     root.position.set(0, low, face);
     host.add(root);
+    // Turns the crank and its first gear while nothing is behind them. Its own group, because it has its own progress.
+    const free = new THREE.Group(), loose = [new THREE.Group(), new THREE.Group()] as const, idler = new THREE.Object3D();
+    free.position.copy(root.position);
+    free.add(idler);
+    host.add(free);
+    root.add(...loose);
+    bindPose(idler, t => { for (const node of loose) node.rotation.z = -2 * Math.PI * t; });
     const spin = (gear: typeof gears[number], node: THREE.Object3D) => {
       const pose = new THREE.Object3D();
       bindPose(pose, t => { node.rotation.z = gear.phase - gear.ratio * 2 * Math.PI * CRANK.turns * t; });
@@ -130,7 +137,7 @@ export const gearMachineKit: WallKitSpec = {
       turning.flushToGroup(wheel);
       if (i !== 1) {
         wheel.position.set(gear.x, gear.y, z);
-        root.add(wheel);
+        (i ? root : loose[0]).add(wheel);
       } else {
         seat.position.set(gear.x, low + gear.y, face + z);
         wheel.visible = false;
@@ -156,9 +163,10 @@ export const gearMachineKit: WallKitSpec = {
     grip.position.set(reach, 0, knob);
     arm.add(grip);
     bindPose(arm, t => { arm.rotation.z = CRANK.start - 2 * Math.PI * CRANK.turns * t; });
-    root.add(arm);
+    loose[1].add(arm);
     driveShaft(ctx, batch, host, root, t => 2 * Math.PI * CRANK.turns * t);
-    ctx.addMechanism?.({ root, grip, kind: "gear_crank", nodeId: ctx.nodeId, key, needs: [seatKey] });
+    ctx.addMechanism?.({ root: free, grip, kind: "free_crank", nodeId: ctx.nodeId, key: `free_crank:${ctx.nodeId}`, lockedBy: seatKey });
+    ctx.addMechanism?.({ root, grip, kind: "gear_crank", nodeId: ctx.nodeId, key, opens: gateKey(ctx.nodeId), needs: [seatKey] });
     ctx.addMechanism?.({ root: seat, kind: "axle", nodeId: ctx.nodeId, key: seatKey, seats: "oak_gear", lockedBy: key,
       reach: new THREE.Box3(new THREE.Vector3(-0.11, -0.09, -0.06), new THREE.Vector3(0.11, 0.11, 0.16)) });
   }),
@@ -199,7 +207,7 @@ export const weighBasketKit: WallKitSpec = {
     bindPose(pan, t => { pan.position.y = -SCALE.travel * t; });
     root.add(pan);
     driveShaft(ctx, batch, host, root, t => 5 * t);
-    ctx.addMechanism?.({ root, kind: "scale", nodeId: ctx.nodeId, key: gateKey(ctx.nodeId),
+    ctx.addMechanism?.({ root, kind: "scale", nodeId: ctx.nodeId, key: machineKey(ctx.nodeId), opens: gateKey(ctx.nodeId),
       pan: { node: pan, inside: new THREE.Box3(new THREE.Vector3(-w, -0.01, back), new THREE.Vector3(w, 0.3, front + 0.02)) },
       closures: boxes.map(([x0, x1, y0, y1, z0, z1]) => (
         { node: pan, material: "iron", box: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)) })) });

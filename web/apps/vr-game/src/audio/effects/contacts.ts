@@ -224,6 +224,14 @@ export class Contacts {
     this.playImpact(exciter, kind, strength, { pan, delay, pos });
   }
 
+  /** A heavy catch falls shut: bright iron, then the deep frame that takes the load, then the rattle that follows. */
+  playLatch(weight: number, pos?: SoundVec3): void {
+    this.playImpact("iron", "iron", weight, { pos, massA: 1 + 9 * weight });
+    this.playImpact("wood", "stone", weight, { pos, delay: 0.06, massA: 2 + 20 * weight });
+    this.playImpact("iron", "wood", weight * 0.6, { pos, delay: 0.13, massA: 1.5 });
+    this.playImpact("iron", "iron", weight * 0.3, { pos, delay: 0.19, massA: 0.5 });
+  }
+
   /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */
   playLanternClank(
     intensity: number,

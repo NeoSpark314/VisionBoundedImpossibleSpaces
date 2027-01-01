@@ -237,7 +237,7 @@ export const HAND_CASES: Record<MechanismKind, string | null> = {
   bolt: "hand/bolt", pull: "hand/stones", fracture: "hand/stones", crank: "hand/winch", lever: "hand/winch",
   push: "hand/push_stone", trace: "hand/trace", brake: "hand/brake", balcony_door: "hand/balcony_door",
   clamp: "hand/chest", lid: "hand/chest", gate: null, rising_gate: null,
-  hoist: "hand/hoist", gear_crank: "hand/gears", scale: "hand/basket", axle: null, driven_gate: null,
+  hoist: "hand/hoist", gear_crank: "hand/gears", scale: "hand/basket", axle: null, free_crank: null,
 };
 
 function handCases(): PerfCase[] {
@@ -252,7 +252,6 @@ function handCases(): PerfCase[] {
     byHand("balcony_door", ["balcony_door"], { column: 0, bottom: 2, start: 1, walls: node => node === 2 ? { N: "cliff_parapet", W: "cliff_parapet" } : {} },
       t => ({ ...atNext(t), pitch: -10 }), "plain/ahead", 3),
     byHand("chest", ["clamp", "clamp", "lid"], { start: 0, props: inNext(OBJECTS.chest) },
-      // The lid hinges at the far side, and nothing moves beyond the light.
       t => ({ ...atNext(t), pitch: -50, lamp: [-0.05, 1.15, -0.22] }), "plain/ahead", 3),
     byHand("hoist", ["hoist"], machine("chain_hoist"), atWall, "plain/wall", 3),
     byHand("basket", ["scale"], machine("weigh_basket"), atWall, "plain/wall", 3),

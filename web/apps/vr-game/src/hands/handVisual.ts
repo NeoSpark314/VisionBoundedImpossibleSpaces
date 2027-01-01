@@ -11,6 +11,9 @@ export interface GripPose {
   kind: "handle" | "wrap" | "block";
 }
 
+/** How long the glove takes to glide between an object and the real hand, in seconds. */
+const LET_GO = 0.13, TAKE_HOLD = 0.06;
+
 /** Presentation follows solved poses. Optical providers can replace controller curl estimates. */
 export class HandVisual {
   showDesktop = false;
@@ -20,6 +23,13 @@ export class HandVisual {
   private axis = new THREE.Vector3();
   private ray = new THREE.Vector3();
   private offset = new THREE.Vector3();
+  /** What is left of the last jump between object and hand. It only bends the picture and never delays a grab. */
+  private readonly rest = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), left: 0, time: LET_GO };
+  private readonly seen = new THREE.Vector3();
+  private readonly seenTurn = new THREE.Quaternion();
+  private readonly turn = new THREE.Quaternion();
+  private shown = false;
+  private holding = false;
   private probe;
   private nearProbe;
   private curls = [0,0,0,0,0];
@@ -39,7 +49,10 @@ export class HandVisual {
     const mesh = this.glove.mesh;
     mesh.visible = !!hand?.pos && (this.showDesktop || hand.source !== "desktop");
     this.marker.visible = false;
-    if (!mesh.visible || !hand?.pos) return;
+    if (!mesh.visible || !hand?.pos) {
+      this.shown = false;
+      return;
+    }
     mesh.quaternion.copy(grip && hand.quat ? hand.quat : palm.rotation);
     mesh.position.copy(palm.position);
     const sign = this.side === "left" ? 1 : -1;
@@ -55,6 +68,7 @@ export class HandVisual {
       this.marker.quaternion.copy(hand.quat ?? palm.rotation);
       this.marker.material.opacity = Math.min(.5,(lag-.095)*3);
     }
+    this.glide(dt, mesh, !!grip);
     const closure = grip ? THREE.MathUtils.clamp(1.13-grip.radius*10,.28,1) : hand.gripDown ? .93 : .15;
     // Broad-phase proximity check skips all 4 per-finger shape casts when the hand is in open space.
     const nearSurface = !grip && !!this.physics.world.intersectionWithShape(
@@ -82,7 +96,27 @@ export class HandVisual {
     this.glove.pose(this.curls,dt);
   }
 
-  hide() { this.marker.visible = this.glove.mesh.visible = false; }
+  /** The offset is relative to where the glove belongs, so it fades while the real hand moves on without lag. */
+  private glide(dt: number, mesh: THREE.Object3D, holding: boolean) {
+    const { rest } = this;
+    if (this.shown && holding !== this.holding) {
+      rest.time = rest.left = holding ? TAKE_HOLD : LET_GO;
+      rest.at.copy(this.seen).sub(mesh.position);
+      rest.turn.copy(mesh.quaternion).invert().premultiply(this.seenTurn);
+    }
+    this.holding = holding;
+    this.shown = true;
+    if (rest.left > 0) {
+      const u = rest.left / rest.time, share = u * u * (3 - 2 * u);
+      mesh.position.addScaledVector(rest.at, share);
+      mesh.quaternion.premultiply(this.turn.identity().slerp(rest.turn, share));
+      rest.left -= dt;
+    }
+    this.seen.copy(mesh.position);
+    this.seenTurn.copy(mesh.quaternion);
+  }
+
+  hide() { this.shown = false; this.marker.visible = this.glove.mesh.visible = false; }
   dispose() {
     this.marker.removeFromParent();
     this.marker.material.dispose();

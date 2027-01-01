@@ -50,7 +50,7 @@ export const STROKES: Record<MechanismKind, Stroke | null> = {
   // These only follow another part.
   gate: null,
   rising_gate: null,
-  driven_gate: null,
+  free_crank: null,
   axle: null,
 };
 

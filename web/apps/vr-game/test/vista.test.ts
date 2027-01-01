@@ -608,6 +608,7 @@ describe("Subterranean Vistas — Sunken Quarry Cistern & Stencil Portals", () =
 
     const sound = {
       playGrabPop: vi.fn(),
+      playLatch: vi.fn(),
       playContact: vi.fn(),
       playImpact: vi.fn(),
     } as unknown as import("../src/audio/soundEngine.js").SoundEngine;

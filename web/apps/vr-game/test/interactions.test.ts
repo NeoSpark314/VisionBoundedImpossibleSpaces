@@ -70,6 +70,7 @@ function createMockSound(): SoundEngine & {
     playImpact: vi.fn(),
     playChainClank: (i: number) => clanks.push(i),
     playGrabPop: vi.fn(),
+    playLatch: vi.fn(),
   } as unknown as SoundEngine & {
     readonly plings: number[];
     readonly shatters: number[];

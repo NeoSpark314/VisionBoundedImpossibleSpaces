@@ -61,13 +61,12 @@ it("throws both clamps at once, one per hand, and leaves them open", () => {
   expect(progress("left")).toBe(0);
 });
 
-it("comes up slowly with one hand and easily with two", () => {
+it("follows one hand as closely as two, and slams when it is let go too early", () => {
   bothClamps();
   wait(0.5);
   pull(0.8, { right: heave(0, 0.6) });
   const alone = progress("lid");
-  expect(alone).toBeGreaterThan(0.1);
-  expect(alone).toBeLessThan(0.45);
+  expect(alone).toBeCloseTo(0.6 / 1.4, 1);
   // Let go too early and it slams.
   wait(0.8);
   expect(progress("lid")).toBe(0);

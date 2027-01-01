@@ -3,18 +3,11 @@ import type { Contact, Gesture, Mechanism, Motion } from "./mechanism.js";
 
 /** Measures shared by the machines of The Works and the hands that run them. Metres in the frame of each root. */
 export const HOIST = { chain: 1.8, strand: 0.085, depth: -0.06, low: -0.5, high: 0.4, teeth: 18 } as const;
-export const CRANK = { turns: 3, radius: 0.105, start: -Math.PI / 2, teeth: 24 } as const;
+export const CRANK = { turns: 3, radius: 0.105, start: -Math.PI / 2, teeth: 24, pinion: 8 } as const;
 /** `full` stays below the sum of both iron weights, so they always suffice. A `hand` alone cannot open the gate. */
 export const SCALE = { full: 6.6, hand: 4, travel: 0.32, clicks: 12, width: 0.122, back: -0.192, front: -0.012, rim: 0.055 } as const;
 
 const clamp = (n: number) => MathUtils.clamp(n, 0, 1);
-
-function thud({ sound, pulse, afterClick }: Contact) {
-  sound.playContact("wood", 0.95);
-  sound.playContact("iron", 0.8, 0, 0.055);
-  pulse(0.9, 45);
-  afterClick();
-}
 
 /**
  * One loaded tooth after the other. The load sticks, gathers speed and trails behind the hand, which is what
@@ -39,8 +32,7 @@ class Haul {
     if (c.progress === 1 || (next < c.progress && c.blocked)) next = c.progress;
     if (next > 0.995) next = 1;
     if (next === c.progress) return next;
-    if (next === 1) thud(c);
-    else if (Math.floor(next * this.teeth) !== Math.floor(c.progress * this.teeth)) {
+    if (next < 1 && Math.floor(next * this.teeth) !== Math.floor(c.progress * this.teeth)) {
       this.knock(c, 0.34 + 0.2 * Math.min(1, Math.abs(this.speed) / this.limit));
       c.pulse(0.34, 16);
     }
@@ -56,6 +48,7 @@ interface Fist { readonly way: 1 | -1; y: number; owed: number }
  * down, so one hand has to hold while the other takes the next grip. Only a fully raised gate locks.
  */
 export const hoist: Mechanism = {
+  latch: 1,
   requiresGrip: true,
   twoHanded: true,
   through: 0.14,
@@ -117,13 +110,61 @@ export const hoist: Mechanism = {
   },
 };
 
+const atHandle = ({ point, grip }: Contact) => !!grip && Math.hypot(point.x - grip.x, point.y - grip.y) < 0.08;
+const turnedBy = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/**
+ * The same crank while the gear behind it is missing. It spins lightly and moves nothing. Progress is its place within
+ * one turn and never reaches 1. Once a gear slides on, the crank settles tooth in gap.
+ */
+export const free_crank: Mechanism = {
+  requiresGrip: true,
+  idle(old, dt, _blocked, motion, sound) {
+    if (motion.locked) {
+      const gap = Math.round(old * CRANK.pinion) / CRANK.pinion;
+      return Math.abs(gap - old) < 0.001 ? gap % 1 : old + (gap - old) * Math.min(1, dt * 25);
+    }
+    if (Math.abs(motion.speed) < 0.03) return old;
+    motion.speed *= Math.exp(-2.6 * dt);
+    return spun(old, motion.speed * dt, sound);
+  },
+  begin(start): Gesture | undefined {
+    if (!atHandle(start)) return;
+    let angle = Math.atan2(start.point.y, start.point.x), speed = 0;
+    start.sound.playGrabPop(true);
+    start.pulse(0.2, 16);
+    return {
+      get speed() { return speed; },
+      step(c) {
+        if (!c.gripDown) return;
+        let by = c.desktop ? c.dt * 0.9 : 0;
+        if (!c.desktop && Math.hypot(c.point.x, c.point.y) > 0.035) {
+          const now = Math.atan2(c.point.y, c.point.x);
+          by = -turnedBy(angle, now) / (2 * Math.PI);
+          angle = now;
+        }
+        speed += (MathUtils.clamp(by / c.dt, -2.5, 2.5) - speed) * Math.min(1, c.dt * 20);
+        const next = spun(c.progress, by, c.sound);
+        if (Math.floor(next * CRANK.pinion) !== Math.floor(c.progress * CRANK.pinion)) c.pulse(0.1, 8);
+        return next;
+      },
+    };
+  },
+};
+
+/** Turn on within one round, with a light tick for every tooth that meets nothing. */
+function spun(old: number, by: number, sound: Contact["sound"]) {
+  const next = Math.min(0.9999, (((old + by) % 1) + 1) % 1);
+  if (Math.floor(next * CRANK.pinion) !== Math.floor(old * CRANK.pinion)) sound.playContact("wood", 0.1 + Math.min(0.12, Math.abs(by) * 4));
+  return next;
+}
+
 /** Hand crank of the gear train. It turns both ways, stays where it is left and locks at the end. */
 export const gear_crank: Mechanism = {
+  latch: 1,
   requiresGrip: true,
   begin(start): Gesture | undefined {
-    const handle = CRANK.start - 2 * Math.PI * CRANK.turns * start.progress;
-    if (start.progress === 1 || Math.hypot(start.point.x - CRANK.radius * Math.cos(handle),
-      start.point.y - CRANK.radius * Math.sin(handle)) > 0.08) return;
+    if (start.progress === 1 || !atHandle(start)) return;
     const haul = new Haul(2 * Math.PI * CRANK.turns, CRANK.teeth, 6.5, (c, strength) => {
       c.sound.playContact("wood", strength);
       c.sound.playContact("scrape", strength * 0.4, 0, 0.02);
@@ -137,8 +178,8 @@ export const gear_crank: Mechanism = {
         if (c.desktop) haul.owed = 0.35;
         // Near the axle the angle says nothing.
         else if (Math.hypot(c.point.x, c.point.y) > 0.035) {
-          const now = Math.atan2(c.point.y, c.point.x), turned = now - angle;
-          haul.owed = MathUtils.clamp(haul.owed - Math.atan2(Math.sin(turned), Math.cos(turned)), -0.7, 0.7);
+          const now = Math.atan2(c.point.y, c.point.x);
+          haul.owed = MathUtils.clamp(haul.owed - turnedBy(angle, now), -0.7, 0.7);
           angle = now;
         }
         return haul.step(c);
@@ -149,6 +190,7 @@ export const gear_crank: Mechanism = {
 
 /** Bare axle. The world seats a matching part on it, which then slides home. Until the machine has turned it comes off again. */
 export const axle: Mechanism = {
+  latch: 0.6,
   requiresGrip: true,
   begin(c) {
     if (c.progress !== 1 || Math.hypot(c.point.x, c.point.y) > 0.11) return;
@@ -156,14 +198,7 @@ export const axle: Mechanism = {
     c.extract("oak_gear", 0.07);
     return 0;
   },
-  idle(old, dt, _blocked, _motion, sound) {
-    const next = Math.min(1, old + dt * 6);
-    if (next === 1) {
-      sound.playContact("wood", 1);
-      sound.playContact("iron", 0.7, 0, 0.04);
-    }
-    return next;
-  },
+  idle: (old, dt) => Math.min(1, old + dt * 6),
 };
 
 /** Move the basket toward the place where `kg` is in balance. Only `weight`, which lies in it, can lock it at the bottom. */
@@ -176,11 +211,7 @@ function sink(old: number, dt: number, kg: number, weight: number, blocked: bool
     motion.speed = 0;
     return old;
   }
-  if (weight >= SCALE.full && next > 0.985) {
-    sound.playContact("iron", 1);
-    sound.playContact("wood", 0.9, 0, 0.05);
-    return 1;
-  }
+  if (weight >= SCALE.full && next > 0.985) return 1;
   if (Math.floor(old * SCALE.clicks) !== Math.floor(next * SCALE.clicks)) {
     sound.playContact("iron", 0.45);
     sound.playContact("wood", 0.25, 0, 0.04);
@@ -196,6 +227,7 @@ const PALM_HALF = 0.03, PRESS = 0.06;
  * down its floor or pull down its rim, but it comes up again as soon as the hand lets go.
  */
 export const scale: Mechanism = {
+  latch: 1,
   through: 0.26,
   maxHoldRadius: 0.6,
   idle: (old, dt, blocked, motion, sound) => sink(old, dt, motion.load ?? 0, motion.load ?? 0, blocked, motion, sound),
@@ -224,27 +256,10 @@ export const scale: Mechanism = {
         pressed = force;
         const next = sink(c.progress, c.dt, c.load + force * SCALE.hand, c.load, c.blocked, motion, c.sound);
         pan = -SCALE.travel * next;
-        if (next === 1) {
-          c.pulse(0.9, 45);
-          c.afterClick();
-        } else if (Math.floor(next * SCALE.clicks) !== Math.floor(c.progress * SCALE.clicks)) c.pulse(0.3, 16);
+        if (Math.floor(next * SCALE.clicks) !== Math.floor(c.progress * SCALE.clicks)) c.pulse(0.3, 16);
         return next;
       },
       gripPoint: () => new Vector3(MathUtils.clamp(hand.x, -width, width), pan + seat, gripped ? front : hand.z),
     };
-  },
-};
-
-/** Gate on the far end of a machine. It has no will of its own and only answers where it stands. */
-export const driven_gate: Mechanism = {
-  twoSided: true,
-  follow(before, now, sound) {
-    if (now === 1) {
-      sound.playContact("iron", 0.95, 0, 0.09);
-      sound.playContact("wood", 0.9, 0, 0.14);
-    } else if (Math.floor(before * 9) !== Math.floor(now * 9)) {
-      sound.playContact("iron", 0.5, 0, 0.06);
-      sound.playContact("scrape", 0.4, 0, 0.1);
-    }
   },
 };

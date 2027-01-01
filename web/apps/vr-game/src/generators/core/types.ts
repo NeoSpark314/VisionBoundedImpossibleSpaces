@@ -58,6 +58,8 @@ export interface MechanismPart {
   readonly pan?: { readonly node: THREE.Object3D; readonly inside: THREE.Box3 };
   /** Key of another mechanism that starts to move once this one is complete. */
   readonly opens?: string;
+  /** Show at least this share of the movement of another mechanism, without being any further open. */
+  readonly follows?: { readonly key: string; readonly share: number };
 }
 
 export type Cardinal = "N" | "E" | "S" | "W";

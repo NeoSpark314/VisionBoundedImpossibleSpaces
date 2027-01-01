@@ -27,6 +27,7 @@ class PartSpeaker {
     this.engine.playImpact(a, b, strength, { pos: this.position() });
   }
 
+  playLatch(weight: number) { this.engine.playLatch(weight, this.position()); }
   playGrabPop(grab: boolean) { this.engine.playGrabPop(grab, this.position()); }
   playBoneClatter(intensity?: number) { this.engine.playBoneClatter(intensity, this.position()); }
   playCoinPling(index?: number) { this.engine.playCoinPling(index, this.position()); }
@@ -245,7 +246,7 @@ export class MechanismSystem {
       const normal = this.normal.set(0, 0, 1).transformDirection(root.matrixWorld);
       const sound = this.speaker(part, effects.sound);
       const contact: Contact = {
-        point: p, helper: shared ? other.point : undefined, progress: old, dt, desktop, blocked: blocked.has(key),
+        point: p, grip: !hold && part.grip ? root.worldToLocal(part.grip.getWorldPosition(this.origin)).clone() : undefined, helper: shared ? other.point : undefined, progress: old, dt, desktop, blocked: blocked.has(key),
         triggerDown: hand.triggerDown, triggerPressed: hand.triggerPressed,
         gripDown: hand.gripDown, gripPressed: hand.gripPressed,
         normalSpeed: hand.linearVel.dot(normal), sound, pulse,
@@ -283,16 +284,30 @@ export class MechanismSystem {
       if (typeof action !== "number") {
         if (hold) hold.gesture = action;
         else hold = this.holds[side] = { part, gesture: action, point: p.clone(), closed: hand.gripDown };
-        if (behavior.idle) this.returns.set(key, { grace: .15, speed: 0 });
+        if (behavior.idle) this.returns.set(key, { grace: .15, speed: action.speed ?? 0 });
       }
       // Manual player interaction always overrides an in-progress counterweight auto-close!
       director.autoClosingDoors.delete(key);
       this.impactDelay = behavior.cooldown ?? 0;
       progress.set(key, next);
-      if (next === 1 && part.opens && !progress.get(part.opens)) progress.set(part.opens, 1e-3);
+      if (next === 1 && old < 1) this.complete(part, progress, sound, effects);
       return true;
     }
     return false;
+  }
+
+  /** A part has reached its end. Its catch falls, every hand on it feels that, and whatever it opens starts to move. */
+  private complete(part: MechanismPart, progress: Map<string, number>, sound: PartSpeaker, effects: MechanismEffects) {
+    const { latch } = mechanisms[part.kind];
+    if (latch) {
+      sound.playLatch(latch);
+      for (const side of SIDES) {
+        if (this.holds[side]?.part.key !== part.key) continue;
+        effects.pulse(side)(.4 + .6 * latch, 45);
+        this.click = { side, delay: .062 };
+      }
+    }
+    if (part.opens && !progress.get(part.opens)) progress.set(part.opens, 1e-3);
   }
 
   /** `hands` holds only free hands. Returns the hands that worked a part this frame. */
@@ -375,13 +390,17 @@ export class MechanismSystem {
       if (!idle || old === 1 || (old === 0 && !load)) { this.returns.delete(key); continue; }
       const motion = this.returns.get(key) ?? { grace: 0, speed: 0 };
       motion.load = load;
+      motion.locked = !!part.lockedBy && !!progress.get(part.lockedBy);
       this.returns.set(key, motion);
-      progress.set(key, idle(old, dt, blocked.has(key), motion, this.speaker(part, effects.sound)));
+      const sound = this.speaker(part, effects.sound), next = idle(old, dt, blocked.has(key), motion, sound);
+      progress.set(key, next);
+      if (next === 1) this.complete(part, progress, sound, effects);
     }
     for (const part of parts) {
       const { key, root, nodeId } = part;
       const tug = SIDES.map(side => this.holds[side]).find(hold => hold?.part === part)?.gesture;
-      const t = Math.max(progress.get(key) ?? 0, tug instanceof Stuck ? tug.give : 0);
+      const { follows } = part, led = follows ? follows.share * (progress.get(follows.key) ?? 0) : 0;
+      const t = Math.max(progress.get(key) ?? 0, led, tug instanceof Stuck ? tug.give : 0);
       const prev = this.poses.get(part);
       // Spawn tiered hidden pocket loot as soon as the mechanism mounts so it glints inside when opened.
       if (!this.mountedParts.has(part)) {
@@ -396,7 +415,6 @@ export class MechanismSystem {
         }
       }
       if (prev === t) continue;
-      if (prev !== undefined) mechanisms[part.kind].follow?.(prev, t, this.speaker(part, effects.sound));
       // Detach physical falling pieces only on live forward transitions (not remounts).
       if (prev !== undefined && t > prev && part.fragments) {
         root.updateMatrixWorld(true);

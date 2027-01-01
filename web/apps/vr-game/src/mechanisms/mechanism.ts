@@ -20,6 +20,8 @@ export interface Contact {
   point: Vector3;
   /** The other hand, when both hold a `twoHanded` part. */
   helper?: Vector3;
+  /** Where the handle of the part is right now, for parts that have one. Only set while a hand closes. */
+  grip?: Vector3;
   progress: number;
   dt: number;
   desktop: boolean;
@@ -49,6 +51,8 @@ export interface Gesture {
   end?(): void;
   /** Where the hand holds the part, or where the one that only helps does. */
   gripPoint?(helper?: boolean): Vector3;
+  /** Speed the part keeps when the hand lets go, in progress per second. */
+  readonly speed?: number;
 }
 
 /** A hand that pulls at a part which something else still holds. It hangs on, and the part rattles with every tug. */
@@ -80,8 +84,11 @@ export class Stuck implements Gesture {
   }
 }
 
-/** `load` is the weight in kilograms that lies in the part, for parts with a `pan`. */
-export interface Motion { grace: number; speed: number; load?: number }
+/**
+ * `load` is the weight in kilograms that lies in the part, for parts with a `pan`. `locked` tells that the part named
+ * in `lockedBy` has moved.
+ */
+export interface Motion { grace: number; speed: number; load?: number; locked?: boolean }
 
 export interface Mechanism {
   readonly requiresGrip?: boolean;
@@ -95,6 +102,8 @@ export interface Mechanism {
   readonly maxHoldRadius?: number;
   /** How far the part rattles while something locks it, in the unit of progress. */
   readonly play?: number;
+  /** How heavy the catch is that holds the finished part, from 0 to 1. Every catch gets its sound and pulse from this. */
+  readonly latch?: number;
   readonly cooldown?: number;
   /** How far a hand may pass through the wall face while working this part (default 45 mm). */
   readonly through?: number;
@@ -103,6 +112,4 @@ export interface Mechanism {
   /** Undefined misses, a number is instantaneous, a gesture captures the hand. */
   begin?(contact: Contact): Gesture | number | undefined;
   idle?(progress: number, dt: number, blocked: boolean, motion: Motion, sound: Cues): number;
-  /** Cues of a part that another part with the same key moves. */
-  follow?(before: number, now: number, sound: Cues): void;
 }

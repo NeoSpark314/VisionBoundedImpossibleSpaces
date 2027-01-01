@@ -10,6 +10,10 @@ import { buildBay } from "./vaultBays.js";
 
 /** Progress of the gate behind the tile that holds its push stone. */
 export const gateKey = (stoneNode: number) => `barred_gate:${stoneNode}`;
+/** Progress of the machine that opens the gate behind its tile. */
+export const machineKey = (node: number) => `machine:${node}`;
+/** How far a working machine lifts its gate before it is done, as a share of the whole way. Nobody can crawl through that. */
+const SLACK = 0.05;
 /** From here on the lantern fits under the rising feet. */
 export const GATE_PASSABLE = 0.72;
 
@@ -54,9 +58,8 @@ export function emitPassageGate(mats: MaterialLibrary, tileSize: number, height:
     new THREE.Vector3(Math.min(s * tileSize / 2, s * box.max.x), 0, -0.06),
     new THREE.Vector3(Math.max(s * tileSize / 2, s * box.max.x), height, 0.06));
   addMechanism?.({
-    root, kind: driven ? "driven_gate" : "rising_gate", nodeId, key: gateKey(stoneNode),
-    // A machine can also lower its gate, but never onto somebody.
-    clearance: driven ? new THREE.Box3(new THREE.Vector3(-tileSize / 2, 0, -0.14), new THREE.Vector3(tileSize / 2, height, 0.14)) : undefined,
+    root, kind: "rising_gate", nodeId, key: gateKey(stoneNode),
+    follows: driven ? { key: machineKey(stoneNode), share: SLACK } : undefined,
     closures: [{ node: leaf, box, material: "iron" }, ...[-1, 1].map(s => ({ node: root, box: post(s), material: "wood" as const }))],
   });
 }
