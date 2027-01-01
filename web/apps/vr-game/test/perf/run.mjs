@@ -27,6 +27,7 @@ const HELP = `npm run quest -- <what> [options]
   tries             what --try can take out of the picture
   check             look at the headset without changing anything
   restore           put back headset settings after a run that was cut off
+  wifi, wifi-off    reach the headset over Wi-Fi, without the cable, until it restarts
 
   --passes N        play every case N times and average (default 1)
   --live            add a pass as players get it, with passthrough and the headset's own clock speeds.
@@ -154,6 +155,8 @@ async function main() {
   const connect = () => Headset.connect({ stateFile: STATE });
 
   if (what === "restore") return say(await (await connect()).restore() ? "The headset has its own settings back." : "Nothing to restore.");
+  if (what === "wifi") return say(`The headset can be unplugged. Connected to ${await (await connect()).wifiOn()}.`);
+  if (what === "wifi-off") { await (await connect()).wifiOff(); return say("The headset only listens to the cable again."); }
   if (what === "check") {
     const { problems, ...state } = await (await connect()).preflight();
     say(state);
