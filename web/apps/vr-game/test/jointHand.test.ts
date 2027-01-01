@@ -37,7 +37,7 @@ it("separates palm aim, UI pinch and physical grip through occlusion", () => {
   space.visible = true;
   expect(read().linearVel.length()).toBe(0);
   space.visible = false;
-  expect(hand.sample(space,"right",.12)).toBeUndefined();
+  expect(hand.sample(space,"right",.52)).toBeUndefined();
 });
 
 it("routes a WebXR pinch only to UI and switches back to physical controllers cleanly", () => {
@@ -147,4 +147,99 @@ it("aligns Quest controller glove orientation with targetRaySpace while preservi
   expect(thumbUp.y).toBeGreaterThan(0.99);
   expect(hand.pullDir!.x).toBeLessThan(-0.99);
   expect(hand.indexTip!.z).toBeLessThan(hand.pos!.z - 0.09);
+});
+
+/** A hand at 72 frames per second whose three gripping fingers curl as told, from 0 for flat to 1 for a tight fist. */
+function gripper() {
+  const hand = new JointHand(), space = sampleHand(), dt = 1 / 72, palm = -.09 * .64;
+  return {
+    hand, space,
+    curl(...curls: [number, number?, number?]) {
+      for (const [i, name] of (["middle-finger-tip", "ring-finger-tip", "pinky-finger-tip"] as const).entries())
+        space.joints[name]!.position.set(0, 0, palm - .09 * (1.08 - .64 * (curls[i] ?? curls[0])));
+      return hand.sample(space, "right", dt);
+    },
+    /** Frames until the fist opens, or undefined. */
+    until(frames: number, curls: (frame: number) => [number, number?, number?]) {
+      for (let i = 1; i <= frames; i++) if (!this.curl(...curls(i))!.gripDown) return i;
+      return undefined;
+    },
+  };
+}
+const fist = () => {
+  const g = gripper();
+  expect(g.curl(.9)!.gripPressed).toBe(true);
+  return g;
+};
+
+it("keeps a fist closed through shaking, guessed and hidden fingers, and while it is only loose", () => {
+  let n = 7;
+  const noise = () => (n = n * 16807 % 2147483647) / 2147483647;
+  // A minute around a handle, with the fingers half open and shaking. A few frames in a row see them anywhere.
+  let wild = 0;
+  expect(fist().until(72 * 60, () => {
+    if (wild-- <= 0 && noise() < .03) wild = 2;
+    const at = () => .5 + .3 * (noise() - .5);
+    return wild > 0 ? [noise() * .5, at(), noise() * .5] : [at(), at(), at()];
+  })).toBeUndefined();
+  // One finger stays lost from sight.
+  expect(fist().until(200, () => [0, .5, .5])).toBeUndefined();
+  // A single flat frame now and then.
+  expect(fist().until(200, i => [i % 5 ? .6 : 0])).toBeUndefined();
+});
+
+it("lets go at once when the hand opens flat, and shortly after when it opens half", () => {
+  const flat = fist();
+  expect(flat.until(20, () => [0])! / 72).toBeLessThan(.045);
+  expect(flat.curl(0)!.gripReleased).toBe(false);
+  // The fingers of a throw need about 60 ms to open.
+  expect(fist().until(30, i => [Math.max(0, .9 - i * .2)])! / 72).toBeLessThan(.1);
+  const half = fist().until(30, () => [.2])! / 72;
+  expect(half).toBeGreaterThan(.1);
+  expect(half).toBeLessThan(.15);
+  // It closes again only with a real fist.
+  const again = fist();
+  again.until(20, () => [0]);
+  expect(again.curl(.5)!.gripDown).toBe(false);
+  expect(again.curl(.8)!.gripPressed).toBe(true);
+});
+
+it("waits for a fist that is out of sight, but not for an open hand", () => {
+  const g = fist(), { hand, space } = g;
+  const lost = (seconds: number) => {
+    space.visible = false;
+    let state;
+    for (let i = 0; i < Math.round(seconds * 72); i++) state = hand.sample(space, "right", 1 / 72);
+    space.visible = true;
+    return state;
+  };
+  expect(lost(.4)?.gripDown).toBe(true);
+  // Loose fingers and a first bad frame after the gap do not open it.
+  expect(g.curl(0)).toMatchObject({ gripDown: true, gripPressed: false });
+  expect(g.curl(.45)!.gripDown).toBe(true);
+  // After a longer gap the hand is gone, but the fist still counts when it comes back.
+  expect(lost(1)).toBeUndefined();
+  expect(g.curl(.45)).toMatchObject({ gripDown: true, gripPressed: true });
+  expect(lost(3)).toBeUndefined();
+  expect(g.curl(.45)!.gripDown).toBe(false);
+  expect(lost(.15)).toBeUndefined();
+});
+
+it("keeps the fist when the browser drops and returns the tracked hand, and lets go when a controller takes over", () => {
+  const rays = [new Group(), new Group()], spaces = [sampleHand(), sampleHand()], camera = new PerspectiveCamera();
+  const xr = new XrInput({ xr: {
+    getController: (i: number) => rays[i], getControllerGrip: () => new Group(), getHand: (i: number) => spaces[i], getCamera: () => camera,
+  } } as unknown as WebGLRenderer, new Group());
+  const fire = (type: string, data?: unknown) => rays[1]!.dispatchEvent({ type, data } as never);
+  const read = () => xr.update(camera, false, .016).rightHand!;
+  for (const name of ["middle-finger-tip", "ring-finger-tip", "pinky-finger-tip"] as const) spaces[1]!.joints[name]!.position.set(.02, 0, -.06);
+  fire("connected", { handedness: "right", hand: {} });
+  expect(read().gripPressed).toBe(true);
+  fire("disconnected");
+  for (let i = 0; i < 20; i++) expect(read()).toMatchObject({ gripDown: true, gripReleased: false });
+  fire("connected", { handedness: "right", hand: {} });
+  expect(read()).toMatchObject({ gripDown: true, gripPressed: false });
+  fire("disconnected");
+  fire("connected", { handedness: "right" });
+  expect(read().gripDown).toBe(false);
 });
