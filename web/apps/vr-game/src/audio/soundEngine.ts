@@ -110,7 +110,7 @@ export class SoundEngine {
   }
 
   playSlam(weight: number, pos?: SoundVec3): void {
-    this.contacts?.playSlam(weight, pos);
+    if (this.contacts?.playSlam(weight, pos)) this.dungeonAmbience?.afterDrop(weight);
   }
 
   playLanternClank(intensity: number, surface: AcousticMaterial = "stone", pos?: SoundVec3): void {

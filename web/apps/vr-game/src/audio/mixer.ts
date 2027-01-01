@@ -1,3 +1,5 @@
+import { gateDebris } from "./effects/gateDebris.js";
+
 const ROOM_SEND = 0.52;
 
 export interface SoundVec3 {
@@ -45,6 +47,7 @@ export class AudioMixer {
   private readonly hasReverb: boolean;
   private wet = 0;
   private readonly hall: AudioBuffer;
+  private readonly debris: readonly ReturnType<typeof gateDebris>[];
   private echo?: { until: number; update: () => void; gain: AudioParam };
   private listenerX = 0;
   private listenerY = 1.6;
@@ -114,29 +117,43 @@ export class AudioMixer {
     }
     this.impactBody = this.buildImpactBody();
     this.hall = this.buildHall();
+    this.debris = [0, 1].map(i => gateDebris(ctx, data, i));
   }
 
   /** One distant return for the whole room. Keep it anchored as the listener turns. */
-  answerHeavyHit(pan: number, level: number, locked = false): void {
+  answerHeavyHit(pan: number, level: number, locked = false, weight = 1): boolean {
     const now = this.ctx.currentTime;
-    if (!this.wet || level < 0.06 || (this.echo && now < this.echo.until)) return;
+    if (!this.wet || level < 0.06 || (this.echo && now < this.echo.until)) return false;
+    const fall = !locked && weight >= 0.65 ? this.debris[this.random() < 0.5 ? 0 : 1] : undefined;
     const side = pan > 0 ? -1 : 1;
+    if (fall) {
+      // The slack chain stays near the gate while the delayed answer crosses the room.
+      const links = this.ctx.createBufferSource(), bus = this.createVoiceBus(pan * 0.76, 0.68);
+      links.buffer = fall.links;
+      links.playbackRate.value = 1.15 - weight * 0.24 + 0.14 * this.random();
+      bus.gain.value = level * 0.78;
+      const at = now + 0.071 + 0.018 * this.random();
+      links.connect(bus);
+      links.start(at);
+      this.stop(links, bus, at + fall.links.duration / links.playbackRate.value);
+    }
     const route = this.follow({
       x: this.listenerX + 2 * this.forwardX + 3 * side * this.rightX,
       y: this.listenerY,
       z: this.listenerZ + 2 * this.forwardZ + 3 * side * this.rightZ,
     }, 0);
     const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-    src.buffer = this.hall;
+    src.buffer = fall?.passage ?? this.hall;
     // The successful catch rings a fifth higher than the falling load.
-    src.playbackRate.value = locked ? 1.5 : 1;
+    src.playbackRate.value = locked ? 1.5 : fall ? 1.1 - weight * 0.22 + 0.18 * this.random() : 1;
     gain.gain.value = level * (locked ? 0.52 : 1) * this.wet / 0.24;
     src.connect(gain).connect(route.input);
-    const start = now + (locked ? 0.22 : 0.135);
+    const start = now + (locked ? 0.22 : fall ? 0.38 + 0.09 * this.random() : 0.135);
     src.start(start);
-    const until = start + this.hall.duration / src.playbackRate.value;
+    const until = start + src.buffer.duration / src.playbackRate.value;
     this.stop(src, route.input, until);
     this.echo = { until, update: route.update, gain: gain.gain };
+    return !!fall;
   }
 
   /** Pre-render a dark corridor response once. No second convolver or per-grain voices. */

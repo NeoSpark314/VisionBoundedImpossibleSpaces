@@ -160,7 +160,12 @@ cue(el("legacy"), "Click", () => sound.playUiClick());
 // ---------------------------------------------------------------------------
 const CUE_CATALOG = {
   ...mechanismCues,
-  tension: { dur: 17, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, true) },
+  tension: { dur: 17, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "tension") },
+  landing: {
+    dur: 10.5, run: async (...args) => (await import("./audioGameplay.ts")).playWorks(...args, "landing"),
+    windows: { room: [9.5, 10.5], turn: [4, 5], slam: [6, 6.1] },
+    details: { masonry: [6.8, 6.9], grit: [7.3, 7.6], recovery: [8, 8.5] },
+  },
   hall: { dur: 4, run: (s, v, p, at) => {
     s.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
     at(0.4, () => s.playSlam(1, { x: 0.65, y: 0.3, z: -1.1 }));
@@ -369,7 +374,7 @@ async function renderOfflineSheet() {
       reports.push(`${id} (${def.dur.toFixed(2)}s, peak=${peakDb} dBFS, rms=${rmsDb} dBFS, clip=${clipped})`);
       // Check the foreground against its own room tone, even when other events dominate the peak.
       if (def.windows) {
-        const levels = Object.entries(def.windows).map(([label, [from, to]]) => {
+        const levels = Object.entries({ ...def.windows, ...def.details }).map(([label, [from, to]]) => {
           const start = Math.round(from * sampleRate), end = Math.round(to * sampleRate);
           let energy = 0;
           for (let i = start; i < end; i++) energy += ch0[i] ** 2 + ch1[i] ** 2;
@@ -377,7 +382,7 @@ async function renderOfflineSheet() {
         });
         const { room } = Object.fromEntries(levels);
         for (const [label, db] of levels) {
-          if (!Number.isFinite(db) || (label !== "room" && db < room + 1))
+          if (!Number.isFinite(db) || (label in def.windows && label !== "room" && db < room + 1))
             throw new Error(`${id} ${label} is lost in room tone (${db.toFixed(1)} dBFS)`);
           reports.push(`  ${label} RMS ${db.toFixed(1)} dBFS`);
         }

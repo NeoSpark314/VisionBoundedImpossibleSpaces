@@ -189,9 +189,16 @@ export const gear_crank: Mechanism = {
     const haul = new Haul(2 * Math.PI * CRANK.turns, CRANK.teeth, 6.5, (c, strength, tooth) => {
       // The pinion bears harder once per revolution. The pawl seats after the oak tooth.
       const accent = tooth % CRANK.pinion === 0;
-      const wear = 0.5 + 0.5 * Math.sin(tooth * 2.4);
-      c.sound.playImpact("wood", "wood", strength * (accent ? 1 : 0.48 + 0.33 * wear), { massA: 1.6 + wear });
-      c.sound.playContact("ratchet", strength * (accent ? 0.85 : 0.68 - 0.34 * wear), 0, 0.016 + 0.029 * wear);
+      const wear = 0.5 + 0.5 * Math.sin(tooth * 2.4 + Math.sin(tooth * 1.36));
+      const winding = tooth > c.progress * CRANK.teeth;
+      const stress = accent ? 1 : 0.27 + 0.64 * wear;
+      c.sound.playImpact("wood", "wood", strength * stress, { massA: 1.2 + 2.6 * wear });
+      // Loose teeth rub past the pawl. On reversal it slides on the back of the tooth.
+      if (!winding || (!accent && wear < 0.35)) {
+        c.sound.playContact("scrape", strength * 0.65, 0, 0.012);
+      } else {
+        c.sound.playContact("ratchet", strength * (accent ? 0.94 : 0.76 - 0.5 * wear), 0, 0.012 + 0.056 * wear);
+      }
     });
     let angle = Math.atan2(start.point.y, start.point.x);
     start.sound.playGrabPop(true);

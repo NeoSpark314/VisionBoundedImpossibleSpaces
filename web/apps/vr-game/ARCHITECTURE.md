@@ -39,8 +39,10 @@ Paths are relative to [src](src/). Coordinate shared types, generator IDs, and p
 
 ### Audio scheduling
 
-The shared chamber impulse covers ordinary contacts. At unlock, `AudioMixer` also bakes a 2.4 s mono
-response at 24 kHz. A heavy gate landing or full-weight catch can start one off-axis reader at a time.
+The shared chamber impulse covers ordinary contacts. At unlock, `AudioMixer` bakes a dark return
+for moderate landings and full-weight catches. Heavy drops instead select one of two precomputed
+chain and masonry sequences. One short chain reader stays near the gate, one off-axis reader carries
+the distant debris, and the draft briefly recedes. Overlapping hits share the same response budget.
 The listener update follows the return through head turns and checks the next distant masonry fall.
 The close axle and the gate use separate positioned readers of the same iron loop. Run the
 [`listening` pass](TESTING.md#listening-to-the-dungeon) before changing this balance.

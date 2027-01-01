@@ -98,6 +98,11 @@ The player previews the stereo 48 kHz file saved in `recordings/`. A query such 
 `?render=passage&name=wet&reverb=0.24&auto=1` runs the same export. Use a different name and
 `reverb=0` for the dry comparison.
 
+- `npm run test:audio -- landing drop_take1` drives a real gear train, releases at 5.5 s, lands near
+  6 s, then leaves over four seconds for the room to settle. Listen for nearby bar chatter, slack
+  links, a separate low blow across the passage and quieter debris before the draft returns.
+  The reported late windows include ambience. They describe the mix, not an isolated decay time.
+  Only the turn and initial slam must clear the room level. The secondary events can move or be absent.
 - `npm run test:audio -- listening depth_take1` exports a 45 s listening pass. Compare two takes
   on headphones at a fixed volume, eyes closed. Use the same quiet bed and direct gate hit to
   check playback level. Avoid normalizing the individual scenes, which hides balance changes.

@@ -242,10 +242,10 @@ export class Contacts {
    * An iron leaf as tall as a man falls on stone. The floor takes the blow, the bars ring long after it, the leaf
    * settles once more, and a distant passage answers.
    */
-  playSlam(weight: number, pos?: SoundVec3): void {
+  playSlam(weight: number, pos?: SoundVec3): boolean {
     const { mixer } = this, start = mixer.ctx.currentTime;
     const spatial = mixer.spatialize(pos, 0), level = weight * spatial.distGain;
-    if (level < 0.025) return;
+    if (level < 0.025) return false;
     const bus = mixer.createVoiceBus(spatial.pan, spatial.reverbScale);
     // A headset plays little below 100 Hz, so the blow lives on its way down there and in the noise above it.
     for (const [hz, amp, decay] of [[74, 0.45, 0.6], [118, 0.45, 0.42], [187, 0.32, 0.26]] as const)
@@ -262,7 +262,7 @@ export class Contacts {
     this.playImpact("iron", "stone", weight * 0.55, { pos, delay: LEAF_REBOUND, massA: 16 });
     this.playImpact("iron", "wood", weight * 0.3, { pos, delay: LEAF_REBOUND + 0.07, massA: 5 });
     this.spawnPartial(bus, "sine", 92, level * 0.16, start + 0.065, 0.4);
-    if (weight > 0.4) mixer.answerHeavyHit(spatial.pan, level);
+    return weight > 0.4 && mixer.answerHeavyHit(spatial.pan, level, false, weight);
   }
 
   /** Metallic brass-and-glass lantern impact against a real surface (stone, wood, iron, etc.). */

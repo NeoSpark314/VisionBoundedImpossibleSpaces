@@ -29,6 +29,7 @@ export class DungeonAmbience {
   /** Set subtle subterranean ambience intensity (0 in passthrough lobby, ~0.07 in dungeon). */
   setDungeonAmbience(level: number): void {
     this.level = Math.max(0, Math.min(0.15, level));
+    this.ambientGain.gain.cancelScheduledValues(this.ctx.currentTime);
     this.ambientGain.gain.setTargetAtTime(this.level, this.ctx.currentTime, 0.35);
     if (level <= 0.001) {
       this.nextFall = Infinity;
@@ -37,6 +38,16 @@ export class DungeonAmbience {
     } else if (this.nextFall === Infinity) {
       this.nextFall = this.ctx.currentTime + 5.2;
     }
+  }
+
+  /** Briefly clear the wind behind a heavy landing. Water, hands and other cues stay live. */
+  afterDrop(weight: number): void {
+    if (!this.level) return;
+    const now = this.ctx.currentTime, gain = this.ambientGain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(this.level * (1 - 0.52 * weight), now, 0.14);
+    gain.setTargetAtTime(this.level, now + 1.55, 0.68);
+    this.nextFall = Math.max(this.nextFall, now + 4);
   }
 
   /** A distant seam sheds grit occasionally. No timer or extra continuous graph in the lobby. */

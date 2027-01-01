@@ -83,12 +83,14 @@ export class Scrape {
         lastPosition = position;
         const load = Math.min(1, Math.sqrt(Math.abs(speed) / 1.5));
         const now = ctx.currentTime;
-        // A tight patch in the hinge sings at the same angle in either direction.
-        const bind = axle ? Math.sin(position * 6 * Math.PI) + 0.3 * Math.sin(position * 47)
+        // The axle tightens briefly before a loaded tooth seats, then the strain lets go.
+        const phase = position * 3;
+        const tension = axle ? Math.max(0, Math.cos(2 * Math.PI * phase + Math.sign(speed) * 0.48)) ** 4 : 0;
+        const bind = axle ? 1.65 * tension - 0.64 + 0.3 * Math.sin(position * 47)
           : gate ? 0.6 * Math.sin(position * 23) + 0.38 * Math.sin(position * 61)
           : hinge ? Math.sin(position * 9) + 0.45 * Math.sin(position * 31) : 0;
         const band = (speed < 0 ? profile.back : profile.out) + profile.sweep * load + bind * 92;
-        const level = profile.gain * (1 + bind * 0.36);
+        const level = profile.gain * (1 + bind * (axle ? 0.67 : 0.36));
         const rate = axle ? 0.72 + load * 0.35 + bind * 0.09
           : gate ? 0.8 + load * 0.42 + bind * 0.04 : 0.52 + load * 0.82;
         source.playbackRate.setTargetAtTime(rate, now, 0.04);

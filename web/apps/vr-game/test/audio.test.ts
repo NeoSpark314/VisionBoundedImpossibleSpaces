@@ -18,6 +18,7 @@ function makeAudioContextStub() {
       linearRampToValueAtTime: vi.fn(),
       exponentialRampToValueAtTime: vi.fn(),
       setTargetAtTime: vi.fn(),
+      cancelScheduledValues: vi.fn(),
     };
   }
 
@@ -349,16 +350,19 @@ it("keeps one off-axis hall return, tracks turns and respects a dry room", () =>
   mixer.answerHeavyHit(0.7, 1);
   expect(buffersStarted).toHaveLength(0);
   mixer.setReverbLevel(0.24);
-  mixer.answerHeavyHit(0.7, 1);
-  mixer.answerHeavyHit(-0.2, 1);
-  expect(buffersStarted).toHaveLength(1);
+  expect(mixer.answerHeavyHit(0.7, 1)).toBe(true);
+  expect(mixer.answerHeavyHit(-0.2, 1)).toBe(false);
+  expect(buffersStarted).toHaveLength(2); // one short chain and one distant passage
   const pan = pans.at(-1)!;
   expect(pan.value).toBeLessThan(0);
   mixer.setListener(head, { x: 0, y: 0, z: 1 });
   expect(pan.setTargetAtTime).toHaveBeenCalledWith(-pan.value, ctx.currentTime, 0.025);
   ctx.currentTime += 3;
-  mixer.answerHeavyHit(-0.2, 1, true);
-  expect(buffersStarted).toHaveLength(2);
+  expect(mixer.answerHeavyHit(-0.2, 1, true)).toBe(false);
+  expect(buffersStarted).toHaveLength(3);
+  ctx.currentTime += 3;
+  expect(mixer.answerHeavyHit(0.3, 0.25, false, 0.5)).toBe(false);
+  expect(buffersStarted).toHaveLength(4);
 });
 
 it("leaves quiet intervals between distant falls and cancels them outside the dungeon", () => {
