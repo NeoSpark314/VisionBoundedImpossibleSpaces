@@ -258,6 +258,10 @@ it("warms every custom MaterialLibrary shader regardless of tile placement", asy
     ).toBe(true);
   }
 
+  // Generic fog shaders share their programs with the tiles, but nothing else is see-through like the lantern's glass,
+  // and the lantern can hang outside the view until after the ride.
+  expect(warmedMaterials.has(mats.lanternGlass)).toBe(true);
+
   // traceArc must specifically warm an InstancedMesh carrying `aArcParams` + `color`
   const arcProbe = warmedMeshes.find(
     (m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh && m.material === mats.traceArc

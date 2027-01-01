@@ -1127,7 +1127,10 @@ diffuseColor.a = arcAlpha;`
     const glassProbe = new THREE.Mesh(makeColoredQuad(0.05), this.vialGlass);
     glassProbe.receiveShadow = true;
 
-    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe, glassProbe];
+    // 7. lanternGlass — the lantern can hang outside the view until after the ride
+    const lanternProbe = new THREE.Mesh(makeColoredQuad(0.05), this.lanternGlass);
+
+    const probes: THREE.Object3D[] = [arcProbe, waterProbe, quarryProbe, liquidProbe, propShadowProbe, glassProbe, lanternProbe];
     return {
       probes,
       dispose: () => {
