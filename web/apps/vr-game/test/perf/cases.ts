@@ -260,7 +260,7 @@ function handCases(): PerfCase[] {
     byHand("hoist", ["hoist"], machine("chain_hoist"), atWall, "plain/wall", 3),
     byHand("basket", ["scale"], machine("weigh_basket"), atWall, "plain/wall", 3),
     withGear(byHand("gears", ["gear_crank"], machine("gear_machine"), atWall, "plain/wall", 3)),
-    tippingBarrel(), swingingChain(),
+    tippingBarrel(), swingingChain(), drawing(),
   ];
 }
 
@@ -272,6 +272,18 @@ const withGear = (test: PerfCase): PerfCase => ({ ...test, act(elapsed, world) {
   if (!elapsed) world.director.mechanismProgress.set("gear_seat:1", 1);
   test.act!(elapsed, world);
 } });
+
+/** Fill a wall with chalk, in quick strokes up and down. */
+function drawing(): PerfCase {
+  const from: Point = [-0.1, 1.36, 0];
+  const room = new PassageRoom({ props: node => node === 1
+    ? [{ id: "tested", role: "grabbable", propId: "chalk_stub", variantSeed: 0, localPos: from, localYaw: 0.4 }] : [] });
+  return { id: "hand/chalk", plain: "plain/wall", room, load: () => script(room, 7, t => {
+    const u = Math.max(0, t), start: Point = [-TILE / 2 + 0.02, 1.36, 0.15], lift = Math.sin(u * 9);
+    const at: Point = t < 0 ? mix(from, start, smooth((t + 1) / 0.8)) : [start[0], start[1] + 0.13 * lift, 0.15 - 0.045 * u];
+    return { ...atWall(t), yaw: 90, hand: { at, grip: t > -SETTLE + 0.015 } };
+  }) };
+}
 
 /** Pull the rim of the barrel over, let it rock back, and do it again. */
 function tippingBarrel(): PerfCase {

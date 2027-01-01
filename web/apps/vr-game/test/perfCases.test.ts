@@ -81,6 +81,7 @@ describe("Quest performance cases", () => {
       if (["hand/chest", "hand/winch", "hand/push_stone", "hand/bolt"].includes(test.id)) {
         expect(located).toBeGreaterThan(0);
       }
+      if (test.id === "hand/chalk") expect((replay.props as unknown as { chalk: { vertexCount: number } }).chalk.vertexCount).toBeGreaterThan(3000);
       if (test.id === "hand/chest") expect(mechanismProgress["chest:1:lid"]).toBe(1);
       if (test.id === "hand/push_stone") expect(mechanismProgress[gateKey(1)]).toBeGreaterThan(0.5);
     } finally { replay.dispose(); }
