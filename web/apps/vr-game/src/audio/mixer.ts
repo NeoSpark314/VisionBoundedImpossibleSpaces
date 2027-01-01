@@ -336,7 +336,7 @@ export class AudioMixer {
   /**
    * Generate a compact 0.62 s stereo stone-corridor impulse response:
    * - Crisp discrete early reflections (7–45 ms) modeling narrow stone walls/floor/ceiling
-   * - Exponentially decaying diffuse dark tail (damped high frequencies)
+   * - Distant returns and a diffuse dark tail (damped high frequencies)
    */
   private buildDungeonImpulse(ctx: BaseAudioContext): AudioBuffer {
     const sr = ctx.sampleRate;
@@ -352,6 +352,8 @@ export class AudioMixer {
       [0.027, 0.27, 0.35],
       [0.036, 0.21, 0.24],
       [0.045, 0.17, 0.15],
+      [0.083, 0.19, 0.11],
+      [0.127, 0.09, 0.16],
     ];
 
     for (let ch = 0; ch < 2; ch++) {
@@ -369,9 +371,10 @@ export class AudioMixer {
         const t = i / length;
         // Reflections build behind the direct attack, then decay into the same fixed-length IR.
         const bloom = Math.min(1, (i - tailStart) / (0.032 * sr));
-        const env = bloom * Math.pow(1 - t, 1.65) * 0.052;
+        const env = bloom * Math.pow(1 - t, 1.15) * 0.052;
         const white = this.random() * 2 - 1;
-        lp = lp * 0.58 + white * 0.42;
+        const damping = 0.58 + 0.32 * t;
+        lp += (white - lp) * (1 - damping);
         out[i] = (out[i] ?? 0) + lp * env;
       }
       // Keep total reflection energy independent of sample rate and browser normalization.

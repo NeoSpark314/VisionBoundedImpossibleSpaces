@@ -20,6 +20,7 @@ export type TravelKind = keyof typeof TRAVEL;
 
 export class Scrape {
   private readonly rough: AudioBuffer;
+  private readonly iron: AudioBuffer;
 
   constructor(private readonly mixer: AudioMixer) {
     // Uneven stick-slip pulses excite both timber and stone. One short loop shared by every mechanism.
@@ -37,6 +38,16 @@ export class Scrape {
       out[i] = noise[i]! * (0.22 + envelope);
       envelope *= decay;
     }
+    // The same reader can carry rail chatter and flexing bars. Integer cycles close the loop.
+    this.iron = ctx.createBuffer(1, sr, sr);
+    const iron = this.iron.getChannelData(0);
+    for (let i = 0; i < iron.length; i++) {
+      const phase = 2 * Math.PI * i / sr;
+      const strain = Math.sin(phase * 3) + 0.6 * Math.sin(phase * 7);
+      const bars = Math.sin(phase * 164 + strain) + 0.55 * Math.sin(phase * 251 - strain)
+        + 0.34 * Math.sin(phase * 487 + 2 * strain);
+      iron[i] = noise[i]! * (0.72 + 0.22 * strain) + (0.095 + 0.035 * strain) * bars;
+    }
   }
 
   /** One reader drives a low frame resonance and a higher friction band. */
@@ -45,7 +56,7 @@ export class Scrape {
     const route = mixer.follow(pos);
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     const profile = TRAVEL[kind];
-    source.buffer = kind === "gate" ? mixer.noiseBuffer : this.rough;
+    source.buffer = kind === "gate" ? this.iron : this.rough;
     source.loop = true;
     const frame = ctx.createBiquadFilter(), rail = ctx.createBiquadFilter();
     frame.type = rail.type = "bandpass";
@@ -73,7 +84,8 @@ export class Scrape {
         const bind = hinge ? Math.sin(position * 9) + 0.45 * Math.sin(position * 31) : 0;
         const band = (speed < 0 ? profile.back : profile.out) + profile.sweep * load + bind * 92;
         const level = profile.gain * (1 + bind * 0.36);
-        source.playbackRate.setTargetAtTime(0.52 + load * 0.82, now, 0.04);
+        const rate = kind === "gate" ? 0.8 + load * 0.42 : 0.52 + load * 0.82;
+        source.playbackRate.setTargetAtTime(rate, now, 0.04);
         rail.frequency.setTargetAtTime(band, now, 0.035);
         gain.gain.setTargetAtTime(level * (0.24 + 1.05 * load), now, 0.025);
       },

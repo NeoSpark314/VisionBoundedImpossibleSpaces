@@ -179,8 +179,12 @@ it("synthesizes high-frequency metallic chain modes and two-body mass-scaled imp
     sound.playLiquidSlosh(0.6);
     expect(oscillators.length - beforeGlassOsc).toBeLessThan(7);
     vi.runAllTimers();
-    expect(oscillators.length).toBeGreaterThan(beforeGlassOsc + 10);
-    expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeGlassBuf + 3);
+    // The shard cluster is one precomputed reader. Only the thump and droplets need oscillators.
+    expect(oscillators.length - beforeGlassOsc).toBeLessThan(7);
+    expect(buffersStarted.length).toBeGreaterThanOrEqual(beforeGlassBuf + 4);
+    const beforeClay = buffersStarted.length;
+    sound.playCeramicShatter();
+    expect(buffersStarted.length - beforeClay).toBe(1);
 
     // Electric trace puzzle cues: continuous arc + start, snap, break, solve
     const beforeTraceOsc = oscillators.length;
@@ -435,7 +439,7 @@ it("takes every finished cue out of the audio graph and lets late details back i
       end();
       expect(wired(), name + " has ended").toEqual(idle);
       vi.advanceTimersToNextTimer();
-      if (name === "ceramic" || name === "glass") expect(wired(), name + " shards are heard").not.toEqual(idle);
+      if (name === "glass") expect(wired(), "glass droplets are heard").not.toEqual(idle);
       vi.runAllTimers();
       end();
       expect(wired(), name + " has ended late").toEqual(idle);

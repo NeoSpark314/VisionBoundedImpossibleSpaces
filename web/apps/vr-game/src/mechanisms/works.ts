@@ -19,7 +19,7 @@ export class Haul {
   private speed = 0;
 
   constructor(private readonly travel: number, private readonly teeth: number, private readonly limit: number,
-    private readonly knock: (c: Contact, strength: number) => void) {}
+    private readonly knock: (c: Contact, strength: number, tooth: number) => void) {}
 
   step(c: Contact) {
     const top = (c.progress < 0.02 ? 0.25 : 1) * this.limit * (c.helper ? 1.7 : 1);
@@ -34,7 +34,8 @@ export class Haul {
     if (next > 0.995) next = 1;
     if (next === c.progress) return next;
     if (next < 1 && Math.floor(next * this.teeth) !== Math.floor(c.progress * this.teeth)) {
-      this.knock(c, 0.34 + 0.2 * Math.min(1, Math.abs(this.speed) / this.limit));
+      const tooth = Math.floor(Math.max(next, c.progress) * this.teeth);
+      this.knock(c, 0.34 + 0.2 * Math.min(1, Math.abs(this.speed) / this.limit), tooth);
       c.pulse(0.34, 16);
     }
     return next;
@@ -184,9 +185,12 @@ export const gear_crank: Mechanism = {
   idle: runBack,
   begin(start): Gesture | undefined {
     if (start.progress === 1 || !atHandle(start)) return;
-    const haul = new Haul(2 * Math.PI * CRANK.turns, CRANK.teeth, 6.5, (c, strength) => {
-      c.sound.playContact("wood", strength);
-      c.sound.playContact("scrape", strength * 0.4, 0, 0.02);
+    const haul = new Haul(2 * Math.PI * CRANK.turns, CRANK.teeth, 6.5, (c, strength, tooth) => {
+      // The pinion bears harder once per revolution. The pawl seats after the oak tooth.
+      const accent = tooth % CRANK.pinion === 0;
+      const wear = 0.5 + 0.5 * Math.sin(tooth * 2.4);
+      c.sound.playImpact("wood", "wood", strength * (accent ? 1 : 0.48 + 0.33 * wear), { massA: 1.6 + wear });
+      c.sound.playContact("ratchet", strength * (accent ? 0.85 : 0.68 - 0.34 * wear), 0, 0.016 + 0.029 * wear);
     });
     let angle = Math.atan2(start.point.y, start.point.x);
     start.sound.playGrabPop(true);

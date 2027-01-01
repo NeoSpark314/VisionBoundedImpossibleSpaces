@@ -99,6 +99,7 @@ export const lever: Mechanism = {
 };
 
 export const gate: Mechanism = {
+  travel: "gate",
   idle: spring(),
 };
 

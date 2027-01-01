@@ -3,6 +3,8 @@ import type { AudioMixer, SoundVec3 } from "../mixer.js";
 export class ItemSounds {
   private readonly noiseBuf: AudioBuffer;
   private readonly fracture: AudioBuffer;
+  private readonly clay: AudioBuffer;
+  private readonly glass: AudioBuffer;
   private lastSloshTime = -Infinity;
 
   private readonly ctx: BaseAudioContext;
@@ -11,6 +13,8 @@ export class ItemSounds {
     this.ctx = mixer.ctx;
     this.noiseBuf = mixer.noiseBuffer;
     this.fracture = this.buildFracture();
+    this.clay = this.buildShards(false);
+    this.glass = this.buildShards(true);
   }
 
   /**
@@ -72,47 +76,49 @@ export class ItemSounds {
     }
   }
 
-  /** Crisp terracotta pottery smash + staggered ceramic shard clinks. */
-  playCeramicShatter(intensity = 0.8, pos?: SoundVec3): void {
-    const now = this.ctx.currentTime;
-    const bus = this.mixer.atPosition(pos, 0.8);
-    const gain = Math.min(1, Math.max(0.25, intensity));
-
-    // Initial dry clay crack noise burst
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this.noiseBuf;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 1450;
-    bp.Q.value = 0.9;
-    const nGain = this.ctx.createGain();
-    nGain.gain.setValueAtTime(gain * 0.58, now);
-    nGain.gain.exponentialRampToValueAtTime(gain * 0.14, now + 0.037);
-    nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-    noise.connect(bp);
-    bp.connect(nGain);
-    nGain.connect(bus);
-    noise.start(now, this.mixer.random() * 0.5);
-    this.mixer.stop(noise, bus, now + 0.12);
-
-    // Brittle fragments scatter and settle over a lower, grainy fracture.
-    const shardFreqs = [1160, 2340, 2980, 1920, 1470, 2530];
-    for (let i = 0; i < shardFreqs.length; i++) {
-      this.mixer.later(now + i * 0.044 + this.mixer.random() * 0.015, t => {
-        const osc = this.ctx.createOscillator();
-        const env = this.ctx.createGain();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(shardFreqs[i]! * (0.94 + this.mixer.random() * 0.12), t);
-        osc.frequency.exponentialRampToValueAtTime(shardFreqs[i]! * 0.96, t + 0.06);
-        env.gain.setValueAtTime(0.0001, t);
-        env.gain.linearRampToValueAtTime(gain * 0.19 * 0.82 ** i, t + 0.002);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
-        osc.connect(env);
-        env.connect(bus);
-        osc.start(t);
-        this.mixer.stop(osc, bus, t + 0.075);
-      });
+  /** Bake the vessel and a loose fan of skipping fragments into one voice per break. */
+  private buildShards(glass: boolean): AudioBuffer {
+    const sr = this.ctx.sampleRate, noise = this.noiseBuf.getChannelData(0);
+    const buffer = this.ctx.createBuffer(1, Math.ceil(sr * 0.76), sr);
+    const out = buffer.getChannelData(0);
+    // Each contact excites a pair of inharmonic modes. The grit dies before the ring.
+    const strike = (at: number, hz: number, level: number, decay: number) => {
+      const start = Math.floor(at * sr), step = 2 * Math.PI * hz / sr;
+      const fall = Math.exp(-1 / (sr * decay)), damp = Math.exp(-190 / sr);
+      let ring = level, grit = level;
+      for (let i = 0; i < 6 * decay * sr && start + i < out.length; i++) {
+        const k = start + i;
+        out[k] = out[k]! + ring * (Math.sin(step * i) + 0.52 * Math.sin(1.723 * step * i))
+          + grit * noise[k]! * 1.4;
+        ring *= fall;
+        grit *= damp;
+      }
+    };
+    strike(0, glass ? 1320 : 278, glass ? 0.19 : 0.39, 0.026);
+    strike(0.006, glass ? 2860 : 655, 0.24, 0.018);
+    for (let i = 0; i < 13; i++) {
+      const t = 0.012 + i * i * 0.0026 + 0.018 * (1 + noise[31 * i]!);
+      const hz = (glass ? 3550 : 1270) * (1 + 0.48 * noise[57 + i]!);
+      const level = (glass ? 0.12 : 0.19) / (1 + i * 0.18);
+      strike(t, hz, level, glass ? 0.034 : 0.017);
+      strike(t + 0.085 + noise[93 + i]! * 0.055, hz, level * 0.45, 0.014);
     }
+    return buffer;
+  }
+
+  private scatter(bus: GainNode, buffer: AudioBuffer, gain: number): void {
+    const source = this.ctx.createBufferSource(), level = this.ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = 0.9 + this.mixer.random() * 0.2;
+    level.gain.value = gain;
+    source.connect(level).connect(bus);
+    const now = this.ctx.currentTime;
+    source.start(now);
+    this.mixer.stop(source, bus, now + buffer.duration / source.playbackRate.value);
+  }
+
+  playCeramicShatter(intensity = 0.8, pos?: SoundVec3): void {
+    this.scatter(this.mixer.atPosition(pos, 0.8), this.clay, Math.min(1, Math.max(0.25, intensity)));
   }
 
   /**
@@ -143,26 +149,7 @@ export class ItemSounds {
     crack.start(now, this.mixer.random() * 0.25);
     this.mixer.stop(crack, bus, now + 0.055);
 
-    // Layer 2: Staggered crystalline shard pings & stone skitter (8 partials over ~260 ms)
-    const shardFreqs = [3250, 4820, 6140, 3960, 5480, 7120, 4340, 5920];
-    for (let i = 0; i < shardFreqs.length; i++) {
-      this.mixer.later(now + (i < 3 ? i * 0.009 : 0.042 + (i - 3) * 0.049 + this.mixer.random() * 0.018), t => {
-        const osc = this.ctx.createOscillator();
-        const env = this.ctx.createGain();
-        osc.type = i % 2 === 0 ? "sine" : "triangle";
-        const f = shardFreqs[i]! * (0.93 + this.mixer.random() * 0.14);
-        osc.frequency.setValueAtTime(f, t);
-        osc.frequency.exponentialRampToValueAtTime(f * 0.94, t + 0.07);
-        const amp = gain * (i < 3 ? 0.11 : 0.068 * Math.pow(0.86, i - 3));
-        env.gain.setValueAtTime(0.0001, t);
-        env.gain.linearRampToValueAtTime(amp, t + 0.0015);
-        env.gain.exponentialRampToValueAtTime(0.0001, t + 0.085 + (i % 3) * 0.032);
-        osc.connect(env);
-        env.connect(bus);
-        osc.start(t);
-        this.mixer.stop(osc, bus, t + 0.16);
-      });
-    }
+    this.scatter(bus, this.glass, gain);
 
     // Layer 3: Weighty wet fluid splat (downward-sweeping resonant bandpass noise + low thump)
     const splat = this.ctx.createBufferSource();

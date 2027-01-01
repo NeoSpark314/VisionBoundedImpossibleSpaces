@@ -159,11 +159,19 @@ export class DungeonAmbience {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(bed).connect(ambientGain);
+    // Let the moving wind filters uncover distant upper fifths of the drone.
+    // Both readers share the same loop. Their rates put the 264 Hz mode at E3 and A3.
+    const sr = this.ctx.sampleRate, draft = this.ctx.createBuffer(1, sr * 1.5, sr);
+    const air = draft.getChannelData(0), noise = this.mixer.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < air.length; i++) {
+      const phase = 2 * Math.PI * i / air.length;
+      air[i] = noise[i]! + 0.065 * Math.sin(396 * phase) + 0.035 * Math.sin(594 * phase);
+    }
     for (const side of [-1, 1]) {
       const wind = this.ctx.createBufferSource();
-      wind.buffer = this.mixer.noiseBuffer;
+      wind.buffer = draft;
       wind.loop = true;
-      wind.playbackRate.value = side < 0 ? 0.63 : 0.82;
+      wind.playbackRate.value = side < 0 ? 0.625 : 5 / 6;
       const stone = this.ctx.createBiquadFilter();
       stone.type = "bandpass";
       stone.frequency.value = 315 + side * 68;
