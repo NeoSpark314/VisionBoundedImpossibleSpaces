@@ -18,13 +18,15 @@ interface ChainParams {
   readonly linkCount?: number;
 }
 
+/** Parts grow before they are batched, because the batcher measures them for the texture. */
+const fullSize = (part: THREE.BufferGeometry) => part.scale(LINK_SCALE, LINK_SCALE, LINK_SCALE);
+
 // Two semicircles joined by long straight shanks. Stretching a torus would
 // also stretch the stock at the bends and make adjacent links intersect.
 function forgedLink(mats: MaterialLibrary): THREE.BufferGeometry {
   const ring = new THREE.TorusGeometry(0.019, 0.006, 8, 10);
   const position = ring.getAttribute("position");
   const normal = ring.getAttribute("normal");
-  const uv = ring.getAttribute("uv");
   for (let i = 0; i < position.count; i++) {
     const section = (i % 11) % 10;
     const angle = (section % 5) * Math.PI / 4 + (section < 5 ? 0 : Math.PI);
@@ -32,12 +34,11 @@ function forgedLink(mats: MaterialLibrary): THREE.BufferGeometry {
     const x = Math.cos(angle), y = Math.sin(angle);
     const radius = 0.019 + 0.006 * Math.cos(roll);
     position.setXYZ(i, radius * x, radius * y + (section < 5 ? 0.021 : -0.021), 0.006 * Math.sin(roll));
-    uv.setXY(i, (i % 11) * 0.031, Math.floor(i / 11) * 0.0075);
     normal.setXYZ(i, x * Math.cos(roll), y * Math.cos(roll), Math.sin(roll));
   }
   const batch = new GeometryBatcher();
   const iron = [1.35, 1.24, 1.14] as const;
-  batch.addBufferGeometry(mats.ironGrate, ring, { tone: iron });
+  batch.addBufferGeometry(mats.ironGrate, fullSize(ring), { tone: iron });
   // The ends of the upset weld taper into the bar.
   const weld = new THREE.CylinderGeometry(0.0056, 0.0056, 0.009, 6, 2, true);
   const vertices = weld.getAttribute("position");
@@ -45,7 +46,7 @@ function forgedLink(mats: MaterialLibrary): THREE.BufferGeometry {
     vertices.setXYZ(i, vertices.getX(i) * 1.4, 0, vertices.getZ(i) * 1.4);
   }
   weld.computeVertexNormals();
-  batch.addBufferGeometry(mats.ironGrate, weld.translate(0.019, 0, 0), { tone: iron, ao: 0.62 });
+  batch.addBufferGeometry(mats.ironGrate, fullSize(weld.translate(0.019, 0, 0)), { tone: iron, ao: 0.62 });
   const group = new THREE.Group();
   batch.flushToGroup(group);
   return (group.children[0] as THREE.Mesh).geometry;
@@ -87,11 +88,11 @@ class ChainRoot extends THREE.Group {
 /** Link stock and ceiling bracket are independent of chain length.
  * A live chain exclusively leases one transform buffer until unmount. */
 export function createChainStock(mats: MaterialLibrary) {
-  const geometry = forgedLink(mats).scale(LINK_SCALE, LINK_SCALE, LINK_SCALE);
+  const geometry = forgedLink(mats);
   const mount = new GeometryBatcher();
   const iron = [0.98, 0.86, 0.76] as const;
   mount.addBufferGeometry(mats.ironGrate,
-    new THREE.CylinderGeometry(0.043, 0.036, 0.013, 8).translate(0, -0.0065, 0), { tone: iron });
+    fullSize(new THREE.CylinderGeometry(0.043, 0.036, 0.013, 8).translate(0, -0.0065, 0)), { tone: iron });
   // Embed the upper ends of the staple inside the plate.
   const staple = new THREE.TorusGeometry(0.023, 0.006, 6, 8, Math.PI);
   const ends = staple.getAttribute("position");
@@ -99,15 +100,14 @@ export function createChainStock(mats: MaterialLibrary) {
     if (i % 9 === 0 || i % 9 === 8) ends.setY(i, -0.015);
   }
   mount.addBufferGeometry(mats.ironGrate,
-    staple.rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, -0.024, 0), { tone: iron });
+    fullSize(staple.rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, -0.024, 0)), { tone: iron });
   for (const x of [-0.023, 0.023]) {
     for (const z of [-0.018, 0.018]) {
       mount.addBufferGeometry(mats.ironGrate,
-        new THREE.OctahedronGeometry(0.008).translate(x, -0.013, z), { tone: iron, ao: 0.65 });
+        fullSize(new THREE.OctahedronGeometry(0.008).translate(x, -0.013, z)), { tone: iron, ao: 0.65 });
     }
   }
   const bracket = new THREE.Group();
-  bracket.scale.setScalar(LINK_SCALE);
   const mountStats = mount.flushToGroup(bracket);
   const available: THREE.InstancedMesh[] = [];
   const create = () => {
