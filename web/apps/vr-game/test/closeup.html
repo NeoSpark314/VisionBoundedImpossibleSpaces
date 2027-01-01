@@ -1,0 +1,164 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Close-ups of stone and iron</title>
+<style>body { background: #0c0e13; color: #ece5d8; font: 13px system-ui; } canvas { display: block; margin: 8px 0; }</style>
+<pre id="status">Preparing...</pre>
+<div id="out"></div>
+<script type="module">
+// Trial: compares ways to sharpen stone and iron up close. Every pixel covers the same angle as in the
+// headset, where Meta's recommended 1680 x 1760 pixels per eye give about 767 pixels per radian in the middle.
+//   ?views=stone30,iron30  ?only=none,tile  ?zoom=2  ?bench  ?name=<file>
+import * as THREE from "three";
+import { DEFAULT_CEILING_HEIGHT } from "../src/core/types.js";
+import { ensureGeneratorsRegistered } from "../src/generators/index.js";
+import { disposeOwnedGeometries } from "../src/generators/core/uvTools.js";
+import { FOG_FAR_RATIO, FOG_NEAR_RATIO } from "../src/graphics/lighting.js";
+import { MaterialLibrary } from "../src/graphics/materialLibrary.js";
+import { prepareCasters } from "../src/graphics/renderQuality.js";
+import { buildTileAssembly } from "../src/graphics/tileBuilder.js";
+import { makeCell, makeDeco } from "../src/preview/fixtures.js";
+
+ensureGeneratorsRegistered();
+const params = new URLSearchParams(location.search);
+const PIXELS_PER_RADIAN = 767 * Number(params.get("ppd") ?? 1), W = 600, H = 460, S = 0.5;
+const LABELS = { none: "Today, 1024", double: "2048, same pattern", doubleFine: "2048, fine detail added", tile: "1024 + small detail tile" };
+const VIEWS = {
+  stone30: { title: "Stone, 30 cm", at: [0.02, 1.25], dist: 0.3 },
+  stone50: { title: "Stone, 50 cm", at: [0.0, 1.25], dist: 0.5 },
+  iron30: { title: "Iron, 30 cm", kit: params.get("iron") ?? "drainage_vent", at: (params.get("at") ?? "0,0.32").split(",").map(Number), dist: 0.3 },
+  iron50: { title: "Iron, 50 cm", kit: params.get("iron") ?? "drainage_vent", at: (params.get("at") ?? "0,0.32").split(",").map(Number), dist: 0.5 },
+  floor50: { title: "Floor, 50 cm", floor: true, at: [0, 0], dist: 0.5 },
+};
+const views = (params.get("views") ?? "stone30,stone50,iron30").split(",");
+const variants = (params.get("only") ?? "none,double,doubleFine,tile").split(",");
+const status = document.getElementById("status"), lines = [];
+const say = text => { lines.push(text); status.textContent = lines.join("\n"); };
+
+function buildView(mats, v) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0);
+  scene.fog = new THREE.Fog(0x050608, S * FOG_NEAR_RATIO, S * FOG_FAR_RATIO);
+  const built = buildTileAssembly({
+    cell: makeCell(0, 0, 90, "corridor", { N: true, E: false, S: false, W: true }), virtualCoord: [0, 0], backboneIndex: 90,
+    doorwayArches: [], backingClearance: { N: "exclusive" },
+    forcedDecoration: makeDeco({ wallKits: { N: v.kit ?? "irregular_stones", W: "irregular_stones" }, floorKit: "flagstone" }),
+  }, 42, { width: 1, height: 1, tileSize: S, ceilingHeight: DEFAULT_CEILING_HEIGHT }, mats);
+  prepareCasters(built.group);
+  scene.add(built.group);
+  const [x, y] = v.at;
+  const camera = new THREE.PerspectiveCamera(2 * Math.atan(H / 2 / PIXELS_PER_RADIAN) * 180 / Math.PI, W / H, 0.01, 10);
+  // The wall face is about 3 cm in front of the edge of the tile.
+  const face = -S / 2 + 0.03;
+  if (v.floor) { camera.position.set(x, y + v.dist, 0.02); camera.lookAt(x, y, 0); }
+  else { camera.position.set(x + 0.04, y + 0.03, face + v.dist); camera.lookAt(x, y, face); }
+  // Lantern as in the game, held beside the head.
+  const light = new THREE.PointLight(0xffce93, 2.85, 2.8, 1.75);
+  light.position.set(x - 0.2, v.floor ? 0.42 : y + 0.16, v.floor ? 0.14 : face + 0.24);
+  light.castShadow = true;
+  light.shadow.mapSize.set(512, 512);
+  light.shadow.camera.near = 0.04;
+  light.shadow.bias = -0.0004;
+  light.shadow.normalBias = 0.004;
+  scene.add(light, new THREE.HemisphereLight(0, 0, 0));
+  mats.setLanternFogPosition(light.position);
+  return { scene, camera, group: built.group };
+}
+
+/** Median texels per centimeter of each material, weighted by area. */
+function density(group, mats) {
+  const found = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const names = ["quarry", "stoneBlock", "trimStone", "ironGrate", "timberWood"];
+  group.traverse(mesh => {
+    const name = mesh.isMesh && names.find(n => mats[n] === mesh.material);
+    if (!name) return;
+    const { position: p, uv, stoneLayer } = mesh.geometry.attributes, index = mesh.geometry.index;
+    const n = index ? index.count : p.count, at = i => index ? index.getX(i) : i;
+    for (let i = 0; i < n; i += 3) {
+      const [i0, i1, i2] = [at(i), at(i + 1), at(i + 2)];
+      a.fromBufferAttribute(p, i0); b.fromBufferAttribute(p, i1).sub(a); c.fromBufferAttribute(p, i2).sub(a);
+      const area = b.cross(c).length();
+      const uvArea = Math.abs((uv.getX(i1) - uv.getX(i0)) * (uv.getY(i2) - uv.getY(i0)) - (uv.getX(i2) - uv.getX(i0)) * (uv.getY(i1) - uv.getY(i0)));
+      if (area < 1e-8) continue;
+      const key = stoneLayer ? name + " layer " + stoneLayer.getX(i0) : name;
+      if (!found.has(key)) found.set(key, []);
+      found.get(key).push([Math.sqrt(uvArea / area) * 10.24, area]);
+    }
+  });
+  return [...found].map(([key, list]) => {
+    list.sort((l, r) => l[0] - r[0]);
+    let half = list.reduce((sum, [, w]) => sum + w, 0) / 2;
+    return key + " " + list.find(([, w]) => (half -= w) <= 0)[0].toFixed(1);
+  }).join(", ");
+}
+
+/** RGBA8 with all smaller sizes takes 4/3 of 4 bytes per texel. Four stone layers and the iron have color and normal maps. */
+const MIB = size => size * size * 4 * 4 / 3 / 1048576;
+const memory = variant => {
+  const size = variant.startsWith("double") ? 2048 : 1024;
+  return 8 * MIB(size) + 2 * MIB(size) + MIB(size / 2) + (variant === "tile" ? 3 * MIB(512) : 0);
+};
+
+async function run() {
+  const sheet = document.createElement("canvas");
+  sheet.width = W * views.length;
+  sheet.height = H * variants.length;
+  const ctx = sheet.getContext("2d");
+  for (const [row, variant] of variants.entries()) {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil: true });
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => say("SHADER " + gl.getShaderInfoLog(vertex) + gl.getShaderInfoLog(fragment));
+    const gl = renderer.getContext(), pixel = new Uint8Array(4);
+    renderer.setSize(W, H);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Reading a pixel back waits until the GPU is done.
+    const wait = () => { gl.finish(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+    const mats = new MaterialLibrary(renderer, 1024, variant);
+    wait();
+    const steps = [];
+    for (const pass of params.has("bench") ? ["first", "again"] : ["first"]) {
+      if (pass === "again") { mats.prepareFloor(2); steps.length = 0; }
+      while (!mats.getWarmupStatus().ready) {
+        const t = performance.now();
+        mats.stepFloorWarmup(1);
+        const cpu = performance.now() - t;
+        wait();
+        steps.push((performance.now() - t).toFixed(1) + " (cpu " + cpu.toFixed(1) + ")");
+      }
+      say(`${LABELS[variant]} ${pass}: ${steps.join(", ")} ms, stone and iron ${memory(variant).toFixed(1)} MiB`);
+    }
+    mats.setFogTime(2.4);
+    for (const [column, id] of views.entries()) {
+      const v = VIEWS[id], view = buildView(mats, v);
+      renderer.render(view.scene, view.camera);
+      ctx.drawImage(renderer.domElement, column * W, row * H);
+      ctx.fillStyle = "#000a";
+      ctx.fillRect(column * W, row * H, W, 24);
+      ctx.fillStyle = "#f4d694";
+      ctx.font = "bold 14px system-ui";
+      ctx.fillText(`${LABELS[variant]}  |  ${v.title}`, column * W + 8, row * H + 17);
+      if (!row) say("texels per cm today: " + density(view.group, mats));
+      view.scene.remove(view.group);
+      disposeOwnedGeometries(view.group);
+    }
+    if (gl.getError()) say("GL error");
+    mats.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    await new Promise(next => setTimeout(next));
+  }
+  document.getElementById("out").append(sheet);
+  const res = await fetch("/__dev/recordings/sheet", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: (params.get("name") ?? "closeup") + ".png", pngDataUrl: sheet.toDataURL() }),
+  });
+  // The recordings folder takes notes only next to a clip.
+  if (params.has("bench")) await fetch("/__dev/recordings", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: params.get("name") ?? "closeup", clip: {}, summary: lines.join("\n") }),
+  });
+  say(res.ok ? "SAVED" : "RENDERED");
+}
+run().catch(error => say("ERROR " + error.stack));
+</script>

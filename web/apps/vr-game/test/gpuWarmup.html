@@ -4,7 +4,7 @@
 <pre id="result">Preparing...</pre>
 <script type="module">
 import * as THREE from "three";
-import { MaterialLibrary } from "../src/graphics/materialLibrary.ts";
+import { MaterialLibrary, closeUpFrom } from "../src/graphics/materialLibrary.ts";
 import { GeometryWarmup } from "../src/graphics/geometryWarmup.ts";
 import { prepareCasters } from "../src/graphics/renderQuality.ts";
 import { buildTileAssembly } from "../src/graphics/tileBuilder.ts";
@@ -32,7 +32,7 @@ async function check() {
   };
   const physics = await PhysicsWorld.create();
   const resolution = new URLSearchParams(location.search).has("full") ? 1024 : 128;
-  const mats = new MaterialLibrary(renderer,resolution);
+  const mats = new MaterialLibrary(renderer,resolution,closeUpFrom(new URLSearchParams(location.search)));
   mats.ensureFloorReady();
   const tiles = new TileReconciler(physics,mats);
   const props = new WorldPropManager(physics,mats,{});

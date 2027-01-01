@@ -7,6 +7,7 @@ import { RenderQuality } from "../../src/graphics/renderQuality.js";
 import { findCase, HZ, SETTLE, type PerfCase } from "./cases.js";
 import { buildsTiles, continues, EXPEDITION_CASES, ExpeditionPlayer, loadsShaders } from "./expedition.js";
 import { findTry, patchShaders } from "./tries.js";
+import { closeUpFrom } from "../../src/graphics/materialLibrary.js";
 import { FirstUse, replayDisplay, replayTransform, summarizeFrames, type FrameSample, type Visit } from "./metrics.js";
 
 /** One page load runs one batch in one immersive session. */
@@ -141,7 +142,7 @@ async function replayStage(cases: readonly PerfCase[]): Promise<Stage> {
   async function load(test: PerfCase) {
     renderer.shadowMap.enabled = quality.size > 0;
     const { room } = test, clip = await test.load();
-    const replay = await createReplay(clip, { renderer, sound, textureSize: 1024, act: (elapsed, world) => {
+    const replay = await createReplay(clip, { renderer, sound, textureSize: 1024, closeUp: closeUpFrom(params), act: (elapsed, world) => {
       // A closed balcony door hides the view, which is the expensive part.
       for (const part of world.mechanisms) if (part.kind === "balcony_door" && !test.id.startsWith("hand/")) world.director.mechanismProgress.set(part.key, 1);
       test.audio?.(elapsed, sound);
